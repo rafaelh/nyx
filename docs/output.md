@@ -20,7 +20,7 @@ Everything is in `<output-dir>/<engagement>/`:
 | `open-ports.csv` | TCP ports that nyx found open, and ports Shodan reports (see [Shodan per address](sources.md#shodan-per-address)), with the banner, the `source` (`nyx`, `shodan` or `nyx;shodan`), `confirmed` (`yes` when nyx completed a handshake), `shodan_last_seen` (empty on a row only nyx saw), and `product` and `version` where the banner is a recognised SSH, FTP or SMTP banner |
 | `email-posture.csv` | SPF, DMARC and MX results per root domain, then `mta_sts`: `present` when exactly one TXT record at `_mta-sts.<root>` begins `v=STSv1`, `absent` otherwise, and empty for a root without a mail host, then `mx_self_hosted`, the mail hosts the organisation runs itself, joined with `;` |
 | `third-parties.csv` | Organisations a root depends on, with the `root`, the `mechanism` (`ns`, `txt-verification`, `spf`, `dmarc`, `mx`, `cname` or `srv`), the `domain` (as written for `spf` and `dmarc`, the registrable domain for `ns`, `mx` and `srv`, the platform's name suffix for `cname`, or the registrable domain of the alias target for a platform nyx has no entry for), the `provider` (when known) and the `depth` (0 for a domain the root's own records name, 1 for one named by a record that one includes, and so on; always 0 for the other mechanisms, and 0 on a row that is no longer current, whose depth is not kept). A subdomain's dependencies are listed under its input root: the `ns` and `mx` targets outside scope of a name below a root, its `txt-verification` platforms, and the domains its SPF record names (`spf`, at depth 0 in the record of any name that is asked for its own records, and 1 or more in the record of an in-scope domain reached only through an include or redirect; an included domain whose name is also written in the record is asked as a name, so its domains are at depth 0). A provider that serves from many registrable domains is one row with the `provider` and no `domain`: Amazon Route 53's numbered name-server domains are one `ns` row. A `txt-verification` row names the platform of a listed record, or, for a record shaped `<vendor>-domain-verification=…` (or `-site-verification`, or `-verification`) that is not listed, the vendor as the record writes it |
-| `code-mentions.csv` | Files in public GitHub repositories that mention an in-scope root, from the `github` procedure: `repository`, `path`, `url`, the in-scope `hostnames` the match names (`;`-joined) and the `root` searched for. A match that is no longer current keeps only its `url` (see [GitHub code search](sources.md#github-code-search)) |
+| `code-mentions.csv` | Files in public GitHub repositories that mention an in-scope root, from the `github` procedure: `repository`, `path`, `url`, the in-scope `hostnames` the match names (`;`-joined) and the `root` searched for. A match that is no longer current keeps only its `url` (see [GitHub code search](sources.md#github-code-search)). Only public repositories are listed |
 | `storage-unattributed.csv` | Guessed cloud-storage buckets that nothing in scope references |
 | `risk-takeover.csv` | Subdomain takeover findings, and `dangling-alias` (low): an in-scope name whose alias (CNAME) leaves the input roots and leads to no address. Nothing shows such a target can be claimed, so it is a stale record to remove, not a takeover |
 | `risk-storage.csv` | Cloud-storage findings: buckets that exist, are public or are listable |
@@ -33,6 +33,10 @@ Everything is in `<output-dir>/<engagement>/`:
 | `risk-origin-exposure.csv` | One row per hostname behind a CDN or WAF and address that may be its origin server: the `provider`, the `address`, `found_by` (`historical`, `sibling-certificate`, `sibling-title`, joined with `;`), `confirmed_by` (`title` or `status-body-certificate`) and `confirmed` (`yes` or `no`). Confirmed rows are medium and possible origins low |
 | `risk-abusive-network.csv` | One row per checked address that Spamhaus's DROP lists or ipapi.is's most-abusive lists hold: `ip`, its in-scope `hostnames`, `type` (`drop-network`, high; `drop-asn`, medium; `network`, medium; or `asn`, low, whichever is strongest), the `drop_networks` and `drop_asn` entries (Spamhaus: CIDR, SBL ID and RIR, or AS number, name, country, domain and RIR), the `networks` and `asn` entries with their score tag, abuse score, organisation and type, and the `drop_networks_updated`, `drop_asn_updated`, `networks_updated` and `asns_updated` dates of the lists (see [Abusive networks](abusive-networks.md)) |
 | `changes.csv` | What is new, returned or gone since the run started (see [What changed since the last run](#what-changed-since-the-last-run)): `change`, `kind`, `key`, `scope` and, for a finding, `severity` |
+
+An engagement recorded before nyx recorded public repositories only keeps its earlier code-search
+rows until `--redo github`. After the redo, the engagement's `.nyx` database still holds the earlier
+records, so share the output files, not the `.nyx` directory.
 
 A file is only written when it has rows, so a missing `risk-*.csv` means no findings of that kind
 (a file that later has no rows is removed). Files are sorted, except `candidates.csv`, which is
@@ -160,6 +164,12 @@ nyx recon export -e acme --current --kind hostname --kind web_service --output h
   is not current has `attrs` of `{}`. `finding` and `candidate_rank` records are produced by an
   analysis from the others: they are exported like any other record, with `analysis` naming it
   (`findings`, `candidate-rank`). An analysis is not a procedure, so you cannot `--redo` it.
+- **Code mentions.** Code mentions are exported under the kind `code_mention`, and
+  `--kind code_mention` selects them all. A `code_mention` recorded before nyx recorded public
+  repositories only is exported only while it is current and no later search has found it again; one
+  found again is one line, with the earliest `first_seen`. The first `--redo github` after the upgrade
+  drops, with no `gone` change, such a match whose repository has since gone. A repository recorded as
+  public that later turns private stays, as not current.
 - **`--current`** keeps only current records. **`--kind`** (repeatable) keeps only the kinds
   named; `nyx recon export --help` lists them, including `input` and `exclusion`. The two combine.
   A missing `-e`, an unknown kind and an `--output` whose directory does not exist exit 2, all

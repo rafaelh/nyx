@@ -53,9 +53,20 @@ func keyTurnsOn(source string, procedures []run.Procedure) string {
 func setupSources(procedures []run.Procedure) []setup.Source {
 	var out []setup.Source
 	for _, name := range keycheck.Sources() {
-		out = append(out, setup.Source{Name: name, Turns: keyTurnsOn(name, procedures)})
+		out = append(out, setup.Source{Name: name, Turns: keyTurnsOn(name, procedures), GHSignIn: fillsFromGH(name, procedures)})
 	}
 	return out
+}
+
+// fillsFromGH reports whether a procedure of the source's name uses gh's sign-in for the source's
+// blank key. The name must match: setup checks the saved skip list for the source's name.
+func fillsFromGH(source string, procedures []run.Procedure) bool {
+	for _, p := range procedures {
+		if g, ok := p.(run.GHSignIn); ok && p.Name() == source && g.GHSignInKey() == source {
+			return true
+		}
+	}
+	return false
 }
 
 // setupProcedures lists skippable procedures in registry order with their help descriptions.

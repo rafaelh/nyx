@@ -23,6 +23,9 @@ func (Secret) MarshalText() ([]byte, error) { return []byte(mask), nil }
 // Reveal returns the secret value.
 func (s Secret) Reveal() string { return string(s) }
 
+// Blank reports whether the secret is empty or only whitespace, which counts as no key.
+func (s Secret) Blank() bool { return strings.TrimSpace(string(s)) == "" }
+
 // Redactor masks configured key values in strings.
 type Redactor struct{ values []string }
 

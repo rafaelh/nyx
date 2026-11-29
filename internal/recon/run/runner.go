@@ -80,6 +80,12 @@ type Config struct {
 	// Drop supplies Spamhaus DROP, DROPv6 and ASN-DROP data for findings. Nil selects the
 	// embedded lists.
 	Drop *spamhaus.Lists
+	// KeyFrom maps a key source to where its key came from when the config file did not hold it
+	// ("github": "gh"). View.KeyFrom reads it.
+	KeyFrom map[string]string
+	// StartNotes are console-only lines the runner emits as note events straight after
+	// run_start.
+	StartNotes []string
 }
 
 // Runner coordinates procedure execution, stored state and output for an engagement.
@@ -242,6 +248,9 @@ func (r *Runner) Run(ctx context.Context) (Result, error) {
 			len(r.inputs.Roots), len(r.inputs.Orgs), len(r.inputs.ASNs), len(r.inputs.CIDRs), len(r.inputs.Exclusions)),
 		"passive": r.cfg.Passive, "authorised": r.acked,
 	})
+	for _, text := range r.cfg.StartNotes {
+		r.emit("note", map[string]any{"name": "start", "text": text})
+	}
 	r.warnUnauthorised()
 	r.warnStaleEOLData()
 	if err := r.storeScopeSettings(); err != nil {

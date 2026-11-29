@@ -48,6 +48,9 @@ type Kind struct {
 	// evidence and internal kinds have none. Entity records use their candidate or excluded
 	// placement label when applicable, otherwise their in-scope Change label.
 	Change string
+	// SupersededBy names the kind that replaces this one. A superseded kind is shown and counted
+	// only while current, and not when a record of the new kind, current or not, has its key.
+	SupersededBy string
 	// fromKey, set for Keyed kinds, returns a record's attributes with the identifying fields its
 	// key carries filled in, so the showing rule applies to a non-current record too.
 	fromKey func(store.Record) map[string]any

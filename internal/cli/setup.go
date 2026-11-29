@@ -15,6 +15,7 @@ import (
 
 	"github.com/rafaelh/nyx/internal/clierr"
 	"github.com/rafaelh/nyx/internal/config"
+	"github.com/rafaelh/nyx/internal/ghauth"
 	"github.com/rafaelh/nyx/internal/setup"
 	"github.com/rafaelh/nyx/internal/setup/configedit"
 )
@@ -95,6 +96,34 @@ type setupBackend struct {
 	*configedit.Store
 	threatKeeper        // shared client options for credential tests and threat-list updates
 	completion   string // the Settings tab's tab-completion line, from completionHint
+
+	ghToken func(context.Context, config.Env) ghauth.Result // Deps.GHToken
+	env     config.Env                                      // the environment gh is run with
+	seen    *secrets                                        // takes gh's token before GHSignIn returns
+}
+
+// GHSignIn asks gh for its github.com token, registers the token for redaction and, with test,
+// tests it with the one request a key test of github sends. The token never reaches the model.
+func (b setupBackend) GHSignIn(ctx context.Context, test bool) (setup.GHState, *setup.TestResult) {
+	got := b.ghToken(ctx, b.env)
+	switch got.State {
+	case ghauth.Missing:
+		return setup.GHState{State: setup.GHMissing}, nil
+	case ghauth.SignedOut:
+		return setup.GHState{State: setup.GHSignedOut}, nil
+	case ghauth.Failed:
+		return setup.GHState{State: setup.GHFailed, Problem: got.Problem}, nil
+	case ghauth.SignedIn:
+	}
+	token := got.Token.Reveal() // ghauth hands over only a token with no blank in it
+	b.seen.add(token)           // before any request, so nothing the request reports can show it
+	state := setup.GHState{State: setup.GHSignedIn}
+	if !test {
+		return state, nil
+	}
+	res := testKey(ctx, b.egress, "github", got.Token)
+	res.Reason = config.NewRedactor(token).Redact(res.Reason)
+	return state, &res
 }
 
 // Return only save reasons here; the editor displays the path separately.
@@ -168,7 +197,11 @@ func runSetup(ctx context.Context, inv *invocation, positional []string, o *setu
 	if d.WindowSize != nil {
 		w, h = d.WindowSize()
 	}
-	err := setup.Run(ctx, setupBackend{Store: store, threatKeeper: newThreatKeeper(d), completion: completionHint(d.Env)}, setup.Options{
+	backend := setupBackend{
+		Store: store, threatKeeper: newThreatKeeper(d), completion: completionHint(d.Env),
+		ghToken: d.GHToken, env: d.Env, seen: seen,
+	}
+	err := setup.Run(ctx, backend, setup.Options{
 		In: d.Stdin, Out: inv.rawOut, Env: d.Env, Depth: inv.st.out.Depth, Width: w, Height: h,
 		Now:      func() time.Time { return d.Clock().In(d.Location) },
 		OnSecret: func(v string) { seen.add(v) },

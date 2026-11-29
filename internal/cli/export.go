@@ -80,14 +80,30 @@ func exportKindsLine() string {
 	return "Kinds accepted by --kind: " + strings.Join(exportKinds(), ", ")
 }
 
-// exportKinds are the names --kind accepts: every record kind, then the two
-// kinds of line that are not records.
+// exportKinds are the names --kind accepts: every record kind but the ones that replace another
+// (those are exported under the older kind's name), then the two kinds of line that are not
+// records.
 func exportKinds() []string {
+	replacing := replacingKinds()
 	var names []string
 	for _, k := range kinds.All() {
-		names = append(names, k.Name)
+		if !replacing[k.Name] {
+			names = append(names, k.Name)
+		}
 	}
 	return append(names, exportInput, exportExclusion)
+}
+
+// replacingKinds are the names of the kinds that replace another kind. Export writes their records
+// under the replaced kind's name, so that the names it writes stay stable.
+func replacingKinds() map[string]bool {
+	out := map[string]bool{}
+	for _, k := range kinds.All() {
+		if k.SupersededBy != "" {
+			out[k.SupersededBy] = true
+		}
+	}
+	return out
 }
 
 // exportLine defines ordered export fields. Procedures lists the procedures observing the record
@@ -232,8 +248,9 @@ func (x *exporter) inputs(rows []store.Input) error {
 // records exports selected kinds in kind/key order with snapshot-derived scope classification.
 func (x *exporter) records(r store.Reader, rows []store.Input) error {
 	var wanted []kinds.Kind
+	replacing := replacingKinds()
 	for _, k := range kinds.All() {
-		if x.want(k.Name) {
+		if x.want(k.Name) && !replacing[k.Name] {
 			wanted = append(wanted, k)
 		}
 	}
@@ -251,6 +268,14 @@ func (x *exporter) records(r store.Reader, rows []store.Input) error {
 			return err
 		}
 		delete(src.all, k.Name) // the scope is built, so nothing reads them again
+		if k.SupersededBy != "" {
+			replacement, err := src.records(k.SupersededBy)
+			if err != nil {
+				return err
+			}
+			delete(src.all, k.SupersededBy)
+			recs = kinds.MergeSuperseded(recs, replacement)
+		}
 		if err := x.kind(k, recs, built.Vis); err != nil {
 			return err
 		}
@@ -260,11 +285,11 @@ func (x *exporter) records(r store.Reader, rows []store.Input) error {
 
 // kind encodes the records of one kind, skipping any not current under --current.
 func (x *exporter) kind(k kinds.Kind, recs []store.Record, vis *kinds.Visibility) error {
-	h, _ := kinds.Lookup(k.Name)
 	for _, rec := range recs {
 		if x.o.current && !rec.Current {
 			continue
 		}
+		h, _ := kinds.Lookup(rec.Kind) // a merged record says which kind it came from
 		l := exportLine{
 			Kind: k.Name, Key: cleanText(rec.Key, x.red), Attrs: cleanAttrs(rec.Attrs, x.red),
 			Current: rec.Current, FirstSeen: rec.FirstSeen, LastSeen: rec.LastSeen,

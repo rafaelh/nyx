@@ -6,10 +6,13 @@
   `~/.config/nyx/config.yaml`. Use `--config <file>` to choose another. Unknown keys are
   rejected. `key_tests` is nyx setup's record of key tests (see [Setup](#setup)), which every other
   command accepts and ignores. `nyx setup` edits keys and the common settings for you (see [Setup](#setup)).
-- **The file is the only source.** No setting or key is read from the environment: `NYX_*`
+- **The file is the only source.** No setting or key is read from the environment, except that the
+  token nyx borrows from gh may be gh's own `GH_TOKEN` or `GITHUB_TOKEN`: `NYX_*`
   variables and `NVD_API_KEY` are ignored, and no command loads a `.env` file. The environment is
   read only to find the config file and expand a leading `~` in a path (`XDG_CONFIG_HOME`, `HOME`),
-  and for the terminal (`TERM`, `COLORTERM`, `NO_COLOR`, `COLUMNS`).
+  for the terminal (`TERM`, `COLORTERM`, `NO_COLOR`, `COLUMNS`), and for `PATH`, to find gh. gh,
+  when nyx runs it, reads its own environment variables, such as `GH_TOKEN`, `GITHUB_TOKEN` and
+  `GH_CONFIG_DIR`.
 - **Precedence:** flags override the file.
 - **API keys:** set only as `keys.<source>` in the file. There are no key flags, so keys never
   appear in shell history or process lists. Keys are redacted from all output and files.
@@ -29,8 +32,10 @@
   repeats the procedure's jobs, and reaching one is a warning). Chaos answers with the
   whole list in one page, so its cap is not reached. `certspotter` takes an
   optional key: it runs without one, and sends `keys.certspotter` when it is set. `keys.github` is a
-  GitHub personal access token for the `github` procedure (see [GitHub code search](sources.md#github-code-search)),
-  which reads up to `github.max_results` results per root (`--github-max-results`, default 500, from
+  GitHub personal access token for the `github` procedure (see [GitHub code search](sources.md#github-code-search)).
+  When `keys.github` is empty, the `github` procedure uses the token of the gh CLI's sign-in to github.com instead.
+  It reads
+  up to `github.max_results` results per root (`--github-max-results`, default 500, from
   1 to 1000; changing it repeats the procedure's jobs). A 401, or a 403 or 429 whose rate limit does not
   lift within 60 seconds, stops that procedure for the run. The other sources need no key.
 - **Reverse IP.** `keys.securitytrails` also adds SecurityTrails to the `reverseip` procedure (see
@@ -163,7 +168,7 @@ the bottom of the screen lists the keys each tab offers.
   failed, 1 when both failed, and 130, 143 or 129 on a signal; with `--json` it writes one envelope
   on exit 0 or 7. The details are on [Abusive networks](abusive-networks.md#updating-the-threat-data).
 - **What it ignores.** The environment: what setup shows and saves is what nyx reads, as no setting
-  or key comes from anywhere else.
+  or key comes from anywhere else, apart from gh's sign-in, which the Keys tab shows.
 - **Exit codes.** For the editor, 0 after a save, a discard or no change. It exits 2, before drawing anything, when
   there is no `--config` and no default path (neither `XDG_CONFIG_HOME` nor `HOME` is set), when it
   is given an argument, when stdin or stdout is not a terminal (error code `INVALID_INPUT`, with the

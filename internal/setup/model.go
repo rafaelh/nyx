@@ -62,7 +62,27 @@ type keyRow struct {
 	cancel context.CancelFunc // set while a test runs
 	result *TestResult
 	record *KeyRecord // the file's record of orig
+	// gh is the gh sign-in's state on a row whose key it fills. It is kept apart from the key,
+	// its test result and its record, so changed, edits and the saved records never see it.
+	gh ghInfo
 }
+
+// ghInfo is what setup knows of gh's sign-in for one key row. It holds no token.
+type ghInfo struct {
+	cancel context.CancelFunc // set while a check runs
+	state  *GHState           // the last answer
+	token  *TestResult        // the result of the last test of gh's token
+}
+
+// running reports whether a check of gh's sign-in is running.
+func (g ghInfo) running() bool { return g.cancel != nil }
+
+// usesGH reports whether the row shows the gh sign-in: its source is filled by it and the value on
+// screen is blank.
+func (r *keyRow) usesGH() bool { return r.src.GHSignIn && r.cur.Blank() }
+
+// ghSkipped reports whether the row's procedure is in the saved skip list, so gh is not used.
+func (m *model) ghSkipped(r *keyRow) bool { return slices.Contains(m.skip.origOn, r.src.Name) }
 
 // changed detects unsaved key edits, problem fixes and test results missing from the file.
 func (r *keyRow) changed() bool { return r.keyChanged() || r.tested() }
@@ -291,7 +311,7 @@ func newModel(ctx context.Context, b Backend, o Options) (*model, error) {
 
 // secret registers keys with both caller and model redactors.
 func (m *model) secret(v config.Secret) {
-	if strings.TrimSpace(v.Reveal()) == "" {
+	if v.Blank() {
 		return
 	}
 	if !slices.Contains(m.seen, v) {
@@ -336,7 +356,7 @@ func (m *model) load(snap Snapshot, keep bool) {
 		row.gen = m.genSeq
 		if prev := findKey(old, src.Name); prev != nil {
 			if keep && prev.cur == row.cur {
-				row.gen, row.cancel = prev.gen, prev.cancel
+				row.gen, row.cancel, row.gh = prev.gen, prev.cancel, prev.gh
 				if !prev.tested() {
 					// The saved file record now represents this session's
 					// result.
@@ -376,7 +396,10 @@ func (r *keyRow) abandon() {
 	if r.cancel != nil {
 		r.cancel()
 	}
-	r.cancel, r.result = nil, nil
+	if r.gh.cancel != nil {
+		r.gh.cancel()
+	}
+	r.cancel, r.result, r.gh = nil, nil, ghInfo{}
 }
 
 // changes counts unsaved fields, treating the entire skip list as one.
@@ -513,6 +536,8 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 		m.onPaste(msg.Content)
 	case testDone:
 		m.onTestDone(msg)
+	case ghDone:
+		m.onGHDone(msg)
 	case threatDone:
 		m.onThreatDone(msg)
 	}
@@ -566,7 +591,7 @@ func (m *model) browseKey(s string) tea.Cmd {
 			return m.startUpdate()
 		}
 	case "x", "delete":
-		m.clearRow()
+		return m.clearRow()
 	}
 	return nil
 }
@@ -617,11 +642,11 @@ func (m *model) activate() {
 }
 
 // clearRow is x or delete on the selected row.
-func (m *model) clearRow() {
+func (m *model) clearRow() tea.Cmd {
 	i := m.sel[m.tab]
 	switch m.tab {
 	case tabKeys:
-		m.setKey(m.keys[i], "")
+		return m.setKey(m.keys[i], "")
 	case tabSettings:
 		r := m.sets[i]
 		r.text, r.set, r.problem = "", false, ""
@@ -629,6 +654,7 @@ func (m *model) clearRow() {
 		m.clearSkip(i)
 	case tabThreat, tabCount:
 	}
+	return nil
 }
 
 // clearSkip removes one invalid entry, clears a list conflict or disables a procedure.
@@ -647,14 +673,17 @@ func (m *model) clearSkip(i int) {
 	m.move(0)
 }
 
-// setKey cancels tests and discards results when their key changes.
-func (m *model) setKey(r *keyRow, v config.Secret) {
-	if v != r.cur {
-		r.abandon()
-		m.genSeq++
-		r.gen = m.genSeq
+// setKey cancels tests and discards results when their key changes. It returns the check of gh's
+// sign-in that a change to a blank value starts.
+func (m *model) setKey(r *keyRow, v config.Secret) tea.Cmd {
+	r.problem = ""
+	if v == r.cur {
+		return nil
 	}
-	r.cur, r.problem = v, ""
+	r.abandon()
+	m.genSeq++
+	r.gen, r.cur = m.genSeq, v
+	return m.checkGH()
 }
 
 // typedText separates entered text from editing commands.
@@ -678,7 +707,7 @@ func (m *model) editKey(k tea.KeyPressMsg) tea.Cmd {
 	}
 	switch name := k.String(); name {
 	case "enter":
-		m.accept()
+		return m.accept()
 	case "esc":
 		m.endEdit()
 	case "ctrl+c":
@@ -711,7 +740,7 @@ func (m *model) typed() {
 	}
 	v := config.Secret(m.ed.f.text())
 	m.typing = v
-	if len([]rune(v.Reveal())) >= minTyped && strings.TrimSpace(v.Reveal()) != "" && m.o.OnSecret != nil {
+	if len([]rune(v.Reveal())) >= minTyped && !v.Blank() && m.o.OnSecret != nil {
 		m.o.OnSecret(v.Reveal())
 	}
 }
@@ -726,29 +755,30 @@ func (m *model) endEdit() {
 }
 
 // accept is enter in a field.
-func (m *model) accept() {
+func (m *model) accept() tea.Cmd {
 	raw := strings.TrimSpace(m.ed.f.text())
 	i := m.ed.row
 	if m.ed.tab == tabKeys {
 		v := config.Secret(raw)
 		m.secret(v)
-		m.setKey(m.keys[i], v)
+		cmd := m.setKey(m.keys[i], v)
 		m.endEdit()
-		return
+		return cmd
 	}
 	r := m.sets[i]
 	if raw == "" {
 		r.text, r.set, r.problem = "", false, ""
 		m.endEdit()
-		return
+		return nil
 	}
 	val, err := m.b.Check(r.key, raw)
 	if err != nil {
 		m.say(roleBad, err.Error())
-		return
+		return nil
 	}
 	r.text, r.set, r.problem = val, true, ""
 	m.endEdit()
+	return nil
 }
 
 // startTest starts a test of the selected key.
@@ -757,7 +787,9 @@ func (m *model) startTest() tea.Cmd {
 	switch {
 	case r.testing():
 		return nil
-	case r.cur == "":
+	case r.usesGH():
+		return m.testGH(r)
+	case r.cur.Blank():
 		m.say(roleCaution, "There is no key to test: enter one first")
 		return nil
 	}
@@ -771,6 +803,69 @@ func (m *model) startTest() tea.Cmd {
 			res = TestResult{Status: TestUnknown, Reason: "timed out"}
 		}
 		return testDone{source: name, gen: gen, res: res}
+	}
+}
+
+// checkGH starts a check of gh's sign-in for each row that shows it and has neither an answer nor
+// a check running: as setup opens, when a row becomes blank and after a reload or save.
+func (m *model) checkGH() tea.Cmd {
+	var cmds []tea.Cmd
+	for _, r := range m.keys {
+		if r.usesGH() && !m.ghSkipped(r) && !r.gh.running() && r.gh.state == nil {
+			cmds = append(cmds, m.askGH(r, false))
+		}
+	}
+	return tea.Batch(cmds...)
+}
+
+// testGH is t on a row that shows gh's sign-in: it asks gh again and tests its token. A skipped
+// procedure runs no gh and sends nothing.
+func (m *model) testGH(r *keyRow) tea.Cmd {
+	switch {
+	case m.ghSkipped(r):
+		m.say(roleCaution, ghSkippedText(r))
+		return nil
+	case r.gh.running():
+		return nil
+	}
+	return m.askGH(r, true)
+}
+
+// askGH starts one call of the backend's GHSignIn for r.
+func (m *model) askGH(r *keyRow, test bool) tea.Cmd {
+	ctx, cancel := context.WithTimeout(m.base, m.timeout)
+	r.gh.cancel, r.gh.token = cancel, nil
+	name, gen, b := r.src.Name, r.gen, m.b
+	return func() tea.Msg { // root.Update makes it safe
+		defer cancel()
+		state, res := b.GHSignIn(ctx, test)
+		if test && state.State == GHSignedIn && errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			res = &TestResult{Status: TestUnknown, Reason: "timed out"}
+		}
+		return ghDone{source: name, gen: gen, state: state, res: res}
+	}
+}
+
+// ghDone is the end of a call of GHSignIn.
+type ghDone struct {
+	source string
+	gen    int
+	state  GHState
+	res    *TestResult
+}
+
+func (m *model) onGHDone(d ghDone) {
+	r := findKey(m.keys, d.source)
+	if r == nil || r.gen != d.gen {
+		return
+	}
+	state := d.state
+	state.Problem = m.text(state.Problem)
+	r.gh.cancel, r.gh.state, r.gh.token = nil, &state, nil
+	if d.res != nil {
+		res := *d.res
+		res.Reason = m.text(res.Reason)
+		r.gh.token = &res
 	}
 }
 
@@ -886,6 +981,7 @@ func (m *model) saved(snap Snapshot, err error, thenQuit bool) tea.Cmd {
 			return m.quit()
 		}
 		m.say(roleGood, "Saved "+m.info.Path)
+		return m.checkGH()
 	case errors.Is(err, ErrConflict):
 		m.dlg = dialogState{thenQuit: thenQuit}
 		m.mode = modeConflict
@@ -899,7 +995,7 @@ func (m *model) saved(snap Snapshot, err error, thenQuit bool) tea.Cmd {
 func (m *model) conflictKey(k tea.KeyPressMsg) tea.Cmd {
 	switch k.String() {
 	case "r":
-		m.reload()
+		return m.reload()
 	case "o":
 		snap, err := m.b.Overwrite(m.edits())
 		return m.saved(snap, err, m.dlg.thenQuit)
@@ -910,7 +1006,7 @@ func (m *model) conflictKey(k tea.KeyPressMsg) tea.Cmd {
 }
 
 // reload discards edits only after successfully reading a valid file.
-func (m *model) reload() {
+func (m *model) reload() tea.Cmd {
 	snap, err := m.b.Open()
 	var fe *FileError
 	switch {
@@ -921,5 +1017,7 @@ func (m *model) reload() {
 	default:
 		m.load(snap, false)
 		m.say(roleGood, "Reloaded "+m.info.Path)
+		return m.checkGH()
 	}
+	return nil
 }

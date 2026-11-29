@@ -47,7 +47,7 @@
   `--authorized` is the one alias.
 - **Prompts and stdin.** Only `nyx setup` asks anything, in its full-screen editor, and the editor
   needs a terminal for stdin and stdout (`nyx setup --update-threat-data` asks nothing). No command loads a `.env` file or reads a setting or key from the
-  environment (see [Configuration](configuration.md#configuration)). Otherwise only `nyx cve` and `nyx ip`, given a lone `-`, read stdin.
+  environment, apart from the token gh hands over to the `github` procedure (see [Configuration](configuration.md#configuration)). Otherwise only `nyx cve` and `nyx ip`, given a lone `-`, read stdin.
 - **Version.** `nyx --version` prints the version; every HTTP request nyx makes carries
   `nyx/<version>` (`nyx/devel` for a build with no version) as its User-Agent.
 

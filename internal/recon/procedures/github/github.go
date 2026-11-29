@@ -3,6 +3,7 @@
 package github
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -55,9 +56,18 @@ func (*Procedure) Name() string         { return "github" }
 func (*Procedure) Contact() run.Contact { return run.ThirdParty }
 func (*Procedure) Sources() []string    { return []string{"api.github.com"} }
 
-// Configured needs keys.github, a personal access token: GitHub's code search
-// does not answer unauthenticated requests.
-func (*Procedure) Configured(e run.Env) (bool, string) { return httpsrc.Configured(e, "github", true) }
+// Configured needs a key for github, which is keys.github or, when that is blank, the token the
+// gh sign-in supplies: GitHub's code search does not answer unauthenticated requests. A key of
+// only whitespace is no key.
+func (*Procedure) Configured(e run.Env) (bool, string) {
+	if k, ok := e.Key("github"); !ok || k.Blank() {
+		return false, run.ReasonNoKey
+	}
+	return true, ""
+}
+
+// GHSignInKey names the key source the gh sign-in can fill when keys.github is blank.
+func (*Procedure) GHSignInKey() string { return "github" }
 
 // Evidence is the root searched. The item leaves out the cap, so changing
 // github.max_results does not count a name twice.
@@ -67,20 +77,24 @@ func (*Procedure) Evidence(jobKey string) (source, item string) {
 }
 
 // input carries scope and roots so Run can extract in-scope subdomains while excluding root
-// names themselves.
+// names themselves. keyFrom says where the key came from when the config file did not hold it
+// ("gh"), which Run has no other way to learn.
 type input struct {
-	root  string
-	max   int
-	roots []string
-	sc    *scope.Scope
+	root    string
+	max     int
+	roots   []string
+	sc      *scope.Scope
+	keyFrom string
 }
 
 // Jobs yields one job per in-scope input root, keyed "<root>|max=<n>".
 func (*Procedure) Jobs(ctx context.Context, v run.View) iter.Seq2[run.Job, error] {
 	limit := v.Settings().GitHub.MaxResults
 	roots := v.InScopeRoots()
+	keyFrom := v.KeyFrom("github")
 	return run.JobsOf(roots, func(r string) run.Job {
-		return run.Job{Key: fmt.Sprintf("%s|max=%d", r, limit), Input: input{root: r, max: limit, roots: roots, sc: v.Scope()}}
+		return run.Job{Key: fmt.Sprintf("%s|max=%d", r, limit),
+			Input: input{root: r, max: limit, roots: roots, sc: v.Scope(), keyFrom: keyFrom}}
 	})
 }
 
@@ -97,34 +111,44 @@ type match struct {
 	HTMLURL    string `json:"html_url"`
 	Repository struct {
 		FullName string `json:"full_name"`
+		// Private is nil when GitHub did not report it, which is not public.
+		Private *bool `json:"private"`
 	} `json:"repository"`
 	TextMatches []struct {
 		Fragment string `json:"fragment"`
 	} `json:"text_matches"`
 }
 
-// Run reads the root's result pages until the cap, the total, an empty page or
-// the last page GitHub serves.
+// Run reads the root's result pages until the cap of public matches, the total, an empty page or
+// the last page GitHub serves. Only a match in a repository GitHub reports as public is recorded:
+// any other is dropped, with its hostnames, and does not count towards the cap.
 func (s *Procedure) Run(ctx context.Context, c run.Job, e egress.Clients) ([]run.Observation, error) {
 	in := c.Input.(input)
 	var obs []run.Observation
 	seen := map[string]bool{}  // match URLs
 	named := map[string]bool{} // hostnames already observed
-	for read, page := 0, 1; read < in.max && page <= lastPage; page++ {
-		res, err := search(ctx, e, in.root, page, min(perPage, in.max))
+	recorded, items := 0, 0    // public matches kept, and every item read
+	for page := 1; recorded < in.max && page <= lastPage; page++ {
+		res, err := search(ctx, e, in.root, page, in.keyFrom)
 		if err != nil {
 			return nil, fmt.Errorf("github %s: %w", in.root, err)
 		}
-		items := res.Items[:min(len(res.Items), in.max-read)]
-		if len(items) == 0 {
+		if len(res.Items) == 0 {
 			break
 		}
-		read += len(items)
-		for _, it := range items {
-			u := sanitize.Text(it.HTMLURL)
-			if seen[u] {
+		items += len(res.Items)
+		for _, it := range res.Items {
+			if recorded >= in.max {
+				break
+			}
+			if p := it.Repository.Private; p == nil || *p {
 				continue
 			}
+			u := sanitize.Text(it.HTMLURL)
+			if seen[u] {
+				continue // a repeat of a match already recorded is not recorded again, nor counted
+			}
+			recorded++
 			names := in.hostnames(it)
 			if u != "" { // a match without a URL has no row, but its names are still names
 				seen[u] = true
@@ -140,7 +164,7 @@ func (s *Procedure) Run(ctx context.Context, c run.Job, e egress.Clients) ([]run
 				}
 			}
 		}
-		if read >= res.Total {
+		if items >= res.Total {
 			break
 		}
 	}
@@ -148,10 +172,11 @@ func (s *Procedure) Run(ctx context.Context, c run.Job, e egress.Clients) ([]run
 }
 
 // search retries the same page for rate limits lifting within maxWait. A 401 or unhandled
-// 403/429 aborts the procedure. Other statuses, truncation and invalid responses remain retryable
-// job failures.
-func search(ctx context.Context, e egress.Clients, root string, page, per int) (searchResult, error) {
-	q := url.Values{"q": {`"` + root + `"`}, "per_page": {strconv.Itoa(per)}, "page": {strconv.Itoa(page)}}
+// 403/429 aborts the procedure, and a 401 or a refusal that is no rate limit says so when the
+// token came from gh. Other statuses, truncation and invalid responses remain retryable job
+// failures.
+func search(ctx context.Context, e egress.Clients, root string, page int, keyFrom string) (searchResult, error) {
+	q := url.Values{"q": {`"` + root + `"`}, "per_page": {strconv.Itoa(perPage)}, "page": {strconv.Itoa(page)}}
 	req := egress.ThirdPartyRequest{
 		Method: "GET", URL: "https://api.github.com/search/code?" + q.Encode(),
 		KeySource: "github", KeyHeader: "Authorization", KeyPrefix: "Bearer ",
@@ -164,9 +189,13 @@ func search(ctx context.Context, e egress.Clients, root string, page, per int) (
 		}
 		switch {
 		case resp.Status == 401:
+			warnRefusedGH(ctx, keyFrom, resp.Status)
 			return searchResult{}, fmt.Errorf("HTTP 401 (key rejected): %w", run.ErrKeyRejected)
 		case resp.Status == 403 || resp.Status == 429:
 			wait, ok := resetWait(resp, time.Now())
+			if !ok && !bytes.Contains(bytes.ToLower(resp.Body), []byte("rate limit")) {
+				warnRefusedGH(ctx, keyFrom, resp.Status) // a refusal, not a rate limit
+			}
 			if !ok || wait > maxWait || waits == maxWaits {
 				return searchResult{}, fmt.Errorf("HTTP %d (key rejected, or rate limit not lifting within %v): %w", resp.Status, maxWait, run.ErrAbortProcedure)
 			}
@@ -184,6 +213,14 @@ func search(ctx context.Context, e egress.Clients, root string, page, per int) (
 			return searchResult{}, errors.New("unreadable response")
 		}
 		return res, nil
+	}
+}
+
+// warnRefusedGH says that GitHub refused a token that came from gh. A key from the config file
+// has no such advice.
+func warnRefusedGH(ctx context.Context, keyFrom string, status int) {
+	if keyFrom == run.KeyFromGH {
+		run.Warnf(ctx, "github: GitHub refused the token from gh (HTTP %d); run gh auth login", status)
 	}
 }
 

@@ -218,8 +218,18 @@ func TestTree_RootHelpIsTheWholeReference(t *testing.T) {
 	for _, s := range h.procedures {
 		wants = append(wants, s.Name())
 	}
+	// A kind that supersedes another is exported under the older kind's name, so the help does not
+	// list it.
+	superseding := map[string]bool{}
 	for _, k := range kinds.All() {
-		wants = append(wants, k.Name)
+		if k.SupersededBy != "" {
+			superseding[k.SupersededBy] = true
+		}
+	}
+	for _, k := range kinds.All() {
+		if !superseding[k.Name] {
+			wants = append(wants, k.Name)
+		}
 	}
 	for _, want := range append(wants, "input", "exclusion") {
 		if !strings.Contains(help, want) {

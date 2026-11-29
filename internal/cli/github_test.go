@@ -12,6 +12,9 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/rafaelh/nyx/internal/config"
+	"github.com/rafaelh/nyx/internal/ghauth"
 )
 
 // GitHub tests run the real procedure against a loopback search endpoint with realistic text-match
@@ -20,47 +23,44 @@ import (
 const githubKey = "gh-token-SECRET-0017"
 
 // ghFile is one search result: a file in a repository that mentions the root.
-// An empty url is ghURL(repo, path).
+// An empty url is ghURL(repo, path). The repository is public unless private is set; repository,
+// when set, is the raw JSON of the result's repository object instead, and ghNoRepository leaves
+// the key out.
 type ghFile struct {
 	repo, path, url string
 	fragments       []string
+	private         bool
+	repository      string
 }
+
+// ghNoRepository is a ghFile.repository that leaves the repository key out of the result.
+const ghNoRepository = "-"
 
 func ghURL(repo, path string) string { return "https://github.com/" + repo + "/blob/main/" + path }
 
 // ghPage is the JSON GitHub answers a code search page with.
 func ghPage(total int, files []ghFile) []byte {
-	type textMatch struct {
-		Fragment string `json:"fragment"`
-		Matches  []any  `json:"matches"`
-	}
-	type item struct {
-		Name       string `json:"name"`
-		Path       string `json:"path"`
-		HTMLURL    string `json:"html_url"`
-		Repository struct {
-			FullName string `json:"full_name"`
-		} `json:"repository"`
-		TextMatches []textMatch `json:"text_matches"`
-	}
-	out := struct {
-		Total      int    `json:"total_count"`
-		Incomplete bool   `json:"incomplete_results"`
-		Items      []item `json:"items"`
-	}{Total: total, Items: []item{}}
+	items := []map[string]any{}
 	for _, f := range files {
-		var it item
-		it.Name = f.path[strings.LastIndex(f.path, "/")+1:]
-		it.Path, it.HTMLURL, it.Repository.FullName = f.path, f.url, f.repo
-		if it.HTMLURL == "" {
-			it.HTMLURL = ghURL(f.repo, f.path)
+		u := f.url
+		if u == "" {
+			u = ghURL(f.repo, f.path)
 		}
+		matches := []map[string]any{}
 		for _, fr := range f.fragments {
-			it.TextMatches = append(it.TextMatches, textMatch{Fragment: fr, Matches: []any{}})
+			matches = append(matches, map[string]any{"fragment": fr, "matches": []any{}})
 		}
-		out.Items = append(out.Items, it)
+		it := map[string]any{"name": f.path[strings.LastIndex(f.path, "/")+1:], "path": f.path, "html_url": u, "text_matches": matches}
+		switch f.repository {
+		case "":
+			it["repository"] = map[string]any{"full_name": f.repo, "private": f.private}
+		case ghNoRepository:
+		default:
+			it["repository"] = json.RawMessage(f.repository)
+		}
+		items = append(items, it)
 	}
-	b, _ := json.Marshal(out)
+	b, _ := json.Marshal(map[string]any{"total_count": total, "incomplete_results": false, "items": items})
 	return b
 }
 
@@ -74,10 +74,12 @@ type ghFake struct {
 	// current request.
 	before func(rw http.ResponseWriter, root string, page, n int) bool
 	seen   map[string]int
+	// token is the one bearer token the fake accepts.
+	token string
 }
 
 func newGH(files map[string][]ghFile) *ghFake {
-	return &ghFake{files: files, total: map[string]int{}, seen: map[string]int{}}
+	return &ghFake{files: files, total: map[string]int{}, seen: map[string]int{}, token: githubKey}
 }
 
 func (g *ghFake) set(root string, files []ghFile) {
@@ -87,14 +89,18 @@ func (g *ghFake) set(root string, files []ghFile) {
 }
 
 func (g *ghFake) serve(rw http.ResponseWriter, r *http.Request) {
-	if r.URL.Path != "/search/code" || r.Method != http.MethodGet || r.Header.Get("Authorization") != "Bearer "+githubKey {
+	g.mu.Lock()
+	token := g.token
+	g.mu.Unlock()
+	if r.URL.Path != "/search/code" || r.Method != http.MethodGet || r.Header.Get("Authorization") != "Bearer "+token {
 		http.Error(rw, "bad credentials", http.StatusUnauthorized)
 		return
 	}
 	q := r.URL.Query()
 	root := strings.Trim(q.Get("q"), `"`)
 	page, _ := strconv.Atoi(q.Get("page"))
-	per, _ := strconv.Atoi(q.Get("per_page"))
+	// Pages hold 100 results, as GitHub's do for the per_page=100 nyx always asks for.
+	const per = 100
 	g.mu.Lock()
 	g.seen[root+"|"+strconv.Itoa(page)]++
 	n := g.seen[root+"|"+strconv.Itoa(page)]
@@ -502,6 +508,11 @@ func TestGitHub_MentionsAreShownWhileTheRootIsInScope(t *testing.T) {
 // ghRefuse injects one root/page refusal before normal serving and can trigger a callback
 // afterwards.
 func ghRefuse(g *ghFake, root string, page, status int, hdr map[string]string, then func()) {
+	ghRefuseWith(g, root, page, status, hdr, `{"message":"rate limit"}`, then)
+}
+
+// ghRefuseWith is ghRefuse with the refusal's body.
+func ghRefuseWith(g *ghFake, root string, page, status int, hdr map[string]string, body string, then func()) {
 	g.before = func(rw http.ResponseWriter, r string, p, n int) bool {
 		if (root != "" && r != root) || p != page || n > 1 {
 			return false
@@ -509,7 +520,7 @@ func ghRefuse(g *ghFake, root string, page, status int, hdr map[string]string, t
 		for k, v := range hdr {
 			rw.Header().Set(k, v)
 		}
-		http.Error(rw, `{"message":"rate limit"}`, status)
+		http.Error(rw, body, status)
 		if then != nil {
 			then()
 		}
@@ -758,5 +769,296 @@ func TestGitHub_DocsStateWhatIsAndIsNotRecorded(t *testing.T) {
 	i := strings.Index(docs, "Everything else comes from third parties:")
 	if i < 0 || !strings.Contains(docs[i:min(len(docs), i+900)], "GitHub") {
 		t.Error("the list of third parties in the passive boundary does not name GitHub")
+	}
+}
+
+// --- the gh sign-in's token (B5) ---
+
+// ghBorrowedToken is the token the fake gh hands over.
+const ghBorrowedToken = "gho_FROM-GH-SIGNIN-0042"
+
+// ghSignedInWorld is a world with keys.github blank and gh signed in to github.com, and
+// api.github.com served by g, which accepts only gh's token.
+func ghSignedInWorld(t *testing.T, g *ghFake) *world {
+	t.Helper()
+	w := newWorld(t)
+	w.h.useGH(ghauth.Result{State: ghauth.SignedIn, Token: config.Secret(ghBorrowedToken)})
+	g.token = ghBorrowedToken
+	w.handle("api.github.com", g.serve)
+	return w
+}
+
+// ghThreeRoots is a fake GitHub with one match under each of three roots.
+func ghThreeRoots() *ghFake {
+	return newGH(map[string][]ghFile{"example.com": ghMany("example.com", 1), "example.net": ghMany("example.net", 1), "example.org": ghMany("example.org", 1)})
+}
+
+var ghThreeRootArgs = []string{"--passive", "--concurrency", "1", "example.com", "example.net", "example.org"}
+
+// ghFromGHWarning is the warning a refusal of gh's token gives.
+func ghFromGHWarning(status int) string {
+	return fmt.Sprintf("github: GitHub refused the token from gh (HTTP %d); run gh auth login", status)
+}
+
+// ghGenericAbort is the start of the runner's warning for a procedure that stopped.
+const ghGenericAbort = "github: quota spent or key rejected"
+
+func indexContaining(list []string, s string) int {
+	return slices.IndexFunc(list, func(m string) bool { return strings.Contains(m, s) })
+}
+
+// A refusal of gh's token stops the procedure for the run, and a warning that the token came from
+// gh, followed by the generic one, is in the console and in meta.warnings.
+func TestGitHub_GHTokenRefused(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		status int
+		hdr    map[string]string
+		body   string
+	}{
+		"401":                        {401, nil, `{"message":"Bad credentials"}`},
+		"403 without a rate limit":   {403, nil, `{"message":"Resource not accessible by integration"}`},
+		"429 without a rate limit":   {429, nil, `{"message":"Too many requests"}`},
+		"403 with quota left, plain": {403, map[string]string{"X-RateLimit-Remaining": "4"}, `{"message":"Forbidden"}`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			g := ghThreeRoots()
+			ghRefuseWith(g, "example.net", 1, tc.status, tc.hdr, tc.body, nil)
+			w := ghSignedInWorld(t, g)
+			w.h.partial(w.run(ghThreeRootArgs...), true)
+			if got := ghAsked(w); !slices.Equal(got, []string{"example.com#1", "example.net#1"}) {
+				t.Errorf("asked = %v: the procedure stops after the refusal", got)
+			}
+			warns := w.h.envelope().Meta.Warnings
+			gh, generic := indexContaining(warns, ghFromGHWarning(tc.status)), indexContaining(warns, ghGenericAbort)
+			if gh < 0 || generic < 0 || gh > generic {
+				t.Errorf("meta.warnings = %q, want %q followed by the generic warning", warns, ghFromGHWarning(tc.status))
+			}
+			if hits := w.anywhere(eng, ghBorrowedToken); len(hits) > 0 {
+				t.Errorf("gh's token written to %v", hits)
+			}
+
+			// The console says the same.
+			g2 := ghThreeRoots()
+			ghRefuseWith(g2, "example.net", 1, tc.status, tc.hdr, tc.body, nil)
+			c := ghSignedInWorld(t, g2)
+			c.h.exec(append([]string{"--rate-per-source", "1000", "--rate-dns", "100000"}, ghThreeRootArgs...)...)
+			if msgs := c.h.logMsgs("WARN"); indexContaining(msgs, ghFromGHWarning(tc.status)) < 0 {
+				t.Errorf("console warnings = %q, want %q", msgs, ghFromGHWarning(tc.status))
+			}
+		})
+	}
+}
+
+// Rate limits that stop the procedure, and a PAT's refusal, say nothing about gh.
+func TestGitHub_NoGHTextForRateLimitsOrAPAT(t *testing.T) {
+	t.Parallel()
+	far := func() string { return strconv.FormatInt(time.Now().Add(time.Hour).Unix(), 10) }
+	for name, tc := range map[string]struct {
+		pat    bool
+		status int
+		hdr    func() map[string]string
+		body   string
+	}{
+		"secondary rate limit without headers": {false, 403, func() map[string]string { return nil }, `{"message":"You have exceeded a secondary rate limit. Please wait a few minutes."}`},
+		"reset more than 60s away": {false, 403, func() map[string]string {
+			return map[string]string{"X-RateLimit-Remaining": "0", "X-RateLimit-Reset": far()}
+		}, `{"message":"Forbidden"}`},
+		"a PAT's 401": {true, 401, func() map[string]string { return nil }, `{"message":"Bad credentials"}`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			g := ghThreeRoots()
+			ghRefuseWith(g, "example.net", 1, tc.status, tc.hdr(), tc.body, nil)
+			var w *world
+			if tc.pat {
+				w = ghWorld(t, g)
+			} else {
+				w = ghSignedInWorld(t, g)
+			}
+			w.h.partial(w.run(ghThreeRootArgs...), true)
+			if got := ghAsked(w); !slices.Equal(got, []string{"example.com#1", "example.net#1"}) {
+				t.Errorf("asked = %v: the procedure stops", got)
+			}
+			warns := w.h.envelope().Meta.Warnings
+			if i := indexContaining(warns, "from gh"); i >= 0 {
+				t.Errorf("warning %q names gh", warns[i])
+			}
+			if indexContaining(warns, ghGenericAbort) < 0 {
+				t.Errorf("meta.warnings = %q, want the generic warning", warns)
+			}
+		})
+	}
+}
+
+// A rate limit that lifts soon is waited out with gh's token, as with a PAT.
+func TestGitHub_GHTokenWaitsForAShortReset(t *testing.T) {
+	t.Parallel()
+	g := newGH(map[string][]ghFile{"example.com": ghMany("example.com", 150)})
+	ghRefuse(g, "", 2, 403, map[string]string{"Retry-After": "1"}, nil)
+	w := ghSignedInWorld(t, g)
+	start := time.Now()
+	if code := w.run("--passive", "example.com"); code != 0 {
+		t.Fatalf("exit %d", code)
+	}
+	if took := time.Since(start); took < 900*time.Millisecond {
+		t.Errorf("run took %v: the procedure did not wait for the reset", took)
+	}
+	if got := ghAsked(w); !slices.Equal(got, []string{"example.com#1", "example.com#2", "example.com#2"}) {
+		t.Errorf("asked = %v", got)
+	}
+	if n := len(w.table(eng, "code-mentions.csv")); n != 150 {
+		t.Errorf("%d rows, want 150", n)
+	}
+	if i := indexContaining(w.h.envelope().Meta.Warnings, "from gh"); i >= 0 {
+		t.Errorf("a waited-out rate limit warns about gh: %q", w.h.envelope().Meta.Warnings)
+	}
+}
+
+// --- public repositories only (B8, B9) ---
+
+// Only a match whose repository GitHub reports as public is recorded: the others add no row, no
+// hostname and nothing to the count, and nothing of them is written.
+func TestGitHub_OnlyPublicRepositoriesAreRecorded(t *testing.T) {
+	t.Parallel()
+	pub := ghURL("acme/open", "hosts.yml")
+	hidden := []ghFile{
+		{repo: "acme/secret-private", path: "deploy/private.yml", private: true, fragments: []string{"db: priv-host.example.com"}},
+		{repo: "acme/secret-missing", path: "deploy/missing.yml", repository: `{"full_name":"acme/secret-missing"}`, fragments: []string{"db: missing-host.example.com"}},
+		{repo: "acme/secret-null", path: "deploy/null.yml", repository: `{"full_name":"acme/secret-null","private":null}`, fragments: []string{"db: null-host.example.com"}},
+		{repo: "acme/secret-norepo", path: "deploy/norepo.yml", repository: ghNoRepository, fragments: []string{"db: norepo-host.example.com"}},
+	}
+	g := newGH(map[string][]ghFile{"example.com": append([]ghFile{
+		{repo: "acme/open", path: "hosts.yml", fragments: []string{"web: pub-host.example.com"}},
+	}, hidden...)})
+	w := ghWorld(t, g)
+	if code := w.run("--passive", "--no-permutations", "example.com"); code != 0 {
+		t.Fatalf("exit %d", code)
+	}
+	rows := w.table(eng, "code-mentions.csv")
+	if len(rows) != 1 || rows[0]["url"] != pub || rows[0]["repository"] != "acme/open" {
+		t.Errorf("code-mentions.csv = %s, want only the public repository's row", w.file(eng, "code-mentions.csv"))
+	}
+	names := w.obsAttrs(eng, "hostname")
+	if _, ok := names["pub-host.example.com"]; !ok {
+		t.Error("the public match's hostname is not recorded")
+	}
+	for _, n := range []string{"priv-host.example.com", "missing-host.example.com", "null-host.example.com", "norepo-host.example.com"} {
+		if _, ok := names[n]; ok {
+			t.Errorf("%s, named only by a match that is not public, is recorded", n)
+		}
+	}
+	if n := w.h.total("code mentions"); n != 1 {
+		t.Errorf("summary counts %d code mentions, want 1", n)
+	}
+	for _, f := range hidden {
+		for _, s := range []string{f.repo, f.path, ghURL(f.repo, f.path)} {
+			if hits := w.anywhere(eng, s); len(hits) > 0 {
+				t.Errorf("%q, of a match that is not public, written to %v", s, hits)
+			}
+		}
+	}
+}
+
+// A public repository owned by the signed-in account is recorded like any other.
+func TestGitHub_SignedInAccountsPublicRepositoryIsRecorded(t *testing.T) {
+	t.Parallel()
+	g := newGH(map[string][]ghFile{"example.com": {
+		{repo: "octocat/dotfiles", path: "hosts", repository: `{"full_name":"octocat/dotfiles","private":false,"owner":{"login":"octocat"}}`, fragments: []string{"x"}},
+	}})
+	w := ghSignedInWorld(t, g)
+	if code := w.run("--passive", "example.com"); code != 0 {
+		t.Fatalf("exit %d", code)
+	}
+	if rows := w.table(eng, "code-mentions.csv"); len(rows) != 1 || rows[0]["repository"] != "octocat/dotfiles" {
+		t.Errorf("code-mentions.csv = %s, want the account's public repository", w.file(eng, "code-mentions.csv"))
+	}
+}
+
+// ghPages serves each root the same pages, by number, with the total; a page past the list is
+// empty.
+func ghPages(g *ghFake, total int, pages ...[]ghFile) {
+	g.before = func(rw http.ResponseWriter, _ string, page, _ int) bool {
+		var files []ghFile
+		if page >= 1 && page <= len(pages) {
+			files = pages[page-1]
+		}
+		_, _ = rw.Write(ghPage(total, files))
+		return true
+	}
+}
+
+func ghPrivate(n int, prefix string) []ghFile {
+	out := ghMany(prefix, n)
+	for i := range out {
+		out[i].repo, out[i].private = "acme/private", true
+	}
+	return out
+}
+
+// github.max_results counts recorded public matches: later pages fill it, the last is trimmed,
+// and every request asks for 100 results.
+func TestGitHub_PublicMatchesFillTheCap(t *testing.T) {
+	t.Parallel()
+	a, b, c := ghFile{repo: "acme/a", path: "a.yml"}, ghFile{repo: "acme/b", path: "b.yml"}, ghFile{repo: "acme/c", path: "c.yml"}
+	g := newGH(map[string][]ghFile{})
+	ghPages(g, 6, append(ghPrivate(3, "p"), a), []ghFile{b, c})
+	w := ghWorld(t, g)
+	if code := w.run("--passive", "--github-max-results", "2", "example.com"); code != 0 {
+		t.Fatalf("exit %d", code)
+	}
+	if got := ghAsked(w); !slices.Equal(got, []string{"example.com#1", "example.com#2"}) {
+		t.Errorf("asked = %v, want both pages", got)
+	}
+	for _, q := range ghQueries(w) {
+		if q.Get("per_page") != "100" {
+			t.Errorf("page %s asked for per_page=%q, want 100", q.Get("page"), q.Get("per_page"))
+		}
+	}
+	rows := w.table(eng, "code-mentions.csv")
+	if len(rows) != 2 || find(rows, "url", ghURL("acme/a", "a.yml")) == nil || find(rows, "url", ghURL("acme/b", "b.yml")) == nil {
+		t.Errorf("code-mentions.csv = %s, want a and b: the second page is trimmed", w.file(eng, "code-mentions.csv"))
+	}
+	if n := w.h.total("code mentions"); n != 2 {
+		t.Errorf("summary counts %d code mentions, want 2", n)
+	}
+}
+
+// Paging stops at total_count counted over every item, and pages of private matches are read on
+// up to GitHub's tenth page.
+func TestGitHub_PagingCountsEveryItem(t *testing.T) {
+	t.Parallel()
+	g := newGH(map[string][]ghFile{})
+	ghPages(g, 100, append(ghPrivate(99, "p"), ghFile{repo: "acme/a", path: "a.yml"}), []ghFile{{repo: "acme/late", path: "late.yml"}})
+	w := ghWorld(t, g)
+	if code := w.run("--passive", "example.com"); code != 0 {
+		t.Fatalf("exit %d", code)
+	}
+	if got := ghAsked(w); !slices.Equal(got, []string{"example.com#1"}) {
+		t.Errorf("asked = %v, want page 1 only: it holds every item of the total", got)
+	}
+	if n := len(w.table(eng, "code-mentions.csv")); n != 1 {
+		t.Errorf("%d rows, want 1", n)
+	}
+
+	g2 := newGH(map[string][]ghFile{})
+	var pages [][]ghFile
+	for i := range 12 {
+		pages = append(pages, ghPrivate(100, fmt.Sprintf("p%02d", i)))
+	}
+	ghPages(g2, 5000, pages...)
+	w2 := ghWorld(t, g2)
+	if code := w2.run("--passive", "example.com"); code != 0 {
+		t.Fatalf("exit %d", code)
+	}
+	if got := ghAsked(w2); len(got) != 10 || got[9] != "example.com#10" {
+		t.Errorf("asked = %v, want pages 1 to 10: private matches never fill the cap", got)
+	}
+	if done := w2.h.completed(eng, "github"); !slices.Equal(done, []string{ghJobKey("example.com", 500)}) {
+		t.Errorf("completed = %v", done)
+	}
+	if n := len(w2.table(eng, "code-mentions.csv")); n != 0 {
+		t.Errorf("%d rows, want none", n)
 	}
 }

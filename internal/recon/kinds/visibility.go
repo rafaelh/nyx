@@ -1,6 +1,8 @@
 package kinds
 
 import (
+	"slices"
+	"strings"
 	"sync"
 
 	"github.com/rafaelh/nyx/internal/knowledge/weburl"
@@ -38,6 +40,8 @@ func (v *Visibility) shown(k Kind, r store.Record) bool {
 	switch {
 	case k.Entity():
 		return true
+	case k.SupersededBy != "" && !r.Current:
+		return false // a superseded kind lists only what is current
 	case v == nil:
 		return !k.scoped()
 	}
@@ -180,7 +184,8 @@ func (v *Visibility) ChangeLabel(kind Named, r store.Record) (label, place strin
 }
 
 // Totals counts current visible records by summary category, retaining empty host and
-// non-entity categories. Excluded values are deduplicated across kinds to match excluded.csv.
+// non-entity categories. A superseded kind's record is left out when a record of the kind that
+// replaces it, current or not, has its key. Excluded values are deduplicated across kinds to match excluded.csv.
 func (v *Visibility) Totals(recs map[string][]store.Record) map[string]int {
 	totals := map[string]int{Hosts: 0}
 	excluded := map[string]bool{}
@@ -200,8 +205,9 @@ func (v *Visibility) Totals(recs map[string][]store.Record) map[string]int {
 		if v == nil {
 			continue
 		}
+		superseding := SupersedingKeys(recs, k)
 		for _, r := range recs[k.Name] {
-			if !r.Current || k.ClosedHides && isConfirmed(r.Key) {
+			if !r.Current || k.ClosedHides && isConfirmed(r.Key) || superseding[r.Key] {
 				continue
 			}
 			cat := v.category(k, r)
@@ -217,4 +223,47 @@ func (v *Visibility) Totals(recs map[string][]store.Record) map[string]int {
 		}
 	}
 	return totals
+}
+
+// SupersedingKeys returns the keys that the kind replacing k holds in recs, current or not, or nil
+// when no kind replaces k. A record of k with one of these keys is not shown or counted.
+func SupersedingKeys(recs map[string][]store.Record, k Kind) map[string]bool {
+	if k.SupersededBy == "" {
+		return nil
+	}
+	held := make(map[string]bool, len(recs[k.SupersededBy]))
+	for _, r := range recs[k.SupersededBy] {
+		held[r.Key] = true
+	}
+	return held
+}
+
+// MergeSuperseded combines the records of a superseded kind with those of the kind that replaces
+// it, in key order. A record of the superseded kind is kept only while it is current and no
+// replacing record, current or not, has its key. A key both kinds hold is one record, the
+// replacing one, first seen when the earlier of the two was. Each record keeps the Kind the store
+// gave it, so it says which kind it came from.
+func MergeSuperseded(old, replacing []store.Record) []store.Record {
+	first := map[string]string{} // key -> earliest first_seen of its superseded records
+	for _, r := range old {
+		if r.FirstSeen != "" && (first[r.Key] == "" || r.FirstSeen < first[r.Key]) {
+			first[r.Key] = r.FirstSeen
+		}
+	}
+	held := make(map[string]bool, len(replacing))
+	out := make([]store.Record, 0, len(replacing)+len(old))
+	for _, r := range replacing {
+		held[r.Key] = true
+		if f := first[r.Key]; f != "" && (r.FirstSeen == "" || f < r.FirstSeen) {
+			r.FirstSeen = f
+		}
+		out = append(out, r)
+	}
+	for _, r := range old {
+		if r.Current && !held[r.Key] {
+			out = append(out, r)
+		}
+	}
+	slices.SortStableFunc(out, func(a, b store.Record) int { return strings.Compare(a.Key, b.Key) })
+	return out
 }

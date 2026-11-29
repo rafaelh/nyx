@@ -75,8 +75,9 @@ func (r *root) caught(v any) {
 	r.fail(fmt.Sprint(v), debug.Stack())
 }
 
-// Init starts no work; model initialisation happens before Program startup.
-func (r *root) Init() tea.Cmd { return nil }
+// Init checks gh's sign-in for a github row that is blank as setup opens; model initialisation
+// happens before Program startup and View starts nothing.
+func (r *root) Init() tea.Cmd { return safe(r.m.checkGH()) }
 
 // Update implements tea.Model.
 func (r *root) Update(msg tea.Msg) (next tea.Model, cmd tea.Cmd) {

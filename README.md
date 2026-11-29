@@ -5,7 +5,7 @@ acquired company. Give it domains, organisations, ASNs or netblocks, and it reco
 web services, URLs and open ports it can find, plus a severity-ranked list of obvious exposures
 (dangling CNAMEs, public cloud storage, weak email policy, risky open ports, sensitive paths,
 expiring certificates). It is a single Go binary for macOS and Linux, with no external tools to
-install. Windows is not supported.
+install (GitHub code search can use the gh CLI's sign-in instead of a key). Windows is not supported.
 
 ## Install
 

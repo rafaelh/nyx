@@ -40,7 +40,11 @@ type fakeBackend struct {
 	threat   []ThreatList
 	updateFn func(ctx context.Context) ThreatResult
 
+	// ghFn answers GHSignIn; nil answers that gh is missing.
+	ghFn func(ctx context.Context, test bool) (GHState, *TestResult)
+
 	opens     int
+	ghCalls   []bool // the test argument of each GHSignIn call
 	updates   int
 	saves     []Edits
 	saveSnaps []Snapshot
@@ -193,6 +197,24 @@ func (f *fakeBackend) Test(ctx context.Context, source string, key config.Secret
 		return fn(ctx, source, key)
 	}
 	return TestResult{Status: TestAccepted}
+}
+
+func (f *fakeBackend) GHSignIn(ctx context.Context, test bool) (GHState, *TestResult) {
+	f.mu.Lock()
+	f.ghCalls = append(f.ghCalls, test)
+	fn := f.ghFn
+	f.mu.Unlock()
+	if fn != nil {
+		return fn(ctx, test)
+	}
+	return GHState{State: GHMissing}, nil
+}
+
+// ghCallList is the test argument of each GHSignIn call so far.
+func (f *fakeBackend) ghCallList() []bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.ghCalls)
 }
 
 func (f *fakeBackend) ThreatData() []ThreatList {

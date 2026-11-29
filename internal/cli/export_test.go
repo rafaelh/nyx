@@ -489,9 +489,19 @@ func TestExport_HelpListsKinds(t *testing.T) {
 	if e.code != 0 {
 		t.Fatalf("exit %d: %s", e.code, e.stderr)
 	}
+	// A kind that supersedes another is exported under the older kind's name, so it is not a
+	// name --kind accepts.
+	superseding := map[string]bool{}
+	for _, k := range kinds.All() {
+		if k.SupersededBy != "" {
+			superseding[k.SupersededBy] = true
+		}
+	}
 	var names []string
 	for _, k := range kinds.All() {
-		names = append(names, k.Name)
+		if !superseding[k.Name] {
+			names = append(names, k.Name)
+		}
 	}
 	if want := "Kinds accepted by --kind: " + strings.Join(append(names, "input", "exclusion"), ", "); !strings.Contains(e.stdout, want) {
 		t.Errorf("help does not list the kinds as %q:\n%s", want, e.stdout)

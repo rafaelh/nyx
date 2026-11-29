@@ -158,7 +158,7 @@ func str(f map[string]any, k string) string {
 	}
 }
 
-// Emit maps run_start/found/count to INFO, procedure failures to ERROR, other procedures to INFO,
+// Emit maps run_start/found/count/note to INFO, procedure failures to ERROR, other procedures to INFO,
 // warnings to WARN and debug to DEBUG. Unknown types are ignored.
 func (c *Console) Emit(ev Event) {
 	level, ok := eventLevel(ev)
@@ -173,7 +173,7 @@ func (c *Console) Emit(ev Event) {
 // eventLevel returns display severity and whether the event has a log line.
 func eventLevel(ev Event) (level Level, ok bool) {
 	switch ev.Type {
-	case "run_start", "found", "count":
+	case "run_start", "found", "count", "note":
 		return Info, true
 	case "procedure":
 		if str(ev.Fields, "state") == "failed" {
@@ -276,6 +276,8 @@ func (c *Console) message(ev Event) (msg []layout.Span) {
 		msg = layout.Plain(fmt.Sprintf("  %s: %s", str(f, "category"), str(f, "n")))
 	case "warning", "debug":
 		msg = layout.Plain(str(f, "message"))
+	case "note":
+		msg = layout.Plain(str(f, "text"))
 	}
 	return msg
 }

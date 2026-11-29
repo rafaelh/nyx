@@ -15,6 +15,7 @@ import (
 	"github.com/rafaelh/nyx/internal/clierr"
 	"github.com/rafaelh/nyx/internal/config"
 	"github.com/rafaelh/nyx/internal/egress"
+	"github.com/rafaelh/nyx/internal/ghauth"
 	"github.com/rafaelh/nyx/internal/input"
 	"github.com/rafaelh/nyx/internal/recon/engagement"
 	"github.com/rafaelh/nyx/internal/recon/report"
@@ -97,6 +98,7 @@ const reconFooter = `Configuration:
   Settings come from a YAML config file or flags; flags override the file. The default config
   file is $XDG_CONFIG_HOME/nyx/config.yaml (default ~/.config/nyx/config.yaml). No setting is
   read from the environment. API keys are never flags: set keys.<source> in the config file.
+  The github procedure uses gh's sign-in when keys.github is empty.
 `
 
 // runRecon collects validation problems before creating state or making requests, then executes
@@ -146,6 +148,18 @@ func runRecon(ctx context.Context, inv *invocation, cmd *cobra.Command, position
 		return engagementNotFound(settings.OutputDir, name, o.engagement, true)
 	}
 
+	// The interrupt hint is set before gh runs: an interrupt during its wait ends the run as an
+	// interrupted recon does, with nothing yet written.
+	inv.setInterruptHint(interruptedRecon)
+	borrowed := borrowGHToken(ctx, inv, &settings)
+	if ctx.Err() != nil {
+		return context.Cause(ctx)
+	}
+	if borrowed.signedIn() {
+		red = keyRedactor(settings.KeyValues())
+		inv.fw.setRedactor(red)
+	}
+
 	eng, err := engagement.Open(filepath.Join(settings.OutputDir, name), engagement.Options{Clock: d.Clock, Redactor: red})
 	if err != nil {
 		return openError(err, given)
@@ -159,7 +173,6 @@ func runRecon(ctx context.Context, inv *invocation, cmd *cobra.Command, position
 	if err := prepareEngagement(eng, parsed, name, o); err != nil {
 		return err
 	}
-	inv.setInterruptHint(interruptedRecon)
 
 	em, warnings := newEmitter(inv, red)
 	threat := inv.loadThreat(em, warnings, func(string) bool { return true })
@@ -171,6 +184,7 @@ func runRecon(ctx context.Context, inv *invocation, cmd *cobra.Command, position
 		Engagement: eng, Settings: settings, Procedures: d.Procedures, Egress: egress.New(eopts), Emitter: em,
 		Files: d.Files, Clock: d.Clock,
 		Passive: o.passive, AllowLargeNetblocks: o.allowLarge, Redo: o.redo, NoFsync: d.NoFsync, Abusive: threat.Abusive, Drop: &threat.Drop,
+		KeyFrom: borrowed.keyFrom, StartNotes: borrowed.notes,
 	})
 
 	// Use a cancellation timer rather than a context deadline, which would make rate-limit
@@ -192,6 +206,74 @@ func runRecon(ctx context.Context, inv *invocation, cmd *cobra.Command, position
 		return err
 	}
 	return reportRecon(inv, o, red, res, warnings, deadline)
+}
+
+// ghWaitLine tells the user nyx is waiting for gh, which can stall on a keyring prompt.
+const ghWaitLine = "asking gh for its github.com token…"
+
+// ghBorrow is what asking gh gave a run: the key sources it filled and the console lines about it.
+type ghBorrow struct {
+	keyFrom map[string]string
+	notes   []string
+}
+
+// signedIn reports whether gh's token now sits in the settings.
+func (b ghBorrow) signedIn() bool { return len(b.keyFrom) > 0 }
+
+// borrowGHToken asks gh for its token once when a procedure that can use gh's sign-in is not
+// skipped and its key source has no key. It puts the token into settings.Keys and returns the
+// lines the run starts with. The caller redacts the token and checks for an interrupt.
+func borrowGHToken(ctx context.Context, inv *invocation, settings *config.Settings) ghBorrow {
+	var sources []string
+	for _, p := range inv.d.Procedures {
+		g, ok := p.(run.GHSignIn)
+		if !ok || slices.Contains(settings.Skip, p.Name()) {
+			continue
+		}
+		src := g.GHSignInKey()
+		if settings.Keys[src].Blank() && !slices.Contains(sources, src) {
+			sources = append(sources, src)
+		}
+	}
+	if len(sources) == 0 {
+		return ghBorrow{}
+	}
+	inv.writeGHWaitLine()
+	res := inv.d.GHToken(ctx, inv.d.Env)
+	if ctx.Err() != nil {
+		return ghBorrow{}
+	}
+	var b ghBorrow
+	if res.State != ghauth.SignedIn {
+		for _, src := range sources {
+			if res.State == ghauth.Failed {
+				b.notes = append(b.notes, src+": gh did not hand over a token: "+res.Problem+"; run gh auth status to see why")
+			}
+			b.notes = append(b.notes, src+": set keys."+src+", or run gh auth login to use gh's sign-in")
+		}
+		return b
+	}
+	if settings.Keys == nil {
+		settings.Keys = map[string]config.Secret{}
+	}
+	b.keyFrom = make(map[string]string, len(sources))
+	for _, src := range sources {
+		settings.Keys[src] = res.Token
+		b.keyFrom[src] = run.KeyFromGH
+		b.notes = append(b.notes, src+": using the gh sign-in for github.com")
+	}
+	return b
+}
+
+// writeGHWaitLine writes the line that says nyx is asking gh, as a console line of the log
+// layout. It is left out under --json and --quiet. It holds no secret, and gh runs before the
+// emitter exists, so it is written directly.
+func (inv *invocation) writeGHWaitLine() {
+	if inv.sh.json || inv.sh.quiet {
+		return
+	}
+	d := inv.d
+	_, _ = fmt.Fprintln(d.Stderr, report.Line(inv.st.err, d.Clock().In(d.Location), report.Info, ghWaitLine))
 }
 
 // reconEngagementName uses -e or the first parsed input. Missing both is a validation problem.

@@ -28,6 +28,31 @@ const KeyPrefix = "keys."
 type Source struct {
 	Name  string // lower case: "shodan"
 	Turns string // one-line explanation of key use, including optional credentials
+	// GHSignIn is whether a procedure of the same name uses the gh CLI's sign-in for this source
+	// when its key is blank.
+	GHSignIn bool
+}
+
+// GHStatus is what gh answered when setup asked it for its github.com token.
+type GHStatus int
+
+// The ways gh can answer.
+const (
+	// GHMissing is no gh on the PATH.
+	GHMissing GHStatus = iota
+	// GHSignedIn is a gh that handed over a token.
+	GHSignedIn
+	// GHSignedOut is a gh with no token for github.com.
+	GHSignedOut
+	// GHFailed is a gh that was found but gave no usable answer.
+	GHFailed
+)
+
+// GHState is the gh sign-in as setup shows it. It holds no token.
+type GHState struct {
+	State GHStatus
+	// Problem is a fixed phrase, set only when State is GHFailed.
+	Problem string
 }
 
 // Procedure describes a skippable procedure on the Skip tab.
@@ -245,6 +270,11 @@ type Backend interface {
 	// Test makes one authenticated source request. Its 15-second context limit produces
 	// TestUnknown with a timeout reason.
 	Test(ctx context.Context, source string, key config.Secret) TestResult
+	// GHSignIn asks gh for its github.com token without sending anything over the network.
+	// With test, and when gh is signed in, it then tests the token with the one request a key
+	// test sends, and returns that result; otherwise the result is nil. The token never
+	// leaves the backend.
+	GHSignIn(ctx context.Context, test bool) (GHState, *TestResult)
 	// ThreatData is the five threat-data lists in use, in display order.
 	ThreatData() []ThreatList
 	// UpdateThreatData refreshes lists as the non-interactive update command does. It runs

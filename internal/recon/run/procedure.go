@@ -194,6 +194,16 @@ type Required interface {
 	Required()
 }
 
+// GHSignIn marks a procedure whose key source can be filled from the gh CLI's sign-in when its key
+// is blank. GHSignInKey names that key source.
+type GHSignIn interface {
+	GHSignInKey() string
+}
+
+// KeyFromGH is the Config.KeyFrom value, and so the View.KeyFrom answer, of a key the gh sign-in
+// supplied.
+const KeyFromGH = "gh"
+
 // ReasonNoKey is the Configured reason of a procedure whose source needs a key that is not set.
 const ReasonNoKey = "no key"
 
@@ -269,6 +279,10 @@ func (v View) DoneBy(procedure, key string) bool {
 
 // Scope returns the scope snapshot for this pass.
 func (v View) Scope() *scope.Scope { return v.sc }
+
+// KeyFrom names where the key for source came from when it was not set in the config file, such
+// as "gh". It is empty for a key from the config file or no key.
+func (v View) KeyFrom(source string) string { return v.r.cfg.KeyFrom[source] }
 
 // incomplete reports whether a read through this view failed, so that what it listed may be
 // short.

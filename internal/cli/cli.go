@@ -24,6 +24,7 @@ import (
 	"github.com/rafaelh/nyx/internal/clierr"
 	"github.com/rafaelh/nyx/internal/config"
 	"github.com/rafaelh/nyx/internal/egress"
+	"github.com/rafaelh/nyx/internal/ghauth"
 	"github.com/rafaelh/nyx/internal/recon/output"
 	"github.com/rafaelh/nyx/internal/recon/procedures/asn"
 	"github.com/rafaelh/nyx/internal/recon/procedures/dns"
@@ -88,6 +89,8 @@ type Deps struct {
 	// ThreatBuiltIn supplies fixed threat-data snapshots for tests. Nil uses embedded
 	// copies.
 	ThreatBuiltIn *threatdata.BuiltIn
+	// GHToken asks the gh CLI for its github.com token. Nil answers that gh is missing.
+	GHToken func(context.Context, config.Env) ghauth.Result
 }
 
 // DefaultDeps supplies production dependencies without subscribing to signals; main does that
@@ -106,6 +109,7 @@ func DefaultDeps() Deps {
 		Stdin:       os.Stdin,
 		StdinIsTTY:  func() bool { return term.IsTerminal(int(os.Stdin.Fd())) },
 		Getwd:       os.Getwd,
+		GHToken:     ghauth.Lookup,
 	}
 }
 
@@ -137,6 +141,9 @@ func withDefaults(d Deps) Deps {
 	}
 	if d.Clock == nil {
 		d.Clock = time.Now
+	}
+	if d.GHToken == nil {
+		d.GHToken = func(context.Context, config.Env) ghauth.Result { return ghauth.Result{State: ghauth.Missing} }
 	}
 	if d.Stdout == nil {
 		d.Stdout = io.Discard

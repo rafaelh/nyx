@@ -20,13 +20,22 @@ type entry struct {
 	producers                   []string // sorted producers of the visible records
 	shown                       bool
 	first, last                 string // earliest first_seen and latest last_seen across contributing records
+	// retired and others tell whether the entry is made only of records of a superseded kind that
+	// are no longer current: retired is set by such a record, others by any other.
+	retired, others bool
 }
+
+// silent reports whether the entry is made only of records of a superseded kind that are no longer
+// current. It leaves without a gone change and stays out of the baseline.
+func (e *entry) silent() bool { return e.retired && !e.others }
 
 type entryKey struct{ label, key string }
 
 // entriesOf groups records into output rows using the same visibility rules as the files.
 // Candidates and exclusions are counted once per value; evidence and internal records are
-// omitted. Results are sorted by label and key.
+// omitted. A record of a superseded kind is not shown when a record of the kind that replaces it,
+// current or not, has its key, as the files and totals leave it out. Results are sorted by label
+// and key.
 func entriesOf(snap output.Snapshot) []entry {
 	vis := snap.Vis
 	wildcardOnly := snap.Inv.WildcardOnly()
@@ -37,12 +46,13 @@ func entriesOf(snap output.Snapshot) []entry {
 			continue
 		}
 		named, _ := kinds.Lookup(k.Name)
+		replaced := kinds.SupersedingKeys(snap.Records, k)
 		for _, r := range recs {
 			label, place := vis.ChangeLabel(named, r)
 			if label == "" {
 				continue
 			}
-			shown := r.Current
+			shown := r.Current && !replaced[r.Key]
 			switch {
 			case !k.Entity():
 				shown = shown && vis.Shown(named, r)
@@ -57,6 +67,11 @@ func entriesOf(snap output.Snapshot) []entry {
 			if e == nil {
 				e = &entry{label: label, key: r.Key, scope: place}
 				byKey[entryKey{label, r.Key}] = e
+			}
+			if k.SupersededBy != "" && !r.Current {
+				e.retired = true
+			} else {
+				e.others = true
 			}
 			e.add(r, shown)
 		}
@@ -138,7 +153,7 @@ func (b *baseline) compare(cur []entry, passive bool, target map[string]bool) (c
 	}
 	for _, r := range b.rows {
 		e := now[entryKey{r.Kind, r.Key}]
-		if e != nil && e.shown {
+		if e != nil && (e.shown || e.silent()) {
 			continue
 		}
 		if passive && len(r.Producers) > 0 && slices.IndexFunc(r.Producers, func(s string) bool { return !target[s] }) < 0 {
@@ -187,7 +202,7 @@ func (r *Runner) loadBaseline() (*baseline, error) {
 	// were already stored and hidden at the start can count as returned.
 	started := make(map[entryKey]bool, len(entries))
 	for _, e := range entries {
-		if !e.shown {
+		if !e.shown && !e.silent() {
 			started[entryKey{e.label, e.key}] = true
 		}
 	}

@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -33,7 +34,47 @@ func TestMain(m *testing.M) {
 	if os.Getenv("NYX_TEST_THREAT_CHILD") == "1" {
 		os.Exit(threatChildMain())
 	}
-	os.Exit(m.Run())
+	if os.Getenv("NYX_TEST_GH_CHILD") == "1" {
+		os.Exit(ghChildMain())
+	}
+	// Write the fake gh before any test forks: writing an executable while another goroutine
+	// forks can make its exec fail with ETXTBSY (Go issue 22315).
+	dir, err := writeFakeGHScript()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "fake gh:", err)
+		os.Exit(1)
+	}
+	fakeGHDir = dir
+	code := m.Run()
+	_ = os.RemoveAll(dir)
+	os.Exit(code)
+}
+
+// fakeGHDir holds an executable named gh that prints leakToken, as a signed-in gh's auth token
+// does, after appending a line to $NYX_TEST_GH_LOG. It uses only shell builtins, as the PATH of
+// the child that runs it holds nothing else.
+var fakeGHDir string
+
+func writeFakeGHScript() (string, error) {
+	dir, err := os.MkdirTemp("", "nyx-fake-gh-")
+	if err != nil {
+		return "", err
+	}
+	script := "#!/bin/sh\necho \"$*\" >> \"$NYX_TEST_GH_LOG\"\necho " + leakToken + "\n"
+	if err := os.WriteFile(filepath.Join(dir, "gh"), []byte(script), 0o700); err != nil { //nolint:gosec // an executable test script
+		return "", err
+	}
+	return dir, nil
+}
+
+// ghChildMain is nyx with one testkit.KeyLeaker whose key source is github and the real
+// DefaultDeps GHToken, which runs whatever gh the PATH finds.
+func ghChildMain() int {
+	d := cli.DefaultDeps()
+	d.Procedures = []run.Procedure{&testkit.KeyLeaker{Source: "github"}}
+	d.Signals = cli.NotifySignals()
+	d.NoFsync = true
+	return cli.Execute(context.Background(), strings.Split(os.Getenv("NYX_TEST_ARGS"), "\x1f"), d)
 }
 
 func childMain() int {
@@ -284,6 +325,7 @@ func TestChildProcesses(t *testing.T) { //nolint:paralleltest // its subtests fo
 		{"ThreatCrashPoints", testThreatCrashPoints},
 		{"ThreatSignals", testThreatSignals},
 		{"InNetblockCrashInRowsJob", testLkInNetblockCrash},
+		{"GHTokenCrashInJobTx", testGHTokenCrashInJobTx},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -566,4 +608,48 @@ func testTimeoutInAChildProcess(t *testing.T) {
 		t.Errorf("%d cancelled jobs were recorded as done", len(got))
 	}
 	finishAndCheck(t, out, allKeys(nJobs), childOpts{args: []string{"-e", "a.com"}})
+}
+
+// A kill -9 in a job's transaction, in a run whose github key came from a real gh run through
+// DefaultDeps, leaves gh's token nowhere under the engagement, the database's files included.
+func testGHTokenCrashInJobTx(t *testing.T) {
+	out := t.TempDir()
+	ghLog := filepath.Join(t.TempDir(), "gh.log")
+	ff := filepath.Join(t.TempDir(), "fault")
+	args := []string{"recon", "--output-dir", out, "--debug", "a.com"}
+	cmd := exec.Command(os.Args[0], "-test.run=NoSuchTestEver")
+	// The PATH is only the fake gh's directory, and gh's own token variables are gone, so the
+	// token can come only from the fake.
+	env := slices.DeleteFunc(os.Environ(), func(kv string) bool {
+		name, _, _ := strings.Cut(kv, "=")
+		return strings.HasPrefix(name, "NYX_") || strings.HasPrefix(name, "GH_") || name == "GITHUB_TOKEN" || name == "PATH"
+	})
+	env = append(env, "PATH="+fakeGHDir, "NYX_TEST_GH_CHILD=1", "NYX_TEST_GH_LOG="+ghLog,
+		"NYX_TEST_ARGS="+strings.Join(args, "\x1f"), "XDG_CONFIG_HOME="+t.TempDir(), "HOME="+t.TempDir(),
+		"NYX_FAULT=in-job-tx", "NYX_FAULT_FILE="+ff)
+	cmd.Env = env
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	c := &child{t: t, cmd: cmd, out: out, stdout: &stdout, stderr: &stderr}
+	t.Cleanup(func() { _ = cmd.Process.Kill(); _ = cmd.Wait() })
+	c.waitFault(ff)
+	c.kill(syscall.SIGKILL)
+	c.wait()
+
+	if b, err := os.ReadFile(ghLog); err != nil || strings.Count(string(b), "\n") != 1 {
+		t.Fatalf("the fake gh ran %q (%v), want once\nstderr:\n%s", b, err, stderr.String())
+	}
+	// The procedure saw a key: its view warning, printed before any job ran, names one.
+	if !regexp.MustCompile(`leak: view warning \S`).MatchString(stderr.String()) {
+		t.Errorf("the procedure saw no key: stderr\n%s", stderr.String())
+	}
+	if hits := filesHolding(engDirOf(out), leakToken); len(hits) > 0 {
+		t.Errorf("gh's token is in %v", hits)
+	}
+	if strings.Contains(stdout.String()+stderr.String(), leakToken) {
+		t.Error("gh's token is in the child's output")
+	}
 }

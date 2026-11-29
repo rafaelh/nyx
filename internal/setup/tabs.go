@@ -101,10 +101,18 @@ func (m *model) keyItems() []item {
 				value = roleFaint
 			}
 			status, role := m.keyStatus(r)
+			shown := r.cur.Reveal()
+			if r.cur.Blank() {
+				shown = ""
+			}
+			if r.usesGH() {
+				status, role = m.ghStatus(r)
+			}
 			it.lines = []line{
-				append(append(head, m.padded(value, maskKey(r.cur.Reveal()), 10)...), m.paint(role, status)),
+				append(append(head, m.padded(value, maskKey(shown), 10)...), m.paint(role, status)),
 				m.note(r.src.Turns),
 			}
+			it.lines = append(it.lines, m.ghNotes(r)...)
 			if r.problem != "" {
 				it.lines = append(it.lines, m.noteLines(roleBad, "! "+r.problem)...)
 			}
@@ -112,6 +120,55 @@ func (m *model) keyItems() []item {
 		out = append(out, it)
 	}
 	return out
+}
+
+// ghSkippedText is what a row says while the procedure that uses gh's sign-in for it is in the
+// saved skip list.
+func ghSkippedText(r *keyRow) string { return r.src.Name + " is skipped, so gh is not used" }
+
+// ghBlankNote is what a blank row of a source the gh sign-in fills says first.
+func ghBlankNote(r *keyRow) string {
+	return "empty: the " + r.src.Name + " procedure will use gh's sign-in"
+}
+
+// ghNotes are the lines beneath a blank row that shows gh's sign-in.
+func (m *model) ghNotes(r *keyRow) []line {
+	if !r.usesGH() || m.ghSkipped(r) {
+		return nil
+	}
+	out := m.noteLines(roleHelp, ghBlankNote(r))
+	if t := r.gh.token; t != nil && t.Status == TestUnknown {
+		out = append(out, m.noteLines(roleCaution, "gh's token: "+t.String())...)
+	}
+	return out
+}
+
+// ghStatus is the status of a blank row that shows gh's sign-in: the test of gh's token if there
+// is one, otherwise what gh answered.
+func (m *model) ghStatus(r *keyRow) (string, string) {
+	g := r.gh
+	switch {
+	case m.ghSkipped(r):
+		return ghSkippedText(r), roleCaution
+	case g.token != nil && g.token.Status == TestAccepted:
+		return "gh's token accepted", roleGood
+	case g.token != nil && g.token.Status == TestRejected:
+		return "gh's token rejected", roleBad
+	case g.running():
+		return "checking gh…", roleHelp
+	case g.state == nil:
+		return "", roleHelp
+	}
+	switch g.state.State {
+	case GHSignedIn:
+		return "gh signed in to github.com", roleGood
+	case GHSignedOut:
+		return "gh not signed in to github.com", roleCaution
+	case GHFailed:
+		return "gh failed: " + g.state.Problem, roleCaution
+	case GHMissing:
+	}
+	return "gh not found", roleCaution
 }
 
 // keyStatus prefers this session's result, then a visible saved result, then "not tested",
@@ -126,7 +183,7 @@ func (m *model) keyStatus(r *keyRow) (string, string) {
 		return r.result.String(), roleBad
 	case r.result != nil:
 		return m.text(r.result.String()), roleCaution
-	case r.cur == "":
+	case r.cur.Blank():
 		return "", roleHelp
 	}
 	rec, shown := m.fileRecord(r)

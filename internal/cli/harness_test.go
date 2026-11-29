@@ -24,8 +24,10 @@ import (
 	_ "modernc.org/sqlite"
 
 	"github.com/rafaelh/nyx/internal/cli"
+	"github.com/rafaelh/nyx/internal/config"
 	"github.com/rafaelh/nyx/internal/egress"
 	"github.com/rafaelh/nyx/internal/egress/egresstest"
+	"github.com/rafaelh/nyx/internal/ghauth"
 	"github.com/rafaelh/nyx/internal/recon/output"
 	"github.com/rafaelh/nyx/internal/recon/report"
 	"github.com/rafaelh/nyx/internal/recon/run"
@@ -61,6 +63,7 @@ type harness struct {
 	abusive       *abusive.Snapshot
 	drop          *spamhaus.Lists
 	threatBuiltIn *threatdata.BuiltIn
+	gh            *fakeGH // nil means gh is not on the PATH; see useGH
 
 	stdout, stderr bytes.Buffer
 	rec            recorder // the events of the last call, as cli.Deps.Events delivers them
@@ -129,7 +132,12 @@ func newHarness(t *testing.T, procedures ...run.Procedure) *harness {
 }
 
 func (h *harness) deps() cli.Deps {
+	var ghToken func(context.Context, config.Env) ghauth.Result
+	if h.gh != nil {
+		ghToken = h.gh.lookup
+	}
 	return cli.Deps{
+		GHToken:       ghToken,
 		Procedures:    h.procedures,
 		Files:         h.files,
 		Egress:        h.eopts,

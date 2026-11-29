@@ -38,7 +38,10 @@ make release VERSION=vX.Y.Z     # tag, dist, verify the version stamp, push the 
   non-test files of every package, for all four targets, and fails if any of them imports `net`,
   `net/http`, `crypto/tls`, `syscall` or `github.com/miekg/dns`. Uses of `golang.org/x/sys/unix`
   are limited to an allowlist: signals in `internal/cli`, flock in `internal/recon/engagement` and `internal/threatdata`. No
-  first-party package may import `os/exec`. Procedures get `egress.Clients` and egress's own result
+  first-party package may import `os/exec`, except `internal/ghauth`, which runs the `gh` CLI once per
+  recon run (twice for a gh too old for `--no-refresh`), and when `nyx setup` checks or tests gh's
+  sign-in on a blank `github` row, only to read the token it already holds for github.com (it too may import no `net*`,
+  `crypto/tls` or `syscall`). Procedures get `egress.Clients` and egress's own result
   types, never `net/*` types. Test files may use `net` (fake servers);
   `internal/egress/egresstest` is the fake DNS server.
 - **Key tests contact sources only.** `nyx setup`'s key test sends one request to the tested
@@ -63,8 +66,10 @@ make release VERSION=vX.Y.Z     # tag, dist, verify the version stamp, push the 
 Package layout under `internal/`, grouped by who uses a package (Go package names are the last
 path element, so code says `run.Runner`, not `recon/run.Runner`):
 
-- `cli`, `clierr`, `config`, `input`, `scope`, `egress`, `ipsource`, `fault`, `testkit`: the
-  composition root and packages every group uses. `ipsource` is shared by recon procedures and
+- `cli`, `clierr`, `config`, `input`, `scope`, `egress`, `ipsource`, `fault`, `testkit`, `ghauth`: the
+  composition root and packages every group uses. `ghauth` is the one package that runs another
+  program (`gh auth token`); `cli` calls it, through `Deps.GHToken`, before a recon run's engagement opens and from
+  setup's `Backend.GHSignIn`. `ipsource` is shared by recon procedures and
   `nyx ip`; `scope` by the recon engine and egress's `Policy` (which `nyx ip` builds too).
 - `recon/`: the engine behind `nyx recon` (`run`, `store`, `engagement`, `kinds`,
   `inventory`, `origin`, `output`, `report`), its analyses in `recon/analysis/` (`findings`,
@@ -220,7 +225,8 @@ and sensitive-path list are embedded in `internal/config/builtin/`.
 
 **Config** (`internal/config`): the config file is the only source of settings and keys; flags
 override it, and unknown keys are rejected. No setting or key is read from the environment (no
-`NYX_*` variable, no `NVD_API_KEY`, no `.env`). `config` reads only `HOME` and `XDG_CONFIG_HOME`, from the `config.Env` passed in
+`NYX_*` variable, no `NVD_API_KEY`, no `.env`), except that when `keys.github` is blank the `github`
+procedure (a `run.GHSignIn`) uses the token `gh` hands over, which is redacted like a key. `config` reads only `HOME` and `XDG_CONFIG_HOME`, from the `config.Env` passed in
 (`Deps.Env`), never with `os.Getenv` or viper's `AutomaticEnv`. API keys come only from
 `keys.<source>`; tests set one with the harness's `h.setKey` (and any setting with `h.set`). They are
 `config.Secret` values and get redacted from all output, so never add a key flag or log a key.

@@ -142,9 +142,13 @@ from the source's quota (VirusTotal and Censys do).
 The threat-data update is the one other thing `nyx setup` sends: the requests above to
 `www.spamhaus.org` and `ipapi.is`, which carry no key, and never to a target.
 
+nyx runs one local program, gh, only to read the token it holds for github.com, and only when
+`keys.github` is empty. gh sends nothing for that, and it is not asked to sign in, refresh a token or
+contact GitHub. Nothing else is run.
+
 All network access goes through one package. On every supported platform, a test fails if any other
 package imports a network package or `syscall`, or uses `golang.org/x/sys/unix` for anything other
-than signals and file locking, and if any package imports `os/exec`.
+than signals and file locking, and if any package other than the one that runs gh imports `os/exec`.
 
 ## Passive-only mode
 

@@ -115,20 +115,32 @@ its address (see [Names on in-scope addresses](#names-on-in-scope-addresses)).
 
 ## GitHub code search
 
-The `github` procedure runs under `--passive` and needs `keys.github`, a GitHub personal access token
-(it needs no scopes: GitHub's code search refuses requests that carry no token). For each in-scope
+The `github` procedure runs under `--passive` and needs `keys.github`, a GitHub personal access token,
+or gh's sign-in (a token needs no scopes, since GitHub's code search refuses requests that carry none). For each in-scope
 input root it searches GitHub's public code for the quoted root domain, reading results up to
 `github.max_results` (default 500; GitHub serves at most 1,000 for a search). The procedure queries
 GitHub about the domain, not the target: the target is never contacted, and GitHub receives only the
 root's name.
 
-- **What is recorded.** Each match is a row in `code-mentions.csv` with its `repository`, file `path`
+- **gh's sign-in.** When `keys.github` is empty and gh, the GitHub CLI found on the `PATH` nyx was
+  started with, has an active account signed in to github.com, the procedure uses the token gh holds,
+  so no personal access token is needed. A set `keys.github` is used instead, and gh is then not run.
+  nyx runs gh once per run, only to read a token it already holds: it asks gh for no sign-in and no
+  refresh, and gh is not asked at all under `--skip github` or by `nyx recon export`, `nyx cve` or
+  `nyx ip`. The searches are then made as the signed-in account, which `--skip github` prevents.
+  gh hands over `GH_TOKEN` or `GITHUB_TOKEN` when either is set, so either can reach nyx through gh.
+  gh's token shares the account's code-search rate limit with everything else that uses the account.
+  If gh is missing, signed out or fails, the procedure is `not-configured (no key)` and the console
+  says how to fix it. GitHub refusing gh's token stops the procedure for the run, with a warning that
+  suggests `gh auth login`.
+- **What is recorded.** Only public repositories are recorded, whatever the key: a match in a private
+  or internal repository, which the account's own access can reveal, is dropped silently. Each match is a row in `code-mentions.csv` with its `repository`, file `path`
   and `url` on GitHub, and the `hostnames` that the returned fragment names under an in-scope root.
   Those hostnames are also recorded as hostnames, so a forgotten internal name can be resolved like
   any other. The root itself is not listed, since every match mentions it. The procedure records only
   locations: no fragment text is written to a file or the engagement database, and repository, path
   and URL are sanitised like any text from outside. Personal-account repositories are recorded like
-  any other. A name found in a fragment that is under no in-scope root is ignored.
+  any other, including those of the signed-in account. A name found in a fragment that is under no in-scope root is ignored.
 - **What is not.** Nothing is inferred about secrets, credentials or tokens, the files are never
   cloned or read, and no finding is produced. Whether a match is worth opening is for you to judge.
 - **Limits.** GitHub's code search allows few requests a minute. When it answers that the limit is
@@ -137,13 +149,19 @@ root's name.
   during the wait ends the run promptly, with the roots already searched kept. A reset further away, a
   sixth refusal of the same page, a 401, and any other 403 or 429 stop the procedure for the run, with
   the roots not yet searched retried on the next. Reading stops after GitHub's tenth page of 100
-  results, the last it serves.
+  results, the last it serves. `github.max_results` counts only recorded public matches, so nyx reads
+  further pages to fill it. GitHub cannot be asked for public code only, so private matches count
+  towards its 1,000-result ceiling and can hide public ones beyond it.
 - **Refresh.** A root's search completes once. New mentions appear only after `--redo github`, or when
   `github.max_results` changes, which searches again. A root added to scope later is searched in the
   next run. The job is keyed by the root and the cap, not by the scope, so a hostname under a root
   you add later was ignored and is recorded only after `--redo github`. After a redo, a match that is
   gone is marked not current, and its row keeps only its URL (which names the repository and the path).
   A file that mentions two roots is one row, from the root searched last.
+- **Earlier engagements.** An engagement recorded before nyx recorded public repositories only keeps
+  its earlier code-search rows until `--redo github`. After the redo, `code-mentions.csv` and the
+  exports list no repository, path or URL from a private repository, and a name only private code
+  gave stays on record as not current, like any name a redo no longer finds.
 
 ## Name guessing
 
