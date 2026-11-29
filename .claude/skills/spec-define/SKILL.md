@@ -5,7 +5,7 @@ description: >
   before making a significant change.
 argument-hint: What are you trying to achieve? Write your goal and any desired behaviours.
 metadata:
-  version: "1.4"
+  version: "1.5"
 ---
 
 Interview the user to establish what their goal is and help them write into a document a
@@ -14,16 +14,22 @@ that goal. A specification doesn't have to be long, 2 lines is sufficient for a 
 observable behaviour, meaning what a user or test would see, and leave mechanisms such as
 class, event, file and field names to `/spec-design`, including when they come from the critic.
 
+When a behaviour depends on what the code does today (what a command prints in a case, whether a
+feature already exists, which flags or settings touch it), ask a `spec-code-explorer` agent a
+specific question rather than reading widely yourself, and say how thorough to be. Launch
+independent questions in one message so they run in parallel. Don't ask the user what the code can
+answer.
+
 
 # Workflow
 
-1. Ask the user what their goal is if it wasn't included in the prompt. Interview them relentlessly
-   until a shared understanding of that goal is reached.
+1. Ask the user what their goal is if it wasn't included in the prompt. Interview them until a
+   shared understanding of that goal is reached.
 
 2. Iterate on defining the desired behaviours to achieve the goal with the user. Start by proposing
-   behaviours based on the goal that the user can accept, or allow the user to propose their own.
-   Continue proposing behaviours and asking for user input until there are no more behaviours
-   necessary to reach the goal or the user asks you to stop.
+   behaviours based on the goal and other input provided by the user, so that the user can accept,
+   or propose their own. Continue proposing behaviours and asking for user input until the goal is
+   well supported and there are no gaps significant to how it will be achieved.
 
 3. Launch the `critic-specification` agent with the goal and the agreed behaviours pasted verbatim
    into its prompt. Don't summarise them; the critic reviews exactly what will be written. Sort its

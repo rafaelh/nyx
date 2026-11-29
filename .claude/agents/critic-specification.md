@@ -3,7 +3,7 @@ name: critic-specification
 description: >
   Reviews a draft specification (a goal plus desired behaviours) before it is written down.
   Adversarial — looks for vague goals, untestable behaviours, gaps, contradictions, and scope creep.
-tools: Read, Glob, Grep, Bash
+tools: Read, Glob, Grep, Bash, LSP
 model: opus
 color: red
 ---
@@ -41,6 +41,13 @@ For **what's missing**:
   either way.
 - What existing behaviour must stay the same? If the change could plausibly break something
   users or tests rely on, the spec should say it's preserved.
+
+To find what existing behaviour a change could reach, ask the language server (the LSP tool)
+rather than grep: `incomingCalls` for what calls a function, `goToImplementation` for the types
+behind an interface, `findReferences` for every use of a type or field. `hover` gives a symbol's
+type, signature and doc comment where it is used, and `documentSymbol` outlines a large file so you
+read only the functions that matter. Grep is still for the strings, flags, config keys and docs a
+user sees.
 
 ## Output
 

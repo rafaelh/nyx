@@ -3,18 +3,24 @@ name: spec-develop
 description: >
   Implement a specification file into code and tests. Use after a plan has been made and the user
   wants to implement it.
-argument-hint: "<spec.md> [--wt]"
+argument-hint: "<spec.md> [--wt] [--main]"
 metadata:
-  version: "1.6"
+  version: "1.7"
 ---
 
 Implement a specification file into code and tests. The arguments are the specification file and,
-optionally, the `--wt` flag. If a complete specification file is not supplied, ask the user to
-provide one and stop.
+optionally, the `--wt` flag. If a complete specification file is not supplied,
+ask the user to provide one and stop.
 
 For a specification file to be considered complete, it must have a `# Design` section with all
 decisions resolved. If the specification file is missing a `# Design` section, ask the user to run
 `/spec-design` and stop.
+
+Keep your context for the work. A search that sweeps many files or directories (an existing test
+of a similar behaviour, every caller of a function you change, where a setting is read) goes to a
+`spec-code-explorer` agent with a specific question and how thorough to be. Launch independent
+searches in one message so they run in parallel. Read a file yourself when you already know which
+one you need and want its detail.
 
 # Standing rules
 

@@ -3,7 +3,7 @@ name: critic-architecture
 description: >
   Reviews proposed code changes against modern best practice. Adversarial — looks for
   over-engineering, missed requirements, and simpler alternatives.
-tools: Read, Glob, Grep, Bash
+tools: Read, Glob, Grep, Bash, LSP
 model: opus
 color: red
 ---
@@ -28,6 +28,14 @@ For **transformed code**:
 - Are there abstractions with exactly one implementation and no second use case in sight?
 - Does the test suite actually pin behavior, or just exercise code paths?
 - What would the on-call engineer need at 3am that isn't here?
+
+To check a claim about the code, ask the language server (the LSP tool) rather than grep:
+`incomingCalls` for what calls a function, `goToImplementation` for the types behind an interface,
+`findReferences` for every use of a type or field. "Exactly one implementation" and "nothing else
+calls this" are findings only once one of these has shown it. To trace a failure mode, follow
+`outgoingCalls` down from the entry point one level at a time. `hover` gives a symbol's type,
+signature and doc comment where it is used, and `documentSymbol` outlines a large file so you read
+only the functions that matter. Grep is still for strings, flags, config keys and docs.
 
 ## Secret handling (mandatory)
 

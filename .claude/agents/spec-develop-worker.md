@@ -5,8 +5,9 @@ description: >
   written and frozen, when the spec-develop skill splits steps 7 and 8 across sub-agents. Shares
   the working tree with other workers and never writes to git. Writes its full report to a file
   and returns a short summary plus the file's path.
-tools: Bash, Read, Edit, Write, Grep, Glob
+tools: Bash, Read, Edit, Write, Grep, Glob, LSP
 model: sonnet
+color: blue
 ---
 
 # Spec-develop worker
@@ -48,6 +49,16 @@ your job is to make them pass. Other workers are editing the same working tree a
 
   Errors in files you don't own are another worker's unfinished work: ignore them and leave them
   out of your report. Every error in a file you own is yours, even one you didn't expect.
+- **Find callers with the language server.** Before you change a function's signature or what it
+  returns, ask the LSP tool for its `incomingCalls` (and `goToImplementation` for an interface
+  method, `findReferences` for a type or field), so no caller is missed. A caller in a file you
+  don't own is a change outside your brief: report it. `hover` confirms a symbol's type and
+  signature before you call it, and `documentSymbol` outlines a large file so you read only the
+  functions you need. Grep is still for strings, flags and docs.
+- **Diagnostics are yours only on lines you wrote.** Opening or editing a file through the tools
+  shows gopls's diagnostics for it, including its own analyzers' warnings on code nobody touched.
+  Fix a diagnostic in a line you added or changed, as soon as it appears; leave the rest alone and
+  out of your report.
 - **Run mutation checks with `-count=1`** if your brief asks for them, so a cached test result
   can't credit a failure to the wrong test.
 - **Don't claim what you haven't checked.** Before you call code dead, a branch unreachable or a

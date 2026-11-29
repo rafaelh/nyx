@@ -6,7 +6,7 @@ description: >
   specification file.
 argument-hint: Which spec.md are we making a plan for?
 metadata:
-  version: "1.4"
+  version: "1.5"
 ---
 
 Create a technical implementation plan for a user's specification, supplied in a markdown file. If a
@@ -16,11 +16,12 @@ Once you have the specification file, read it and Interview the user until every
 the plan has an explicit answer. If you can answer your questions by reading the codebase, do so in
 preference to asking the user.
 
-Keep your context for the decisions. A search that sweeps many files or directories (where
-something lives, how an existing feature does it, what calls a module) goes to an `Explore` agent,
-which returns its conclusion and the file paths it rests on. Ask it a specific question and say
-how thorough to be. Launch independent searches in one message so they run in parallel. Read a
-file yourself when you already know which one you need and want its detail.
+Keep your context for the decisions and free of irrelevant information. A search that sweeps many
+files or directories (where something lives, how an existing feature does it, what calls a module)
+should be given to a `spec-code-explorer` agent, which returns its conclusion and the file paths it
+the conclusion is based on. Ask it a specific question and say how thorough to be. Launch
+independent searches in one message so they run in parallel. Read a file yourself when you already
+know which one you need.
 
 ## Process
 
