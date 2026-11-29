@@ -135,18 +135,7 @@ func (s *Scope) promote(lookups map[string][]netip.Addr, max int) {
 	if len(s.netblocks) == 0 {
 		return
 	}
-	names := map[string][]netip.Addr{} // each name's addresses, once each
-	for h, addrs := range lookups {
-		h = dnsname.Normalise(h)
-		if _, ok := s.matchName(h); ok || s.RootOf(h) != "" {
-			continue
-		}
-		for _, a := range addrs {
-			if !slices.Contains(names[h], a) {
-				names[h] = append(names[h], a)
-			}
-		}
-	}
+	names := s.promotable(lookups)
 	listed := map[netip.Addr]int{} // the looked-up names of each in-netblock address
 	for _, addrs := range names {
 		for _, a := range addrs {
@@ -177,6 +166,24 @@ func (s *Scope) promote(lookups map[string][]netip.Addr, max int) {
 		block, _ := s.holder(best)
 		s.byAddr[h] = byAddress{best, block.Masked()}
 	}
+}
+
+// promotable is each looked-up name under no root and matching no name exclusion, normalised, with
+// its addresses once each.
+func (s *Scope) promotable(lookups map[string][]netip.Addr) map[string][]netip.Addr {
+	names := map[string][]netip.Addr{}
+	for h, addrs := range lookups {
+		h = dnsname.Normalise(h)
+		if _, ok := s.matchName(h); ok || s.RootOf(h) != "" {
+			continue
+		}
+		for _, a := range addrs {
+			if !slices.Contains(names[h], a) {
+				names[h] = append(names[h], a)
+			}
+		}
+	}
+	return names
 }
 
 func normaliseAll(in []string) []string {
