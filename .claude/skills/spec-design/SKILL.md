@@ -12,9 +12,11 @@ metadata:
 Create a technical implementation plan for a user's specification, supplied in a markdown file. If a
 specification file is not supplied, ask the user to provide one and stop.
 
-Once you have the specification file, read it and Interview the user until every real decision in
+Once you have the specification file, read it and start building a plan. Interview the user on
+significant technical decisions until the plan is well-formed and every real decision in
 the plan has an explicit answer. If you can answer your questions by reading the codebase, do so in
-preference to asking the user.
+preference to asking the user. Avoid manufacturing questions; if they have a clear best answer, use
+it.
 
 Keep your context for the decisions and free of irrelevant information. A search that sweeps many
 files or directories (where something lives, how an existing feature does it, what calls a module)
