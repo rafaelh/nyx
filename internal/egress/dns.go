@@ -97,7 +97,8 @@ func (r *resolver) Query(ctx context.Context, name string, qtype uint16) (res DN
 	start := int(r.e.rr.Add(1)) % len(addrs)
 	var last *dns.Msg
 	var lastErr, lastRelayErr error
-	refused := 0 // resolvers the relay refused (0x02) a connection to
+	refused := 0    // resolvers the relay refused (0x02) a connection to
+	dnsRefused := 0 // resolvers that answered REFUSED, counted only for configured resolvers
 	for i := range addrs {
 		addr := addrs[(start+i)%len(addrs)]
 		resp, err := r.e.ask(ctx, m, addr, timeout)
@@ -108,13 +109,17 @@ func (r *resolver) Query(ctx context.Context, name string, qtype uint16) (res DN
 			if errors.Is(err, ErrRelayUnusable) {
 				return DNSResult{}, err
 			}
-			if f := relayFault(err); f != nil {
+			if relayFault(err) != nil {
 				lastRelayErr = err
-				if f.HasReply && f.Reply == repNotAllowed {
+				if relayNotAllowed(err) {
 					refused++
 				}
 			}
 			lastErr = err
+			continue
+		}
+		if resp.Rcode == dns.RcodeRefused && r.e.opts.ConfiguredResolvers {
+			dnsRefused++
 			continue
 		}
 		if resp.Rcode == dns.RcodeServerFailure || resp.Rcode == dns.RcodeRefused {
@@ -135,14 +140,46 @@ func (r *resolver) Query(ctx context.Context, name string, qtype uint16) (res DN
 	if lastRelayErr != nil {
 		lastErr = lastRelayErr
 	}
+	if dnsRefused > 0 {
+		return DNSResult{}, allRefused(name, qtype, addrs, lastErr)
+	}
 	return DNSResult{}, fmt.Errorf("dns query %s %s: %w", name, dns.TypeToString[qtype], lastErr)
 }
 
+// relayNotAllowed reports whether err is the relay replying "not allowed by ruleset" (0x02).
+func relayNotAllowed(err error) bool {
+	f := relayFault(err)
+	return f != nil && f.HasReply && f.Reply == repNotAllowed
+}
+
+// allRefused is the error of a query that no configured resolver answered, when at least one
+// answered REFUSED. lastErr, when not nil, is the last failure to reach a resolver.
+func allRefused(name string, qtype uint16, addrs []string, lastErr error) error {
+	msg := fmt.Sprintf("dns query %s %s: every resolver refused or gave no answer (%s)", name, dns.TypeToString[qtype], strings.Join(addrs, ", "))
+	if lastErr == nil {
+		return errors.New(msg)
+	}
+	if relayNotAllowed(lastErr) {
+		// The relay said "not allowed" to a resolver: that is a refusal, as it is for a target.
+		lastErr = &refusedError{lastErr}
+	}
+	return fmt.Errorf("%s: %w", msg, lastErr)
+}
+
+// refusedError is a relay error for a resolver the relay refused (0x02), which also counts as
+// ErrRelayRefused.
+type refusedError struct{ error }
+
+func (e *refusedError) Unwrap() []error { return []error{e.error, ErrRelayRefused} }
+
 // ask sends m to the resolver at addr: directly over UDP, falling back to TCP for a truncated
-// answer, or, under a relay, over TCP through it.
+// answer, or, under a relay, over TCP through it, or, under dns.tcp_only, directly over TCP.
 func (e *Egress) ask(ctx context.Context, m *dns.Msg, addr string, timeout time.Duration) (*dns.Msg, error) {
 	if e.opts.Relay != nil {
 		return e.askViaRelay(ctx, m, addr, timeout)
+	}
+	if e.dnsPool != nil {
+		return e.askDirectTCP(ctx, m, addr, timeout)
 	}
 	resp, err := exchange(ctx, &dns.Client{Timeout: timeout}, m, addr)
 	if err == nil && resp.Truncated {
@@ -167,21 +204,42 @@ func exchange(ctx context.Context, c *dns.Client, m *dns.Msg, addr string) (*dns
 }
 
 // askViaRelay asks the resolver at addr over a TCP connection through the relay: an idle one
-// the session holds for that resolver or a new one. A connection that gave a clean answer goes
-// back to the pool; one that failed is closed. When a reused connection fails, other than by
-// running out of time, the query is retried once on a new one, as the resolver may simply
-// have closed it while it was idle. Only that new connection's failure is the resolver's.
+// the session holds for that resolver or a new one. See askPooled.
 func (e *Egress) askViaRelay(ctx context.Context, m *dns.Msg, addr string, timeout time.Duration) (*dns.Msg, error) {
-	rl := e.opts.Relay
+	return askPooled(ctx, e.opts.Relay.pool, m, addr, timeout, func(ctx context.Context) (net.Conn, error) {
+		d, err := hostPortDest(addr)
+		if err != nil {
+			return nil, err
+		}
+		return e.dialTCP(ctx, d)
+	})
+}
+
+// askDirectTCP asks the resolver at addr over a TCP connection dialled directly: an idle one the
+// Egress holds for that resolver or a new one. See askPooled.
+func (e *Egress) askDirectTCP(ctx context.Context, m *dns.Msg, addr string, timeout time.Duration) (*dns.Msg, error) {
+	return askPooled(ctx, e.dnsPool, m, addr, timeout, func(ctx context.Context) (net.Conn, error) {
+		return e.dialDirect(ctx, "tcp", addr)
+	})
+}
+
+// askPooled asks the resolver at addr over TCP on an idle connection from pool or one dial
+// opens. A connection that gave a clean answer goes back to the pool; one that failed is closed.
+// When a reused connection fails, other than by running out of time, the query is retried once
+// on a new one, as the resolver may simply have closed it while it was idle. Only that new
+// connection's failure is the resolver's.
+func askPooled(ctx context.Context, pool *dnsPool, m *dns.Msg, addr string, timeout time.Duration,
+	dial func(context.Context) (net.Conn, error),
+) (*dns.Msg, error) {
 	c := &dns.Client{Net: "tcp", Timeout: timeout}
-	idle, err := rl.checkout(addr)
+	idle, err := pool.checkout(addr)
 	if err != nil {
 		return nil, err
 	}
 	if idle != nil {
 		resp, err := exchangeConn(ctx, c, m, idle)
 		if err == nil {
-			rl.checkin(addr, idle)
+			pool.checkin(addr, idle)
 			return resp, nil
 		}
 		_ = idle.Close()
@@ -192,11 +250,7 @@ func (e *Egress) askViaRelay(ctx context.Context, m *dns.Msg, addr string, timeo
 			return nil, err
 		}
 	}
-	d, err := hostPortDest(addr)
-	if err != nil {
-		return nil, err
-	}
-	conn, err := e.dialTCP(ctx, d)
+	conn, err := dial(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -205,7 +259,7 @@ func (e *Egress) askViaRelay(ctx context.Context, m *dns.Msg, addr string, timeo
 		_ = conn.Close()
 		return nil, err
 	}
-	rl.checkin(addr, conn)
+	pool.checkin(addr, conn)
 	return resp, nil
 }
 

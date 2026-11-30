@@ -607,7 +607,7 @@ func (s *state) lookupAddress(ctx context.Context, a Address) AddressResult {
 		s.nonPublicSources(ctx, &rec, addr, &runs)
 	}
 	if s.cfg.Fields.Active() {
-		s.contact(ctx, a, &rec, contactInput{Addr: addr, Kind: rec.Kind, Found: a.Found, OwnerFailed: ownerFailed, Provider: prov}, &runs)
+		s.contact(ctx, a, &rec, contactInput{Addr: addr, Kind: rec.Kind, Found: a.Found, ConfiguredResolvers: s.cfg.ConfiguredResolvers, OwnerFailed: ownerFailed, Provider: prov}, &runs)
 	}
 	var asked []Source
 	for _, src := range s.cfg.Fields.Sources() {

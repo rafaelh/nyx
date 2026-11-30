@@ -154,6 +154,7 @@ type Settings struct {
 	// consume the full connect timeout.
 	PortConcurrency int
 	Rate            Rate
+	DNS             DNS
 	Crawl           Crawl
 	Archive         Archive
 	Storage         Storage
@@ -371,7 +372,7 @@ func RegisterFlags(fs *pflag.FlagSet) {
 	intFlag(fs, "port-concurrency", d.PortConcurrency, "Workers for the port sweep, higher than --concurrency to prevent stalling on silent ports waiting for timeout")
 	floatFlag(fs, "rate-per-host", d.Rate.PerHost, "Requests per second per dialled target IP (HTTP requests and TCP connects)")
 	floatFlag(fs, "rate-per-source", d.Rate.PerSource, "Requests per second per third-party source")
-	floatFlag(fs, "rate-dns", d.Rate.DNS, "DNS queries per second in total across public resolvers")
+	floatFlag(fs, "rate-dns", d.Rate.DNS, "DNS queries per second in total across the configured resolvers (the public ones by default)")
 	intFlag(fs, "crawl-depth", d.Crawl.MaxDepth, "Maximum crawl depth")
 	intFlag(fs, "crawl-pages", d.Crawl.MaxPages, "Maximum pages crawled per web service (0 disables the crawl)")
 	intFlag(fs, "archive-max-urls", d.Archive.MaxURLs, "Maximum archived URLs recorded per root from Wayback and Common Crawl")
@@ -505,6 +506,9 @@ type rawSettings struct {
 		Socks5Username string `mapstructure:"socks5_username"`
 		Socks5Password string `mapstructure:"socks5_password"`
 	} `mapstructure:"egress"`
+	// DNS holds the dns section, which checkDNS reads from viper itself: typed any, with no
+	// defaults, so that UnmarshalExact never reports a key under it.
+	DNS any `mapstructure:"dns"`
 	// KeyTests stores setup's last key-test results. Other commands accept any contents;
 	// setup ignores unreadable entries.
 	KeyTests any `mapstructure:"key_tests"`
@@ -564,6 +568,7 @@ func check(data []byte, haveFile bool, path string, fs *pflag.FlagSet, env Env, 
 	c.choices(raw, &s, fs)
 	c.files(raw, &s, env.home())
 	s.Relay = readRelaySettings(v).check(&probs)
+	s.DNS = checkDNS(v, &probs)
 	return s, probs.Err()
 }
 

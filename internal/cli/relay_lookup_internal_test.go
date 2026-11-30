@@ -28,7 +28,7 @@ func TestTestKey_TheRelayPasswordIsMaskedInTheReason(t *testing.T) {
 	t.Cleanup(srv.Close)
 	opts := egress.Options{SourceBaseURLs: map[string]string{"api.shodan.io": srv.URL}, HTTPTimeout: 5 * time.Second}
 	relay := config.Relay{Username: "u", Password: config.Secret(pass)}
-	res := testKey(context.Background(), opts, "shodan", config.Secret("shodan-key-0123456789"), relay)
+	res := testKey(context.Background(), opts, "shodan", config.Secret("shodan-key-0123456789"), config.Network{Relay: relay})
 	if res.Status != setup.TestUnknown || !strings.Contains(res.Reason, "upstream said") {
 		t.Fatalf("result %+v, want could not check with the source's words", res)
 	}

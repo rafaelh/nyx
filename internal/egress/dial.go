@@ -32,6 +32,14 @@ func (e *Egress) dialTCP(ctx context.Context, d socksDest) (net.Conn, error) {
 	return conn, nil
 }
 
+// dialDirect connects to hostport over network with this machine's own connection, whatever the
+// destination: no relay, no DialMap and no route check. Only nyx's own DNS (the direct TCP-only
+// pool) and the third-party transport's resolved dial use it, whose addresses get no guard.
+func (e *Egress) dialDirect(ctx context.Context, network, hostport string) (net.Conn, error) {
+	d := net.Dialer{Timeout: e.opts.ConnectTimeout}
+	return d.DialContext(ctx, network, hostport)
+}
+
 // relayLatched is the error that says a send to d would go nowhere through the relay (see
 // Relay.latched), or nil: without a relay, or while d can be tried. A client checks it before
 // waiting on a rate limiter, so a latched send returns at once rather than after a token.

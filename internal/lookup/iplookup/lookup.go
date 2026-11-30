@@ -26,6 +26,14 @@ type Config struct {
 	// DNS is the public resolver set; Local is this machine's resolver.
 	DNS   egress.Resolver
 	Local egress.LocalResolver
+	// ConfiguredResolvers is set when DNS asks the resolvers of dns.resolvers rather than the
+	// public ones. LocalName, when set, names the local resolver (dns.local_resolver and its
+	// address) in messages that would otherwise name this machine's resolver.
+	ConfiguredResolvers bool
+	LocalName           string
+	// NoActiveRetry is set when the call has no local resolver for a reason --active can't
+	// change (dns.tcp_only without dns.local_resolver), so a not-found hint doesn't suggest it.
+	NoActiveRetry bool
 	// Cymru is the public resolver set for Cymru's zones, which can answer more slowly than
 	// DNS waits; nil uses DNS.
 	Cymru egress.Resolver
@@ -133,14 +141,14 @@ func resolveHost(ctx context.Context, cfg Config, in Input) hostResolution {
 }
 
 // notFound distinguishes nonexistent names from names without address records.
-func notFound(name string, nxdomain, active bool) *clierr.Error {
+func notFound(cfg Config, name string, nxdomain bool) *clierr.Error {
 	msg := name + " has no A or AAAA records"
 	if nxdomain {
 		msg = name + " does not exist (NXDOMAIN)"
 	}
 	hint := "check the spelling of the name"
-	if !active {
-		hint += ", or add --active to also ask this machine's resolver"
+	if !cfg.Fields.Active() && !cfg.NoActiveRetry {
+		hint += ", or add --active to also ask " + localName(cfg.LocalName)
 	}
 	return &clierr.Error{Code: clierr.NotFound, Message: msg, Hint: hint}
 }
@@ -195,15 +203,24 @@ func resolvePublic(ctx context.Context, cfg Config, name string) hostResolution 
 			return out
 		}
 	}
-	out.err = notFound(name, ans[0].nxdomain && ans[1].nxdomain, cfg.Fields.Active())
+	out.err = notFound(cfg, name, ans[0].nxdomain && ans[1].nxdomain)
 	return out
 }
 
-// resolveLocal asks this machine's resolver.
+// localName is how messages name the local resolver: name (dns.local_resolver and its address)
+// when set, and otherwise this machine's resolver.
+func localName(name string) string {
+	if name != "" {
+		return name
+	}
+	return "this machine's resolver"
+}
+
+// resolveLocal asks the local resolver: this machine's, or dns.local_resolver.
 func resolveLocal(ctx context.Context, cfg Config, name string) hostResolution {
 	out := hostResolution{found: FoundLocalDNS}
 	if cfg.Local == nil {
-		out.err = notFound(name, false, cfg.Fields.Active())
+		out.err = notFound(cfg, name, false)
 		return out
 	}
 	addrs, err := cfg.Local.Addrs(ctx, name)
@@ -211,7 +228,7 @@ func resolveLocal(ctx context.Context, cfg Config, name string) hostResolution {
 	case err != nil:
 		out.err = resolverFailure(ctx, name, err)
 	case len(addrs) == 0:
-		out.err = notFound(name, false, cfg.Fields.Active())
+		out.err = notFound(cfg, name, false)
 	default:
 		out.addrs = addrs
 	}

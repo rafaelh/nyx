@@ -25,13 +25,14 @@ nyx limits what target-owned systems can receive. It sends only:
 In-scope hostnames are read from the responses and banners already received, and reading them
 sends nothing (see [Hostnames in responses](sources.md#hostnames-in-responses)).
 
-Candidate hostnames and roots are looked up through the public resolvers and never contacted. A
+Candidate hostnames and roots are looked up through the configured resolvers (the public ones by
+default) and never contacted. A
 candidate whose lookup gives an address inside an in-scope netblock enters scope by that address
 (see [Names on in-scope addresses](sources.md#names-on-in-scope-addresses)), and is contacted only
 at its addresses inside the in-scope netblocks, under the same rules as any in-scope hostname.
 
 A hostname is contacted only at its public addresses. A target can point one of its names at any
-address, and can redirect an in-scope page to that name, so an address the public resolvers gave
+address, and can redirect an in-scope page to that name, so an address the configured resolvers gave
 that is not public (loopback such as 127.0.0.1, link-local such as a cloud metadata service at
 169.254.169.254, or a private range such as 10.0.0.0/8) is never dialled for a hostname, a redirect
 or an `origincheck` request: otherwise a hostile target could aim requests at your own machine, your
@@ -44,7 +45,7 @@ scope) and excluded hosts are never contacted, except that a candidate that is t
 the third parties below (a cloud-storage account an in-scope page redirected to, say) is still asked
 as that third party; an excluded host never is. Everything else comes from third parties: CT logs
 (crt.sh and Cert Spotter), web archives, passive DNS and search (HackerTarget and urlscan.io),
-GitHub's code search, public DNS resolvers, RDAP/WHOIS, BGP data, keyed APIs and cloud-storage
+GitHub's code search, the configured DNS resolvers (the public ones by default), RDAP/WHOIS, BGP data, keyed APIs and cloud-storage
 provider endpoints. Only hostnames are recorded from Cert Spotter, HackerTarget and urlscan.io. When one of these three
 reports that its free quota is spent, its procedure alone stops, the jobs it did not do are failed (the
 run exits 7), and they are retried on the next run. HackerTarget (and SecurityTrails, with its key) also receives the engagement's dedicated
@@ -80,11 +81,15 @@ against Shodan's current terms when this was written, so check your plan before 
 netblock search pages past the first still cost query credits as before. What Shodan reports is
 shown, never acted on: a port only Shodan names is never connected to, and widens nothing.
 
-Team Cymru, through the public resolvers, also receives one query for each /24 (IPv4) or /48 (IPv6)
+Team Cymru, through the configured resolvers (the public ones by default), also receives one query for each /24 (IPv4) or /48 (IPv6)
 that holds an in-scope netblock address nyx knows, or for an in-scope netblock that is smaller. The
 query names the first address of that /24, /48 or netblock, and its answer is the origin AS the
 abusive-network check uses (see [Abusive networks](abusive-networks.md)). It is a third-party lookup,
 so it runs under `--passive`, and the target never receives it.
+
+With `dns.resolvers` set or `dns.tcp_only` true, and no relay, nyx also resolves the hostname of every
+third-party request through the configured resolvers instead of this machine's resolver. That sends
+nothing to a target: the only contact it adds is DNS to the configured resolvers.
 
 nyx contacts Spamhaus and ipapi.is only when you ask it for a threat-data update with
 `nyx setup --update-threat-data` (or `u` or enter on the Threat data tab of `nyx setup`). The lists the
@@ -102,9 +107,10 @@ By default `nyx ip` sends nothing to the address it looks up. It contacts only t
 resolvers: Shodan's InternetDB (`internetdb.shodan.io`), RIPEstat (`stat.ripe.net`), HackerTarget
 (`api.hackertarget.com`), IANA (`data.iana.org`, for the RDAP bootstrap file), the five regional
 registries' RDAP servers (`rdap.arin.net`, `rdap.db.ripe.net`, `rdap.apnic.net`, `rdap.lacnic.net` and
-`rdap.afrinic.net`), and the public DNS resolvers, for the Team Cymru TXT lookups, PTR names and
-the A and AAAA records of a hostname. A hostname you give is sent to the public resolvers, except a
-single-label name, which is never sent to one. An address that is not public is never sent to any third party or public resolver, and a CIDR is looked
+`rdap.afrinic.net`), and the configured DNS resolvers (the public ones by default), for the Team
+Cymru TXT lookups, PTR names and the A and AAAA records of a hostname. A hostname you give is sent to
+the configured resolvers, except a single-label name, which is never sent to one. An address that is
+not public is never sent to any third party or configured resolver, and a CIDR is looked
 up one address at a time.
 
 `nyx ip --active` also sends the address, and only the address, these requests: a TCP handshake to
@@ -119,19 +125,25 @@ credentials, uses another method, or requests another path. It sends them to:
   address is not shared and is contacted);
 - every non-public address, except an unspecified, this-network, multicast or broadcast address, an
   IPv6 link-local address (which needs a zone to be dialled), and a non-public address that only the
-  public resolvers gave for a hostname: a hostile name could otherwise aim the connections at your
-  own machine or your cloud's metadata service. One you gave as an address or in a CIDR, or that
-  this machine's resolver gave, is contacted.
+  configured resolvers (`dns.resolvers`, the public ones by default) gave for a hostname: a hostile
+  name could otherwise aim the connections at your own machine or your cloud's metadata service. One
+  you gave as an address or in a CIDR, or that this machine's resolver or `dns.local_resolver` gave,
+  is contacted.
 
 Passing `--active` is the confirmation that you may do this: it takes no `--authorised` (see
 [Authorisation acknowledgement](#authorisation-acknowledgement)). Unlike recon, `nyx ip --active`
 connects to the ports that InternetDB reports for the address, as well as its built-in list.
 
-Under `--active`, three lookups go to this machine's own resolver rather than the public ones: a
-single-label name, a name the public resolvers do not know (tried again there), and the PTR name of a
-non-public address. They go wherever that resolver sends them, which may be a public resolver that
-nyx cannot see; nyx never sends a non-public address to a public resolver itself, but your resolver
-may forward it. Without `--active`, none of these lookups is made.
+Under `--active`, three lookups go to this machine's own resolver rather than the configured
+resolvers (the public ones by default): a single-label name, a name the configured resolvers do not
+know (tried again there), and the PTR name of a non-public address. They go wherever that resolver
+sends them, which may be a public resolver that nyx cannot see; nyx never sends a non-public address
+to a configured resolver itself, but your resolver may forward it. When `dns.local_resolver` is set,
+these three lookups go to it instead of this machine's resolver (see
+[Configuration](configuration.md#configuration)), and they still honour this machine's hosts file and
+search domains. A non-public address's PTR is never asked through `dns.resolvers`, only through
+`dns.local_resolver`, so when `dns.local_resolver` is also in `dns.resolvers`, that server receives
+the PTR queries for private addresses. Without `--active`, none of these lookups is made.
 
 `nyx setup` contacts a source only to test a key you ask it to test, with one authenticated request
 to that source alone and never to a target: `api.securitytrails.com`, `api.shodan.io`,
@@ -144,7 +156,7 @@ The threat-data update is the one other thing `nyx setup` sends: the requests ab
 
 nyx runs one local program, gh, only to read the token it holds for github.com, and only when
 `keys.github` is empty and no SOCKS5 relay is set. gh sends nothing for that, and it is not asked to sign in, refresh a token or
-contact GitHub. Nothing else is run.
+contact GitHub. The `dns` settings do not apply to gh. Nothing else is run.
 
 All network access goes through one package. On every supported platform, a test fails if any other
 package imports a network package or `syscall`, or uses `golang.org/x/sys/unix` for anything other
@@ -171,7 +183,7 @@ The relay's operator sees all of these:
 
 nyx sends the relay a target's IP address, never its hostname, and a third-party source's hostname.
 The HTTP Host header and the TLS server name still carry the hostname, inside the connection. DNS
-goes to the same public resolvers as before, over TCP through the relay. Run a relay you trust with
+goes to the configured resolvers (the public ones by default), over TCP through the relay. Run a relay you trust with
 all of this. nyx sends the username and password only to the relay the config file names.
 
 ### How nyx reads the relay's replies
@@ -225,20 +237,22 @@ sweep through it.
 
 ### What the relay must allow
 
-- The relay must allow TCP port 53 to `1.1.1.1`, `8.8.8.8` and `9.9.9.9`, the resolvers nyx asks. A
-  relay that blocks them fails every lookup.
+- The relay must allow TCP port 53 to the configured resolvers, which are `1.1.1.1`, `8.8.8.8` and
+  `9.9.9.9` by default. A relay that blocks them fails every lookup. `dns.tcp_only` has no effect
+  under a relay, which already carries DNS over TCP only.
 - Loopback and private addresses are those on the relay's network, not on this machine's. A
   target at `10.0.0.5` is reached from where the relay is, and `127.0.0.1` is the relay's own host.
   The rules for which addresses nyx contacts do not change.
 
 ### Other effects
 
-- **`nyx ip` and the threat-data update read the relay from the config file** (see
-  [Configuration](configuration.md#configuration)) and fail before sending anything when it cannot be
-  read or its relay is invalid.
+- **`nyx ip` and the threat-data update read the relay and the `dns` settings from the config file**
+  (see [Configuration](configuration.md#configuration)) and fail before sending anything when it
+  cannot be read or its relay or a `dns` setting is invalid.
 - **`nyx ip` does not use this machine's resolver** while a relay is set. A single-label hostname is
   rejected, with a hint that says a relay is set, a public lookup that finds no address is not retried
   on this machine's resolver, and a private address's PTR shows what it shows without `--active`.
+  Setting `dns.local_resolver` does not change that: under a relay these lookups stay refused.
 - **nyx does not use the gh sign-in** while a relay is set, as gh's own traffic cannot go through it.
   gh is not run. With `keys.github` blank, `nyx recon` warns once that the sign-in is not used, and
   the `github` procedure is not configured. A `keys.github` key in the file is used as normal, through

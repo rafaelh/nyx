@@ -107,7 +107,7 @@ func runCVE(ctx context.Context, inv *invocation, cmd *cobra.Command, args []str
 	em, warnings := newEmitter(inv, red)
 	rl := inv.startLookupRelay(relay, em)
 	defer rl.Close()
-	cfg := cve.Config{HTTP: nvdHTTP(d.Egress, key, red, rl), Keyed: key != "", AuthHint: authHint}
+	cfg := cve.Config{HTTP: nvdHTTP(d.Egress, settings, key, red, rl), Keyed: key != "", AuthHint: authHint}
 	if inv.sh.debug {
 		cfg.Debug = report.Say(em, "debug")
 	}
@@ -231,9 +231,11 @@ func lookUpOne(ctx context.Context, r *cve.Result, fetch fetchFunc) {
 
 // nvdHTTP combines the base egress options, configured NVD key and invocation redactor. The NVD
 // sliding window handles pacing before egress's per-source limit can bind. rl, when not nil,
-// carries the calls.
-func nvdHTTP(base egress.Options, key string, red *config.Redactor, rl *egress.Relay) egress.ThirdPartyHTTP {
-	o := base
+// carries the calls. The dns settings and rate.dns from s apply to the NVD's hostname lookup,
+// which nyx makes itself only when a dns setting is on.
+func nvdHTTP(base egress.Options, s config.Settings, key string, red *config.Redactor, rl *egress.Relay) egress.ThirdPartyHTTP {
+	o := base.WithDNS(s.DNS)
+	o.RateDNS = s.Rate.DNS
 	o.Relay = rl
 	o.Keys = nil
 	if key != "" {

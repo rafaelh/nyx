@@ -73,6 +73,7 @@ type harness struct {
 
 	// Network canaries: anything reaching them means a request was made.
 	udpHits, httpHits, tcpHits atomic.Int32
+	dnsTCPHits                 atomic.Int32 // TCP connections to the default resolver canary
 }
 
 func newHarness(t *testing.T, procedures ...run.Procedure) *harness {
@@ -91,10 +92,8 @@ func newHarness(t *testing.T, procedures ...run.Procedure) *harness {
 	}
 	h := &harness{t: t, out: t.TempDir(), procedures: procedures, now: time.Date(2026, 11, 1, 9, 0, 0, 0, time.UTC), loc: time.UTC, env: env}
 
-	pc, err := net.ListenPacket("udp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
+	// The default resolver canary listens for DNS over UDP and over TCP on one port.
+	pc, dnsTCP := egresstest.ListenPair(t)
 	go func() {
 		buf := make([]byte, 512)
 		for {
@@ -102,6 +101,16 @@ func newHarness(t *testing.T, procedures ...run.Procedure) *harness {
 				return
 			}
 			h.udpHits.Add(1)
+		}
+	}()
+	go func() {
+		for {
+			c, err := dnsTCP.Accept()
+			if err != nil {
+				return
+			}
+			h.dnsTCPHits.Add(1)
+			c.Close()
 		}
 	}()
 	hs := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { h.httpHits.Add(1) }))
@@ -119,7 +128,7 @@ func newHarness(t *testing.T, procedures ...run.Procedure) *harness {
 			c.Close()
 		}
 	}()
-	t.Cleanup(func() { pc.Close(); hs.Close(); ln.Close() })
+	t.Cleanup(func() { pc.Close(); dnsTCP.Close(); hs.Close(); ln.Close() })
 	h.eopts = egress.Options{
 		ResolverAddrs:  []string{pc.LocalAddr().String()},
 		DNSTimeout:     200 * time.Millisecond,
@@ -418,7 +427,9 @@ func (h *harness) untouched() {
 	}
 }
 
-func (h *harness) network() int32 { return h.udpHits.Load() + h.httpHits.Load() + h.tcpHits.Load() }
+func (h *harness) network() int32 {
+	return h.udpHits.Load() + h.dnsTCPHits.Load() + h.httpHits.Load() + h.tcpHits.Load()
+}
 
 func (h *harness) eng(name string) string { return filepath.Join(h.out, name) }
 

@@ -35,14 +35,16 @@ func newSetupCommand(inv *invocation) *cobra.Command {
 		Long: "setup opens a full-screen editor for the config file: your API keys (each can be tested without being\n" +
 			"saved), the output directory and the common settings, the procedures to skip, and a tab for the threat data nyx\n" +
 			"checks addresses against. Edits to the config file are held until you save. It needs a terminal and takes no\n" +
-			"arguments. The config file is where every setting and key nyx uses is kept.\n" +
+			"arguments. The config file is where every setting and key nyx uses is kept. A key test reads the relay\n" +
+			"(egress.socks5 and its credentials) and the dns settings from the config file as saved.\n" +
 			"\n" +
-			"setup --update-threat-data is its one use without the editor (u on the Threat data tab runs the same update):\n" +
-			"it downloads Spamhaus's DROP lists and ipapi.is's abuse lists, needs no terminal, reads the config file only\n" +
-			"for the relay (egress.socks5 and its credentials) and exits. It writes the downloaded copy, and nothing else, to\n" +
-			"the threat-data directory beside the default config file: spamhaus.jsonl and ipapi.json, each with a state file\n" +
-			"and a lock file. Its exit codes are 0 when no source failed, 7 when one did, 1 when both did, 2 when there is\n" +
-			"nowhere to keep the data or the config file can't be used for the relay, and 130, 143 or 129 on a signal.\n" +
+			"setup --update-threat-data is its one use without the editor (u on the Threat data tab runs the same update): it\n" +
+			"downloads Spamhaus's DROP lists and ipapi.is's abuse lists, needs no terminal, reads the config file only for the\n" +
+			"relay (egress.socks5 and its credentials) and the dns settings, and exits. It writes the downloaded copy, and\n" +
+			"nothing else, to the threat-data directory beside the default config file: spamhaus.jsonl and ipapi.json, each\n" +
+			"with a state file and a lock file. Its exit codes are 0 when no source failed, 7 when one did, 1 when both did, 2\n" +
+			"when there is nowhere to keep the data or the config file can't be used for the relay or the dns settings, and\n" +
+			"130, 143 or 129 on a signal.\n" +
 			"\n" +
 			"For tab completion of nyx's commands, flags and their values, add source <(nyx completion zsh) to ~/.zshrc\n" +
 			"(after compinit) or source <(nyx completion bash) to ~/.bashrc (with the bash-completion package); see\n" +
@@ -62,7 +64,7 @@ func newSetupCommand(inv *invocation) *cobra.Command {
 	f.SortFlags = false
 	f.StringVar(&o.configPath, "config", "", configFlagUsage)
 	f.BoolVar(&o.updateThreatData, updateThreatDataFlag, false,
-		"Update the threat data (Spamhaus's DROP lists and ipapi.is's abuse lists) and exit, with no editor and no terminal; the config file is read only for the relay")
+		"Update the threat data (Spamhaus's DROP lists and ipapi.is's abuse lists) and exit, with no editor and no terminal; the config file is read only for the relay and the dns settings")
 	f.BoolP("help", "h", false, "Help for setup")
 	return cmd
 }
@@ -127,7 +129,11 @@ func (b setupBackend) GHSignIn(ctx context.Context, test bool) (setup.GHState, *
 	if !test {
 		return state, nil
 	}
-	res := testKey(ctx, b.egress, "github", got.Token, relay)
+	network, err := b.loadNetwork()
+	if err != nil {
+		return state, &setup.TestResult{Status: setup.TestUnknown, Reason: networkProblem(b.configPath, err)}
+	}
+	res := testKey(ctx, b.egress, "github", got.Token, network)
 	res.Reason = config.NewRedactor(token).Redact(res.Reason)
 	return state, &res
 }
@@ -150,15 +156,15 @@ func saveReason(err error) error {
 	return err
 }
 
-// Test uses the relay as saved in the file now. While that can't be read or is invalid, it sends
-// nothing and says so.
+// Test uses the relay and dns settings as saved in the file now. While they can't be read or are
+// invalid, it sends nothing and says so.
 func (b setupBackend) Test(ctx context.Context, source string, key config.Secret) setup.TestResult {
-	relay, err := b.loadRelay()
+	network, err := b.loadNetwork()
 	if err != nil {
-		return setup.TestResult{Status: setup.TestUnknown, Reason: relayProblem(b.configPath, err)}
+		return setup.TestResult{Status: setup.TestUnknown, Reason: networkProblem(b.configPath, err)}
 	}
-	b.seen.add(config.Settings{Relay: relay}.KeyValues()...) // before any request, so nothing the request reports can show it
-	return testKey(ctx, b.egress, source, key, relay)
+	b.seen.add(config.Settings{Relay: network.Relay}.KeyValues()...) // before any request, so nothing the request reports can show it
+	return testKey(ctx, b.egress, source, key, network)
 }
 
 // runSetup validates arguments, config path, terminal and editable file before starting the UI.

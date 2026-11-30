@@ -73,7 +73,7 @@ nyx setup [flags]
   Example: nyx setup
 setup flags:
       --config string        Config file (default $XDG_CONFIG_HOME/nyx/config.yaml, else ~/.config/nyx/config.yaml)
-      --update-threat-data   Update the threat data (Spamhaus's DROP lists and ipapi.is's abuse lists) and exit, with no editor and no terminal; the config file is read only for the relay
+      --update-threat-data   Update the threat data (Spamhaus's DROP lists and ipapi.is's abuse lists) and exit, with no editor and no terminal; the config file is read only for the relay and the dns settings
 
 Help:
   nyx help findings     Finding types and their default severities

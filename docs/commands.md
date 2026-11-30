@@ -34,7 +34,7 @@
   `egress.socks5` names, for that run only, and takes the same `host:port` as the setting. No flag turns
   a configured relay off. The file's username and password go only to the relay the file names, so a
   `--socks5` relay at a different address gets none. See [SOCKS5 relay](passive-boundary.md#socks5-relay).
-  `nyx ip` takes `--config <file>` like `nyx recon`, to read the relay from a file other than the default;
+  `nyx ip` takes `--config <file>` like `nyx recon`, to read the relay and the `dns` settings from a file other than the default;
   it reads nothing else from it (see [Configuration](configuration.md#configuration)).
 - **Help.** `nyx --help`, `nyx help` and a bare `nyx` print the whole reference: examples, every
   command but `completion` with its everyday flags and one example, the valid values of each fixed-set flag (the

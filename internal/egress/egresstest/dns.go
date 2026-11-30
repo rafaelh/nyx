@@ -38,11 +38,14 @@ type DNS struct {
 	typeRC   map[string]int // "name|TYPE" -> rcode
 	queries  map[string]int
 	slow     map[string]time.Duration
+	truncUDP map[string]bool      // names whose UDP answers are empty and truncated
 	noData   map[string]bool      // suffix -> otherwise unknown names beneath answer NOERROR, no records
 	anySuf   map[string]anyAnswer // suffix -> otherwise unknown names beneath answer an address
 	// inFlight and maxInFlight count the slow queries being answered at once.
 	inFlight, maxInFlight int
-	tcp                   *countingListener
+	// udpQueries counts the queries received over UDP.
+	udpQueries int
+	tcp        *countingListener
 }
 
 type soaRecord struct{ mname, rname string }
@@ -83,8 +86,9 @@ func NewDNS(tb testing.TB) *DNS {
 		ptr: map[string][]string{}, txt: map[string][]string{}, mx: map[string][]mxRecord{}, queries: map[string]int{},
 		ns: map[string][]string{}, soa: map[string]soaRecord{}, caa: map[string][]caaRecord{}, srv: map[string][]srvRecord{}, typeRC: map[string]int{},
 		slow: map[string]time.Duration{}, noData: map[string]bool{}, anySuf: map[string]anyAnswer{},
+		truncUDP: map[string]bool{},
 	}
-	pc, ln := listenPair(tb)
+	pc, ln := ListenPair(tb)
 	d.tcp = &countingListener{Listener: ln}
 	for _, srv := range []*mdns.Server{
 		{PacketConn: pc, Handler: mdns.HandlerFunc(d.serve)},
@@ -100,9 +104,9 @@ func NewDNS(tb testing.TB) *DNS {
 	return d
 }
 
-// listenPair opens a UDP socket and a TCP listener on the same loopback port, so a resolver
+// ListenPair opens a UDP socket and a TCP listener on the same loopback port, so a resolver
 // address reaches the fake over either transport (DNS through a SOCKS5 relay is TCP only).
-func listenPair(tb testing.TB) (net.PacketConn, net.Listener) {
+func ListenPair(tb testing.TB) (net.PacketConn, net.Listener) {
 	tb.Helper()
 	var lastErr error
 	for range 20 {
@@ -144,6 +148,21 @@ func (d *DNS) TCPConns() int {
 	d.tcp.mu.Lock()
 	defer d.tcp.mu.Unlock()
 	return len(d.tcp.conns)
+}
+
+// UDPQueries is how many queries the fake has received over UDP.
+func (d *DNS) UDPQueries() int {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.udpQueries
+}
+
+// TruncateUDP makes the fake answer name over UDP with no records and the truncated bit set, as
+// a resolver does when the answer is too large for a datagram. Over TCP, name answers in full.
+func (d *DNS) TruncateUDP(name string) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.truncUDP[dnsname.Normalise(name)] = true
 }
 
 // CloseTCP closes every TCP connection the fake has accepted, as a resolver does to idle
@@ -403,14 +422,23 @@ func (d *DNS) serve(w mdns.ResponseWriter, r *mdns.Msg) {
 	name := dnsname.Normalise(q.Name)
 	ty := mdns.TypeToString[q.Qtype]
 
+	_, overUDP := w.RemoteAddr().(*net.UDPAddr)
+
 	d.mu.Lock()
 	d.queries[name+"|"+ty]++
+	if overUDP {
+		d.udpQueries++
+	}
 	dropped := d.drop[name] || d.dropType[name+"|"+ty]
 	m := new(mdns.Msg)
 	m.SetReply(r)
 	m.RecursionAvailable = true // Mark recursion availability so Go accepts empty answers rather than treating them as lame
 	// referrals.
-	if !dropped {
+	switch {
+	case dropped:
+	case overUDP && d.truncUDP[name]:
+		m.Truncated = true
+	default:
 		d.answer(m, name, q.Qtype)
 	}
 	delay := d.slow[name]

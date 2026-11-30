@@ -91,7 +91,8 @@ its address (see [Names on in-scope addresses](#names-on-in-scope-addresses)).
   an address inside an in-scope netblock the name itself is kept too, as a candidate hostname; for
   any other address it is not. Having no names, or HackerTarget's "no records" reply, completes
   the job with nothing. A candidate is never contacted: with a netblock in scope it is looked up
-  through the public resolvers, and without one it is not looked up at all.
+  through the configured resolvers (the public ones by default), and without one it is not looked up
+  at all.
 - **Shared hosting.** An address that returns more than `reverseip.max_domains` distinct
   registrable domains (default 100) is treated as unrecognised shared hosting: nothing is recorded
   for it, and a WARN line names the address. The cap is part of the job, so changing it asks
@@ -168,8 +169,8 @@ root's name.
 ## Name guessing
 
 Besides the names third-party sources return, nyx guesses names and keeps those that exist. Every
-guess is one A lookup through the public resolvers, so guessing runs under `--passive` and needs no
-`--authorised`; nothing is sent to the target's own servers but DNS lookups.
+guess is one A lookup through the configured resolvers (the public ones by default), so guessing runs
+under `--passive` and needs no `--authorised`; nothing is sent to the target's own servers but DNS lookups.
 
 - **What counts as found.** A guessed name counts only when its A lookup answers with a CNAME or an
   A address. A CNAME counts even when its target does not exist (a dangling CNAME is how a takeover
@@ -230,7 +231,7 @@ guess is one A lookup through the public resolvers, so guessing runs under `--pa
 The `in-netblock` procedure runs under `--passive` and needs no key. While the engagement has an
 in-scope netblock (a `--cidr` input, or a netblock of an `--asn` input), it looks up the A and AAAA
 records of each current candidate hostname and candidate root in `candidates.csv`, in the file's
-order, through the public resolvers. A candidate is never contacted. A hostname whose lookup gives
+order, through the configured resolvers (the public ones by default). A candidate is never contacted. A hostname whose lookup gives
 an address inside an in-scope netblock enters scope on its own, as bbot does, so the other names
 an organisation serves from its netblocks are probed and reported without promoting each one.
 
@@ -277,8 +278,8 @@ an organisation serves from its netblocks are probed and reported without promot
 ## Records of every name
 
 The `dnsroot` procedure asks each input root for its NS, SOA, TXT, CAA and MX records and a list of
-SRV service names. The `dnsrecords` procedure asks the names below the roots, through the public
-resolvers, so it runs under `--passive` and needs no `--authorised`.
+SRV service names. The `dnsrecords` procedure asks the names below the roots, through the
+configured resolvers (the public ones by default), so it runs under `--passive` and needs no `--authorised`.
 
 - **Which names.** Every in-scope hostname below an input root that resolve did not answer
   NXDOMAIN, that is not wildcard-only and that is not an alias (a name with a CNAME, which can own

@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"net"
 	"net/netip"
-	"slices"
 	"sync"
 	"time"
 
@@ -153,40 +152,26 @@ func (o connOutcome) noServiceReason() string {
 	return NoServiceOther
 }
 
-// relayIdleLimit is how long a pooled DNS connection may sit idle before it is dropped, and
-// relayIdleMax how many idle connections are kept for one resolver.
-const (
-	relayIdleLimit = 10 * time.Second
-	relayIdleMax   = 4
-)
-
 // Relay is one command run's session with a configured SOCKS5 relay. It holds the latches
 // that stop sending when the relay is unusable or doesn't support IPv6, and the idle DNS
 // connections. Egresses built from the same Options share it.
 type Relay struct {
 	cfg    config.Relay
 	onDown func(error)
-	// now is the clock the DNS pool's idle limit reads; tests replace it.
-	now func() time.Time
+	// pool holds the idle DNS connections through the relay.
+	pool *dnsPool
 	// dialTCP opens the connection to the relay; tests replace it.
 	dialTCP relayDialer
 
 	mu     sync.Mutex
 	down   error
 	noIPv6 bool
-	idle   map[string][]idleConn // by resolver address
-}
-
-// idleConn is a connection through the relay to a resolver that gave a clean answer.
-type idleConn struct {
-	conn net.Conn
-	at   time.Time
 }
 
 // NewRelay starts a session with the relay cfg names. onDown, if not nil, is called once, with
 // the error, when the relay first proves unusable.
 func NewRelay(cfg config.Relay, onDown func(error)) *Relay {
-	return &Relay{cfg: cfg, onDown: onDown, now: time.Now, dialTCP: dialRelay, idle: map[string][]idleConn{}}
+	return &Relay{cfg: cfg, onDown: onDown, pool: newDNSPool(), dialTCP: dialRelay}
 }
 
 // Addr is the relay's address.
@@ -217,10 +202,7 @@ func (r *Relay) Close() {
 	if r == nil {
 		return
 	}
-	r.mu.Lock()
-	conns := r.takeIdleLocked()
-	r.mu.Unlock()
-	closeAll(conns)
+	r.pool.drop()
 }
 
 // setDown latches err as the reason the relay is unusable, unless one is already latched, and
@@ -232,35 +214,14 @@ func (r *Relay) setDown(err error) error {
 		r.down = err
 	}
 	cur := r.down
-	var conns []net.Conn
-	if first {
-		conns = r.takeIdleLocked()
-	}
 	r.mu.Unlock()
 	if first {
-		closeAll(conns)
+		r.pool.stop(cur)
 		if r.onDown != nil {
 			r.onDown(cur)
 		}
 	}
 	return cur
-}
-
-func (r *Relay) takeIdleLocked() []net.Conn {
-	var out []net.Conn
-	for _, list := range r.idle {
-		for _, ic := range list {
-			out = append(out, ic.conn)
-		}
-	}
-	clear(r.idle)
-	return out
-}
-
-func closeAll(conns []net.Conn) {
-	for _, c := range conns {
-		_ = c.Close()
-	}
 }
 
 // setNoIPv6 latches that the relay doesn't support IPv6 destinations.
@@ -351,51 +312,6 @@ func (r *Relay) connectError(d socksDest, cf *connectFailure) error {
 		}
 	}
 	return fail(ErrRelayFailed)
-}
-
-// checkout takes an idle connection to the resolver at key, dropping any that has been idle
-// too long. It returns nil, nil when there is none, and the relay's error when the relay is down.
-func (r *Relay) checkout(key string) (net.Conn, error) {
-	r.mu.Lock()
-	if r.down != nil {
-		err := r.down
-		r.mu.Unlock()
-		return nil, err
-	}
-	now := r.now()
-	var stale []net.Conn
-	list := slices.DeleteFunc(r.idle[key], func(ic idleConn) bool {
-		old := now.Sub(ic.at) > relayIdleLimit
-		if old {
-			stale = append(stale, ic.conn)
-		}
-		return old
-	})
-	var got net.Conn
-	if n := len(list); n > 0 {
-		got, list = list[n-1].conn, list[:n-1]
-	}
-	if len(list) == 0 {
-		delete(r.idle, key)
-	} else {
-		r.idle[key] = list
-	}
-	r.mu.Unlock()
-	closeAll(stale)
-	return got, nil
-}
-
-// checkin keeps conn, which gave a clean answer, for the resolver at key. A connection beyond
-// the idle limit for that resolver, or one returned once the relay is down, is closed.
-func (r *Relay) checkin(key string, conn net.Conn) {
-	r.mu.Lock()
-	if r.down != nil || len(r.idle[key]) >= relayIdleMax {
-		r.mu.Unlock()
-		_ = conn.Close()
-		return
-	}
-	r.idle[key] = append(r.idle[key], idleConn{conn: conn, at: r.now()})
-	r.mu.Unlock()
 }
 
 // RelayRecorder collects the relay errors egress returns while serving one job.

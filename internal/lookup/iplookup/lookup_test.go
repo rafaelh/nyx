@@ -503,7 +503,7 @@ func TestResolve_Hostnames(t *testing.T) {
 	w.dns.set("only6.example.com", egress.TypeAAAA, addrAnswer("2001:4860::6"))
 	w.dns.set("empty.example.com", egress.TypeA, egress.DNSResult{RCode: egress.RCodeSuccess})
 	w.dns.set("empty.example.com", egress.TypeAAAA, egress.DNSResult{RCode: egress.RCodeSuccess})
-	plan := ParseInputs([]string{"two.example.com", "only6.example.com", "gone.example.com", "empty.example.com", "8.8.4.9", "bad input", "8.8.4.8/31"}, false)
+	plan := ParseInputs([]string{"two.example.com", "only6.example.com", "gone.example.com", "empty.example.com", "8.8.4.9", "bad input", "8.8.4.8/31"}, false, "", "")
 	r, err := Resolve(w.ctx(), w.cfg, plan)
 	if err != nil {
 		t.Fatalf("Resolve: %v", err)
@@ -574,7 +574,7 @@ func TestResolve_ResolverFailures(t *testing.T) {
 				ctx, cancel = context.WithTimeout(ctx, 100*time.Millisecond)
 				defer cancel()
 			}
-			r, err := Resolve(ctx, w.cfg, ParseInputs([]string{"a.example.com"}, true))
+			r, err := Resolve(ctx, w.cfg, ParseInputs([]string{"a.example.com"}, true, "", ""))
 			if err != nil {
 				t.Fatalf("Resolve: %v", err)
 			}
@@ -594,7 +594,7 @@ func TestResolve_OneAnswerIsEnough(t *testing.T) {
 	w := newWorld(t, false, "all")
 	w.dns.set("a.example.com", egress.TypeA, addrAnswer("8.8.4.1"))
 	w.dns.set("a.example.com", egress.TypeAAAA, egress.DNSResult{RCode: egress.RCodeServFail})
-	r, err := Resolve(w.ctx(), w.cfg, ParseInputs([]string{"a.example.com"}, false))
+	r, err := Resolve(w.ctx(), w.cfg, ParseInputs([]string{"a.example.com"}, false, "", ""))
 	if err != nil || r.Inputs[0].Err != nil || !slices.Equal(r.Inputs[0].Addresses, []string{"8.8.4.1"}) {
 		t.Errorf("Resolve = %+v, %v; want the IPv4 address", r.Inputs, err)
 	}
@@ -605,7 +605,7 @@ func localWorld(t *testing.T, active bool) (*world, Resolved) {
 	w := newWorld(t, active, "all")
 	w.local.names["corp.example.com"] = addrs("10.1.2.3", "10.1.2.2")
 	w.dns.set("both.example.com", egress.TypeA, addrAnswer("8.8.4.1"))
-	r, err := Resolve(w.ctx(), w.cfg, ParseInputs([]string{"corp.example.com", "both.example.com"}, active))
+	r, err := Resolve(w.ctx(), w.cfg, ParseInputs([]string{"corp.example.com", "both.example.com"}, active, "", ""))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -647,7 +647,7 @@ func TestResolve_SingleLabelNamesAreNeverSentPublicly(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t, true, "all")
 	w.local.names["intranet"] = addrs("10.0.0.5")
-	r, err := Resolve(w.ctx(), w.cfg, ParseInputs([]string{"intranet", "ghost"}, true))
+	r, err := Resolve(w.ctx(), w.cfg, ParseInputs([]string{"intranet", "ghost"}, true, "", ""))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -676,7 +676,7 @@ func TestResolve_LocalFailures(t *testing.T) {
 			t.Parallel()
 			w := newWorld(t, true, "all")
 			w.local.errs["addrs:intranet"] = tc.err
-			r, err := Resolve(w.ctx(), w.cfg, ParseInputs([]string{"intranet"}, true))
+			r, err := Resolve(w.ctx(), w.cfg, ParseInputs([]string{"intranet"}, true, "", ""))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -692,7 +692,7 @@ func TestResolve_CapErrors(t *testing.T) {
 	t.Run("literals alone send nothing", func(t *testing.T) {
 		t.Parallel()
 		w := newWorld(t, false, "all")
-		_, err := Resolve(w.ctx(), w.cfg, ParseInputs([]string{"8.8.0.0/23", "a.example.com"}, false))
+		_, err := Resolve(w.ctx(), w.cfg, ParseInputs([]string{"8.8.0.0/23", "a.example.com"}, false, "", ""))
 		var ce *clierr.Error
 		if !errors.As(err, &ce) || ce.Code != clierr.InvalidInput {
 			t.Fatalf("error = %v, want INVALID_INPUT", err)
@@ -709,7 +709,7 @@ func TestResolve_CapErrors(t *testing.T) {
 			as = append(as, fmt.Sprintf("8.%d.%d.1", i/200, i%200))
 		}
 		w.dns.set("big.example.com", egress.TypeA, addrAnswer(as...))
-		_, err := Resolve(w.ctx(), w.cfg, ParseInputs([]string{"big.example.com"}, false))
+		_, err := Resolve(w.ctx(), w.cfg, ParseInputs([]string{"big.example.com"}, false, "", ""))
 		var ce *clierr.Error
 		if !errors.As(err, &ce) || ce.Code != clierr.InvalidInput {
 			t.Fatalf("error = %v, want INVALID_INPUT", err)
@@ -723,7 +723,7 @@ func TestResolve_CapErrors(t *testing.T) {
 func TestResolve_LiteralsAndCIDRsGiveTheirAddresses(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t, false, "all")
-	r, err := Resolve(w.ctx(), w.cfg, ParseInputs([]string{"::ffff:1.2.3.4", "8.8.4.4/30", "2001:db8::1"}, false))
+	r, err := Resolve(w.ctx(), w.cfg, ParseInputs([]string{"::ffff:1.2.3.4", "8.8.4.4/30", "2001:db8::1"}, false, "", ""))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -742,7 +742,7 @@ func TestResolve_CancelIsTheContextsError(t *testing.T) {
 	w.dns.setHang("a.example.com", egress.TypeAAAA)
 	ctx, cancel := context.WithCancel(w.ctx())
 	go func() { time.Sleep(50 * time.Millisecond); cancel() }()
-	_, err := Resolve(ctx, w.cfg, ParseInputs([]string{"a.example.com"}, false))
+	_, err := Resolve(ctx, w.cfg, ParseInputs([]string{"a.example.com"}, false, "", ""))
 	if !errors.Is(err, context.Canceled) {
 		t.Errorf("error = %v, want the cancellation", err)
 	}

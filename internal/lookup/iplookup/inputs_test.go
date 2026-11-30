@@ -49,7 +49,7 @@ func TestParseInputs_Classes(t *testing.T) {
 		{raw: "a.b", active: true, class: ClassHostname, host: "a.b"},
 	}
 	for _, c := range cases {
-		p := ParseInputs([]string{c.raw}, c.active)
+		p := ParseInputs([]string{c.raw}, c.active, "", "")
 		if len(p.Inputs) != 1 {
 			t.Fatalf("%q: %d inputs", c.raw, len(p.Inputs))
 		}
@@ -102,7 +102,7 @@ func TestParseInputs_Invalid(t *testing.T) {
 		{"-bad.example.com", false, "an address, a hostname"},
 	}
 	for _, c := range cases {
-		p := ParseInputs([]string{c.raw}, c.active)
+		p := ParseInputs([]string{c.raw}, c.active, "", "")
 		in := p.Inputs[0]
 		if in.Class != ClassInvalid || in.Err == nil {
 			t.Errorf("%q: class %d, want invalid (hostname %q)", c.raw, in.Class, in.Hostname)
@@ -122,12 +122,12 @@ func TestParseInputs_Invalid(t *testing.T) {
 
 func TestParseInputs_HintsNameTheBareHost(t *testing.T) {
 	t.Parallel()
-	in := ParseInputs([]string{"https://Example.com:8443/x"}, false).Inputs[0]
+	in := ParseInputs([]string{"https://Example.com:8443/x"}, false, "", "").Inputs[0]
 	if want := "use the bare host: example.com"; !strings.Contains(in.Err.Hint, want) {
 		t.Errorf("hint %q, want it to say %q", in.Err.Hint, want)
 	}
 	// URL-host hints can identify single-label hosts before active-mode validation.
-	in = ParseInputs([]string{"http://intranet/"}, false).Inputs[0]
+	in = ParseInputs([]string{"http://intranet/"}, false, "", "").Inputs[0]
 	if !strings.Contains(in.Err.Hint, "intranet") {
 		t.Errorf("hint %q", in.Err.Hint)
 	}
@@ -135,7 +135,7 @@ func TestParseInputs_HintsNameTheBareHost(t *testing.T) {
 
 func TestParseInputs_OrderAndProblems(t *testing.T) {
 	t.Parallel()
-	p := ParseInputs([]string{"b.example.com", "bad input", "10.0.0.0/31", "1.2.3.4", "http://x.example/"}, false)
+	p := ParseInputs([]string{"b.example.com", "bad input", "10.0.0.0/31", "1.2.3.4", "http://x.example/"}, false, "", "")
 	classes := []Class{ClassHostname, ClassInvalid, ClassCIDR, ClassAddress, ClassInvalid}
 	for i, c := range classes {
 		if p.Inputs[i].Class != c {
@@ -152,17 +152,17 @@ func TestParseInputs_OrderAndProblems(t *testing.T) {
 	if p.AllInvalid() {
 		t.Error("AllInvalid with valid inputs")
 	}
-	if !ParseInputs([]string{"x y", "z w"}, false).AllInvalid() {
+	if !ParseInputs([]string{"x y", "z w"}, false, "", "").AllInvalid() {
 		t.Error("not AllInvalid when every input is invalid")
 	}
-	if ParseInputs(nil, false).AllInvalid() || len(ParseInputs(nil, false).Problems()) != 0 {
+	if ParseInputs(nil, false, "", "").AllInvalid() || len(ParseInputs(nil, false, "", "").Problems()) != 0 {
 		t.Error("an empty plan is not all invalid")
 	}
 }
 
 func TestPlan_Hostnames(t *testing.T) {
 	t.Parallel()
-	p := ParseInputs([]string{"B.example.com", "1.1.1.1", "a.example.com", "b.example.com.", "intranet", "10.0.0.0/30"}, true)
+	p := ParseInputs([]string{"B.example.com", "1.1.1.1", "a.example.com", "b.example.com.", "intranet", "10.0.0.0/30"}, true, "", "")
 	var got []string
 	for _, h := range p.Hostnames() {
 		got = append(got, h.Hostname)
@@ -196,18 +196,18 @@ func TestPlan_LiteralCount(t *testing.T) {
 		{"a /23 passes the cap", []string{"10.0.0.0/23"}, 512},
 	}
 	for _, c := range cases {
-		if got := ParseInputs(c.in, false).LiteralCount(); got != c.want {
+		if got := ParseInputs(c.in, false, "", "").LiteralCount(); got != c.want {
 			t.Errorf("%s: %d, want %d", c.name, got, c.want)
 		}
 	}
 	for _, huge := range []string{"10.0.0.0/8", "0.0.0.0/0", "2001:db8::/64", "::/0", "2001:db8::/32"} {
-		got := ParseInputs([]string{huge, huge}, false).LiteralCount()
+		got := ParseInputs([]string{huge, huge}, false, "", "").LiteralCount()
 		if got <= MaxAddresses || got < 0 {
 			t.Errorf("%s: count %d, want a count far over the cap", huge, got)
 		}
 	}
 	// Huge ranges saturate counts without integer wraparound.
-	if got := ParseInputs([]string{"::/0", "0.0.0.0/0"}, false).LiteralCount(); got <= MaxAddresses {
+	if got := ParseInputs([]string{"::/0", "0.0.0.0/0"}, false, "", "").LiteralCount(); got <= MaxAddresses {
 		t.Errorf("enormous ranges added up to %d", got)
 	}
 }
@@ -227,15 +227,15 @@ func TestPlan_ProvisionalCount(t *testing.T) {
 		{"the sum, with no regard for duplicates", []string{"example.com", "example.com", "1.1.1.1", "1.1.1.1", "10.0.0.0/30"}, 8},
 	}
 	for _, c := range cases {
-		if got := ParseInputs(c.in, false).ProvisionalCount(); got != c.want {
+		if got := ParseInputs(c.in, false, "", "").ProvisionalCount(); got != c.want {
 			t.Errorf("%s: %d, want %d", c.name, got, c.want)
 		}
 	}
-	if got := ParseInputs([]string{"::/0", "::/0"}, false).ProvisionalCount(); got <= MaxAddresses || got < 0 {
+	if got := ParseInputs([]string{"::/0", "::/0"}, false, "", "").ProvisionalCount(); got <= MaxAddresses || got < 0 {
 		t.Errorf("a huge range counts %d", got)
 	}
 	// Even saturated counts produce positive deadlines.
-	if d := Deadline(false, ParseInputs([]string{"::/0", "::/0", "0.0.0.0/0"}, false).ProvisionalCount()); d <= 0 {
+	if d := Deadline(false, ParseInputs([]string{"::/0", "::/0", "0.0.0.0/0"}, false, "", "").ProvisionalCount()); d <= 0 {
 		t.Errorf("deadline %v", d)
 	}
 }
@@ -250,7 +250,7 @@ func list(as []Address) []string {
 
 func TestPlan_Addresses_Order(t *testing.T) {
 	t.Parallel()
-	p := ParseInputs([]string{"10.0.0.2", "10.0.0.0/30", "a.example.com", "::ffff:9.9.9.9", "2001:db8::1"}, false)
+	p := ParseInputs([]string{"10.0.0.2", "10.0.0.0/30", "a.example.com", "::ffff:9.9.9.9", "2001:db8::1"}, false, "", "")
 	got, err := p.Addresses(map[string]Resolution{
 		"a.example.com": {Addrs: addrs("2001:db8::9", "10.0.0.1", "1.1.1.1", "2001:db8::2", "::ffff:1.1.1.1", "8.8.8.8"), Found: FoundPublicDNS},
 	})
@@ -265,7 +265,7 @@ func TestPlan_Addresses_Order(t *testing.T) {
 
 func TestPlan_Addresses_FoundAndHostnames(t *testing.T) {
 	t.Parallel()
-	p := ParseInputs([]string{"b.example.com", "10.0.0.0/30", "a.example.com", "10.0.0.1", "A.example.com", "local.example.com", "intranet"}, true)
+	p := ParseInputs([]string{"b.example.com", "10.0.0.0/30", "a.example.com", "10.0.0.1", "A.example.com", "local.example.com", "intranet"}, true, "", "")
 	got, err := p.Addresses(map[string]Resolution{
 		"b.example.com":     {Addrs: addrs("10.0.0.1", "10.0.0.7"), Found: FoundPublicDNS},
 		"a.example.com":     {Addrs: addrs("10.0.0.7", "10.0.0.7", "1.1.1.1"), Found: FoundPublicDNS},
@@ -306,7 +306,7 @@ func TestPlan_Addresses_FoundAndHostnames(t *testing.T) {
 
 func TestPlan_Addresses_HostnameAddressesStayAtTheirHostname(t *testing.T) {
 	t.Parallel()
-	p := ParseInputs([]string{"1.1.1.1", "a.example.com", "2.2.2.2", "b.example.com"}, false)
+	p := ParseInputs([]string{"1.1.1.1", "a.example.com", "2.2.2.2", "b.example.com"}, false, "", "")
 	got, err := p.Addresses(map[string]Resolution{
 		"a.example.com": {Addrs: addrs("3.3.3.3", "1.1.1.1"), Found: FoundPublicDNS},
 		"b.example.com": {Addrs: addrs("2.2.2.2", "4.4.4.4"), Found: FoundPublicDNS},
@@ -327,7 +327,7 @@ func TestPlan_Addresses_HostnameAddressesStayAtTheirHostname(t *testing.T) {
 
 func TestPlan_Addresses_Unresolved(t *testing.T) {
 	t.Parallel()
-	p := ParseInputs([]string{"gone.example.com", "1.1.1.1", "bad input"}, false)
+	p := ParseInputs([]string{"gone.example.com", "1.1.1.1", "bad input"}, false, "", "")
 	got, err := p.Addresses(nil)
 	if err != nil || !slices.Equal(list(got), []string{"1.1.1.1"}) {
 		t.Errorf("got %v, %v", list(got), err)
@@ -349,7 +349,7 @@ func TestPlan_Addresses_FirstAndLastOfACIDR(t *testing.T) {
 		{"::/127", []string{"::", "::1"}},
 		{"ffff:ffff:ffff:ffff:ffff:ffff:ffff:fffe/127", []string{"ffff:ffff:ffff:ffff:ffff:ffff:ffff:fffe", "ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff"}},
 	} {
-		got, err := ParseInputs([]string{c.cidr}, false).Addresses(nil)
+		got, err := ParseInputs([]string{c.cidr}, false, "", "").Addresses(nil)
 		if err != nil || !slices.Equal(list(got), c.want) {
 			t.Errorf("%s: got %v, %v, want %v", c.cidr, list(got), err, c.want)
 		}
@@ -364,13 +364,13 @@ func TestPlan_Addresses_FirstAndLastOfACIDR(t *testing.T) {
 func TestPlan_Addresses_Cap(t *testing.T) {
 	t.Parallel()
 	// Inclusive cap boundary
-	got, err := ParseInputs([]string{"10.0.0.0/24"}, false).Addresses(nil)
+	got, err := ParseInputs([]string{"10.0.0.0/24"}, false, "", "").Addresses(nil)
 	if err != nil || len(got) != MaxAddresses {
 		t.Fatalf("a /24: %d addresses, %v", len(got), err)
 	}
 	// Reject oversized prefixes before allocating their address expansion.
 	for _, huge := range []string{"10.0.0.0/23", "10.0.0.0/8", "0.0.0.0/0", "2001:db8::/64", "::/0"} {
-		got, err := ParseInputs([]string{huge}, false).Addresses(nil)
+		got, err := ParseInputs([]string{huge}, false, "", "").Addresses(nil)
 		if got != nil || err == nil {
 			t.Errorf("%s: %d addresses, %v", huge, len(got), err)
 			continue
@@ -385,7 +385,7 @@ func TestPlan_Addresses_Cap(t *testing.T) {
 	for i := range 257 {
 		many = append(many, netip.AddrFrom4([4]byte{198, 51, 100, byte(i)}), netip.AddrFrom4([4]byte{198, 51, 101, byte(i)}))
 	}
-	p := ParseInputs([]string{"a.example.com", "10.0.0.1"}, false)
+	p := ParseInputs([]string{"a.example.com", "10.0.0.1"}, false, "", "")
 	if _, err := p.Addresses(map[string]Resolution{"a.example.com": {Addrs: many[:255], Found: FoundPublicDNS}}); err != nil {
 		t.Errorf("256 in all: %v", err)
 	}

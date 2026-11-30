@@ -58,6 +58,8 @@ type contactInput struct {
 	Addr  netip.Addr
 	Kind  addrkind.Kind
 	Found Found
+	// ConfiguredResolvers says the public answers came from dns.resolvers.
+	ConfiguredResolvers bool
 	// OwnerFailed preserves failed public ownership lookup; nil means it answered.
 	OwnerFailed *Failure
 	// Provider supplies public-address hosting classification.
@@ -74,6 +76,9 @@ func notContacted(in contactInput) string {
 	}
 	if in.Kind != addrkind.Public {
 		if in.Found.OnlyPublicDNS() {
+			if in.ConfiguredResolvers {
+				return "non-public address from the configured resolvers"
+			}
 			return "non-public address from public DNS"
 		}
 		return ""

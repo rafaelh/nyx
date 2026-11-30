@@ -46,20 +46,16 @@ type Plan struct {
 	Inputs []Input
 }
 
-// ParseInputs trims and classifies inputs in order. Active mode permits single-label hostnames.
-// Addresses are unmapped and stripped of zones; zoned non-public addresses are reported without
-// contact. CIDRs have host bits masked.
-func ParseInputs(raw []string, active bool) Plan { return parseInputs(raw, active, false) }
-
-// ParseInputsViaRelay is ParseInputs for a call that sends everything through a SOCKS5 relay.
-// This machine's resolver is not used then, so a single-label hostname is invalid whether or not
-// the call is active.
-func ParseInputsViaRelay(raw []string, active bool) Plan { return parseInputs(raw, active, true) }
-
-func parseInputs(raw []string, active, relay bool) Plan {
+// ParseInputs trims and classifies inputs in order. Active mode permits single-label hostnames,
+// unless noLocal is set: it is then the hint of a single-label name, which is invalid whether or
+// not the call is active, because the call has no local resolver to resolve it (under a relay,
+// RelayNoLocal). localName, when set, names the local resolver (as Config.LocalName) in the hint
+// of a single-label name without --active. Addresses are unmapped and stripped of zones; zoned
+// non-public addresses are reported without contact. CIDRs have host bits masked.
+func ParseInputs(raw []string, active bool, noLocal, localName string) Plan {
 	p := Plan{Inputs: make([]Input, len(raw))}
 	for i, r := range raw {
-		p.Inputs[i] = classify(r, active, relay)
+		p.Inputs[i] = classify(r, active, noLocal, localName)
 	}
 	return p
 }
@@ -72,12 +68,16 @@ func invalid(raw, message, hint string) Input {
 	return Input{Raw: raw, Class: ClassInvalid, Err: &clierr.Error{Code: clierr.InvalidInput, Message: message, Hint: hint}}
 }
 
-// relayHint is the hint of a single-label name while a relay is set.
-const relayHint = "a SOCKS5 relay is set, so nyx ip doesn't use this machine's resolver; give a fully qualified name"
+// RelayNoLocal is the hint of a single-label name while a relay is set.
+const RelayNoLocal = "a SOCKS5 relay is set, so nyx ip doesn't use this machine's resolver; give a fully qualified name"
 
-// classify types one input. With a relay, single-label names are never accepted, because only
-// this machine's resolver could resolve them.
-func classify(raw string, active, relay bool) Input {
+// TCPOnlyNoLocal is the hint of a single-label name while dns.tcp_only is set without
+// dns.local_resolver.
+const TCPOnlyNoLocal = "dns.tcp_only is set without dns.local_resolver, so nyx ip doesn't use this machine's resolver; give a fully qualified name"
+
+// classify types one input. Without a local resolver (noLocal set), single-label names are never
+// accepted, because only a local resolver could resolve them.
+func classify(raw string, active bool, noLocal, local string) Input {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
 		return invalid(raw, "an input is empty", guide)
@@ -102,14 +102,14 @@ func classify(raw string, active, relay bool) Input {
 	if cidrErr != nil {
 		return invalid(raw, cidrErr.Error(), guide)
 	}
-	host, err := input.ParseHostname(raw, active && !relay)
+	host, err := input.ParseHostname(raw, active && noLocal == "")
 	if err != nil {
 		if _, single := input.ParseHostname(raw, true); single == nil {
-			if relay {
-				return invalid(raw, err.Error(), relayHint)
+			if noLocal != "" {
+				return invalid(raw, err.Error(), noLocal)
 			}
 			if !active {
-				return invalid(raw, err.Error(), "add --active to resolve single-label names through this machine's resolver")
+				return invalid(raw, err.Error(), "add --active to resolve single-label names through "+localName(local))
 			}
 		}
 		return invalid(raw, err.Error(), guide)

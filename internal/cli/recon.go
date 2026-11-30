@@ -189,13 +189,15 @@ func runRecon(ctx context.Context, inv *invocation, cmd *cobra.Command, position
 	defer cancel(nil)
 	session := newRelay(relay, func(err error) { cancel(err) })
 	defer session.Close()
-	eopts := d.Egress.WithSettings(settings, red)
+	eopts := d.Egress.WithSettings(settings, red).WithDNS(settings.DNS)
 	eopts.Relay = session
 	if eopts.Now == nil {
 		eopts.Now = d.Clock
 	}
+	eg := egress.New(eopts)
+	defer eg.Close()
 	runner := run.New(run.Config{
-		Engagement: eng, Settings: settings, Procedures: d.Procedures, Egress: egress.New(eopts), Emitter: em,
+		Engagement: eng, Settings: settings, Procedures: d.Procedures, Egress: eg, Emitter: em,
 		Files: d.Files, Clock: d.Clock,
 		Passive: o.passive, AllowLargeNetblocks: o.allowLarge, Redo: o.redo, NoFsync: d.NoFsync, Abusive: threat.Abusive, Drop: &threat.Drop,
 		KeyFrom: borrowed.keyFrom, StartNotes: borrowed.notes, StartWarnings: borrowed.warnings,

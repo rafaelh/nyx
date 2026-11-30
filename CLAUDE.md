@@ -45,12 +45,17 @@ make release VERSION=vX.Y.Z     # tag, dist, verify the version stamp, push the 
   types, never `net/*` types. Test files may use `net` (fake servers);
   `internal/egress/egresstest` is the fake DNS server.
 - **Key tests contact sources only.** `nyx setup`'s key test sends one request to the tested
-  source's host and never to a target; `keycheck.Run` builds its egress client with that one host.
+  source's host and never to a target (plus the DNS lookup of that host to the configured resolvers
+  when `dns.resolvers` is set or `dns.tcp_only` is true); `keycheck.Run` builds its egress client with
+  that one host.
 - **Threat-data updates contact their sources only.** Only `nyx setup --update-threat-data` (and `u`
   on setup's Threat data tab) sends anything to `www.spamhaus.org` or `ipapi.is`, never to a target;
-  no recon procedure, `nyx ip`, `nyx cve` or key test names either host (a test checks).
-- **Passive boundary.** Target-owned systems may only receive DNS lookups, TCP handshakes (read the
-  unprompted banner, send nothing) and HTTP GET/HEAD to in-scope hosts. Egress enforces this
+  no recon procedure, `nyx ip`, `nyx cve` or key test names either host (a test checks). When
+  `dns.resolvers` is set or `dns.tcp_only` is true, the update's lookup of those two hosts is DNS to
+  the configured resolvers.
+- **Passive boundary.** DNS goes to the configured resolvers (`dns.resolvers`; the public ones by
+  default), over TCP only when `dns.tcp_only` is true. Target-owned systems may only receive DNS
+  lookups, TCP handshakes (read the unprompted banner, send nothing) and HTTP GET/HEAD to in-scope hosts. Egress enforces this
   through a `Policy` the runner rebuilds whenever the scope changes. Candidates and excluded
   hosts/addresses are never contacted as targets. A third-party client contacts only the source
   hosts its procedure declared, refusing one that is in scope or excluded; a candidate that matches a

@@ -489,9 +489,197 @@ job counts.
 - Tests: `t.Parallel()`, the harness, `h.set` for `dns.*`.
 - Commit prefixes `feat:` and `docs:`.
 
-# Follow-ups
+# Implementation
 
-- Under the relay, `nyx ip`'s not-found hint still suggests `--active`, which can't help there. A
-  fix changes relay output, so it was left out (D5).
-- Manual: in a sandbox, `rate.dns` may need lowering for a small forwarder; the guide's
-  configuration page suggests checking it.
+## Develop
+
+Base commit: 81744580ee398b186112a75b157b8bbdc4e3ec0d
+
+How it was built:
+- Tests first, by six test writers in parallel (config, egress, recon/cve/threat update, setup,
+  `nyx ip`, docs and help), each failing on its assertions before any code; then the code, with
+  egress and the user guide done by workers and config, the CLI wiring, iplookup and help by hand.
+- config: `internal/config/dns.go` holds `DNS`, `ParseResolver`, `checkDNS` (reads `v.Get("dns")`
+  itself, `rawSettings.DNS` typed `any` with no defaults) and `LoadNetwork`. `LoadRelay` and
+  `LoadNetwork` share `readNetworkConfig`. Pinned by `internal/config/dns_test.go`: tables of every
+  accepted and rejected form, and `LoadNetwork` giving exactly `Load`'s relay and dns problems.
+- egress: the relay's pool became `dnsPool` (`dnspool.go`); `askPooled` serves the relay and the
+  direct TCP-only path; `dialSourceResolved` (`sourcedial.go`) resolves third-party hostnames
+  through nyx's resolver; `dialDirect` in `dial.go` (the frozen `relay_scan_test.go` allows
+  `net.Dialer` only in `dial.go` and `local.go`); the B13 rule in `resolver.Query`; `localNet`
+  dials TCP under tcp_only and names `dns.local_resolver` in its timeout. `keycheck.Run`, the threat
+  update and recon close their Egress.
+- iplookup: `ParseInputs(raw, active, noLocal)` replaces `ParseInputsViaRelay` (D5), and
+  `ParseInputsLocal` adds the local resolver's name for the single-label hint, since the frozen
+  tests call `ParseInputs` with three arguments. `Config` gained `ConfiguredResolvers`, `LocalName`
+  and `NoActiveRetry` (the not-found hint under tcp_only without a local resolver, which `Local ==
+  nil` alone can't tell from the relay). The `not_contacted` flag travels in `contactInput`, as
+  an existing test calls `notContacted(in)`.
+- cli: `lookupNetworkConfig` replaces `lookupRelayConfig`; `networkProblem` gives D10's DNS
+  wording; `testKey` takes `config.Network`; `nvdHTTP` takes the settings for `WithDNS` and
+  `rate.dns`. Help strings per D14; the plain help goldens were regenerated
+  (`help-help`, `help-procedures`, `help-recon`, `help-root`, `help-setup`), and the existing
+  `TestHelp_ParagraphsReflow`'s copy of the procedures footer was updated with the footer.
+- Docs: configuration.md, passive-boundary.md, sources.md, candidates.md, abusive-networks.md,
+  commands.md and CLAUDE.md, pinned by `internal/cli/dns_docs_test.go`.
+
+Deviations from the plan:
+- A relay `0x02` to a resolver is `ErrRelayFailed` today (`connectError` treats every non-target
+  destination alike). The frozen B13 test expects the mixed `0x02`/REFUSED error to count as
+  `ErrRelayRefused`, so the new error alone wraps such a fault as a refusal (`refusedError`);
+  `connectError` and every other relay message are unchanged.
+- `WithDNS` only ever turns settings on, so an empty `config.DNS` leaves Options untouched (B9).
+
+External facts that turned out different:
+- YAML flow syntax (D15): with go.yaml.in/yaml/v3 through viper, an unquoted `[::1]` is a parse
+  error for the whole file ("did not find expected node content"), not a one-entry list. An
+  unquoted `[2001:db8::7]` does parse as a one-entry list, so D15's "unquoted IPv6 is a list" is
+  pinned with that address. The guide shows quoted IPv6 only, as D15 says.
+- An empty list (`local_resolver: []`, `resolvers: []`) and a YAML null (`resolvers:` with no
+  value) read through `v.Get` as nil, the same as an absent key, so both are the default.
+
+Frozen test files (staged before the code was written; 83 new tests failed on their assertions,
+none on a build error or panic):
+- internal/config/dns_test.go
+- internal/egress/dns_config_test.go, dnspool_test.go, local_dns_test.go,
+  local_dns_internal_test.go, sourcedial_test.go, export_test.go, egresstest/dns.go
+- internal/lookup/iplookup/dns_test.go (and the mechanical `ParseInputs` call updates in
+  inputs_test.go, lookup_test.go, relay_test.go)
+- internal/cli/dns_cli_helpers_test.go, dns_recon_test.go, dns_cve_threat_test.go,
+  dns_setup_test.go, dns_ip_test.go, dns_docs_test.go, harness_test.go (the TCP canary on the
+  default resolver's port)
+
+Frozen-test changes agreed with the user:
+- `TestDNSSetup_NoRowAndNoFlagSetsTheDNSSettings`: the "no --dns flag" check used the substring
+  `--dns`, which the existing `--dnshistory-max-hosts` flag matches; it now uses the regex `--dns\b`.
+- `TestDNSSetup_DNSSettingsOpenAndAreKeptUnchangedOnSave`: the subtest "a tcp_only that is not a
+  boolean" was renamed "a non-boolean for TCP only", because Go builds its temp directory from the
+  subtest name and setup shows the file's path, so the screen held "tcp_only" from the path.
+
+Mutation checks (each edit made by hand, the tests run, then the edit reversed by hand):
+- B2: `ask` skipping the direct TCP pool — 7 egress tests failed (`TestTCPOnlySendsNoUDP`, the
+  pool tests) plus `TestDNSIP_TCPOnlySendsNoUDP`.
+- B3: the third-party transport never resolving through nyx — 9 failed
+  (`TestSourceHostnameIsResolvedThroughNyxsResolver`, `TestDNSCVE_NVDHostnameIsResolvedThroughNyx`,
+  `TestDNSThreat_HostnamesAreResolvedThroughNyx`, …).
+- B6: `lookupNetworkConfig` dropping the dns problems — `TestDNSIP_AnInvalidDNSSettingExitsTwoBeforeSending`
+  and `TestDNSThreat_InvalidSettingExits2BeforeSending` failed; setup's `Test` ignoring them —
+  `TestDNSSetup_AKeyTestWithInvalidDNSSettingsSendsNothing` failed.
+- B9: the resolving transport always on — `TestDNSCVE_NVDHostnameWithoutTheSettings` and
+  `TestDNSRecon_SourceHostnameWithoutTheSettings` failed.
+- B14: `not_contacted` ignoring answers from the resolvers — `TestNotContacted`,
+  `TestActive_NotContactedNamesTheConfiguredResolvers`,
+  `TestDNSIP_ANonPublicAddressFromTheConfiguredResolversIsNotContacted` failed; a private
+  address's PTR asked of the resolvers — `TestDNSIP_APrivatePTRIsNeverAskedOfTheConfiguredResolvers`
+  failed.
+
+## Known limitations
+
+- B4: the hosts-file and search-domain half ("they still honour this machine's hosts file and
+  search domains") is tested only as far as `localNet` returning a `PreferGo` resolver whose
+  `Dial` goes to the configured address; no test reads a hosts file, which can't be done portably.
+- B7: "no direct dial, no pool under the relay" is pinned in egress; through the harness only as
+  "the configured resolvers are never contacted around the relay".
+- B2/B3 in setup: a key test under `dns.tcp_only` alone is not tested through setup (the egress and
+  threat-update tests cover the same path).
+- D6: the answer order within one address family is not pinned, nor the exact wording of a
+  source-lookup failure.
+- B1: that the default list goes unasked is pinned through the harness canary (UDP and TCP) and
+  `WithDNS` replacing the list, never by a test that would send to 1.1.1.1.
+
+## Simplify
+
+Fixed:
+
+- `config.ParseResolver` and `ParseRelay` share `parsePort`, `badPort` and `localhostAddr`
+  instead of each copying the port check and the 127.0.0.1 literal; `checkDNS` sorts its keys
+  with `maps.Keys`.
+- The "dns.local_resolver (addr)" label is built once, by `config.DNS.LocalName`, which
+  `Options.WithDNS` and `nyx ip` both use; `cli.localResolverName` is gone.
+- `nyx ip` decides once whether it has a local resolver (`noLocalHint`, replacing
+  `noLocalResolver` and a second switch in `ipConfig`), and passes that hint to both
+  `iplookup.ParseInputs` and `ipConfig`, which takes `ConfiguredResolvers` and `LocalName` from the
+  Options `WithDNS` made. `iplookup.ParseInputs` takes `localName` and `ParseInputsLocal` is gone.
+- Egress: the DNS pool's clock is `time.Now` by default and the test hooks set it directly, so
+  `Relay.now`, its closure and the production-only `Egress.setDNSClock` are gone; `lookupSource`
+  uses `sync.WaitGroup.Go`; a local-lookup timeout always returns `localTimeoutError`, naming this
+  machine's resolver by default; `Query`'s all-refused error and the 0x02 test moved into
+  `allRefused` and `relayNotAllowed` (which also clears gocognit on `Query`).
+- Tests: `egresstest.ListenPair` is exported and replaces the harness's `canaryResolver` copy;
+  `dnsIPTCPFront` is `newDNSReconResolver`; `dnsSetupShodan` builds on `relaySetupHarness` and
+  `dnsSetupNamed` on `dnsReconHostURL`; `configuredResolvers` builds on `configuredOptions`;
+  `docsSection` and `dnsDocsSection` share `levelTwoEnd`; `TestDNSCVE_NVDHostnameWithoutTheSettings`
+  names the NVD `localhost` instead of `nvd.test`, so it no longer sends a query to this machine's
+  resolver or waits about 4s on the NVD client's retries, and it now asserts exit 0.
+- One-use `relay := network.Relay` aliases inlined in `ip.go`, `threat.go` and `setup_info.go`.
+
+Skipped:
+
+- A per-command network session that owns the relay and the direct TCP DNS pool (so `Egress.Close`
+  and the `newRelay`/`WithDNS`/`o.Relay` steps in each command go): it reverses D4 and reshapes
+  every command's wiring. The Egresses of `nyx ip`, `nyx cve` and `nyx ip --active`'s probes that
+  are never closed leave at most a few idle connections until the process exits.
+- Moving the resolver's 0x02 classification into `Relay.connectError`: `refusedError` is pinned
+  by a test, and the change would alter the relay path D11 keeps unchanged.
+- Sharing `lookupSource`'s A+AAAA lookup with `iplookup.resolvePublic`: the two differ in what they
+  return per family, and egress can't import iplookup.
+- Splitting `dialSourceResolved`'s connect timeout across addresses: D6 chose one dial per address.
+- Replacing the harness's own UDP/TCP canary goroutines with `dnsReconResolver`, and merging
+  `dnsSetupFile` with `shodanFile`: small gains for churn in shared test setup.
+
+# Verification
+
+## Result
+
+Checked against base commit 8174458 (58 files, committed, uncommitted and untracked). `go test
+./...` passed before any change and after each one.
+
+- **B1 met.** `Options.WithDNS` replaces `ResolverAddrs` and sets `ConfiguredResolvers`; recon
+  (`recon.go`), `nyx ip` (`ipConfig`, whose Cymru resolver is `DNSWithTimeout` on the same Egress),
+  cve, key tests and the threat update all call it. The rotation and failover loop in
+  `resolver.Query` is today's.
+- **B2 met.** Under `DNSTCPOnly` without a relay, `ask` goes to `askDirectTCP` (the shared
+  `dnsPool`), the local resolver's `Dial` is forced to TCP, and the third-party lookups go through
+  the same `ask`. `nyx ip` rejects a single-label name with the tcp_only hint (the relay's wins),
+  doesn't retry and doesn't ask a local PTR. The only UDP socket left is `udpRoute`'s connect,
+  which sends no datagram.
+- **B3 met.** Every third-party HTTP client (cve, the threat update, key tests, recon sources,
+  `nyx ip`'s sources and RDAP) shares `Egress.thirdParty`, whose `DialContext` is
+  `dialSourceResolved` when a setting is on and there is no relay. The target transport already
+  dials addresses from nyx's resolver. IPv4 first, one address at a time, transient failure, the
+  DNS limiter, no guard, relay path unchanged.
+- **B4 met.** Probed on this machine (Linux, go1.27.4, nsswitch `mymachines resolve
+  [!UNAVAIL=return] files myhostname dns`) with a throwaway test, since removed, using `Local()`
+  pointed at a fake: a hosts-file name (`nyx`, 127.0.1.1) was answered with no query to the fake;
+  a single-label name was asked as `<name>.localdomain` (resolv.conf's `search`); under
+  `DNSTCPOnly` the fake's UDP count did not move. macOS was not probed (see Follow-ups).
+- **B5 met**, with the YAML correction Develop recorded: an unquoted `[::1]` is a parse error for
+  the whole file, not a list; the guide shows quoted IPv6 only.
+- **B6, B7, B8 met.** `config.Load` checks `dns` for recon, export and cve; `LoadNetwork` stops
+  `nyx ip`, the update, key tests (both paths) and the Threat tab before sending; the gh row is
+  still decided by `LoadRelay` alone. Under a relay `DNSTCPOnly` is ignored and no pool is built.
+  No flag exists; setup keeps the block.
+- **B9 met.** Without the settings the transport, `ask` and the local resolver are untouched, and
+  every message reads the same (the local-timeout error's text is identical).
+- **B10 met after one fix.** The guide covered every bullet, but help said only for `nyx ip` and
+  the update, not for key tests, that the relay and dns settings are read from the config file.
+  Fixed: setup's long help (`internal/cli/setup.go`) now says a key test reads them from the file
+  as saved, and `testdata/plain/help-setup.txt` was regenerated.
+- **B11, B12, B13, B14 met.** No resolver is in a job key; gh is untouched; `Query`'s REFUSED rule
+  applies only with `ConfiguredResolvers`, after SERVFAIL and the relay latch; best-effort lookups
+  are unchanged; a non-public address from `dns.resolvers` is not contacted and a private PTR goes
+  only to `Local`.
+- **Goal met.** With `dns.resolvers` and `dns.tcp_only` set and no relay, every query nyx sends,
+  third-party hostnames included, goes over TCP to the configured resolvers; with a relay, DNS
+  goes through it to them; without the settings, nothing changes.
+
+External facts: RFC 7766 §6.2.3 is confirmed (it recommends a server idle period "on the order of
+seconds"). Go's `PreferGo` resolver reading the hosts file and search domains is confirmed by the
+probe above. "macOS resolv.conf holds the primary service's search domains" stays assumed: it can't
+be probed from Linux.
+
+Known limitations: all five are gaps in the tests, not in the code. Reading the code confirms the
+setup path under `dns.tcp_only` alone is the same `testKey` → `WithDNS` → `egress.New` the
+threat-update tests cover, and `DNSResult.Addrs` keeps answer order within a family. The
+`refusedError` deviation changes only `errors.Is(err, ErrRelayRefused)`, which no non-test code
+checks.

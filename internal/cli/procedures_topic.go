@@ -33,7 +33,7 @@ var procedureHelps = map[string]procedureHelp{
 	"shodan":           {"shodan", "Addresses, hostnames and ports Shodan reports in each in-scope netblock"},
 	"shodan-dns":       {"shodan", "Subdomains and DNS records Shodan holds for each root"},
 	"providerranges":   {"", "Address ranges cloud and CDN providers publish, to tell shared infrastructure"},
-	"resolve":          {"", "A and AAAA records of each hostname and root, from public resolvers"},
+	"resolve":          {"", "A and AAAA records of each hostname and root, from the configured resolvers (the public ones by default)"},
 	"wildcard":         {"", "Lookups of random labels in each zone, to detect wildcard DNS"},
 	"permutations":     {"", "Variations of found labels and the wordlist that exist in DNS"},
 	"learned-names":    {"", "Labels of found names tried under the other zones that have names"},
@@ -64,8 +64,8 @@ var procedureHelps = map[string]procedureHelp{
 const proceduresHeading = "Procedures, in the order each pass runs them:"
 
 // proceduresFooter explains procedure controls after the table.
-const proceduresFooter = `Third-party procedures ask public sources and resolvers, and run under --passive. Target procedures
-contact the target's own systems: they are skipped under --passive, and unless --authorised
+const proceduresFooter = `Third-party procedures ask public sources and the configured resolvers (the public ones by default), and
+run under --passive. Target procedures contact the target's own systems: they are skipped under --passive, and unless --authorised
 has confirmed, on this run or an earlier one, that you are authorised. A procedure with a KEY needs keys.<KEY>: without it
 the procedure is not-configured, or left out of the run's output when its source has no free plan. A key in
 brackets is optional. With keys.github empty, the github procedure uses the sign-in of the gh CLI instead. --redo <procedure> performs every job of one procedure again, and --skip <procedure>

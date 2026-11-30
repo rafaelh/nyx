@@ -73,8 +73,8 @@ its severity do: the summary (high and medium), the `--json` findings and `chang
 findings` lists the four types with the other finding severities.
 
 The AS of an address outside the in-scope netblocks is the one the `ipowner` procedure found. For an
-address inside one, the `netblockowner` procedure asks Team Cymru's origin service, through the public
-resolvers, once for each covering /24 (IPv4) or /48 (IPv6) of the netblock addresses nyx knows, or
+address inside one, the `netblockowner` procedure asks Team Cymru's origin service, through the configured
+resolvers (the public ones by default), once for each covering /24 (IPv4) or /48 (IPv6) of the netblock addresses nyx knows, or
 once for an in-scope netblock that is smaller: prefixes longer than those are filtered from the global
 routing table, so the answer applies to every address in the unit. Team Cymru is a third party, so
 this runs under `--passive`, and `--skip netblockowner` turns it off (the network matches are still
@@ -136,11 +136,12 @@ downloaded copy: it uses the built-in data with no warning and no hint.
 ## Updating the threat data
 
 `nyx setup --update-threat-data` brings all five lists up to date and exits. It never opens the
-editor, and it reads the config file only for the SOCKS5 relay (see
+editor, and it reads the config file only for the SOCKS5 relay and the `dns` settings (see
 [Configuration](configuration.md#configuration)), so it runs with no terminal, with no config file
-and with a file whose other settings are invalid. `--config` names the file it reads the relay from,
-and not the `threat-data` directory, and an argument exits 2. With a relay set, the update goes
-through it. The Threat data tab of
+and with a file whose other settings are invalid. `--config` names the file it reads the relay and
+the `dns` settings from, and not the `threat-data` directory, and an argument exits 2. With a relay
+set, the update goes through it. With `dns.resolvers` or `dns.tcp_only` set and no relay, it asks
+the configured resolvers for the two hosts' addresses, as every third-party request does. The Threat data tab of
 `nyx setup` runs the same update when you press `u`, and enter updates the selected list's source
 alone (see [Setup](configuration.md#setup)).
 

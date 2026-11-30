@@ -128,7 +128,9 @@ func Run(ctx context.Context, opts egress.Options, name string, key config.Secre
 	}
 	opts.Keys = map[string]config.Secret{s.name: key}
 	opts.Redactor = config.NewRedactor(key.Reveal())
-	return check(ctx, egress.New(opts).Clients(false, []string{s.host}).ThirdParty, s, key)
+	e := egress.New(opts)
+	defer e.Close()
+	return check(ctx, e.Clients(false, []string{s.host}).ThirdParty, s, key)
 }
 
 // check sends one source request and classifies its response. c supplies the credential and

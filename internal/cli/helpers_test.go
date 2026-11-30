@@ -55,12 +55,16 @@ func docsSection(t *testing.T, heading string) (section, whole string) {
 	if start < 0 {
 		t.Fatalf("the docs have no %q section", heading)
 	}
-	rest := whole[start+1:]
+	return strings.ToLower(whole[start : start+1+levelTwoEnd(whole[start+1:])]), whole
+}
+
+// levelTwoEnd is the length of rest up to its next level-one or level-two heading.
+func levelTwoEnd(rest string) int {
 	end := len(rest)
 	for _, next := range []string{"\n## ", "\n# "} {
 		if i := strings.Index(rest, next); i >= 0 && i < end {
 			end = i
 		}
 	}
-	return strings.ToLower(whole[start : start+1+end]), whole
+	return end
 }

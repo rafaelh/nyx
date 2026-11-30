@@ -96,8 +96,14 @@ type Options struct {
 	PublicRanges []netip.Prefix
 	// SourceRates overrides default pacing for declared source patterns.
 	SourceRates map[string]float64
-	// LocalResolverAddr redirects machine DNS to a test host:port.
+	// LocalResolverAddr sends machine-local lookups to this host:port (dns.local_resolver, or a
+	// test's fake) instead of this machine's resolver. LocalResolverName, when set, names it in
+	// the error of a lookup it did not answer in time.
 	LocalResolverAddr string
+	LocalResolverName string
+	// ConfiguredResolvers is set when ResolverAddrs comes from dns.resolvers. DNSTCPOnly sends
+	// every DNS query over TCP.
+	ConfiguredResolvers, DNSTCPOnly bool
 
 	DNSTimeout, ConnectTimeout, BannerWait, HTTPTimeout time.Duration
 
@@ -134,6 +140,31 @@ func (o Options) WithSettings(s config.Settings, r *config.Redactor) Options {
 	return o
 }
 
+// WithDNS overlays the dns settings.
+func (o Options) WithDNS(d config.DNS) Options {
+	if len(d.Resolvers) > 0 {
+		o.ResolverAddrs = make([]string, len(d.Resolvers))
+		for i, r := range d.Resolvers {
+			o.ResolverAddrs[i] = r.String()
+		}
+		o.ConfiguredResolvers = true
+	}
+	if d.TCPOnly {
+		o.DNSTCPOnly = true
+	}
+	if d.Local.IsValid() {
+		o.LocalResolverAddr, o.LocalResolverName = d.Local.String(), d.LocalName()
+	}
+	return o
+}
+
+// Close drops the idle DNS connections an Egress built with DNSTCPOnly and no relay keeps.
+func (e *Egress) Close() {
+	if e.dnsPool != nil {
+		e.dnsPool.drop()
+	}
+}
+
 // Clients grants HTTP/TCP target access only to target-contacting procedures.
 type Clients struct {
 	DNS        Resolver
@@ -154,6 +185,10 @@ type Egress struct {
 	rr      atomic.Uint32
 
 	thirdParty *http.Client // shared by every procedure's ThirdPartyHTTP
+
+	// dnsPool holds the idle direct TCP connections to resolvers under DNSTCPOnly without a
+	// relay; nil otherwise.
+	dnsPool *dnsPool
 }
 
 // New creates an Egress.
@@ -192,6 +227,14 @@ func New(o Options) *Egress {
 	if o.Relay != nil {
 		// A transport with its own dial function doesn't try HTTP/2 unless told to.
 		tr.DialContext, tr.ForceAttemptHTTP2 = e.dialSource, true
+	} else {
+		if o.DNSTCPOnly {
+			e.dnsPool = newDNSPool()
+		}
+		if o.ConfiguredResolvers || o.DNSTCPOnly {
+			// The source's hostname goes to nyx's resolver, not this machine's.
+			tr.DialContext, tr.ForceAttemptHTTP2 = e.dialSourceResolved, true
+		}
 	}
 	e.dnsLim = rate.NewLimiter(rate.Limit(o.RateDNS), max(1, int(o.RateDNS)))
 	return e

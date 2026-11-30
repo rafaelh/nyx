@@ -1,7 +1,10 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
+	"slices"
+	"strings"
 
 	"github.com/spf13/pflag"
 
@@ -11,23 +14,24 @@ import (
 	"github.com/rafaelh/nyx/internal/recon/report"
 )
 
-// The relay of the commands that read the config file only for it (nyx ip and the threat-data
-// update), and what every lookup command says about the relay it used.
+// The relay and dns settings of the commands that read the config file only for them (nyx ip and
+// the threat-data update), and what every lookup command says about the relay it used.
 
-// lookupRelayConfig reads the relay of a command that reads nothing else from the config file: the
-// file's relay, replaced by --socks5 when fs (nil for a command without the flag) has it set. A
-// file that is missing (when named), unreadable or unparseable, or whose relay is invalid, is a
-// problem in probs. It returns the redactor of the command too, which masks the file's password
-// whichever relay the run ends up using, and registers it for the command's errors.
-func (inv *invocation) lookupRelayConfig(fs *pflag.FlagSet, configPath string, probs *clierr.Problems) (config.Relay, *config.Redactor) {
-	file, err := config.LoadRelay(configPath, configPath != "", inv.d.Env)
+// lookupNetworkConfig reads the network settings of a command that reads nothing else from the
+// config file: the file's relay, replaced by --socks5 when fs (nil for a command without the
+// flag) has it set, and its dns settings. A file that is missing (when named), unreadable or
+// unparseable, or whose relay or dns settings are invalid, is a problem in probs. It returns the
+// redactor of the command too, which masks the file's password whichever relay the run ends up
+// using, and registers it for the command's errors.
+func (inv *invocation) lookupNetworkConfig(fs *pflag.FlagSet, configPath string, probs *clierr.Problems) (config.Network, *config.Redactor) {
+	file, err := config.LoadNetwork(configPath, configPath != "", inv.d.Env)
 	probs.Merge(err)
-	red := relayRedactor(file)
+	red := relayRedactor(file.Relay)
 	inv.fw.setRedactor(red)
-	if fs == nil {
-		return file, red
+	if fs != nil {
+		file.Relay = effectiveRelay(fs, file.Relay, probs)
 	}
-	return effectiveRelay(fs, file, probs), red
+	return file, red
 }
 
 // startLookupRelay starts the session of a lookup command's relay and registers it for the note
@@ -52,4 +56,17 @@ func (inv *invocation) relayNote() string {
 // setting in <path> is invalid: <why>". err is what config.LoadRelay returned.
 func relayProblem(path string, err error) string {
 	return fmt.Sprintf("the relay setting in %s is invalid: %s", path, err)
+}
+
+// networkProblem is the reason the network settings saved in the config file can't be used. err
+// is what config.LoadNetwork returned. When every problem is in the dns section it is "the DNS
+// setting in <path> is invalid: <why>"; otherwise it is relayProblem's wording.
+func networkProblem(path string, err error) string {
+	probs, ok := errors.AsType[clierr.Problems](err)
+	if ok && len(probs) > 0 && !slices.ContainsFunc(probs, func(p clierr.Problem) bool {
+		return p.Name != "dns" && !strings.HasPrefix(p.Name, "dns.")
+	}) {
+		return fmt.Sprintf("the DNS setting in %s is invalid: %s", path, err)
+	}
+	return relayProblem(path, err)
 }

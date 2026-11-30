@@ -40,8 +40,9 @@ const (
 	ipRatePerHost    = 10
 )
 
-// ipConfigFlagUsage is the help text of --config on ip, which reads the config file only for the relay.
-const ipConfigFlagUsage = "Config file to read the SOCKS5 relay from, and nothing else " + configDefaultText
+// ipConfigFlagUsage is the help text of --config on ip, which reads the config file only for the
+// relay and the dns settings.
+const ipConfigFlagUsage = "Config file to read the SOCKS5 relay and the dns settings from, and nothing else " + configDefaultText
 
 // ipFieldLines lists --fields choices and marks active-only keys.
 func ipFieldLines() string {
@@ -121,7 +122,7 @@ func runIP(ctx context.Context, inv *invocation, cmd *cobra.Command, args []stri
 		return started.Add(iplookup.Deadline(o.active, n))
 	}
 	phase := func(n int) (context.Context, context.CancelFunc) { return context.WithDeadline(ctx, deadlineFor(n)) }
-	relay, red := inv.lookupRelayConfig(fs, o.configPath, probs) // before the inputs, which a relay changes
+	network, red := inv.lookupNetworkConfig(fs, o.configPath, probs) // before the inputs, which a relay changes
 
 	stdin := lookupArgs(probs, args, ipStdin)
 	inputs := args
@@ -140,11 +141,8 @@ func runIP(ctx context.Context, inv *invocation, cmd *cobra.Command, args []stri
 		}
 		inputs = lines
 	}
-	parse := iplookup.ParseInputs
-	if relay.Set() {
-		parse = iplookup.ParseInputsViaRelay
-	}
-	plan := parse(inputs, o.active)
+	noLocal := noLocalHint(network)
+	plan := iplookup.ParseInputs(inputs, o.active, noLocal, network.DNS.LocalName())
 	n := plan.LiteralCount()
 	// A call that exits 2 lists every invalid input with its other problems.
 	if len(*probs) > 0 || plan.AllInvalid() || n > iplookup.MaxAddresses {
@@ -158,10 +156,10 @@ func runIP(ctx context.Context, inv *invocation, cmd *cobra.Command, args []stri
 	}
 
 	em, warnings := newEmitter(inv, red)
-	rl := inv.startLookupRelay(relay, em)
+	rl := inv.startLookupRelay(network.Relay, em)
 	defer rl.Close()
 	threat := inv.loadThreat(em, warnings, func(source string) bool { return ipReadsThreatSource(fields, source) })
-	cfg := ipConfig(d.Egress, fields, red, em, threat, rl)
+	cfg := ipConfig(d.Egress, fields, red, em, threat, rl, network.DNS, noLocal)
 	if inv.sh.debug {
 		cfg.Debug = report.Say(em, "debug")
 	}
@@ -201,21 +199,36 @@ func ipReadsThreatSource(fields iplookup.Fields, source string) bool {
 // timeout/rate settings. It uses no target scope policy, which could incorrectly reject source
 // hosts beneath an input hostname.
 //
-// rl, when not nil, carries every connection. This machine's resolver is then not used, so the
-// config has none.
-func ipConfig(base egress.Options, fields iplookup.Fields, red *config.Redactor, em report.Emitter, threat threatdata.Set, rl *egress.Relay) iplookup.Config {
-	o := ipEgressOptions(base, red)
+// rl, when not nil, carries every connection. dns sends the lookups to the configured resolvers.
+// noLocal is noLocalHint's answer: when it is set the config has no local resolver.
+func ipConfig(base egress.Options, fields iplookup.Fields, red *config.Redactor, em report.Emitter, threat threatdata.Set, rl *egress.Relay, dns config.DNS, noLocal string) iplookup.Config {
+	o := ipEgressOptions(base, red).WithDNS(dns)
 	o.Relay = rl
 	e := egress.New(o)
 	clients := e.Clients(false, iplookup.SourceHosts())
 	cfg := iplookup.Config{Fields: fields, ThirdParty: clients.ThirdParty, DNS: clients.DNS,
 		Cymru:        e.DNSWithTimeout(cmp.Or(base.DNSTimeout, ipCymruTimeout)),
-		ProbeOptions: o, Abusive: threat.Abusive, Drop: &threat.Drop}
-	if rl == nil {
+		ProbeOptions: o, Abusive: threat.Abusive, Drop: &threat.Drop,
+		ConfiguredResolvers: o.ConfiguredResolvers, LocalName: o.LocalResolverName,
+		NoActiveRetry: noLocal == iplookup.TCPOnlyNoLocal}
+	if noLocal == "" {
 		cfg.Local = e.Local()
 	}
 	cfg.Warn = report.Say(em, "warning")
 	return cfg
+}
+
+// noLocalHint is the hint of a single-label name when n leaves nyx ip without a local resolver,
+// or "" when it has one. Under a relay this machine's resolver is not used, and under dns.tcp_only
+// without dns.local_resolver it is not asked, as it may use UDP.
+func noLocalHint(n config.Network) string {
+	switch {
+	case n.Relay.Set():
+		return iplookup.RelayNoLocal
+	case n.DNS.TCPOnly && !n.DNS.Local.IsValid():
+		return iplookup.TCPOnlyNoLocal
+	}
+	return ""
 }
 
 // ipEgressOptions fills unset timeouts/rates from IP defaults and removes keys because these

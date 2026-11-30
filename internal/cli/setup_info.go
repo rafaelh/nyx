@@ -82,10 +82,12 @@ func setupProcedures(procedures []run.Procedure) []setup.Procedure {
 }
 
 // testKey limits credential checks to one authenticated source request, through the relay when
-// one is set. The relay's password is masked in the reason, as the key is.
-func testKey(ctx context.Context, opts egress.Options, source string, key config.Secret, relay config.Relay) setup.TestResult {
-	rl := newRelay(relay, nil)
+// one is set, and to the configured resolvers for the source's hostname. The relay's password is
+// masked in the reason, as the key is.
+func testKey(ctx context.Context, opts egress.Options, source string, key config.Secret, network config.Network) setup.TestResult {
+	rl := newRelay(network.Relay, nil)
 	defer rl.Close()
+	opts = opts.WithDNS(network.DNS)
 	opts.Relay = rl
 	r := keycheck.Run(ctx, opts, source, key)
 	switch r.Status {
@@ -95,7 +97,7 @@ func testKey(ctx context.Context, opts egress.Options, source string, key config
 		return setup.TestResult{Status: setup.TestRejected}
 	case keycheck.Unknown:
 	}
-	return setup.TestResult{Status: setup.TestUnknown, Reason: relayRedactor(relay).Redact(r.Reason)}
+	return setup.TestResult{Status: setup.TestUnknown, Reason: relayRedactor(network.Relay).Redact(r.Reason)}
 }
 
 // Info includes config metadata, any missing threat-storage explanation and the tab-completion
@@ -131,10 +133,11 @@ func (k threatKeeper) ThreatData() []setup.ThreatList {
 // UpdateThreatData shares command update logic and converts results into list rows. source
 // limits it to one source ("" updates both), and the result then holds only that source's lists.
 //
-// It uses the relay as saved in the file now. While that can't be read or is invalid, it sends
-// nothing and every list it would update says the update failed because of it.
+// It uses the relay and dns settings as saved in the file now. While they can't be read or are
+// invalid, it sends nothing and every list it would update says the update failed because of it.
 func (k threatKeeper) UpdateThreatData(ctx context.Context, source string) setup.ThreatResult {
-	relay, err := k.loadRelay()
+	network, err := k.loadNetwork()
+	relay := network.Relay
 	if err != nil {
 		var out setup.ThreatResult
 		for _, l := range k.ThreatData() {
@@ -142,13 +145,13 @@ func (k threatKeeper) UpdateThreatData(ctx context.Context, source string) setup
 				continue
 			}
 			out.Lists = append(out.Lists, setup.ThreatListResult{ThreatList: l, Outcome: setup.ThreatFailed,
-				Text: "failed: " + relayProblem(k.configPath, err)})
+				Text: "failed: " + networkProblem(k.configPath, err)})
 		}
 		return out
 	}
 	rl := newRelay(relay, nil)
 	defer rl.Close()
-	res := k.update(ctx, rl, relayRedactor(relay), source)
+	res := k.update(ctx, rl, network.DNS, relayRedactor(relay), source)
 	sources := sourcesByName(res)
 	byList := map[string]threatdata.ListResult{}
 	for _, l := range res.Lists {

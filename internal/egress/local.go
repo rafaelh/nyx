@@ -1,9 +1,9 @@
 package egress
 
 import (
+	"cmp"
 	"context"
 	"errors"
-	"fmt"
 	"net"
 	"net/netip"
 	"slices"
@@ -13,6 +13,19 @@ import (
 
 // ErrLocalTimeout is the error of a lookup that this machine's resolver did not answer in time.
 var ErrLocalTimeout = errors.New("this machine's resolver did not answer in time")
+
+// localTimeoutError is ErrLocalTimeout for the resolver it names: this machine's, or the one
+// named in the settings (dns.local_resolver).
+type localTimeoutError struct {
+	name string
+	err  error
+}
+
+func (e *localTimeoutError) Error() string {
+	return e.name + " did not answer in time: " + e.err.Error()
+}
+
+func (e *localTimeoutError) Unwrap() []error { return []error{ErrLocalTimeout, e.err} }
 
 // ErrLocalUnderRelay is the error of a lookup through this machine's resolver while a SOCKS5
 // relay is set: its traffic can't go through the relay, so it isn't sent.
@@ -38,6 +51,10 @@ func (e *Egress) localNet() *net.Resolver {
 		return net.DefaultResolver
 	}
 	return &net.Resolver{PreferGo: true, Dial: func(ctx context.Context, network, _ string) (net.Conn, error) {
+		if e.opts.DNSTCPOnly {
+			// Go's resolver frames a query by the connection it gets, so a TCP one makes it TCP.
+			network = "tcp"
+		}
 		var d net.Dialer
 		return d.DialContext(ctx, network, addr)
 	}}
@@ -64,7 +81,7 @@ func lookup[T any](ctx context.Context, e *Egress, fn func(context.Context, *net
 	case errors.Is(ctx.Err(), context.Canceled):
 		return zero, ctx.Err()
 	case lctx.Err() != nil || errors.As(err, &de) && de.IsTimeout:
-		return zero, fmt.Errorf("%w: %w", ErrLocalTimeout, err)
+		return zero, &localTimeoutError{name: cmp.Or(e.opts.LocalResolverName, "this machine's resolver"), err: err}
 	case errors.As(err, &de) && de.IsNotFound:
 		return zero, nil
 	}

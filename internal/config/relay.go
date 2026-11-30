@@ -67,15 +67,16 @@ func ParseRelay(s string) (addr netip.AddrPort, why, hint string) {
 		}
 		return netip.AddrPort{}, "it is not host:port", "give the relay as host:port, for example 127.0.0.1:1080"
 	}
-	port, err := strconv.ParseUint(portText, 10, 16)
-	if portText == "" || strings.Trim(portText, "0123456789") != "" || err != nil || port == 0 {
-		return netip.AddrPort{}, "the port must be a number from 1 to 65535", ""
+	port, ok := parsePort(portText)
+	if !ok {
+		return netip.AddrPort{}, badPort, ""
 	}
 	var ip netip.Addr
 	switch {
 	case !bracketed && strings.EqualFold(host, "localhost"):
-		ip = netip.AddrFrom4([4]byte{127, 0, 0, 1})
+		ip = localhostAddr
 	default:
+		var err error
 		ip, err = netip.ParseAddr(host)
 		switch {
 		case err != nil:
@@ -88,7 +89,23 @@ func ParseRelay(s string) (addr netip.AddrPort, why, hint string) {
 		}
 		ip = ip.Unmap()
 	}
-	return netip.AddrPortFrom(ip, uint16(port)), "", ""
+	return netip.AddrPortFrom(ip, port), "", ""
+}
+
+// localhostAddr is the address localhost stands for in a relay or resolver address, which nyx
+// takes without a name lookup.
+var localhostAddr = netip.AddrFrom4([4]byte{127, 0, 0, 1})
+
+// badPort is why a relay or resolver address with an invalid port is rejected.
+const badPort = "the port must be a number from 1 to 65535"
+
+// parsePort parses the port of a relay or resolver address: digits only, from 1 to 65535.
+func parsePort(text string) (uint16, bool) {
+	port, err := strconv.ParseUint(text, 10, 16)
+	if text == "" || strings.Trim(text, "0123456789") != "" || err != nil || port == 0 {
+		return 0, false
+	}
+	return uint16(port), true
 }
 
 // splitRelay splits host:port and [host]:port. It fails when there is no port, when text
@@ -200,16 +217,30 @@ func parseFailure(path string) string {
 // unreadable or unparseable file, or an invalid relay value is an error. Every other setting,
 // including unknown keys, is ignored. The error is a clierr.Problems that quotes no credential.
 func LoadRelay(path string, explicit bool, env Env) (Relay, error) {
+	var probs clierr.Problems
+	v := readNetworkConfig(path, explicit, env, &probs)
+	if v == nil {
+		return Relay{}, probs.Err()
+	}
+	// With an invalid address the relay is not set, but its valid credentials are kept so that
+	// the caller can redact them (see check).
+	relay := readRelaySettings(v).check(&probs)
+	return relay, probs.Err()
+}
+
+// readNetworkConfig reads the config file at path (the default path when explicit is false)
+// for LoadRelay and LoadNetwork. It returns nil when there is no file to read, adding a problem
+// when one is required, unreadable or unparseable.
+func readNetworkConfig(path string, explicit bool, env Env, probs *clierr.Problems) *viper.Viper {
 	if path == "" && !explicit {
 		path = DefaultConfigPath(env)
 	}
 	if path == "" {
-		return Relay{}, nil
+		return nil
 	}
-	var probs clierr.Problems
-	data, haveFile := readConfigAt(path, explicit, &probs)
-	if err := probs.Err(); err != nil || !haveFile {
-		return Relay{}, err
+	data, haveFile := readConfigAt(path, explicit, probs)
+	if len(*probs) > 0 || !haveFile {
+		return nil
 	}
 	v := viper.New()
 	v.SetConfigType("yaml")
@@ -219,10 +250,7 @@ func LoadRelay(path string, explicit bool, env Env) (Relay, error) {
 			msg += " (" + m + ")"
 		}
 		probs.Add("config", path, msg, "")
-		return Relay{}, probs.Err()
+		return nil
 	}
-	// With an invalid address the relay is not set, but its valid credentials are kept so that
-	// the caller can redact them (see check).
-	relay := readRelaySettings(v).check(&probs)
-	return relay, probs.Err()
+	return v
 }

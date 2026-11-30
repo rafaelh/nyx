@@ -28,13 +28,67 @@
   only to the relay the file names, so a `--socks5` relay at a different address gets none, and they
   never appear in any output. The password is redacted like a key, and the username is not, as it is
   written only to the relay's connection.
-- **The relay in `nyx ip` and the threat update.** `nyx ip` reads the relay from the config file, and so
-  does the threat-data update (`nyx setup --update-threat-data`). They read no other setting from the
-  file. `nyx ip` takes `--config <file>` like `nyx recon`, and the update honours `--config` only for
-  where it reads the relay from (the threat-data directory stays where it is). With no config file at the default path they run as they
-  did before. They stop before sending anything when a file named by `--config` does not exist, when
-  the file cannot be read or parsed, or when its `egress.socks5` or credentials are invalid. Other
-  invalid settings in the file, and unknown keys, do not stop them.
+- **DNS resolvers.** `dns.resolvers` is a list of the resolvers nyx asks in place of the public
+  resolvers `1.1.1.1`, `8.8.8.8` and `9.9.9.9`, for every lookup it makes through its own resolver:
+  recon's, `nyx ip`'s and Team Cymru's. Each query starts at the next resolver in turn and fails over
+  through the rest, so the order carries no priority. A single address is accepted in place of a list,
+  and an absent or empty value means the default. A resolver is an IP address, `localhost` (taken as
+  `127.0.0.1`, as for the relay), `IP:port` or `[IPv6]:port`, with a port from 1 to 65535 that
+  defaults to 53. Loopback and private addresses are accepted, and an IPv4-mapped IPv6 address is
+  taken as IPv4. Quote an IPv6 address in the file, as in the example below: an unquoted `[::1]:53`
+  is a YAML syntax error that spoils the whole file. A hostname, an empty entry, one string holding
+  several addresses, a bad or out-of-range port, an IPv6 zone, an unspecified or multicast address
+  and a duplicate (`10.0.0.2` and `10.0.0.2:53`) are rejected as `INVALID_INPUT` naming the key.
+- **TCP-only DNS.** `dns.tcp_only` set to `true` sends every DNS query nyx makes over TCP and never
+  over UDP: to the configured or default resolvers, to `dns.local_resolver` and for third-party
+  hostnames. With it false or absent, nyx sends UDP first and TCP after a truncated answer. Any value
+  that is not a boolean is rejected. Under a SOCKS5 relay `dns.tcp_only` has no effect, since the relay
+  already carries DNS over TCP only (the relay must allow TCP port 53 to the configured resolvers; see
+  [What the relay must allow](passive-boundary.md#what-the-relay-must-allow)).
+- **Local lookups.** `dns.local_resolver` is the one resolver `nyx ip --active` uses for its three
+  local lookups (a single-label name, the retry of a name the configured resolvers did not find, and
+  the PTR name of a non-public address) in place of this machine's own resolver. It is a single
+  address in the forms above, not a list. These lookups still honour this machine's hosts file and
+  search domains, but other sources its resolver consults, such as `.local` multicast names and
+  per-domain resolvers, are not used. With `dns.tcp_only` true and no `dns.local_resolver`, `nyx ip
+  --active` treats these lookups as it does under a relay: it rejects a single-label name as invalid
+  input, says in the hint that `dns.tcp_only` is set without `dns.local_resolver`, does not retry a
+  name the resolvers did not find, and shows a non-public address's PTR as it does without
+  `--active`. Under a relay these lookups stay refused, whatever `dns.local_resolver` says. If
+  `dns.local_resolver` is also in `dns.resolvers`, that server receives the PTR queries for private
+  addresses (see [Passive boundary](passive-boundary.md#passive-boundary)).
+- **Third-party hostnames and the DNS rate.** Without a relay, when `dns.resolvers` is set or
+  `dns.tcp_only` is true, the hostname of every third-party request nyx makes (the NVD, Spamhaus,
+  ipapi.is, a key test, a recon source's API, cloud-storage hosts and RDAP referrals) is resolved
+  through nyx's own resolver, the configured one, rather than this machine's. A hostname with several
+  addresses is tried one address at a time, its IPv4 addresses first, until one connects. A failed
+  lookup is the same transient failure as an unreachable source. These lookups count against the DNS
+  rate, `rate.dns` where the command reads it and otherwise the built-in rate, so a small forwarder
+  as `dns.resolvers` may call for a lower `rate.dns`. Under a relay, the relay resolves these
+  hostnames. Nothing else is sent to a target: the only contact `dns.resolvers` adds is DNS to the
+  configured resolvers.
+- **A resolver that refuses.** When `dns.resolvers` is set and every configured resolver answers
+  REFUSED or gives no answer, the lookup is a transient failure, as a lookup no resolver answers is
+  today. A resolver that always refuses a name makes every `nyx recon` run exit 7 until the name is
+  answered or the job is no longer wanted. A job that fails on it is retried on a later run, but a
+  best-effort lookup (an NS host's or a mail host's addresses, a DKIM selector) carries on without the
+  answer. In `nyx ip` the input fails as it does when no resolver answers. With the default resolvers,
+  a REFUSED answer is handled as before.
+- **Where the DNS settings apply.** No flag sets `dns.resolvers`, `dns.tcp_only` or
+  `dns.local_resolver`: they are in the file only. `nyx recon`, `nyx recon export` and `nyx cve` read
+  them with the rest of the file, and an invalid one stops them as any invalid setting does.
+  Changing one does not repeat completed lookups; only pending and failed jobs use the new
+  resolvers. They do not apply to gh, whose own traffic follows this machine's configuration.
+- **The relay and the DNS settings in `nyx ip`, the threat update and key tests.** `nyx ip` reads the
+  relay and the `dns` settings from the config file, and so does the threat-data update
+  (`nyx setup --update-threat-data`). A key test in `nyx setup` reads the relay and the `dns` settings
+  as saved in the file. They read no other setting from the file. `nyx ip` takes `--config <file>`
+  like `nyx recon`, and the update honours `--config` only for where it reads the relay and the `dns`
+  settings from (the threat-data directory stays where it is). With no config file at the default
+  path they run as they did before. They stop before sending anything when a file named by `--config`
+  does not exist, when the file cannot be read or parsed, when its `egress.socks5` or credentials are
+  invalid, or when a `dns` setting is invalid or a key under `dns` is unknown. Other invalid settings
+  in the file, and unknown keys elsewhere, do not stop them.
 - **API keys:** set only as `keys.<source>` in the file. There are no key flags, so keys never
   appear in shell history or process lists. Keys are redacted from all output and files.
 - **The NVD key:** `nyx cve` reads its key from `keys.nvd` in the file.
@@ -111,6 +165,18 @@ keys:
   whoisxml: your-whoisxml-key
 ```
 
+A `dns` block that sends every query to two resolvers over TCP, with a local resolver for `nyx ip`
+(an IPv6 resolver is quoted):
+
+```yaml
+dns:
+  resolvers:
+    - 10.0.0.2
+    - "[2001:db8::53]:5353"
+  tcp_only: true
+  local_resolver: 192.168.1.1
+```
+
 ## Setup
 
 `nyx setup` is a full-screen terminal editor for one config file: the one `--config` names, or the
@@ -179,9 +245,10 @@ the bottom of the screen lists the keys each tab offers.
   is blocked until it is fixed or cleared.
 - **Updating the threat data without the editor.** `nyx setup --update-threat-data` updates the five
   lists and exits. It never opens the editor and needs no terminal on stdin or stdout. It reads the
-  config file only for the SOCKS5 relay (see [Configuration](#configuration)), so it runs with no
-  config file and with a file whose other settings are invalid; `--config` names the file it reads
-  the relay from, and not the directory it writes to, and an argument exits 2. It sends at most one
+  config file only for the SOCKS5 relay and the `dns` settings (see [Configuration](#configuration)),
+  so it runs with no config file and with a file whose other settings are invalid; `--config` names
+  the file it reads the relay and the `dns` settings from, and not the directory it writes to, and an
+  argument exits 2. It sends at most one
   request per list to `www.spamhaus.org` and `ipapi.is`, and nothing to a target, and prints each list's old and new date, its entry count and
   what was added and removed, which `--quiet` does not suppress. With a relay set, it also prints
   `note: sent through the SOCKS5 relay <relay>` on stderr, unless `--quiet` or `--json` is given.
@@ -195,9 +262,14 @@ the bottom of the screen lists the keys each tab offers.
   on exit 0 or 7. The details are on [Abusive networks](abusive-networks.md#updating-the-threat-data).
 - **The relay.** Setup does not show or edit `egress.socks5` or its credentials: edit them in the file.
   It opens a file whose relay value is invalid, and that value does not block saving. A key test, and
-  the Threat data tab's update, use the relay as saved in the file. While the saved value is invalid
-  they send nothing and say that the relay value is invalid. With a relay set, setup does not check
+  the Threat data tab's update, use the relay and the `dns` settings as saved in the file. While the
+  saved relay value is invalid they send nothing and say that the relay value is invalid, and while a
+  saved `dns` setting is invalid they send nothing and say that the DNS setting is invalid. With a relay set, setup does not check
   or test gh's sign-in on a blank `github` row, and says why.
+- **The DNS settings.** Setup neither shows nor edits `dns.resolvers`, `dns.tcp_only` or
+  `dns.local_resolver`: edit them in the file. It opens a file whose `dns` values are invalid, or that
+  holds an unknown key under `dns`, and that does not block saving; it keeps them unchanged when it
+  saves.
 - **What it ignores.** The environment: what setup shows and saves is what nyx reads, as no setting
   or key comes from anywhere else, apart from gh's sign-in, which the Keys tab shows.
 - **Exit codes.** For the editor, 0 after a save, a discard or no change. It exits 2, before drawing anything, when

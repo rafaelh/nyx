@@ -1,8 +1,8 @@
 # Ranked candidates
 
 `candidates.csv` lists the roots, hostnames, netblocks, autonomous systems and organisations that were found but are not in scope.
-While a netblock is in scope, each candidate hostname and root is looked up through the public
-resolvers, and a hostname served from an in-scope netblock enters scope by its address and leaves
+While a netblock is in scope, each candidate hostname and root is looked up through the
+configured resolvers (the public ones by default), and a hostname served from an in-scope netblock enters scope by its address and leaves
 this file (see [Names on in-scope addresses](sources.md#names-on-in-scope-addresses)). A candidate
 root whose own name enters scope that way stays listed as a root.
 Each row says how well supported it is, so you can tell which are worth promoting to scope:

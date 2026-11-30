@@ -20,9 +20,9 @@ var testRelay = netip.MustParseAddrPort("127.0.0.1:1080")
 func TestParseInputsViaRelay(t *testing.T) {
 	t.Parallel()
 	for _, active := range []bool{false, true} {
-		p := ParseInputsViaRelay([]string{"intranet", "example.com", "8.8.4.4"}, active)
+		p := ParseInputs([]string{"intranet", "example.com", "8.8.4.4"}, active, RelayNoLocal, "")
 		in := p.Inputs[0]
-		if in.Class != ClassInvalid || in.Err.Code != clierr.InvalidInput || in.Err.Hint != relayHint || strings.Contains(in.Err.Hint, "--active") {
+		if in.Class != ClassInvalid || in.Err.Code != clierr.InvalidInput || in.Err.Hint != RelayNoLocal || strings.Contains(in.Err.Hint, "--active") {
 			t.Errorf("active=%v: single label %+v", active, in)
 		}
 		if p.Inputs[1].Class != ClassHostname || p.Inputs[2].Class != ClassAddress {
@@ -30,7 +30,7 @@ func TestParseInputsViaRelay(t *testing.T) {
 		}
 	}
 	// Without a relay, --active still accepts the single label.
-	if in := ParseInputs([]string{"intranet"}, true).Inputs[0]; in.Class != ClassHostname || !in.SingleLabel {
+	if in := ParseInputs([]string{"intranet"}, true, "", "").Inputs[0]; in.Class != ClassHostname || !in.SingleLabel {
 		t.Errorf("without a relay: %+v", in)
 	}
 }

@@ -37,7 +37,7 @@ Flags:
       --port-concurrency integer                    Workers for the port sweep, higher than --concurrency to prevent stalling on silent ports waiting for timeout (default 100)
       --rate-per-host float                         Requests per second per dialled target IP (HTTP requests and TCP connects) (default 5)
       --rate-per-source float                       Requests per second per third-party source (default 1)
-      --rate-dns float                              DNS queries per second in total across public resolvers (default 50)
+      --rate-dns float                              DNS queries per second in total across the configured resolvers (the public ones by default) (default 50)
       --crawl-depth integer                         Maximum crawl depth (default 2)
       --crawl-pages integer                         Maximum pages crawled per web service (0 disables the crawl) (default 100)
       --archive-max-urls integer                    Maximum archived URLs recorded per root from Wayback and Common Crawl (default 20000)
