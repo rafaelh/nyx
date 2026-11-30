@@ -251,10 +251,12 @@ type model struct {
 	keys []*keyRow
 	sets []*settingRow
 	skip skipState
-	// threat and updating track threat-data lists and update progress independently of
-	// config-file changes and edits.
-	threat   []threatEntry
-	updating bool
+	// threat, updating and updateSource track threat-data lists and update progress
+	// independently of config-file changes and edits. updateSource is the one source an update
+	// is for, "" while it is for both.
+	threat       []threatEntry
+	updating     bool
+	updateSource string
 
 	tab  tabID
 	sel  [tabCount]int
@@ -577,6 +579,9 @@ func (m *model) browseKey(s string) tea.Cmd {
 	case "pgdown":
 		m.move(5)
 	case "enter":
+		if m.tab == tabThreat {
+			return m.updateSelected()
+		}
 		m.activate()
 	case "space":
 		if m.tab == tabSkip {
@@ -588,7 +593,7 @@ func (m *model) browseKey(s string) tea.Cmd {
 		}
 	case "u":
 		if m.tab == tabThreat {
-			return m.startUpdate()
+			return m.startUpdate("")
 		}
 	case "x", "delete":
 		return m.clearRow()
@@ -889,10 +894,19 @@ func (m *model) onTestDone(d testDone) {
 // threatDone carries an asynchronous update result.
 type threatDone struct{ res ThreatResult }
 
-// startUpdate handles u on the Threat data tab. Quitting cancels through the base context; the
-// backend bounds individual requests. Without a storage directory it displays the reason
-// instead of starting work.
-func (m *model) startUpdate() tea.Cmd {
+// updateSelected handles enter on the Threat data tab: it updates the selected list's source.
+func (m *model) updateSelected() tea.Cmd {
+	i := m.sel[tabThreat]
+	if i >= len(m.threat) {
+		return nil
+	}
+	return m.startUpdate(m.threat[i].list.Source)
+}
+
+// startUpdate updates source, or both sources for "" (u on the Threat data tab). Quitting
+// cancels through the base context; the backend bounds individual requests. Without a storage
+// directory it displays the reason instead of starting work. One update runs at a time.
+func (m *model) startUpdate(source string) tea.Cmd {
 	switch {
 	case m.updating:
 		return nil
@@ -900,19 +914,26 @@ func (m *model) startUpdate() tea.Cmd {
 		m.say(roleCaution, m.info.ThreatUnavailable)
 		return nil
 	}
-	m.updating = true
+	m.updating, m.updateSource = true, source
 	for i := range m.threat {
-		m.threat[i].text = ""
+		if m.updatingList(m.threat[i].list) {
+			m.threat[i].text = ""
+		}
 	}
 	ctx, b := m.base, m.b
 	return func() tea.Msg { // root.Update makes it safe
-		return threatDone{res: b.UpdateThreatData(ctx)}
+		return threatDone{res: b.UpdateThreatData(ctx, source)}
 	}
+}
+
+// updatingList reports whether the running update is for l's source.
+func (m *model) updatingList(l ThreatList) bool {
+	return m.updating && (m.updateSource == "" || m.updateSource == l.Source)
 }
 
 // onThreatDone updates rows present in the result and preserves omitted rows.
 func (m *model) onThreatDone(d threatDone) {
-	m.updating = false
+	m.updating, m.updateSource = false, ""
 	for i := range m.threat {
 		row := &m.threat[i]
 		j := slices.IndexFunc(d.res.Lists, func(r ThreatListResult) bool {

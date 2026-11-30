@@ -171,7 +171,7 @@ func (m *model) keymap() [][]hint {
 	case tabSkip:
 		return [][]hint{move, {{"enter", "Toggle"}, {"x", "Remove entry"}, save}}
 	case tabThreat:
-		return [][]hint{move, {{"u", "Update"}, save}}
+		return [][]hint{move, {{"enter", "Update"}, {"u", "Update all"}, save}}
 	case tabCount:
 	}
 	return nil

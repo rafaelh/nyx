@@ -78,3 +78,32 @@ func TestThreatSetup_AFailedUpdateLeavesTheExitCode(t *testing.T) {
 		t.Error("a failed update wrote Spamhaus's data file")
 	}
 }
+
+// Enter on a list updates its source alone: the other source is not asked and keeps no new state.
+func TestThreatSetup_EnterUpdatesTheSelectedSourceOnly(t *testing.T) {
+	t.Parallel()
+	w := newThreatWorldOn(t, setupHarness(t))
+	// The fourth row is ipapi.is's networks list.
+	keys := []string{keyTab, keyTab, keyTab, keyDown, keyDown, keyDown, keyEnter, "q"}
+	w.h.stdin = &sequence{chunks: keys, before: map[int]func(){
+		len(keys) - 1: func() {
+			done := func() bool { return tdReadState(t, w.dir(), threatdata.Ipapi).LastChecked != nil }
+			if !tdPoll(10*time.Second, done) {
+				t.Errorf("enter on an ipapi.is list did not finish an update: the hosts saw %v", w.requests())
+			}
+			time.Sleep(100 * time.Millisecond) // for the result to be drawn
+		},
+	}}
+	if code := w.h.execRootTimeout("setup"); code != 0 {
+		t.Fatalf("exit %d, want 0\nstderr %q", code, w.h.stderr.String())
+	}
+	if r := w.sh.requests(); len(r) != 0 {
+		t.Errorf("Spamhaus saw %v, want nothing", r)
+	}
+	if n := len(w.ip.requests()); n != 2 {
+		t.Errorf("ipapi.is saw %v, want one request per list", w.ip.requests())
+	}
+	if !tdExists(w.path(tdIpapiData)) || tdExists(w.path(tdSpamhausData)) {
+		t.Error("enter on an ipapi.is list did not write ipapi.is's data alone")
+	}
+}

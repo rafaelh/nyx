@@ -125,7 +125,7 @@ type ThreatListResult struct {
 
 // ThreatResult holds one threat-data update outcome.
 type ThreatResult struct {
-	// Lists holds one entry for each list ThreatData gives, in the same order.
+	// Lists holds one entry for each list the update was for, in ThreatData's order.
 	Lists []ThreatListResult
 }
 
@@ -283,9 +283,10 @@ type Backend interface {
 	GHSignIn(ctx context.Context, test bool) (GHState, *TestResult)
 	// ThreatData is the five threat-data lists in use, in display order.
 	ThreatData() []ThreatList
-	// UpdateThreatData refreshes lists as the non-interactive update command does. It runs
-	// in a Cmd, honours cancellation and returns each list's resulting state.
-	UpdateThreatData(ctx context.Context) ThreatResult
+	// UpdateThreatData refreshes lists as the non-interactive update command does: those of
+	// source (a ThreatList's Source), or of both sources for "". It runs in a Cmd, honours
+	// cancellation and returns the resulting state of each list it updated.
+	UpdateThreatData(ctx context.Context, source string) ThreatResult
 }
 
 // Options supplies UI dependencies beyond Backend.

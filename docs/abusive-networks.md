@@ -141,7 +141,8 @@ editor, and it reads the config file only for the SOCKS5 relay (see
 and with a file whose other settings are invalid. `--config` names the file it reads the relay from,
 and not the `threat-data` directory, and an argument exits 2. With a relay set, the update goes
 through it. The Threat data tab of
-`nyx setup` runs the same update when you press `u` (see [Setup](configuration.md#setup)).
+`nyx setup` runs the same update when you press `u`, and enter updates the selected list's source
+alone (see [Setup](configuration.md#setup)).
 
 An update sends at most one request per list, with no retry, and nothing to any target:
 

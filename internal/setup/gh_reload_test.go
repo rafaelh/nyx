@@ -19,7 +19,7 @@ func TestGHSignIn_SavingKeepsTheAnswerAndAsksNoMore(t *testing.T) {
 	b.save(t, 0)
 	wantCalls(t, b, false)
 	h.goTo(0, ghRow)
-	mustHave(t, ghBlock(h.view()), "empty: the github procedure will use gh's sign-in", "gh signed in to github.com")
+	mustHave(t, ghBlock(h.view()), ghNote, "gh signed in to github.com")
 }
 
 // Reloading after a conflict reads a new file, so the blank github row is checked again; a file

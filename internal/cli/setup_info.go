@@ -128,15 +128,19 @@ func (k threatKeeper) ThreatData() []setup.ThreatList {
 	return lists
 }
 
-// UpdateThreatData shares command update logic and converts results into list rows.
+// UpdateThreatData shares command update logic and converts results into list rows. source
+// limits it to one source ("" updates both), and the result then holds only that source's lists.
 //
 // It uses the relay as saved in the file now. While that can't be read or is invalid, it sends
-// nothing and every list says the update failed because of it.
-func (k threatKeeper) UpdateThreatData(ctx context.Context) setup.ThreatResult {
+// nothing and every list it would update says the update failed because of it.
+func (k threatKeeper) UpdateThreatData(ctx context.Context, source string) setup.ThreatResult {
 	relay, err := k.loadRelay()
 	if err != nil {
 		var out setup.ThreatResult
 		for _, l := range k.ThreatData() {
+			if source != "" && l.Source != source {
+				continue
+			}
 			out.Lists = append(out.Lists, setup.ThreatListResult{ThreatList: l, Outcome: setup.ThreatFailed,
 				Text: "failed: " + relayProblem(k.configPath, err)})
 		}
@@ -144,7 +148,7 @@ func (k threatKeeper) UpdateThreatData(ctx context.Context) setup.ThreatResult {
 	}
 	rl := newRelay(relay, nil)
 	defer rl.Close()
-	res := k.update(ctx, rl, relayRedactor(relay))
+	res := k.update(ctx, rl, relayRedactor(relay), source)
 	sources := sourcesByName(res)
 	byList := map[string]threatdata.ListResult{}
 	for _, l := range res.Lists {
@@ -152,6 +156,9 @@ func (k threatKeeper) UpdateThreatData(ctx context.Context) setup.ThreatResult {
 	}
 	var out setup.ThreatResult
 	for _, l := range k.ThreatData() {
+		if source != "" && l.Source != source {
+			continue
+		}
 		r := setup.ThreatListResult{ThreatList: l, Outcome: setup.ThreatCurrent}
 		if lr, ok := byList[l.Source+"/"+l.List]; ok {
 			r.Outcome, r.Text = threatOutcomeOf(lr.Outcome), listStatus(lr, sources[l.Source])

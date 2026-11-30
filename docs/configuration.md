@@ -145,9 +145,11 @@ the bottom of the screen lists the keys each tab offers.
   DROPv6 and ASN-DROP, and ipapi.is's most-abusive networks and ASNs), each with its source, its date,
   its entry count and whether the copy in use is built in or downloaded, and gives Spamhaus's
   copyright line and a link to its terms. `u` runs the same update as `nyx setup --update-threat-data`
-  (see [Abusive networks](abusive-networks.md#updating-the-threat-data)). The tab shows it as in
-  progress, then each list's result in place: updated, already current, skipped (with when it can
-  next be updated) or failed (with the reason). An update is not an unsaved change: it writes no
+  (see [Abusive networks](abusive-networks.md#updating-the-threat-data)), and enter runs it for the
+  selected list's source alone (all three Spamhaus lists, or both ipapi.is lists). One update runs at
+  a time. The tab shows it as in progress on the lists it covers, then each of their results in
+  place: updated, already current, skipped (with when it can next be updated) or failed (with the
+  reason). An update is not an unsaved change: it writes no
   config, quitting after it does not ask to save, quitting during it abandons it (each source keeps
   its previous copy or gets its complete new one), and its result does not change setup's exit code.
 - **Testing a key.** `t` tests the key on the selected row, saved or not: one authenticated request

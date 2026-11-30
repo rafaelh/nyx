@@ -50,13 +50,14 @@ func (k threatKeeper) loadRelay() (config.Relay, error) {
 }
 
 // update uses an unkeyed third-party client restricted to the two source hosts, without target
-// policy, through the relay session rl (nil for none). red masks the relay's password.
-func (k threatKeeper) update(ctx context.Context, rl *egress.Relay, red *config.Redactor) threatdata.Result {
+// policy, through the relay session rl (nil for none). red masks the relay's password. source
+// limits it to one source; "" updates both.
+func (k threatKeeper) update(ctx context.Context, rl *egress.Relay, red *config.Redactor, source string) threatdata.Result {
 	o := k.egress
 	o.Keys, o.Redactor, o.Relay = nil, red, rl
 	clients := egress.New(o).Clients(false, []string{threatdata.SpamhausHost, threatdata.IpapiHost})
 	return threatdata.Update(ctx, threatdata.Options{Dir: k.dir, HTTP: clients.ThirdParty, Now: k.clock,
-		NoFsync: k.noFsync, BuiltIn: k.builtIn})
+		NoFsync: k.noFsync, BuiltIn: k.builtIn, Source: source})
 }
 
 // load is the lists in use now.
@@ -79,7 +80,7 @@ func runThreatUpdate(ctx context.Context, inv *invocation, configPath string) er
 	rl := newRelay(relay, nil)
 	defer rl.Close()
 	inv.lookupRelay = rl
-	res := k.update(ctx, rl, red)
+	res := k.update(ctx, rl, red, "")
 	if ctx.Err() != nil {
 		return context.Cause(ctx)
 	}

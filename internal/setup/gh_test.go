@@ -15,8 +15,8 @@ import (
 // ghRow is the github row's index in testInfo's sources.
 const ghRow = 6
 
-// ghNote is the note the github row shows while its value is blank.
-const ghNote = "empty: the github procedure will use gh's sign-in"
+// ghNote is the end of the note beneath the github row, which the gh sign-in fills.
+const ghNote = "code search for leaked hostnames (gh cli used when empty)"
 
 // ghSkipped is what the row, and t on it, say while github is in the saved skip list.
 const ghSkipped = "github is skipped, so gh is not used"
@@ -355,7 +355,8 @@ func TestGHSignIn_ClearingAKeyStartsOneCheck(t *testing.T) {
 		t.Errorf("t on a set key sent key tests %v, want one of that key", b.tests)
 	}
 	block := ghBlock(h.view())
-	mustNotHave(t, block, ghNote, "gh signed in", "gh not", "checking gh")
+	mustHave(t, block, ghNote)
+	mustNotHave(t, block, "gh signed in", "gh not", "checking gh")
 	h.drain(h.press("x"))
 	wantCalls(t, b, false)
 	mustHave(t, ghBlock(h.view()), ghNote, "gh signed in to github.com")
@@ -391,7 +392,7 @@ func TestGHSignIn_AnEditDropsAPendingResult(t *testing.T) {
 	}
 	block := ghBlock(h.view())
 	mustHave(t, block, "••••5678")
-	mustNotHave(t, block, "gh signed in", "checking gh", ghNote)
+	mustNotHave(t, block, "gh signed in", "checking gh")
 	// Clearing the entry makes the row blank again, which checks again.
 	h.drain(h.press("x"))
 	wantCalls(t, b, false, false)

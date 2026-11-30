@@ -110,7 +110,7 @@ func (m *model) keyItems() []item {
 			}
 			it.lines = []line{
 				append(append(head, m.padded(value, maskKey(shown), 10)...), m.paint(role, status)),
-				m.note(r.src.Turns),
+				m.note(turnsNote(r)),
 			}
 			it.lines = append(it.lines, m.ghNotes(r)...)
 			if r.problem != "" {
@@ -126,9 +126,13 @@ func (m *model) keyItems() []item {
 // saved skip list.
 func ghSkippedText(r *keyRow) string { return r.src.Name + " is skipped, so gh is not used" }
 
-// ghBlankNote is what a blank row of a source the gh sign-in fills says first.
-func ghBlankNote(r *keyRow) string {
-	return "empty: the " + r.src.Name + " procedure will use gh's sign-in"
+// turnsNote is the line beneath a key row saying what its key turns on, and, for a source the gh
+// sign-in fills, that gh is used while the key is blank.
+func turnsNote(r *keyRow) string {
+	if r.src.GHSignIn {
+		return r.src.Turns + " (gh cli used when empty)"
+	}
+	return r.src.Turns
 }
 
 // ghNotes are the lines beneath a blank row that shows gh's sign-in.
@@ -143,11 +147,10 @@ func (m *model) ghNotes(r *keyRow) []line {
 		}
 		return m.noteLines(roleHelp, "empty: the "+r.src.Name+" procedure needs a key "+why)
 	}
-	out := m.noteLines(roleHelp, ghBlankNote(r))
 	if t := r.gh.token; t != nil && t.Status == TestUnknown {
-		out = append(out, m.noteLines(roleCaution, "gh's token: "+t.String())...)
+		return m.noteLines(roleCaution, "gh's token: "+t.String())
 	}
-	return out
+	return nil
 }
 
 // ghStatus is the status of a blank row that shows gh's sign-in: the test of gh's token if there
@@ -298,7 +301,7 @@ func (m *model) threatItems() []item {
 			lines = append(lines, m.noteLines(roleCaution, l.Note)...)
 		}
 		switch {
-		case m.updating:
+		case m.updatingList(l):
 			lines = append(lines, m.noteLines(roleHelp, "updating…")...)
 		case r.text != "":
 			lines = append(lines, m.noteLines(threatRole(r.outcome), r.text)...)

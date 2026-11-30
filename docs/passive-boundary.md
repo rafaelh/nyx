@@ -87,7 +87,7 @@ abusive-network check uses (see [Abusive networks](abusive-networks.md)). It is 
 so it runs under `--passive`, and the target never receives it.
 
 nyx contacts Spamhaus and ipapi.is only when you ask it for a threat-data update with
-`nyx setup --update-threat-data` (or `u` on the Threat data tab of `nyx setup`). The lists the
+`nyx setup --update-threat-data` (or `u` or enter on the Threat data tab of `nyx setup`). The lists the
 abusive-network check reads (Spamhaus's DROP, DROPv6 and ASN-DROP, and ipapi.is's most-abusive
 networks and ASNs) are built into nyx, and a copy an update downloaded replaces one only when it is
 newer, so recon, `nyx ip`, `nyx cve` and a key test never send either source a request. An update

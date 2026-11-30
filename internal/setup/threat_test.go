@@ -542,3 +542,69 @@ func TestThreat_WithNoListsTheFootStillSaysWhy(t *testing.T) {
 	mustHave(t, flat(h.view()), why)
 	h.press("down", "up")
 }
+
+// Enter updates only the selected list's source: its rows show the update running and then its
+// result, while the other source's rows keep what they showed.
+func TestThreat_EnterUpdatesTheSelectedListsSourceOnly(t *testing.T) {
+	t.Parallel()
+	b := newThreatFake()
+	b.updateFn = func(context.Context) ThreatResult { return skippedAndFailed() }
+	h := newTH(t, b, atSize(200, 30))
+	h.toThreat()
+	h.run(h.press("u"))
+	h.press("down", "down", "down") // networks, an ipapi.is list
+	b.updateFn = func(context.Context) ThreatResult { return currentResult() }
+	cmd := h.press("enter")
+	if cmd == nil {
+		t.Fatal("enter on the Threat data tab started no update")
+	}
+	f := h.view()
+	for _, l := range testThreat() {
+		row := threatRow(t, f, l.List)
+		if l.Source == "ipapi.is" {
+			mustHave(t, row, "updating…")
+			mustNotHave(t, row, "failed")
+		} else {
+			mustNotHave(t, row, "updating…")
+			if !strings.Contains(flat(row), skipText) {
+				t.Errorf("the %s row lost its earlier result while ipapi.is updated:\n%s", l.List, f)
+			}
+		}
+	}
+	if second := h.press("u"); second != nil {
+		t.Error("u started an update while one was running")
+	}
+	h.run(cmd)
+	if got, want := b.updateSources(), []string{"", "ipapi.is"}; !slices.Equal(got, want) {
+		t.Errorf("updated sources %q, want %q", got, want)
+	}
+	f = h.view()
+	mustNotHave(t, f, "updating…")
+	for _, l := range testThreat() {
+		row := flat(threatRow(t, f, l.List))
+		want := skipText
+		if l.Source == "ipapi.is" {
+			want = "already current"
+		}
+		if !strings.Contains(row, want) {
+			t.Errorf("the %s row lacks %q:\n%s", l.List, want, f)
+		}
+	}
+}
+
+// The footer names enter for the selected source and u for both.
+func TestThreat_TheFooterOffersEnterAndUpdateAll(t *testing.T) {
+	t.Parallel()
+	h := newTH(t, newThreatFake(), atSize(120, 30))
+	h.toThreat()
+	mustHave(t, h.view(), "Update all")
+	h.press("up")
+	if cmd := h.press("enter"); cmd == nil {
+		t.Fatal("enter on the first row started no update")
+	} else {
+		h.run(cmd)
+	}
+	if got, want := h.b.updateSources(), []string{"spamhaus"}; !slices.Equal(got, want) {
+		t.Errorf("updated sources %q, want %q", got, want)
+	}
+}

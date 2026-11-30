@@ -232,3 +232,30 @@ func TestUpdate_AFailedRenameLeavesNoTemporaryFile(t *testing.T) {
 		}
 	}
 }
+
+// An update for one source asks that source alone, and its result holds only that source.
+func TestUpdate_OneSource(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.serveNewer()
+	opts := w.options()
+	opts.Source = threatdata.Ipapi
+	r := threatdata.Update(context.Background(), opts)
+	if len(r.Sources) != 1 || r.Sources[0].Source != threatdata.Ipapi || r.Sources[0].Outcome != threatdata.Updated {
+		t.Errorf("sources %+v, want ipapi.is alone, updated", r.Sources)
+	}
+	for _, l := range r.Lists {
+		if l.Source != threatdata.Ipapi {
+			t.Errorf("a list of %s is in the result: %+v", l.Source, l)
+		}
+	}
+	if len(r.Lists) != 2 {
+		t.Errorf("%d lists, want ipapi.is's two", len(r.Lists))
+	}
+	if got := w.spamhaus.requests(); len(got) != 0 {
+		t.Errorf("Spamhaus saw %v, want nothing", got)
+	}
+	if l := inUse(t, w.load(now), spamhaus.ListV4); l.Downloaded {
+		t.Errorf("drop_v4 in use: %+v, want the built-in copy", l)
+	}
+}

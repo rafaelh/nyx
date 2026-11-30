@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -30,6 +31,9 @@ type Options struct {
 	NoFsync bool                  // write files without syncing them to disk first
 	Timeout time.Duration         // each request's; 0 means 30 s
 	BuiltIn *BuiltIn              // nil means the embedded copies
+	// Source limits the update to one source, Spamhaus or Ipapi; "" updates both. The result
+	// then holds only that source and its lists.
+	Source string
 
 	// Rename injects replacement failures in tests. Nil uses os.Rename.
 	Rename func(oldpath, newpath string) error
@@ -88,9 +92,9 @@ type ListResult struct {
 	Added, Removed         int
 }
 
-// Update downloads and validates five lists, replacing only newer accepted data. Sources update
-// concurrently under separate directory locks; each source bundle is replaced in full or left
-// unchanged.
+// Update downloads and validates five lists (or one source's, with Options.Source), replacing
+// only newer accepted data. Sources update concurrently under separate directory locks; each
+// source bundle is replaced in full or left unchanged.
 func Update(ctx context.Context, o Options) Result {
 	if o.Now == nil {
 		o.Now = time.Now
@@ -102,6 +106,9 @@ func Update(ctx context.Context, o Options) Result {
 	srcs := []*srcRun{
 		{o: &o, ctx: ctx, src: spamhausSource, op: &spamhausOps{built: o.BuiltIn.spamhausLists()}},
 		{o: &o, ctx: ctx, src: ipapiSource, op: &ipapiOps{built: builtIP}},
+	}
+	if o.Source != "" {
+		srcs = slices.DeleteFunc(srcs, func(r *srcRun) bool { return r.src.name != o.Source })
 	}
 	runs := make([]sourceRun, len(srcs))
 	var wg sync.WaitGroup

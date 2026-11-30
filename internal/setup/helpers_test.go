@@ -45,7 +45,7 @@ type fakeBackend struct {
 
 	opens     int
 	ghCalls   []bool // the test argument of each GHSignIn call
-	updates   int
+	updates   []string // the source of each UpdateThreatData call
 	saves     []Edits
 	saveSnaps []Snapshot
 	overs     []Edits
@@ -223,23 +223,28 @@ func (f *fakeBackend) ThreatData() []ThreatList {
 	return slices.Clone(f.threat)
 }
 
-func (f *fakeBackend) UpdateThreatData(ctx context.Context) ThreatResult {
+// UpdateThreatData returns updateFn's result, keeping only source's lists as the real backend
+// does when source is set.
+func (f *fakeBackend) UpdateThreatData(ctx context.Context, source string) ThreatResult {
 	f.mu.Lock()
-	f.updates++
+	f.updates = append(f.updates, source)
 	fn := f.updateFn
 	f.mu.Unlock()
 	var res ThreatResult
 	if fn != nil {
 		res = fn(ctx)
 	}
-	if res.Lists != nil {
-		f.mu.Lock()
-		f.threat = f.threat[:0:0]
-		for _, l := range res.Lists {
-			f.threat = append(f.threat, l.ThreatList)
-		}
-		f.mu.Unlock()
+	if source != "" {
+		res.Lists = slices.DeleteFunc(res.Lists, func(l ThreatListResult) bool { return l.Source != source })
 	}
+	f.mu.Lock()
+	for _, l := range res.Lists {
+		i := slices.IndexFunc(f.threat, func(o ThreatList) bool { return o.Source == l.Source && o.List == l.List })
+		if i >= 0 {
+			f.threat[i] = l.ThreatList
+		}
+	}
+	f.mu.Unlock()
 	return res
 }
 
@@ -247,7 +252,14 @@ func (f *fakeBackend) UpdateThreatData(ctx context.Context) ThreatResult {
 func (f *fakeBackend) updateCount() int {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return f.updates
+	return len(f.updates)
+}
+
+// updateSources is the source of each UpdateThreatData call so far ("" for both).
+func (f *fakeBackend) updateSources() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.updates)
 }
 
 func (f *fakeBackend) counts() (saves, overs, opens int) {
