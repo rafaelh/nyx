@@ -264,7 +264,8 @@ the bottom of the screen lists the keys each tab offers.
   It opens a file whose relay value is invalid, and that value does not block saving. A key test, and
   the Threat data tab's update, use the relay and the `dns` settings as saved in the file. While the
   saved relay value is invalid they send nothing and say that the relay value is invalid, and while a
-  saved `dns` setting is invalid they send nothing and say that the DNS setting is invalid. With a relay set, setup does not check
+  saved `dns` setting is invalid they send nothing and say that the DNS setting is invalid (the network
+  settings, when both are invalid). With a relay set, setup does not check
   or test gh's sign-in on a blank `github` row, and says why.
 - **The DNS settings.** Setup neither shows nor edits `dns.resolvers`, `dns.tcp_only` or
   `dns.local_resolver`: edit them in the file. It opens a file whose `dns` values are invalid, or that

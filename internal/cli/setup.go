@@ -133,6 +133,9 @@ func (b setupBackend) GHSignIn(ctx context.Context, test bool) (setup.GHState, *
 	if err != nil {
 		return state, &setup.TestResult{Status: setup.TestUnknown, Reason: networkProblem(b.configPath, err)}
 	}
+	// The file is read again here, so a relay saved since the read above may carry the test: its
+	// credentials are registered before any request, as Test does.
+	b.seen.add(config.Settings{Relay: network.Relay}.KeyValues()...)
 	res := testKey(ctx, b.egress, "github", got.Token, network)
 	res.Reason = config.NewRedactor(token).Redact(res.Reason)
 	return state, &res

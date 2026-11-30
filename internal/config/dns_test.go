@@ -407,6 +407,53 @@ func TestDNSSetting_ReportsEachProblem(t *testing.T) {
 	})
 }
 
+// A list entry that isn't a string doesn't hide the problems of the entries after it: a hostname
+// and a duplicate later in the same list are reported in the same run.
+func TestDNSSetting_ReportsEveryResolverEntry(t *testing.T) {
+	t.Parallel()
+	body := dnsYAML(`resolvers: [53, "ns.example.com", "10.0.0.2", "10.0.0.2:53"]`)
+	eachDNSLoader(t, body, func(t *testing.T, _ config.DNS, err error) {
+		if err == nil {
+			t.Fatal("accepted")
+		}
+		var msgs []string
+		for _, p := range dnsProblems(t, err) {
+			if p.Name == "dns.resolvers" {
+				msgs = append(msgs, p.Message)
+			}
+		}
+		for _, want := range []string{"53", "ns.example.com", "same resolver"} {
+			if !slices.ContainsFunc(msgs, func(m string) bool { return strings.Contains(m, want) }) {
+				t.Errorf("dns.resolvers problems %q, want one that says %q", msgs, want)
+			}
+		}
+	})
+}
+
+// One address with blanks around it is not "several addresses": the problem says the blanks are
+// the fault, under either key.
+func TestDNSSetting_BlanksAroundOneAddress(t *testing.T) {
+	t.Parallel()
+	for _, line := range []string{`resolvers: "10.0.0.2 "`, `resolvers: [" 10.0.0.2"]`, `local_resolver: "10.0.0.2 "`} {
+		t.Run(line, func(t *testing.T) {
+			t.Parallel()
+			eachDNSLoader(t, dnsYAML(line), func(t *testing.T, _ config.DNS, err error) {
+				probs := dnsProblems(t, err)
+				if len(probs) != 1 {
+					t.Fatalf("problems %+v, want one", probs)
+				}
+				p := probs[0]
+				if !strings.Contains(p.Message, "blanks around the address") || strings.Contains(p.Message, "several") {
+					t.Errorf("message %q, want it to say the blanks around the address are the fault", p.Message)
+				}
+				if p.Hint != "remove the blanks" {
+					t.Errorf("hint %q, want %q", p.Hint, "remove the blanks")
+				}
+			})
+		})
+	}
+}
+
 // Load on a valid file gives Settings.DNS beside the file's other settings, which are unchanged by
 // the dns section.
 func TestDNSSetting_LoadFillsSettings(t *testing.T) {

@@ -214,9 +214,15 @@ func (r *Relay) setDown(err error) error {
 		r.down = err
 	}
 	cur := r.down
+	var conns []net.Conn
+	if first {
+		// Under r.mu, as before the pool moved out of Relay: no checkout between the latch and
+		// the pool's stop can hand out an idle connection through a relay already down.
+		conns = r.pool.halt(cur)
+	}
 	r.mu.Unlock()
 	if first {
-		r.pool.stop(cur)
+		closeAll(conns)
 		if r.onDown != nil {
 			r.onDown(cur)
 		}

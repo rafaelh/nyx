@@ -620,6 +620,24 @@ func TestRelayIP_ActiveHasNoLocalFallback(t *testing.T) {
 	rig.silent(w.h)
 }
 
+// With a relay, a name public DNS doesn't know is not found, and the hint doesn't suggest
+// --active: under the relay it never asks this machine's resolver.
+func TestRelayIP_NotFoundHintDoesNotSuggestActive(t *testing.T) {
+	t.Parallel()
+	w := newIPWorld(t)
+	rig := newRelayRig(t)
+	rig.behind(w.h, w.dns)
+	w.h.relay(rig.Addr)
+	f := w.h.failed(w.runJSON("nx.example.com"), 3, true)
+	if f.code != "NOT_FOUND" || f.hint != "check the spelling of the name" {
+		t.Errorf("error %+v, want NOT_FOUND with the hint %q", f, "check the spelling of the name")
+	}
+	if n := w.local.Total(); n != 0 {
+		t.Errorf("this machine's resolver was asked: %v", dnsNames(w.local))
+	}
+	rig.silent(w.h)
+}
+
 // With a relay, a private address's PTR under --active is what it is without --active: this
 // machine's resolver is not asked.
 func TestRelayIP_APrivatePTRIsTheResultWithoutActive(t *testing.T) {

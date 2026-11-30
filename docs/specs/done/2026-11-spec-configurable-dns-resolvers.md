@@ -17,12 +17,12 @@ B1. `dns.resolvers` lists one or more resolvers. When set, every query nyx sends
 
 B2. `dns.tcp_only: true` sends every DNS query nyx makes over TCP and never over UDP: to the
     configured or default resolvers, to `dns.local_resolver`, and for third-party hostnames (B3).
-    With `dns.tcp_only` true and no `dns.local_resolver`, `nyx ip --active` treats its three
-    machine-local lookups as it does under the relay: a single-label name is rejected as invalid
-    input, a name the resolvers don't find is not retried, and a non-public address's PTR shows what
-    it shows without `--active`. The hint for the single-label name says that `dns.tcp_only` is set
-    without `dns.local_resolver`. With `dns.tcp_only` false or absent, nyx sends UDP first and TCP
-    after a truncated answer, as today.
+    With `dns.tcp_only` true and no `dns.local_resolver`, `nyx ip` treats its three machine-local
+    lookups as it does under the relay: a single-label name is rejected as invalid input, with or
+    without `--active`; under `--active`, a name the resolvers don't find is not retried, and a
+    non-public address's PTR shows what it shows without `--active`. The hint for the single-label
+    name says that `dns.tcp_only` is set without `dns.local_resolver`. With `dns.tcp_only` false
+    or absent, nyx sends UDP first and TCP after a truncated answer, as today. (amended by D5)
 
 B3. Without the relay, when `dns.resolvers` is set or `dns.tcp_only` is true, the hostname of every
     third-party request nyx makes, in every command, is resolved through nyx's resolver (the
@@ -72,7 +72,8 @@ B6. An invalid `dns.*` setting stops `nyx recon`, `nyx recon export` and `nyx cv
     setting is invalid or a key under `dns` is unknown, as they do for an invalid relay; other
     invalid settings still don't stop them. In `nyx setup`, a file with an invalid `dns.*` value or
     an unknown key under `dns` opens. While the saved file is in that state, a key test and the
-    Threat data tab's update send nothing and say that the DNS setting is invalid.
+    Threat data tab's update send nothing and say that the DNS setting is invalid, or that the
+    network settings are invalid when the relay setting is invalid too. (amended by D16)
 
 B7. Under the relay, DNS goes through it to the configured resolvers, and `dns.tcp_only` has no
     effect, since the relay already sends DNS only over TCP. The docs' list of what the relay must
@@ -83,7 +84,8 @@ B8. No command-line flag sets these settings. `nyx setup` neither shows nor edit
 
 B9. With the settings absent, empty or false, every command sends exactly the DNS and third-party
     traffic it sends today, and its output is unchanged. Help and the user guide change as B10 says.
-    (amended by D14)
+    (amended by D14) The one exception: under a relay, `nyx ip`'s not-found hint no longer
+    suggests `--active`, which can't reach this machine's resolver there. (amended by D17)
 
 B10. The user guide, help and output say where lookups now go:
     - `docs/configuration.md` documents the three settings.
@@ -168,8 +170,10 @@ B14. Under `nyx ip --active`:
   `strings.Fields` (cast `caste.go`), and `Unmarshal` into a `[]string` splits on `,`
   (`viper@v1.21.0/viper.go:981`, `stringToWeakSliceHookFunc`). Either would silently accept one
   string holding several addresses, so `dns.resolvers` is read with `v.Get` (D1).
-- **YAML flow syntax.** *From docs (YAML 1.2).* An unquoted `[::1]` is a flow sequence holding
-  `::1`, and an unquoted `[::1]:53` does not parse. IPv6 resolvers must be quoted (D15).
+- **YAML flow syntax.** *Confirmed (go.yaml.in/yaml/v3 v3.0.6).* An unquoted `[2001:db8::7]` is
+  a flow sequence holding `2001:db8::7`, but an unquoted `[::1]` and an unquoted `[::1]:53` do not
+  parse ("did not find expected node content"): a plain scalar can't start with `::` there. IPv6
+  resolvers must be quoted (D15).
 - **miekg/dns v1.1.73 over a `net.Conn`.** *Confirmed (source, relay spec).* A `dns.Conn` around
   a non-PacketConn uses TCP framing, which the relay's pool already relies on (D4).
 - **REFUSED is RCODE 5, SERVFAIL 2 (RFC 1035 §4.1.1).** *From docs.*
@@ -188,7 +192,8 @@ D1. **Settings and parsing** in a new `internal/config/dns.go`.
   port) are rejected.
 - `rawSettings.DNS` is typed `any`, and `setDefaults` sets nothing under `dns`. So
   `UnmarshalExact` never reports a `dns` child, and its checker reads `v.Get`:
-  - `dns` that is not a mapping is a problem named `dns`;
+  - an empty `dns` (YAML null, as when every child is commented out) is the default (B9); any
+    other `dns` that is not a mapping is a problem named `dns`;
   - each unknown child is a problem named `dns.<key>` ("unknown setting");
   - `dns.resolvers`: a string is one entry, and a list's entries must each be a non-empty
     string; anything else is rejected. A string with a space or comma in it is "several
@@ -247,7 +252,8 @@ D5. **Local lookups.**
 - The CLI alone decides whether `nyx ip` has a local resolver. It sets `Local: nil` when a relay
   is set, or when `dns.tcp_only` is true and `dns.local_resolver` is not set, judged from the
   config, not from Options. Egress gets no new guard: `Local()` has one caller (`ip.go:215`).
-- `ParseInputsViaRelay` becomes `ParseInputs(raw, active, noLocal string)`, where `noLocal` is the
+- `ParseInputsViaRelay` and `ParseInputs` become one
+  `ParseInputs(raw []string, active bool, noLocal string)`, where `noLocal` is the
   hint for a single-label name, or `""` when there is a local resolver. A single-label name is then
   rejected whether or not `--active` is given, as under the relay. The tcp_only hint: "dns.tcp_only
   is set without dns.local_resolver, so nyx ip doesn't use this machine's resolver; give a fully
@@ -321,7 +327,7 @@ D10. **Setup.**
     doesn't change the gh row (B12), only its test.
 - `UpdateThreatData` uses `LoadNetwork`, with the same DNS wording after "failed: ".
 - Wording rule: when every problem is a `dns` one, the DNS wording; otherwise today's relay
-  wording.
+  wording. (amended by D16)
 
 D11. **Under the relay** no path changes. `askViaRelay` already asks `ResolverAddrs`, so the
 configured list goes through the relay, and the "refuses connections to the resolvers" message
@@ -350,13 +356,27 @@ D14. **Help and docs** [user: B9 amended].
     still needs all three addresses in one unit.
   - `sources.md`, `candidates.md`, `abusive-networks.md` and `commands.md`, per the sentences
     listed in the Files section.
-- `CLAUDE.md`: the key-test and passive-boundary invariants mention DNS to the configured
-  resolvers.
+- `CLAUDE.md`: the key-test, threat-data-update and passive-boundary invariants mention DNS to
+  the configured resolvers.
 
-D15. **IPv6 in YAML.** The guide shows IPv6 resolvers quoted only. An unquoted `[::1]` under
-`dns.resolvers` is a valid one-entry list and accepted. Under `dns.local_resolver` it is "a list",
-whose hint says to quote an IPv6 address. An unquoted `[::1]:53` is a YAML parse error for the
-whole file, as any other.
+D15. **IPv6 in YAML.** The guide shows IPv6 resolvers quoted only. An unquoted IPv6 list such as
+`[2001:db8::7]` under `dns.resolvers` is a valid one-entry list and accepted. Under
+`dns.local_resolver` it is "a list", whose hint says to quote an IPv6 address. An unquoted `[::1]`
+or `[::1]:53` is a YAML parse error for the whole file, as any other (External facts).
+
+D16. **Mixed relay and DNS problems** [user, settled after verification]. When the saved file has
+both relay and `dns` problems, a key test and the Threat data tab's update say "the network
+settings in <path> are invalid: …"; relay-only and dns-only problems keep their wording.
+`networkProblem` in `internal/cli/relay_lookup.go`.
+
+D17. **The relay's not-found hint** [user, settled after verification]. Under a relay, `nyx ip`'s
+not-found hint no longer suggests `--active` (it could not help): `ipConfig` sets `NoActiveRetry`
+whenever there is no local resolver. This was a bug before the spec; fixed here at the user's
+request.
+
+D18. **The direct TCP connect timeout** [user, settled after verification]. D4's choice stands: the
+direct TCP-only path dials with `ConnectTimeout`, as the relay does, so a resolver that drops
+traffic costs up to the connect timeout plus the DNS timeout per attempt.
 
 Critic findings dropped:
 - None outright. The recon half of the wording was put back to the user, who dropped it (D9).
@@ -436,9 +456,10 @@ fails the test), and the relay (the fake SOCKS5).
   configured address. Harness: `nyx ip --active` single-label, NXDOMAIN retry and private PTR go
   to the `local_resolver` fake. Under the relay they stay refused.
 - **B5.** Config table tests for every accepted and rejected form in B5 and D1/D15, including
-  `"10.0.0.2 10.0.0.3"`, `"10.0.0.2,10.0.0.3"`, unquoted `[::1]` in both keys, `[]`, `""`,
-  `localhost:5353`, `::ffff:10.0.0.2`, `fe80::1%eth0`, `0.0.0.0`, `224.0.0.1`, port `0` and
-  `65536`, and `tcp_only: yes` and `tcp_only: [true]`. Each problem names its key.
+  `"10.0.0.2 10.0.0.3"`, `"10.0.0.2,10.0.0.3"`, unquoted `[2001:db8::7]` in both keys, unquoted
+  `[::1]` (a parse error), `[]`, `""`, `localhost:5353`, `::ffff:10.0.0.2`, `fe80::1%eth0`,
+  `0.0.0.0`, `224.0.0.1`, port `0` and `65536`, and `tcp_only: yes` and `tcp_only: [true]`. Each
+  problem names its key.
 - **B6.**
   - `nyx recon`, `recon export` and `cve` exit 2 on an invalid value and on an unknown `dns`
     child.
@@ -556,6 +577,11 @@ Frozen-test changes agreed with the user:
   boolean" was renamed "a non-boolean for TCP only", because Go builds its temp directory from the
   subtest name and setup shows the file's path, so the screen held "tcp_only" from the path.
 
+Frozen-test change from a decision settled after verification (D16):
+- `TestDNSSetup_AnInvalidRelayBesideInvalidDNSSettingsKeepsTheRelayWording` pinned D10's old
+  wording for a file with both relay and DNS problems; it is now
+  `…UsesTheNetworkWording` and asserts "the network settings in <path> are invalid".
+
 Mutation checks (each edit made by hand, the tests run, then the edit reversed by hand):
 - B2: `ask` skipping the direct TCP pool — 7 egress tests failed (`TestTCPOnlySendsNoUDP`, the
   pool tests) plus `TestDNSIP_TCPOnlySendsNoUDP`.
@@ -652,7 +678,10 @@ Checked against base commit 8174458 (58 files, committed, uncommitted and untrac
   [!UNAVAIL=return] files myhostname dns`) with a throwaway test, since removed, using `Local()`
   pointed at a fake: a hosts-file name (`nyx`, 127.0.1.1) was answered with no query to the fake;
   a single-label name was asked as `<name>.localdomain` (resolv.conf's `search`); under
-  `DNSTCPOnly` the fake's UDP count did not move. macOS was not probed (see Follow-ups).
+  `DNSTCPOnly` the fake's UDP count did not move. Probed again on macOS (Darwin 25.6.0) with a
+  throwaway program outside the repo, a `PreferGo` resolver whose `Dial` only records the query:
+  `localhost` was answered from the hosts file with no query, and a single-label name was asked
+  as `<name>.<search domain>`, the domain `scutil --dns` lists for the primary service.
 - **B5 met**, with the YAML correction Develop recorded: an unquoted `[::1]` is a parse error for
   the whole file, not a list; the guide shows quoted IPv6 only.
 - **B6, B7, B8 met.** `config.Load` checks `dns` for recon, export and cve; `LoadNetwork` stops
@@ -675,8 +704,67 @@ Checked against base commit 8174458 (58 files, committed, uncommitted and untrac
 
 External facts: RFC 7766 §6.2.3 is confirmed (it recommends a server idle period "on the order of
 seconds"). Go's `PreferGo` resolver reading the hosts file and search domains is confirmed by the
-probe above. "macOS resolv.conf holds the primary service's search domains" stays assumed: it can't
-be probed from Linux.
+probe above. "macOS resolv.conf holds the primary service's search domains" is confirmed: on
+macOS, `/etc/resolv.conf`'s `search` line matched `scutil --dns`, and the probe above used it.
+
+## Code review
+
+`/code-review high --fix` was first run on the planning commit alone (a wrong target), which
+corrected only the design text to match what was built: the YAML fact and D15 (an unquoted
+`[::1]` is a parse error; `[2001:db8::7]` is a list), D1 (an empty `dns` is the default), D5's
+signature, D14's CLAUDE.md list, and B2, which now says a single-label name is rejected with or
+without `--active`, as D5 decided (amended by D5). It was then run on `8174458..adcd8e7`.
+
+Fixed:
+- **B7, the relay latch.** Since the pool moved out of `Relay`, `setDown` released `r.mu` before
+  stopping the pool, so a concurrent query could check out an idle connection through a relay
+  already down. The pool is now halted under `r.mu` (`dnsPool.halt` returns the connections) and
+  they are closed after unlocking, as before the move.
+- **B6, setup's github key test.** `GHSignIn` reads the file again for the test's network settings
+  but did not register that relay's credentials for redaction, as `Test` does; it now does.
+- **B5, every resolver entry reported.** `checkResolvers` stopped at the first non-string or empty
+  list entry, hiding the problems of later entries; it now marks the list invalid and goes on.
+  Pinned by `TestDNSSetting_ReportsEveryResolverEntry`.
+- **B5, blanks around one address.** `"10.0.0.2 "` was "several addresses in one string"; it is
+  now "it has blanks around the address" with the hint "remove the blanks", under either key.
+  Pinned by `TestDNSSetting_BlanksAroundOneAddress`. The input is rejected as before; only the
+  reason changed.
+
+No fix changed a behaviour or a frozen test. `go test ./...` passes apart from
+`TestActive_EndToEnd` (20/20 fail, and 20/20 on the base) and `TestSetup_FailedSaveKeepsTheEdits`
+(5/5 fail, and 5/5 on the base), both already in `docs/todo.md` as failing every time on macOS.
+The reviewer saw `TestLatch_HackerTargetQuotaFallsBackToPTR` fail once; it passed 30/30 here and
+on the base.
+
+Left unfixed:
+- D10's wording when a file has both relay and DNS problems (the DNS ones appear under "the relay
+  setting … is invalid"): a user-facing message the spec settled; see Follow-ups.
+- `nyx ip`'s not-found hint under a relay still says to add `--active`, which can't help there.
+  This predates the change and B9 keeps it; see Follow-ups.
+- The direct TCP-only path dials with `ConnectTimeout`, so a resolver that drops traffic costs up
+  to the connect timeout plus the DNS timeout per attempt. D4 chose this, as the relay does.
+- The Egresses of `nyx ip`, `nyx cve` and the `--active` probes are never closed, so their idle
+  DNS connections live until the process exits; Simplify skipped this already (D4).
+
+After verification, D16 and D17 were built test first: `TestNetworkProblem` and
+`TestRelayIP_NotFoundHintDoesNotSuggestActive` failed on their assertions, were staged, then
+passed with the change to `networkProblem` and `ipConfig`. `docs/configuration.md`'s setup section
+names the network-settings wording.
+
+# Follow-ups
+
+1. D16 (mixed relay and DNS problems): "the network settings in <path> are invalid", built.
+2. D17 (the relay's not-found hint): `--active` is no longer suggested under a relay, built.
+3. D18 (the direct TCP connect timeout): D4's `ConnectTimeout` kept.
+4. Unclosed Egresses (`nyx ip`, `nyx cve`, `--active` probes): deferred, in `docs/todo.md` under
+   Architecture.
+5. `TestActive_EndToEnd` and `TestSetup_FailedSaveKeepsTheEdits` fail on macOS on the base too:
+   already in `docs/todo.md` under CI improvements/fixes.
+
+**Manual steps:**
+1. Optionally, a live run with `dns.resolvers` set to a resolver you control and
+   `dns.tcp_only: true`, watching it (for example `sudo tcpdump -ni any port 53`) while running
+   `nyx ip example.com` and `nyx cve CVE-2024-3094`: every query should be TCP to that resolver.
 
 Known limitations: all five are gaps in the tests, not in the code. Reading the code confirms the
 setup path under `dns.tcp_only` alone is the same `testKey` → `WithDNS` → `egress.New` the

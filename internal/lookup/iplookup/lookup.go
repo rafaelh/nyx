@@ -32,7 +32,8 @@ type Config struct {
 	ConfiguredResolvers bool
 	LocalName           string
 	// NoActiveRetry is set when the call has no local resolver for a reason --active can't
-	// change (dns.tcp_only without dns.local_resolver), so a not-found hint doesn't suggest it.
+	// change (a relay, or dns.tcp_only without dns.local_resolver), so a not-found hint doesn't
+	// suggest it.
 	NoActiveRetry bool
 	// Cymru is the public resolver set for Cymru's zones, which can answer more slowly than
 	// DNS waits; nil uses DNS.

@@ -284,19 +284,20 @@ func TestDNSSetup_AKeyTestWithInvalidDNSSettingsSendsNothing(t *testing.T) { // 
 	}
 }
 
-// When the relay setting is invalid too, a key test keeps the relay's wording.
-func TestDNSSetup_AnInvalidRelayBesideInvalidDNSSettingsKeepsTheRelayWording(t *testing.T) {
+// When the relay setting is invalid too, a key test calls them the network settings, so the DNS
+// problem is not called a relay one.
+func TestDNSSetup_AnInvalidRelayBesideInvalidDNSSettingsUsesTheNetworkWording(t *testing.T) {
 	t.Parallel()
 	h, src := dnsSetupShodan(t, "")
 	path := dnsSetupFile(t, "egress:\n  socks5: socks5://127.0.0.1:1080\ndns:\n  tcp_only: maybe\n")
 	keys := append(toKeyRow("shodan"), "t", "q", "d")
 	runSetupKeys(t, h, path, keys, map[int]func(){len(keys) - 2: pause})
 	out := h.stdout.String()
-	if !strings.Contains(out, "could not check: the relay setting in "+path+" is invalid") {
-		t.Errorf("the screen does not say the test could not check because the relay setting is invalid:\n%q", out)
+	if !strings.Contains(out, "could not check: the network settings in "+path+" are invalid") {
+		t.Errorf("the screen does not say the test could not check because the network settings are invalid:\n%q", out)
 	}
-	if strings.Contains(out, "DNS setting") {
-		t.Errorf("the screen uses the DNS wording while the relay setting is invalid too:\n%q", out)
+	if strings.Contains(out, "DNS setting") || strings.Contains(out, "relay setting") {
+		t.Errorf("the screen uses the DNS or relay wording while both are invalid:\n%q", out)
 	}
 	if n := src.count(); n != 0 {
 		t.Errorf("the source saw %d requests", n)

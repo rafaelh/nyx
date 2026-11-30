@@ -37,7 +37,8 @@
   `TestArgumentsAndStdin`, `TestPathSymlinkRunsPathEntry`, `TestEnvironment`, `TestOldGHRetry`,
   `TestGrandchildHoldingPipes` and `TestClassification` fail, some after their 5 s limit. Run alone
   (`go test ./internal/ghauth/ -count=10`) they passed 10/10 on both sides: the child-process tests
-  are load-sensitive.
+  are load-sensitive. Seen again in `make test` on 2026-12-01 (adcd8e7 plus its review fixes, which
+  don't touch `ghauth`); alone, one test failed in 20 runs, and one in 10 under `-race`.
 - **`make lint` fails on `internal/scope/scope.go`**: `gocognit` gives `(*Scope).promote` a
   cognitive complexity of 31 (limit 30). Seen 2026-11-29 on a tree whose change doesn't touch the
   file.
@@ -168,6 +169,15 @@ Rendering the summary from one list of blocks.
 
 
 ## Architecture
+
+- **Some Egresses are never closed.** Under `dns.tcp_only` without a relay, each `egress.Egress`
+  holds a pool of idle TCP connections to the resolvers, which `Egress.Close` closes. Recon, key
+  tests and the threat update close theirs; `nyx ip` (`ipConfig`), `nyx cve` (`nvdHTTP`) and each
+  `nyx ip --active` probe (`egress.NewProbe`) don't, so up to four idle connections per resolver
+  stay open until the process exits. `Close` also drops rather than stops the pool, so a query
+  still in flight can return a connection after it. The fuller fix is a per-command network
+  session that owns the relay and the direct DNS pool, replacing the `newRelay`/`WithDNS`/
+  `o.Relay` steps in each command (the DNS resolvers spec's Simplify skipped it as too wide).
 
 - **`email` could read SPF with `internal/knowledge/spf`.** `email.go`'s `walk` and `lookupable`
   parse SPF terms by hand; the `spf` package (`Record`, `Parse`, `Term.Network`, `Term.Domain`)

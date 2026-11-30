@@ -52,6 +52,8 @@ func ParseResolver(s string) (addr netip.AddrPort, why, hint string) {
 	switch {
 	case s == "":
 		return netip.AddrPort{}, "it is empty", "give the resolver's IP address, for example 10.0.0.2 or 10.0.0.2:53"
+	case strings.TrimSpace(s) != s:
+		return netip.AddrPort{}, "it has blanks around the address", "remove the blanks"
 	case strings.ContainsAny(s, " \t,"):
 		return netip.AddrPort{}, "it holds several addresses in one string", "give each address as its own list entry"
 	case strings.Contains(s, "://"):
@@ -126,6 +128,7 @@ func checkDNS(v *viper.Viper, probs *clierr.Problems) DNS {
 // string or list is the default.
 func checkResolvers(raw any, probs *clierr.Problems) []netip.AddrPort {
 	var entries []string
+	ok := true // false once an entry is invalid
 	switch val := raw.(type) {
 	case nil:
 		return nil
@@ -133,7 +136,7 @@ func checkResolvers(raw any, probs *clierr.Problems) []netip.AddrPort {
 		if val == "" {
 			return nil
 		}
-		if strings.ContainsAny(val, " \t,") {
+		if strings.ContainsAny(strings.TrimSpace(val), " \t,") {
 			probs.Add(dnsResolversKey, val, fmt.Sprintf("%s: invalid value %q: several addresses in one string", dnsResolversKey, val),
 				`make it a list, for example ["10.0.0.2", "10.0.0.3"]`)
 			return nil
@@ -141,11 +144,12 @@ func checkResolvers(raw any, probs *clierr.Problems) []netip.AddrPort {
 		entries = []string{val}
 	case []any:
 		for _, e := range val {
-			s, ok := e.(string)
-			if !ok || s == "" {
+			s, isText := e.(string)
+			if !isText || s == "" {
 				probs.Add(dnsResolversKey, fmt.Sprint(e), fmt.Sprintf("%s: invalid entry %v: each entry must be an address", dnsResolversKey, e),
 					`give each resolver as an address, for example ["10.0.0.2", "10.0.0.3:53"]`)
-				return nil
+				ok = false // the string entries are still checked below, so every problem is reported
+				continue
 			}
 			entries = append(entries, s)
 		}
@@ -156,7 +160,6 @@ func checkResolvers(raw any, probs *clierr.Problems) []netip.AddrPort {
 	}
 	var out []netip.AddrPort
 	written := map[netip.AddrPort]string{}
-	ok := true
 	for _, e := range entries {
 		addr, why, hint := ParseResolver(e)
 		if why != "" {
@@ -215,7 +218,7 @@ func checkLocalResolver(raw any, probs *clierr.Problems) netip.AddrPort {
 		}
 		addr, why, hint := ParseResolver(val)
 		if why != "" {
-			if strings.ContainsAny(val, " \t,") {
+			if strings.ContainsAny(strings.TrimSpace(val), " \t,") {
 				hint = "give one address"
 			}
 			probs.Add(dnsLocalKey, val, fmt.Sprintf("%s: invalid value %q: %s", dnsLocalKey, val, why), hint)

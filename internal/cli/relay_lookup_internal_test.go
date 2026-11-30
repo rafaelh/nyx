@@ -49,6 +49,37 @@ func TestRelayProblem(t *testing.T) {
 	}
 }
 
+// The network settings' reason names the dns section when every problem is in it, the relay when
+// none is, and neither when both have problems, so a DNS problem is never called a relay one.
+func TestNetworkProblem(t *testing.T) {
+	t.Parallel()
+	const path = "/home/u/nyx.yaml"
+	relayProb := clierr.Problem{Name: "egress.socks5", Message: "egress.socks5: invalid value"}
+	dnsProb := clierr.Problem{Name: "dns.resolvers", Message: "dns.resolvers: invalid value"}
+	for _, c := range []struct {
+		name  string
+		probs clierr.Problems
+		want  string
+	}{
+		{"relay only", clierr.Problems{relayProb}, "the relay setting in " + path + " is invalid: "},
+		{"dns only", clierr.Problems{dnsProb}, "the DNS setting in " + path + " is invalid: "},
+		{"both", clierr.Problems{relayProb, dnsProb}, "the network settings in " + path + " are invalid: "},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			got := networkProblem(path, c.probs.Err())
+			if !strings.HasPrefix(got, c.want) {
+				t.Errorf("got %q, want it to start %q", got, c.want)
+			}
+			for _, p := range c.probs {
+				if !strings.Contains(got, p.Message) {
+					t.Errorf("got %q, want it to hold %q", got, p.Message)
+				}
+			}
+		})
+	}
+}
+
 // Both sources failing for the same relay error is one message, the relay's; any other failure is
 // not.
 func TestSharedRelayReason(t *testing.T) {

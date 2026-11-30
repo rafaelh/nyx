@@ -210,7 +210,7 @@ func ipConfig(base egress.Options, fields iplookup.Fields, red *config.Redactor,
 		Cymru:        e.DNSWithTimeout(cmp.Or(base.DNSTimeout, ipCymruTimeout)),
 		ProbeOptions: o, Abusive: threat.Abusive, Drop: &threat.Drop,
 		ConfiguredResolvers: o.ConfiguredResolvers, LocalName: o.LocalResolverName,
-		NoActiveRetry: noLocal == iplookup.TCPOnlyNoLocal}
+		NoActiveRetry: noLocal != ""}
 	if noLocal == "" {
 		cfg.Local = e.Local()
 	}

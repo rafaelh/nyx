@@ -88,15 +88,15 @@ func (p *dnsPool) drop() {
 	closeAll(conns)
 }
 
-// stop closes every idle connection and makes the pool keep none and checkout return err.
-func (p *dnsPool) stop(err error) {
+// halt makes the pool keep no connection and checkout return err, and returns the idle
+// connections it held, for the caller to close.
+func (p *dnsPool) halt(err error) []net.Conn {
 	p.mu.Lock()
+	defer p.mu.Unlock()
 	if p.down == nil {
 		p.down = err
 	}
-	conns := p.takeLocked()
-	p.mu.Unlock()
-	closeAll(conns)
+	return p.takeLocked()
 }
 
 func (p *dnsPool) takeLocked() []net.Conn {

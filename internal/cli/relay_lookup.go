@@ -60,12 +60,20 @@ func relayProblem(path string, err error) string {
 
 // networkProblem is the reason the network settings saved in the config file can't be used. err
 // is what config.LoadNetwork returned. When every problem is in the dns section it is "the DNS
-// setting in <path> is invalid: <why>"; otherwise it is relayProblem's wording.
+// setting in <path> is invalid: <why>"; when the dns section and the relay both have problems it
+// is "the network settings in <path> are invalid: <why>"; otherwise it is relayProblem's wording.
 func networkProblem(path string, err error) string {
 	probs, ok := errors.AsType[clierr.Problems](err)
-	if ok && len(probs) > 0 && !slices.ContainsFunc(probs, func(p clierr.Problem) bool {
-		return p.Name != "dns" && !strings.HasPrefix(p.Name, "dns.")
-	}) {
+	if !ok {
+		return relayProblem(path, err)
+	}
+	isDNS := func(p clierr.Problem) bool { return p.Name == "dns" || strings.HasPrefix(p.Name, "dns.") }
+	someDNS := slices.ContainsFunc(probs, isDNS)
+	someOther := slices.ContainsFunc(probs, func(p clierr.Problem) bool { return !isDNS(p) })
+	switch {
+	case someDNS && someOther:
+		return fmt.Sprintf("the network settings in %s are invalid: %s", path, err)
+	case someDNS:
 		return fmt.Sprintf("the DNS setting in %s is invalid: %s", path, err)
 	}
 	return relayProblem(path, err)
