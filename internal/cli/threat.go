@@ -32,17 +32,28 @@ type threatKeeper struct {
 	clock   func() time.Time
 	noFsync bool
 	egress  egress.Options
+	// env and configPath say where setup reads the relay from, and nothing else: the config
+	// file at configPath, or the default path when it is empty. A file the user named is required
+	// to exist when configNamed is set.
+	env         config.Env
+	configPath  string
+	configNamed bool
 }
 
 func newThreatKeeper(d Deps) threatKeeper {
-	return threatKeeper{dir: threatdata.Dir(d.Env), builtIn: d.ThreatBuiltIn, clock: d.Clock, noFsync: d.NoFsync, egress: d.Egress}
+	return threatKeeper{dir: threatdata.Dir(d.Env), builtIn: d.ThreatBuiltIn, clock: d.Clock, noFsync: d.NoFsync, egress: d.Egress, env: d.Env}
+}
+
+// loadRelay reads the relay the update sends through from the config file as it is now.
+func (k threatKeeper) loadRelay() (config.Relay, error) {
+	return config.LoadRelay(k.configPath, k.configNamed, k.env)
 }
 
 // update uses an unkeyed third-party client restricted to the two source hosts, without target
-// policy.
-func (k threatKeeper) update(ctx context.Context) threatdata.Result {
+// policy, through the relay session rl (nil for none). red masks the relay's password.
+func (k threatKeeper) update(ctx context.Context, rl *egress.Relay, red *config.Redactor) threatdata.Result {
 	o := k.egress
-	o.Keys, o.Redactor = nil, config.NewRedactor()
+	o.Keys, o.Redactor, o.Relay = nil, red, rl
 	clients := egress.New(o).Clients(false, []string{threatdata.SpamhausHost, threatdata.IpapiHost})
 	return threatdata.Update(ctx, threatdata.Options{Dir: k.dir, HTTP: clients.ThirdParty, Now: k.clock,
 		NoFsync: k.noFsync, BuiltIn: k.builtIn})
@@ -52,21 +63,30 @@ func (k threatKeeper) update(ctx context.Context) threatdata.Result {
 func (k threatKeeper) load() threatdata.Set { return k.builtIn.Load(k.dir, k.clock()) }
 
 // runThreatUpdate updates both sources and writes their combined result. Signals return without
-// output; atomic source writes leave each bundle complete.
-func runThreatUpdate(ctx context.Context, inv *invocation) error {
+// output; atomic source writes leave each bundle complete. The config file is read for the relay
+// only: configPath is where it is read from, "" for the default path.
+func runThreatUpdate(ctx context.Context, inv *invocation, configPath string) error {
 	k := newThreatKeeper(inv.d)
 	if k.dir == "" {
 		return &clierr.Error{Code: clierr.InvalidInput, Message: nowhereToKeepThreatData,
 			Hint: "set XDG_CONFIG_HOME or HOME", Input: map[string][]string{"environment": {"XDG_CONFIG_HOME", "HOME"}}}
 	}
-	res := k.update(ctx)
+	probs := inv.problems()
+	relay, red := inv.lookupRelayConfig(nil, configPath, probs)
+	if err := probs.Err(); err != nil {
+		return err // INVALID_INPUT, before anything is sent
+	}
+	rl := newRelay(relay, nil)
+	defer rl.Close()
+	inv.lookupRelay = rl
+	res := k.update(ctx, rl, red)
 	if ctx.Err() != nil {
 		return context.Cause(ctx)
 	}
 	outErr := threatOutcome(res, inv.sh.json)
 	return endLookup(outErr, func() error {
 		if inv.sh.json {
-			return writeThreatEnvelope(inv.d.Stdout, res)
+			return writeThreatEnvelope(inv.d.Stdout, res, textOrNil(rl.String()))
 		}
 		return writeThreatLines(inv.d.Stdout, res)
 	})
@@ -107,9 +127,23 @@ func threatOutcome(res threatdata.Result, jsonMode bool) *clierr.Error {
 	if jsonMode { // the targets are written only as text
 		e.Message += ": " + strings.Join(reasons, "; ")
 	}
+	if reason, ok := sharedRelayReason(failed); ok {
+		e.Message = reason // one problem, said once
+	}
 	return e
 }
 
+// sharedRelayReason is the one message of failed sources that all failed for the same SOCKS5
+// relay error, which names the relay: the update stopped because of it, not because of the sources.
+func sharedRelayReason(failed []threatdata.SourceResult) (string, bool) {
+	first := failed[0]
+	for _, s := range failed {
+		if !s.Relay || s.Code != first.Code || s.Reason != first.Reason {
+			return "", false
+		}
+	}
+	return first.Reason, true
+}
 func sourceNames(rs []threatdata.SourceResult) []string {
 	names := make([]string, len(rs))
 	for i, s := range rs {
@@ -162,6 +196,7 @@ type threatMeta struct {
 	Errors   []errorLine `json:"errors"`
 	Warnings []string    `json:"warnings"`
 	Hint     *string     `json:"hint"`
+	Relay    *string     `json:"relay"` // the SOCKS5 relay the update sent through, null without one
 }
 
 type threatSource struct {
@@ -192,9 +227,9 @@ func threatSourceError(s threatdata.SourceResult) errorLine {
 		Input: s.Source, Transient: s.Transient}, nil)
 }
 
-// writeThreatEnvelope emits one compact JSON update result.
-func writeThreatEnvelope(w io.Writer, res threatdata.Result) error {
-	env := threatEnvelope{Meta: threatMeta{Errors: []errorLine{}, Warnings: []string{}}}
+// writeThreatEnvelope emits one compact JSON update result. relay is meta.relay.
+func writeThreatEnvelope(w io.Writer, res threatdata.Result, relay *string) error {
+	env := threatEnvelope{Meta: threatMeta{Errors: []errorLine{}, Warnings: []string{}, Relay: relay}}
 	env.Data.Sources = make([]threatSource, len(res.Sources))
 	for i, s := range res.Sources {
 		out := threatSource{Source: s.Source, Outcome: string(s.Outcome),

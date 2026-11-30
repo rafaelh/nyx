@@ -49,10 +49,17 @@ type Plan struct {
 // ParseInputs trims and classifies inputs in order. Active mode permits single-label hostnames.
 // Addresses are unmapped and stripped of zones; zoned non-public addresses are reported without
 // contact. CIDRs have host bits masked.
-func ParseInputs(raw []string, active bool) Plan {
+func ParseInputs(raw []string, active bool) Plan { return parseInputs(raw, active, false) }
+
+// ParseInputsViaRelay is ParseInputs for a call that sends everything through a SOCKS5 relay.
+// This machine's resolver is not used then, so a single-label hostname is invalid whether or not
+// the call is active.
+func ParseInputsViaRelay(raw []string, active bool) Plan { return parseInputs(raw, active, true) }
+
+func parseInputs(raw []string, active, relay bool) Plan {
 	p := Plan{Inputs: make([]Input, len(raw))}
 	for i, r := range raw {
-		p.Inputs[i] = classify(r, active)
+		p.Inputs[i] = classify(r, active, relay)
 	}
 	return p
 }
@@ -65,7 +72,12 @@ func invalid(raw, message, hint string) Input {
 	return Input{Raw: raw, Class: ClassInvalid, Err: &clierr.Error{Code: clierr.InvalidInput, Message: message, Hint: hint}}
 }
 
-func classify(raw string, active bool) Input {
+// relayHint is the hint of a single-label name while a relay is set.
+const relayHint = "a SOCKS5 relay is set, so nyx ip doesn't use this machine's resolver; give a fully qualified name"
+
+// classify types one input. With a relay, single-label names are never accepted, because only
+// this machine's resolver could resolve them.
+func classify(raw string, active, relay bool) Input {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
 		return invalid(raw, "an input is empty", guide)
@@ -90,10 +102,15 @@ func classify(raw string, active bool) Input {
 	if cidrErr != nil {
 		return invalid(raw, cidrErr.Error(), guide)
 	}
-	host, err := input.ParseHostname(raw, active)
+	host, err := input.ParseHostname(raw, active && !relay)
 	if err != nil {
-		if _, single := input.ParseHostname(raw, true); single == nil && !active {
-			return invalid(raw, err.Error(), "add --active to resolve single-label names through this machine's resolver")
+		if _, single := input.ParseHostname(raw, true); single == nil {
+			if relay {
+				return invalid(raw, err.Error(), relayHint)
+			}
+			if !active {
+				return invalid(raw, err.Error(), "add --active to resolve single-label names through this machine's resolver")
+			}
 		}
 		return invalid(raw, err.Error(), guide)
 	}

@@ -30,6 +30,9 @@ type Result struct {
 	// KeyRejected counts failures caused by a rejected API key, including jobs abandoned
 	// after the rejection.
 	KeyRejected int
+	// RelayPending counts jobs left pending, and not failed, because the SOCKS5 relay doesn't
+	// support IPv6.
+	RelayPending int
 }
 
 // result builds the outcome using run counters and the last render's category totals.
@@ -48,6 +51,7 @@ func (r *Runner) result() Result {
 		res.Completed += s.completed
 		res.Succeeded += s.succeeded
 		res.KeyRejected += s.rejected
+		res.RelayPending += s.relayPending
 	}
 	for _, name := range r.order {
 		if s := r.stats[name]; s != nil && s.cancelled > 0 {

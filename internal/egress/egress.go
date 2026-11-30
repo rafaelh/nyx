@@ -7,6 +7,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"net"
 	"net/http"
 	"net/netip"
 	"slices"
@@ -110,6 +111,20 @@ type Options struct {
 
 	Keys     map[string]config.Secret
 	Redactor *config.Redactor // default: built from Keys
+
+	// Relay, when set, carries every connection through a SOCKS5 relay (NewRelay). Copies of
+	// these Options share its session.
+	Relay *Relay
+}
+
+// dialSource is the third-party transport's dial function under a relay: the relay is sent the
+// source's hostname.
+func (e *Egress) dialSource(ctx context.Context, _, hostport string) (net.Conn, error) {
+	d, err := hostPortDest(hostport)
+	if err != nil {
+		return nil, err
+	}
+	return e.dialTCP(ctx, d)
 }
 
 // WithSettings overlays configured rates, credentials and redaction.
@@ -165,13 +180,18 @@ func New(o Options) *Egress {
 	if o.Redactor == nil {
 		o.Redactor = config.NewRedactor(config.Settings{Keys: o.Keys}.KeyValues()...)
 	}
+	// Allow idle reuse across the CVE command's four concurrent requests.
+	tr := &http.Transport{Proxy: nil, MaxIdleConnsPerHost: 4}
 	e := &Egress{
 		opts: o, hostLim: map[netip.Addr]*rate.Limiter{}, srcLim: map[string]*rate.Limiter{},
 		thirdParty: &http.Client{
-			// Allow idle reuse across the CVE command's four concurrent requests.
-			Transport:     &http.Transport{Proxy: nil, MaxIdleConnsPerHost: 4},
+			Transport:     tr,
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 		},
+	}
+	if o.Relay != nil {
+		// A transport with its own dial function doesn't try HTTP/2 unless told to.
+		tr.DialContext, tr.ForceAttemptHTTP2 = e.dialSource, true
 	}
 	e.dnsLim = rate.NewLimiter(rate.Limit(o.RateDNS), max(1, int(o.RateDNS)))
 	return e

@@ -136,6 +136,13 @@ func (m *model) ghNotes(r *keyRow) []line {
 	if !r.usesGH() || m.ghSkipped(r) {
 		return nil
 	}
+	if st := r.gh.state; st != nil && st.State == GHRelay {
+		why := "while a SOCKS5 relay is set"
+		if st.RelayInvalid {
+			why = "until the relay setting is fixed"
+		}
+		return m.noteLines(roleHelp, "empty: the "+r.src.Name+" procedure needs a key "+why)
+	}
 	out := m.noteLines(roleHelp, ghBlankNote(r))
 	if t := r.gh.token; t != nil && t.Status == TestUnknown {
 		out = append(out, m.noteLines(roleCaution, "gh's token: "+t.String())...)
@@ -166,6 +173,11 @@ func (m *model) ghStatus(r *keyRow) (string, string) {
 		return "gh not signed in to github.com", roleCaution
 	case GHFailed:
 		return "gh failed: " + g.state.Problem, roleCaution
+	case GHRelay:
+		if g.state.RelayInvalid {
+			return "gh not used: the relay setting is invalid", roleCaution
+		}
+		return "gh not used: a SOCKS5 relay is set", roleCaution
 	case GHMissing:
 	}
 	return "gh not found", roleCaution

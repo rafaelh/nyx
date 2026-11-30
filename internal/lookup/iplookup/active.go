@@ -2,6 +2,7 @@ package iplookup
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/netip"
 	"slices"
@@ -12,6 +13,7 @@ import (
 	"github.com/rafaelh/nyx/internal/knowledge/addrkind"
 	"github.com/rafaelh/nyx/internal/knowledge/provider"
 	"github.com/rafaelh/nyx/internal/knowledge/webpage"
+	"github.com/rafaelh/nyx/internal/lookup/batch"
 )
 
 // commonPorts are the ports --active connects to on every contacted address, whatever InternetDB
@@ -95,6 +97,8 @@ type probeJob struct {
 	Ports     []int
 	// TLS and Web say whether to make the handshakes and the GET / requests.
 	TLS, Web bool
+	// Warn, when set, is told once per distinct message about a relay that can't carry IPv6.
+	Warn func(string)
 }
 
 // probeOutcome holds probe results and any first local failure.
@@ -116,8 +120,18 @@ type probeRun struct {
 // fail retains the first local/policy failure. Context termination means the probe was
 // interrupted, not that the source failed.
 func (r *probeRun) fail(ctx context.Context, err error) {
-	if ctx.Err() != nil || timedOut(ctx, err) {
+	if ctx.Err() != nil {
 		return
+	}
+	if e, ok := batch.RelayFailure(err); ok {
+		r.set(relayFailure(SourceProbe, e))
+		return
+	}
+	if timedOut(ctx, err) {
+		return
+	}
+	if re, ok := errors.AsType[*egress.RelayError](err); ok && errors.Is(err, egress.ErrRelayNoIPv6) && r.j.Warn != nil {
+		r.j.Warn(fmt.Sprintf("the SOCKS5 relay %s doesn't support IPv6; IPv6 addresses are not probed", re.Relay))
 	}
 	r.set(Failure{Source: SourceProbe, Code: clierr.NetworkError, Message: err.Error(), Transient: true})
 }

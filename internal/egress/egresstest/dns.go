@@ -1,4 +1,4 @@
-// Package egresstest supplies fake DNS servers inside egress's network-import boundary for
+// Package egresstest supplies fake DNS servers and a fake SOCKS5 relay inside egress's network-import boundary for
 // tests.
 package egresstest
 
@@ -42,6 +42,7 @@ type DNS struct {
 	anySuf   map[string]anyAnswer // suffix -> otherwise unknown names beneath answer an address
 	// inFlight and maxInFlight count the slow queries being answered at once.
 	inFlight, maxInFlight int
+	tcp                   *countingListener
 }
 
 type soaRecord struct{ mname, rname string }
@@ -83,18 +84,76 @@ func NewDNS(tb testing.TB) *DNS {
 		ns: map[string][]string{}, soa: map[string]soaRecord{}, caa: map[string][]caaRecord{}, srv: map[string][]srvRecord{}, typeRC: map[string]int{},
 		slow: map[string]time.Duration{}, noData: map[string]bool{}, anySuf: map[string]anyAnswer{},
 	}
-	pc, err := net.ListenPacket("udp", "127.0.0.1:0")
-	if err != nil {
-		tb.Fatal(err)
+	pc, ln := listenPair(tb)
+	d.tcp = &countingListener{Listener: ln}
+	for _, srv := range []*mdns.Server{
+		{PacketConn: pc, Handler: mdns.HandlerFunc(d.serve)},
+		{Listener: d.tcp, Handler: mdns.HandlerFunc(d.serve)},
+	} {
+		started := make(chan struct{})
+		srv.NotifyStartedFunc = func() { close(started) }
+		go func() { _ = srv.ActivateAndServe() }()
+		<-started
+		tb.Cleanup(func() { _ = srv.Shutdown() })
 	}
-	srv := &mdns.Server{PacketConn: pc, Handler: mdns.HandlerFunc(d.serve)}
-	started := make(chan struct{})
-	srv.NotifyStartedFunc = func() { close(started) }
-	go func() { _ = srv.ActivateAndServe() }()
-	<-started
-	tb.Cleanup(func() { _ = srv.Shutdown() })
 	d.Addr = pc.LocalAddr().String()
 	return d
+}
+
+// listenPair opens a UDP socket and a TCP listener on the same loopback port, so a resolver
+// address reaches the fake over either transport (DNS through a SOCKS5 relay is TCP only).
+func listenPair(tb testing.TB) (net.PacketConn, net.Listener) {
+	tb.Helper()
+	var lastErr error
+	for range 20 {
+		pc, err := net.ListenPacket("udp", "127.0.0.1:0")
+		if err != nil {
+			tb.Fatal(err)
+		}
+		ln, err := net.Listen("tcp", pc.LocalAddr().String())
+		if err == nil {
+			return pc, ln
+		}
+		lastErr = err
+		_ = pc.Close()
+	}
+	tb.Fatalf("no loopback port free for both UDP and TCP: %v", lastErr)
+	return nil, nil
+}
+
+// countingListener counts the TCP connections it accepts and keeps them, so a test can close
+// them all from the server side.
+type countingListener struct {
+	net.Listener
+	mu    sync.Mutex
+	conns []net.Conn
+}
+
+func (l *countingListener) Accept() (net.Conn, error) {
+	c, err := l.Listener.Accept()
+	if err == nil {
+		l.mu.Lock()
+		l.conns = append(l.conns, c)
+		l.mu.Unlock()
+	}
+	return c, err
+}
+
+// TCPConns is how many TCP connections the fake has accepted.
+func (d *DNS) TCPConns() int {
+	d.tcp.mu.Lock()
+	defer d.tcp.mu.Unlock()
+	return len(d.tcp.conns)
+}
+
+// CloseTCP closes every TCP connection the fake has accepted, as a resolver does to idle
+// connections.
+func (d *DNS) CloseTCP() {
+	d.tcp.mu.Lock()
+	defer d.tcp.mu.Unlock()
+	for _, c := range d.tcp.conns {
+		_ = c.Close()
+	}
 }
 
 // A supplies family-appropriate address answers for A/AAAA queries.

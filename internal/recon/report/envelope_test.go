@@ -59,7 +59,7 @@ func TestEnvelope_ExactBytes(t *testing.T) {
 		`"candidates_total":23,"unconfirmed_risky_ports":3,"hosts_in_scope_by_address":2,"notes":["n1"],` +
 		`"changes":{"counts":[{"kind":"hostname","change":"new","n":2}],` +
 		`"findings":[{"severity":"high","category":"exposed-admin","target":"https://a.example.com/admin","detail":"login <page> & more"}]}},` +
-		`"meta":{"count":1,"deadline_exceeded":true,"jobs_completed":5,"jobs_cancelled":2,"warnings":["w"]}}` + "\n"
+		`"meta":{"count":1,"deadline_exceeded":true,"jobs_completed":5,"jobs_cancelled":2,"warnings":["w"],"relay":null}}` + "\n"
 	if got := out; got != want {
 		t.Errorf("envelope\n got %s\nwant %s", got, want)
 	}
@@ -71,7 +71,7 @@ func TestEnvelope_ZeroValueShape(t *testing.T) {
 	out := encode(t, report.Envelope{})
 	want := `{"data":{"engagement":"","directory":"","counts":[],"failed_jobs":[],"deferred":[],"not_configured":[],` +
 		`"findings":[],"candidates":[],"candidates_total":0,"unconfirmed_risky_ports":0,"hosts_in_scope_by_address":0,"notes":[],"changes":null},` +
-		`"meta":{"count":0,"deadline_exceeded":false,"jobs_completed":0,"jobs_cancelled":0,"warnings":[]}}` + "\n"
+		`"meta":{"count":0,"deadline_exceeded":false,"jobs_completed":0,"jobs_cancelled":0,"warnings":[],"relay":null}}` + "\n"
 	if got := out; got != want {
 		t.Errorf("zero envelope\n got %s\nwant %s", got, want)
 	}

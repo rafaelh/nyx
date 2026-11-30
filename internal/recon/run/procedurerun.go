@@ -3,6 +3,7 @@ package run
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"sync"
 	"sync/atomic"
@@ -128,10 +129,27 @@ func (sr *procedureRun) runOne(c Job) {
 		return
 	}
 	fault.PointDetail("in-flight", c.Key)
-	obs, err := runJob(sr.ctx, sr.s, c, sr.clients)
+	jobCtx, rec := egress.WithRelayRecorder(sr.ctx)
+	obs, err := runJob(jobCtx, sr.s, c, sr.clients)
 	if sr.ctx.Err() != nil {
 		r.count(name, func(s *procedureStats) { s.cancelled++ })
 		return
+	}
+	rerr := rec.Err()
+	if errors.Is(rerr, egress.ErrRelayUnusable) {
+		// It met the relay's down latch before onDown cancelled the run: it is cancelled too,
+		// and later passes skip it.
+		r.markNotDone(name, c.Key, func(s *procedureStats) { s.cancelled++ })
+		return
+	}
+	if rerr != nil {
+		// A relay problem is never a negative answer, even when the procedure ignored it.
+		if errors.Is(rerr, egress.ErrRelayNoIPv6) {
+			sr.attempted.Add(1)
+			r.relayPending(name, c.Key)
+			return
+		}
+		err = withRelayError(err, rerr)
 	}
 	r.count(name, func(s *procedureStats) {
 		s.completed++
@@ -279,4 +297,16 @@ func (sr *procedureRun) unlisted() bool {
 		}
 	}
 	return false
+}
+
+// withRelayError makes a job's error name the relay problem recorded for it: err itself when it
+// already carries one, and otherwise err beside it, or it alone when the job returned no error.
+func withRelayError(err, relayErr error) error {
+	switch {
+	case err == nil:
+		return relayErr
+	case egress.IsRelayError(err) && !errors.Is(err, egress.ErrRelayNoIPv6): // that one is the job pending
+		return err
+	}
+	return fmt.Errorf("%w; %w", err, relayErr)
 }

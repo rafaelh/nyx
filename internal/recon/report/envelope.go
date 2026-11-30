@@ -19,6 +19,8 @@ type Meta struct {
 	JobsCompleted    int      `json:"jobs_completed"`
 	JobsCancelled    int      `json:"jobs_cancelled"`
 	Warnings         []string `json:"warnings"`
+	// Relay is the SOCKS5 relay the run's traffic went through, as host:port, or nil without one.
+	Relay *string `json:"relay"`
 }
 
 // Map deep-copies all strings, including warnings, without sharing slices or pointers. Nil
@@ -63,6 +65,10 @@ func (e Envelope) clone(f func(string) string, nonNil bool) Envelope {
 		}
 	}
 	out.Meta.Warnings = mapRows(e.Meta.Warnings, nonNil, f)
+	if e.Meta.Relay != nil {
+		relay := f(*e.Meta.Relay)
+		out.Meta.Relay = &relay
+	}
 	return out
 }
 

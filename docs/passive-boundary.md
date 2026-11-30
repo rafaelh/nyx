@@ -143,12 +143,117 @@ The threat-data update is the one other thing `nyx setup` sends: the requests ab
 `www.spamhaus.org` and `ipapi.is`, which carry no key, and never to a target.
 
 nyx runs one local program, gh, only to read the token it holds for github.com, and only when
-`keys.github` is empty. gh sends nothing for that, and it is not asked to sign in, refresh a token or
+`keys.github` is empty and no SOCKS5 relay is set. gh sends nothing for that, and it is not asked to sign in, refresh a token or
 contact GitHub. Nothing else is run.
 
 All network access goes through one package. On every supported platform, a test fails if any other
 package imports a network package or `syscall`, or uses `golang.org/x/sys/unix` for anything other
 than signals and file locking, and if any package other than the one that runs gh imports `os/exec`.
+
+## SOCKS5 relay
+
+When `egress.socks5` is set in the config file, or `--socks5 host:port` is given (see
+[Configuration](configuration.md#configuration)), every connection nyx opens goes to that SOCKS5
+relay, and nothing else leaves the machine. This holds for `nyx recon`, `nyx ip`, `nyx cve`, the key
+tests in `nyx setup` and the threat-data update. What nyx contacts, and the passive boundary above, do
+not change: the relay only carries the same traffic. `--passive`, and `nyx ip` without `--active`,
+still make no target connections, so in those runs the relay carries only DNS and third-party
+traffic.
+
+### What the relay receives
+
+The relay's operator sees all of these:
+
+- every target address and port, for the port checks, the HTTP requests and the TLS handshakes of `nyx ip --active`;
+- every DNS query, in a form the relay can read: the names asked for, including candidate names, and the addresses asked for PTR;
+- every source hostname, though the content of those calls stays encrypted;
+- the username and password, unencrypted, when you set them.
+
+nyx sends the relay a target's IP address, never its hostname, and a third-party source's hostname.
+The HTTP Host header and the TLS server name still carry the hostname, inside the connection. DNS
+goes to the same public resolvers as before, over TCP through the relay. Run a relay you trust with
+all of this. nyx sends the username and password only to the relay the config file names.
+
+### How nyx reads the relay's replies
+
+Port results come only from the relay's replies to nyx's connect requests. This machine's own routes
+to the target play no part, so the result is only as honest as the relay.
+
+| Reply | Port check | HTTP and TLS |
+|---|---|---|
+| `0x00` success | open, and its banner is still read | the request or handshake goes ahead |
+| `0x05` connection refused | closed | a refused connection |
+| `0x06` TTL expired, or no reply within the connect timeout | filtered (`no-answer` in `nyx ip`) | what a direct connect timeout gives |
+| `0x03` network unreachable, `0x04` host unreachable | filtered (`no-answer` in `nyx ip`) | what a direct host-unreachable gives |
+
+The connect timeout counts from when nyx sends the connect request, so reaching the relay and
+signing in to it use none of it. Other replies are never turned into a port state or a negative answer:
+
+- **`0x02` (not allowed by the relay's ruleset)** is never reported as closed or filtered. In
+  `nyx recon` the job fails and is retried on the next run, with a message that says the relay refused
+  that address and port, and the run exits 7. In `nyx ip --active` the entry is `not-probed`, with a
+  transient failure saying the relay refused it. An HTTP request to a host with several addresses tries
+  the next address first.
+- **`0x08` (address type not supported)** to an IPv6 target stops nyx sending IPv6 target connections
+  for that run, and warns once. In `nyx recon` that work stays pending and the run exits 7. In
+  `nyx ip --active` the remaining IPv6 entries are `not-probed`.
+- **`0x01` (general failure), `0x07` (command not supported)**, a relay that closes the connection
+  without replying, and any other reply fail only that connection, as a relay failure that names the
+  relay and the reply. In `nyx recon` the job is retried on the next run.
+- **A relay that is unusable** cannot be reached, does not accept the connection, fails the SOCKS5
+  handshake, demands a username and password nyx was not given, closes the connection or does not
+  answer before the connect request, or replies `0x08` to a third-party hostname. nyx then stops
+  sending and reports it once, naming the relay by `host:port`. `nyx recon` exits 7 and keeps the
+  remaining work for the next run, `nyx ip` and `nyx cve` report the remaining inputs as transient
+  network failures, the threat-data update fails with `NETWORK_ERROR`, and a setup key test shows
+  `could not check`. A relay that rejects nyx's username and password is the same, except that the
+  error is `AUTH_FAILED` and is not transient.
+- **A relay that refuses every resolver** makes the DNS lookups fail as a transient failure and never
+  as a negative answer. nyx stops sending and says once that the relay refuses the resolvers.
+
+Three kinds of relay give wrong answers, and nyx cannot tell:
+
+- A relay that reports success before it has connected makes every port look open. Some tunnelling
+  tools do this, because they answer the request before they have made the connection.
+- A relay that answers `0x01` to a failed connect leaves those jobs failing, instead of reporting the
+  port closed, as nyx cannot tell a refusal from a fault.
+- A relay that has lost its own route, or is slow to answer connect requests, makes ports look
+  filtered, as the connect timeout runs out.
+
+Check a new relay against an address you know is open and one you know is closed before you trust a
+sweep through it.
+
+### What the relay must allow
+
+- The relay must allow TCP port 53 to `1.1.1.1`, `8.8.8.8` and `9.9.9.9`, the resolvers nyx asks. A
+  relay that blocks them fails every lookup.
+- Loopback and private addresses are those on the relay's network, not on this machine's. A
+  target at `10.0.0.5` is reached from where the relay is, and `127.0.0.1` is the relay's own host.
+  The rules for which addresses nyx contacts do not change.
+
+### Other effects
+
+- **`nyx ip` and the threat-data update read the relay from the config file** (see
+  [Configuration](configuration.md#configuration)) and fail before sending anything when it cannot be
+  read or its relay is invalid.
+- **`nyx ip` does not use this machine's resolver** while a relay is set. A single-label hostname is
+  rejected, with a hint that says a relay is set, a public lookup that finds no address is not retried
+  on this machine's resolver, and a private address's PTR shows what it shows without `--active`.
+- **nyx does not use the gh sign-in** while a relay is set, as gh's own traffic cannot go through it.
+  gh is not run. With `keys.github` blank, `nyx recon` warns once that the sign-in is not used, and
+  the `github` procedure is not configured. A `keys.github` key in the file is used as normal, through
+  the relay. `nyx setup` does not check or test gh's sign-in on a blank `github` row, and says why.
+- **Finished work stays finished.** A completed target job is not redone because the relay changed or
+  was set or cleared.
+
+### Seeing the relay
+
+`nyx recon` names the relay by `host:port`, never with its credentials, in the run header
+(`via SOCKS5 relay 127.0.0.1:1080`), in the summary and in the `--json` envelope's `meta.relay`.
+`nyx ip`, `nyx cve` and `nyx setup --update-threat-data` write `note: sent through the SOCKS5 relay
+<relay>` to stderr beside the hint lines, which `--quiet` and `--json` hide, and name it in
+`meta.relay` of their `--json` envelopes. In every envelope `meta.relay` is a string, or `null`
+without a relay, and is always present. The username and password never appear in any output.
 
 ## Passive-only mode
 

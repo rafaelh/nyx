@@ -1,0 +1,55 @@
+package cli
+
+import (
+	"fmt"
+
+	"github.com/spf13/pflag"
+
+	"github.com/rafaelh/nyx/internal/clierr"
+	"github.com/rafaelh/nyx/internal/config"
+	"github.com/rafaelh/nyx/internal/egress"
+	"github.com/rafaelh/nyx/internal/recon/report"
+)
+
+// The relay of the commands that read the config file only for it (nyx ip and the threat-data
+// update), and what every lookup command says about the relay it used.
+
+// lookupRelayConfig reads the relay of a command that reads nothing else from the config file: the
+// file's relay, replaced by --socks5 when fs (nil for a command without the flag) has it set. A
+// file that is missing (when named), unreadable or unparseable, or whose relay is invalid, is a
+// problem in probs. It returns the redactor of the command too, which masks the file's password
+// whichever relay the run ends up using, and registers it for the command's errors.
+func (inv *invocation) lookupRelayConfig(fs *pflag.FlagSet, configPath string, probs *clierr.Problems) (config.Relay, *config.Redactor) {
+	file, err := config.LoadRelay(configPath, configPath != "", inv.d.Env)
+	probs.Merge(err)
+	red := relayRedactor(file)
+	inv.fw.setRedactor(red)
+	if fs == nil {
+		return file, red
+	}
+	return effectiveRelay(fs, file, probs), red
+}
+
+// startLookupRelay starts the session of a lookup command's relay and registers it for the note
+// and meta.relay the command writes. It returns nil without a relay. Closing the session is the
+// caller's.
+func (inv *invocation) startLookupRelay(r config.Relay, em report.Emitter) *egress.Relay {
+	rl := newRelay(r, func(err error) { report.Say(em, "warning")(err.Error()) })
+	inv.lookupRelay = rl
+	return rl
+}
+
+// relayNote is the line a lookup command writes beside its hints when it sent through a relay,
+// or "" when it did not use one. A relay that proved unusable carried nothing, so there is no note.
+func (inv *invocation) relayNote() string {
+	if inv.lookupRelay == nil || inv.lookupRelay.Down() != nil {
+		return ""
+	}
+	return "note: sent through the SOCKS5 relay " + inv.lookupRelay.String() + "\n"
+}
+
+// relayProblem is the reason a relay that is saved in the config file can't be used: "the relay
+// setting in <path> is invalid: <why>". err is what config.LoadRelay returned.
+func relayProblem(path string, err error) string {
+	return fmt.Sprintf("the relay setting in %s is invalid: %s", path, err)
+}

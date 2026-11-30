@@ -32,6 +32,12 @@
   `TestResolution_UnresolvedAndCNAME` and others. Many end in exit 7 with `permutations 1` failed:
   a DNS answer that missed the harness's 200 ms `DNSTimeout`. Run alone with `-count=20 -race`, each
   passes every time.
+- **`internal/ghauth` tests fail under a full `go test ./...` on macOS** (seen on the base commit
+  b83afbc and after it, 2026-11-30). With every package's tests running at once, `TestPathSearch`,
+  `TestArgumentsAndStdin`, `TestPathSymlinkRunsPathEntry`, `TestEnvironment`, `TestOldGHRetry`,
+  `TestGrandchildHoldingPipes` and `TestClassification` fail, some after their 5 s limit. Run alone
+  (`go test ./internal/ghauth/ -count=10`) they passed 10/10 on both sides: the child-process tests
+  are load-sensitive.
 - **`make lint` fails on `internal/scope/scope.go`**: `gocognit` gives `(*Scope).promote` a
   cognitive complexity of 31 (limit 30). Seen 2026-11-29 on a tree whose change doesn't touch the
   file.

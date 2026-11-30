@@ -17,6 +17,7 @@ import (
 	"github.com/rafaelh/nyx/internal/egress"
 	"github.com/rafaelh/nyx/internal/ghauth"
 	"github.com/rafaelh/nyx/internal/input"
+	"github.com/rafaelh/nyx/internal/lookup/batch"
 	"github.com/rafaelh/nyx/internal/recon/engagement"
 	"github.com/rafaelh/nyx/internal/recon/report"
 	"github.com/rafaelh/nyx/internal/recon/run"
@@ -30,7 +31,10 @@ type reconOptions struct {
 }
 
 // configFlagUsage shares config-path guidance between recon and export.
-const configFlagUsage = "Config file (default $XDG_CONFIG_HOME/nyx/config.yaml, else ~/.config/nyx/config.yaml)"
+const configFlagUsage = "Config file " + configDefaultText
+
+// configDefaultText says where the config file is when --config isn't given.
+const configDefaultText = "(default $XDG_CONFIG_HOME/nyx/config.yaml, else ~/.config/nyx/config.yaml)"
 
 // reconEveryday limits root help to common flags; command help includes tuning settings.
 var reconEveryday = []string{"domains-file", "org", "asn", "cidr", "exclude", "exclude-file", "engagement",
@@ -82,6 +86,7 @@ func newReconCommand(inv *invocation) *cobra.Command {
 	f.BoolVar(&o.palette, "palette", false, "Print the colour palette sheet and exit")
 	_ = f.MarkHidden("palette") // only fails for an unknown flag
 	f.StringVar(&o.configPath, "config", "", configFlagUsage)
+	socks5Flag(f)
 	config.RegisterFlags(f)
 	f.BoolP("help", "h", false, "Help for recon")
 	f.SetNormalizeFunc(func(_ *pflag.FlagSet, name string) pflag.NormalizedName {
@@ -115,6 +120,7 @@ func runRecon(ctx context.Context, inv *invocation, cmd *cobra.Command, position
 	inv.noteNoConfig(o.configPath)
 	probs := inv.problems()
 	settings, red := inv.loadSettings(cmd.Flags(), o.configPath, probs)
+	relay := effectiveRelay(cmd.Flags(), settings.Relay, probs)
 	timeout := optionalTimeout(probs, cmd, o.timeout, "--timeout 30m")
 
 	parsed, perr := input.Parse(input.Raw{
@@ -151,7 +157,7 @@ func runRecon(ctx context.Context, inv *invocation, cmd *cobra.Command, position
 	// The interrupt hint is set before gh runs: an interrupt during its wait ends the run as an
 	// interrupted recon does, with nothing yet written.
 	inv.setInterruptHint(interruptedRecon)
-	borrowed := borrowGHToken(ctx, inv, &settings)
+	borrowed := borrowGHToken(ctx, inv, &settings, relay.Set())
 	if ctx.Err() != nil {
 		return context.Cause(ctx)
 	}
@@ -176,7 +182,15 @@ func runRecon(ctx context.Context, inv *invocation, cmd *cobra.Command, position
 
 	em, warnings := newEmitter(inv, red)
 	threat := inv.loadThreat(em, warnings, func(string) bool { return true })
+	// Use a cancellation timer rather than a context deadline, which would make rate-limit
+	// waits fail early. Stop jobs before the deadline to reserve time for output. A relay that
+	// proves unusable cancels the run with its error as the cause.
+	runCtx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
+	session := newRelay(relay, func(err error) { cancel(err) })
+	defer session.Close()
 	eopts := d.Egress.WithSettings(settings, red)
+	eopts.Relay = session
 	if eopts.Now == nil {
 		eopts.Now = d.Clock
 	}
@@ -184,28 +198,25 @@ func runRecon(ctx context.Context, inv *invocation, cmd *cobra.Command, position
 		Engagement: eng, Settings: settings, Procedures: d.Procedures, Egress: egress.New(eopts), Emitter: em,
 		Files: d.Files, Clock: d.Clock,
 		Passive: o.passive, AllowLargeNetblocks: o.allowLarge, Redo: o.redo, NoFsync: d.NoFsync, Abusive: threat.Abusive, Drop: &threat.Drop,
-		KeyFrom: borrowed.keyFrom, StartNotes: borrowed.notes,
+		KeyFrom: borrowed.keyFrom, StartNotes: borrowed.notes, StartWarnings: borrowed.warnings,
+		Relay: relay.String(),
 	})
 
-	// Use a cancellation timer rather than a context deadline, which would make rate-limit
-	// waits fail early. Stop jobs before the deadline to reserve time for output.
-	runCtx, cancel := context.WithCancelCause(ctx)
-	defer cancel(nil)
 	if timeout > 0 {
 		timer := time.AfterFunc(timeout-reserve(timeout)-time.Since(started), func() { cancel(errDeadline) })
 		defer timer.Stop()
 	}
 	res, runErr := runner.Run(runCtx)
-	deadline := errors.Is(runErr, errDeadline)
+	stop := reconStop{deadline: errors.Is(runErr, errDeadline), relay: relay.String(), relayDown: session.Down()}
 
 	// Choose the outcome after Close so state-save failures can be reported before
 	// interpreting signals, run errors or partial results.
 	engOpen = false
 	closeErr := eng.Close()
-	if err := reconFailure(ctx, inv, runErr, closeErr, deadline); err != nil {
+	if err := reconFailure(ctx, inv, runErr, closeErr, stop); err != nil {
 		return err
 	}
-	return reportRecon(inv, o, red, res, warnings, deadline)
+	return reportRecon(inv, o, red, res, warnings, stop)
 }
 
 // ghWaitLine tells the user nyx is waiting for gh, which can stall on a keyring prompt.
@@ -213,8 +224,9 @@ const ghWaitLine = "asking gh for its github.com token…"
 
 // ghBorrow is what asking gh gave a run: the key sources it filled and the console lines about it.
 type ghBorrow struct {
-	keyFrom map[string]string
-	notes   []string
+	keyFrom  map[string]string
+	notes    []string
+	warnings []string
 }
 
 // signedIn reports whether gh's token now sits in the settings.
@@ -222,8 +234,9 @@ func (b ghBorrow) signedIn() bool { return len(b.keyFrom) > 0 }
 
 // borrowGHToken asks gh for its token once when a procedure that can use gh's sign-in is not
 // skipped and its key source has no key. It puts the token into settings.Keys and returns the
-// lines the run starts with. The caller redacts the token and checks for an interrupt.
-func borrowGHToken(ctx context.Context, inv *invocation, settings *config.Settings) ghBorrow {
+// lines the run starts with. The caller redacts the token and checks for an interrupt. While a
+// relay is set it doesn't run gh, whose own traffic can't go through the relay, and warns instead.
+func borrowGHToken(ctx context.Context, inv *invocation, settings *config.Settings, relaySet bool) ghBorrow {
 	var sources []string
 	for _, p := range inv.d.Procedures {
 		g, ok := p.(run.GHSignIn)
@@ -237,6 +250,13 @@ func borrowGHToken(ctx context.Context, inv *invocation, settings *config.Settin
 	}
 	if len(sources) == 0 {
 		return ghBorrow{}
+	}
+	if relaySet {
+		var b ghBorrow
+		for _, src := range sources {
+			b.warnings = append(b.warnings, src+": the gh sign-in isn't used because a SOCKS5 relay is set; set keys."+src+" to use a key")
+		}
+		return b
 	}
 	inv.writeGHWaitLine()
 	res := inv.d.GHToken(ctx, inv.d.Env)
@@ -320,29 +340,35 @@ func prepareEngagement(eng *engagement.Engagement, parsed input.Parsed, name str
 }
 
 // reconFailure resolves errors before summary output: fatal run errors/signals, state-save
-// failure, then a signal during deadline cleanup. Netblock limits become usage errors. Nil
-// means the summary can be written.
-func reconFailure(ctx context.Context, inv *invocation, runErr, closeErr error, deadline bool) error {
+// failure, then a signal during deadline cleanup. Netblock limits become usage errors. A relay
+// that rejected the credentials is AUTH_FAILED with no summary, while one that is unusable stops
+// the run like the deadline does, so the summary is written. Nil means the summary can be
+// written.
+func reconFailure(ctx context.Context, inv *invocation, runErr, closeErr error, stop reconStop) error {
+	stopped := stop.deadline || stop.relayDown != nil
 	switch {
-	case runErr != nil && !deadline:
+	case runErr != nil && !stopped:
 		if nl, ok := errors.AsType[*run.NetblockLimitError](runErr); ok {
 			return &clierr.Error{Code: clierr.InvalidInput, Message: nl.Error(), Hint: invocationHint(inv.args, "--allow-large-netblocks")} // approves the netblocks without repeating a procedure
 		}
 		return runErr
 	case closeErr != nil:
 		return closeErr
-	case deadline && ctx.Err() != nil:
+	case stop.relayDown != nil && errors.Is(stop.relayDown, egress.ErrRelayAuth):
+		e, _ := batch.RelayFailure(stop.relayDown)
+		return e
+	case stopped && ctx.Err() != nil:
 		return context.Cause(ctx) // interruption during deadline cleanup must leave stdout empty
 	}
 	return nil
 }
 
 // reportRecon writes the summary as text or a JSON envelope, then returns any
-// deadline/job-failure partial error.
-func reportRecon(inv *invocation, o *reconOptions, red *config.Redactor, res run.Result, warnings *report.Warnings, deadline bool) error {
+// deadline, relay or job-failure partial error.
+func reportRecon(inv *invocation, o *reconOptions, red *config.Redactor, res run.Result, warnings *report.Warnings, stop reconStop) error {
 	d := inv.d
-	env := report.Envelope{Data: res.Summary, Meta: report.Meta{Count: 1, DeadlineExceeded: deadline,
-		JobsCompleted: res.Completed, JobsCancelled: sumCounts(res.Cancelled)}}
+	env := report.Envelope{Data: res.Summary, Meta: report.Meta{Count: 1, DeadlineExceeded: stop.deadline,
+		JobsCompleted: res.Completed, JobsCancelled: sumCounts(res.Cancelled), Relay: textOrNil(stop.relay)}}
 	if warnings != nil {
 		env.Meta.Warnings = warnings.List()
 	}
@@ -354,7 +380,7 @@ func reportRecon(inv *invocation, o *reconOptions, red *config.Redactor, res run
 	} else {
 		report.WriteSummary(d.Stdout, inv.st.out, env)
 	}
-	if e := partialError(inv.args, o.timeout, deadline, res); e != nil {
+	if e := partialError(inv.args, o.timeout, stop, res); e != nil {
 		return e
 	}
 	return nil

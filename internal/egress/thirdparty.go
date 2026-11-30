@@ -92,7 +92,8 @@ func matchSource(pattern, host string) bool {
 	return true
 }
 
-func (t *thirdParty) Do(ctx context.Context, r ThirdPartyRequest) (ThirdPartyResponse, error) {
+func (t *thirdParty) Do(ctx context.Context, r ThirdPartyRequest) (res ThirdPartyResponse, err error) {
+	defer func() { noteRelay(ctx, err) }()
 	e := t.e
 	u, pattern, err := t.sourceURL(r)
 	if err != nil {
@@ -101,6 +102,9 @@ func (t *thirdParty) Do(ctx context.Context, r ThirdPartyRequest) (ThirdPartyRes
 	key, err := e.attachKey(&r, u)
 	if err != nil {
 		return ThirdPartyResponse{}, err
+	}
+	if err := e.relayLatched(socksDest{}); err != nil {
+		return ThirdPartyResponse{}, t.scrub(err)
 	}
 	if err := wait(ctx, e.sourceLimiter(pattern)); err != nil {
 		return ThirdPartyResponse{}, err
@@ -240,16 +244,23 @@ func (t *thirdParty) newRequest(ctx context.Context, r ThirdPartyRequest, u *url
 }
 
 // scrub removes key values from an error, including the URL net/http embeds. It keeps whether
-// the request timed out or was cancelled, which callers classify, but not the original chain,
-// whose messages could still hold a key.
+// the request timed out or was cancelled, and the relay's failure (a *RelayError) when it was
+// one, which callers classify, but not the original chain, whose messages could still hold a key.
 func (t *thirdParty) scrub(err error) error {
 	s := &scrubbedError{msg: t.e.opts.Redactor.Redact(err.Error())}
 	var to interface{ Timeout() bool }
 	switch {
 	case errors.Is(err, context.DeadlineExceeded):
-		s.cause, s.timeout = context.DeadlineExceeded, true
+		s.causes, s.timeout = append(s.causes, context.DeadlineExceeded), true
 	case errors.Is(err, context.Canceled):
-		s.cause = context.Canceled
+		s.causes = append(s.causes, context.Canceled)
+	}
+	if re := relayFault(err); re != nil {
+		// A copy that says the same words, redacted: the relay's own error needs no scrubbing
+		// but shares the redactor with every other message.
+		cp := *re
+		cp.msg = t.e.opts.Redactor.Redact(re.Error())
+		s.causes = append(s.causes, &cp)
 	}
 	s.timeout = s.timeout || errors.As(err, &to) && to.Timeout()
 	return s
@@ -258,10 +269,10 @@ func (t *thirdParty) scrub(err error) error {
 // scrubbedError is a third-party request's error with key values removed from its message.
 type scrubbedError struct {
 	msg     string
-	cause   error // context.DeadlineExceeded, context.Canceled or nil
+	causes  []error // context.DeadlineExceeded, context.Canceled and the relay's *RelayError
 	timeout bool
 }
 
-func (e *scrubbedError) Error() string { return e.msg }
-func (e *scrubbedError) Unwrap() error { return e.cause }
-func (e *scrubbedError) Timeout() bool { return e.timeout }
+func (e *scrubbedError) Error() string   { return e.msg }
+func (e *scrubbedError) Unwrap() []error { return e.causes }
+func (e *scrubbedError) Timeout() bool   { return e.timeout }

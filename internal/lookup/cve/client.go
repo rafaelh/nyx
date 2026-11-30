@@ -55,6 +55,9 @@ type Client struct {
 	win     *window
 	backoff time.Duration // initial retry delay, doubled on each retry
 	stop    atomic.Bool   // set by the first refused key
+	// relay is the failure every ID gets once the SOCKS5 relay has proved unusable; the first
+	// one wins, and nothing more is sent.
+	relay atomic.Pointer[clierr.Error]
 }
 
 // NewClient selects NVD pacing from keyed status.
@@ -79,8 +82,8 @@ func (f *Failure) Error() string { return f.Err.Message }
 // external cancellation returns the context error directly.
 func (c *Client) Get(ctx context.Context, id string) (Record, error) {
 	for attempt := 1; ; attempt++ {
-		if c.stop.Load() {
-			return Record{}, c.refused()
+		if err := c.halted(); err != nil {
+			return Record{}, err
 		}
 		// After expiry, report timeout rather than an unavailable window slot.
 		if deadline, has := ctx.Deadline(); ctx.Err() != nil || has && !time.Now().Before(deadline) {
@@ -96,8 +99,8 @@ func (c *Client) Get(ctx context.Context, id string) (Record, error) {
 		if err := sleep(ctx, wait); err != nil {
 			return Record{}, ended(ctx)
 		}
-		if c.stop.Load() {
-			return Record{}, c.refused()
+		if err := c.halted(); err != nil {
+			return Record{}, err
 		}
 		a := c.attempt(ctx, id)
 		at := fmt.Sprintf("nvd %s attempt %d", id, attempt)
@@ -156,6 +159,10 @@ func (c *Client) attempt(ctx context.Context, id string) attempted {
 	if err != nil {
 		if ctx.Err() != nil {
 			return attempted{ended: true}
+		}
+		if e, ok := batch.RelayFailure(err); ok { // not retried: the relay is down for every ID
+			c.relay.CompareAndSwap(nil, e)
+			return attempted{status: "relay: " + err.Error(), fail: c.relay.Load()}
 		}
 		return attempted{status: "network error: " + err.Error(), retry: true,
 			fail: &clierr.Error{Code: clierr.NetworkError, Message: "cannot reach the NVD: " + err.Error(), Hint: hintRetryLater, Transient: true}}
@@ -233,6 +240,18 @@ func decode(resp egress.ThirdPartyResponse) (Record, *clierr.Error) {
 		return Record{}, &clierr.Error{Code: clierr.NotFound, Message: "not in the NVD", Hint: hintNotFound}
 	}
 	return FromNVD(&body.Vulnerabilities[0].CVE), nil
+}
+
+// halted is the failure every ID gets once the batch has stopped, because the relay proved
+// unusable or the NVD refused the key; nil while requests may be sent.
+func (c *Client) halted() error {
+	if f := c.relay.Load(); f != nil {
+		return &Failure{Err: f}
+	}
+	if c.stop.Load() {
+		return c.refused()
+	}
+	return nil
 }
 
 // refused shares the key-rejection failure across the refused request and unsent IDs.

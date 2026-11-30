@@ -14,6 +14,27 @@
   when nyx runs it, reads its own environment variables, such as `GH_TOKEN`, `GITHUB_TOKEN` and
   `GH_CONFIG_DIR`.
 - **Precedence:** flags override the file.
+- **SOCKS5 relay.** `egress.socks5` is a SOCKS5 relay given as `host:port`: an IP address (an IPv6
+  address in brackets) or `localhost`, which means `127.0.0.1` with no name lookup, and a port from 1
+  to 65535. A hostname, a `scheme://` prefix such as `socks5://` (drop it) and anything else that is
+  not `host:port` are rejected as `INVALID_INPUT` by `nyx recon`, `nyx recon export`, `nyx cve` and
+  `nyx ip`. An empty value is no relay. While a relay is set,
+  every connection nyx makes goes to it and nothing else leaves the machine (see
+  [SOCKS5 relay](passive-boundary.md#socks5-relay)). `nyx recon`, `nyx ip` and `nyx cve` take
+  `--socks5 host:port`, which overrides the file's relay for that run. If the relay wants a username
+  and password, set `egress.socks5_username` and `egress.socks5_password`, in the file only: there
+  are no flags for them. Set both, each from 1 to 255 bytes. One alone, an empty one or a longer one
+  is rejected, and credentials with no `egress.socks5` are checked and then ignored. nyx sends them
+  only to the relay the file names, so a `--socks5` relay at a different address gets none, and they
+  never appear in any output. The password is redacted like a key, and the username is not, as it is
+  written only to the relay's connection.
+- **The relay in `nyx ip` and the threat update.** `nyx ip` reads the relay from the config file, and so
+  does the threat-data update (`nyx setup --update-threat-data`). They read no other setting from the
+  file. `nyx ip` takes `--config <file>` like `nyx recon`, and the update honours `--config` only for
+  where it reads the relay from (the threat-data directory stays where it is). With no config file at the default path they run as they
+  did before. They stop before sending anything when a file named by `--config` does not exist, when
+  the file cannot be read or parsed, or when its `egress.socks5` or credentials are invalid. Other
+  invalid settings in the file, and unknown keys, do not stop them.
 - **API keys:** set only as `keys.<source>` in the file. There are no key flags, so keys never
   appear in shell history or process lists. Keys are redacted from all output and files.
 - **The NVD key:** `nyx cve` reads its key from `keys.nvd` in the file.
@@ -33,7 +54,8 @@
   whole list in one page, so its cap is not reached. `certspotter` takes an
   optional key: it runs without one, and sends `keys.certspotter` when it is set. `keys.github` is a
   GitHub personal access token for the `github` procedure (see [GitHub code search](sources.md#github-code-search)).
-  When `keys.github` is empty, the `github` procedure uses the token of the gh CLI's sign-in to github.com instead.
+  When `keys.github` is empty, the `github` procedure uses the token of the gh CLI's sign-in to github.com instead,
+  unless a SOCKS5 relay is set, when nyx does not run gh and the procedure is not configured.
   It reads
   up to `github.max_results` results per root (`--github-max-results`, default 500, from
   1 to 1000; changing it repeats the procedure's jobs). A 401, or a 403 or 429 whose rate limit does not
@@ -154,12 +176,14 @@ the bottom of the screen lists the keys each tab offers.
   reports for it; one that parses but holds an invalid value opens with that value marked, and saving
   is blocked until it is fixed or cleared.
 - **Updating the threat data without the editor.** `nyx setup --update-threat-data` updates the five
-  lists and exits. It never opens the editor, needs no terminal on stdin or stdout, and reads no
-  config file, so it runs with no config file and with an invalid one; `--config` is accepted and
-  ignored, and an argument exits 2. It sends at most one request per list to `www.spamhaus.org` and
-  `ipapi.is`, and nothing to a target, and prints each list's old and new date, its entry count and
-  what was added and removed, which `--quiet` does not suppress. It writes the downloaded copy, and
-  nothing else, to the `threat-data` directory beside the default config file, in
+  lists and exits. It never opens the editor and needs no terminal on stdin or stdout. It reads the
+  config file only for the SOCKS5 relay (see [Configuration](#configuration)), so it runs with no
+  config file and with a file whose other settings are invalid; `--config` names the file it reads
+  the relay from, and not the directory it writes to, and an argument exits 2. It sends at most one
+  request per list to `www.spamhaus.org` and `ipapi.is`, and nothing to a target, and prints each list's old and new date, its entry count and
+  what was added and removed, which `--quiet` does not suppress. With a relay set, it also prints
+  `note: sent through the SOCKS5 relay <relay>` on stderr, unless `--quiet` or `--json` is given.
+  It writes the downloaded copy, and nothing else, to the `threat-data` directory beside the default config file, in
   `$XDG_CONFIG_HOME/nyx/` or else `~/.config/nyx/`, whatever `--config` is given: `spamhaus.jsonl`
   and `ipapi.json` with, for each source, a `.state.json` file (when it last answered) and a `.lock`
   file. Deleting the directory restores the built-in data. With neither `XDG_CONFIG_HOME` nor `HOME`
@@ -167,6 +191,11 @@ the bottom of the screen lists the keys each tab offers.
   was skipped (it sends a source nothing within an hour of its last answer), 7 when one source
   failed, 1 when both failed, and 130, 143 or 129 on a signal; with `--json` it writes one envelope
   on exit 0 or 7. The details are on [Abusive networks](abusive-networks.md#updating-the-threat-data).
+- **The relay.** Setup does not show or edit `egress.socks5` or its credentials: edit them in the file.
+  It opens a file whose relay value is invalid, and that value does not block saving. A key test, and
+  the Threat data tab's update, use the relay as saved in the file. While the saved value is invalid
+  they send nothing and say that the relay value is invalid. With a relay set, setup does not check
+  or test gh's sign-in on a blank `github` row, and says why.
 - **What it ignores.** The environment: what setup shows and saves is what nyx reads, as no setting
   or key comes from anywhere else, apart from gh's sign-in, which the Keys tab shows.
 - **Exit codes.** For the editor, 0 after a save, a discard or no change. It exits 2, before drawing anything, when

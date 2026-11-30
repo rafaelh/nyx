@@ -250,6 +250,9 @@ type invocation struct {
 	hintNoConfig string
 	// staleHints collects human update notices. JSON reports them as warnings instead.
 	staleHints []string
+	// lookupRelay is the SOCKS5 relay session of nyx ip, nyx cve or the threat-data update, nil
+	// without one; writeHints names it and the lookup envelopes carry it as meta.relay.
+	lookupRelay *egress.Relay
 
 	mu            sync.Mutex
 	interruptHint string // command-specific interruption handler
@@ -354,11 +357,13 @@ func (inv *invocation) noteNoConfig(configPath string) {
 	}
 }
 
-// writeHints prints config and stale-data hints after command execution and before errors.
+// writeHints prints config and stale-data hints, and the note of a lookup that went through a
+// relay, after command execution and before errors.
 // Usage errors, --json and --quiet suppress these lines. They are not events; JSON receives
 // stale notices as warnings instead.
 func (inv *invocation) writeHints(e *clierr.Error) {
-	if (inv.hintNoConfig == "" && len(inv.staleHints) == 0) || inv.sh.json || inv.sh.quiet {
+	note := inv.relayNote()
+	if (inv.hintNoConfig == "" && len(inv.staleHints) == 0 && note == "") || inv.sh.json || inv.sh.quiet {
 		return
 	}
 	if e != nil && e.Code == clierr.InvalidInput {
@@ -370,6 +375,7 @@ func (inv *invocation) writeHints(e *clierr.Error) {
 	for _, h := range inv.staleHints {
 		_, _ = io.WriteString(inv.d.Stderr, "hint: "+h+"\n")
 	}
+	_, _ = io.WriteString(inv.d.Stderr, note)
 }
 
 // execute builds and runs the command tree, recovering main-goroutine panics as unexpected

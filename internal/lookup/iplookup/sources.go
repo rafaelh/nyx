@@ -23,6 +23,7 @@ import (
 	"github.com/rafaelh/nyx/internal/knowledge/dnsname"
 	"github.com/rafaelh/nyx/internal/knowledge/provider"
 	"github.com/rafaelh/nyx/internal/knowledge/weburl"
+	"github.com/rafaelh/nyx/internal/lookup/batch"
 	"github.com/rafaelh/nyx/internal/threatdata/abusive"
 	"github.com/rafaelh/nyx/internal/threatdata/spamhaus"
 )
@@ -214,9 +215,12 @@ func timedOut(ctx context.Context, err error) bool {
 
 // transientFailure maps context deadline to TIMEOUT, otherwise the supplied retryable code.
 func transientFailure(ctx context.Context, src Source, err error, code clierr.Code) Failure {
+	rf, relay := batch.RelayFailure(err)
 	switch {
 	case errors.Is(ctx.Err(), context.DeadlineExceeded):
 		return Failure{Source: src, Code: clierr.Timeout, Message: "no answer before the deadline", Transient: true}
+	case relay:
+		return relayFailure(src, rf)
 	case timedOut(ctx, err):
 		return Failure{Source: src, Code: clierr.Timeout, Message: "timed out: " + err.Error(), Transient: true}
 	}
@@ -233,7 +237,10 @@ func (s *state) httpFailure(ctx context.Context, src Source, err error) Failure 
 	var latched *latchedError
 	var limited *ipsource.RateLimitedError
 	var transport *transportError
+	rf, relay := batch.RelayFailure(err)
 	switch {
+	case relay && ctx.Err() == nil:
+		return relayFailure(src, rf)
 	case errors.As(err, &latched):
 		return Failure{Source: src, Code: clierr.RateLimited, Message: latchedMessage, Transient: true}
 	case errors.As(err, &limited):
@@ -711,7 +718,7 @@ func (s *state) publicSources(ctx context.Context, rec *Record, addr netip.Addr,
 func (s *state) nonPublicSources(ctx context.Context, rec *Record, addr netip.Addr, runs *sourceRuns) {
 	rec.PTR, rec.InternetDBPorts, rec.InternetDBHostnames = []string{}, []int{}, []string{}
 	rec.InternetDBTags, rec.InternetDBCPEs, rec.InternetDBVulns, rec.ReverseIP = []string{}, []string{}, []string{}, []string{}
-	if s.cfg.Fields.Active() && s.cfg.Fields.Needs(SourcePTR) {
+	if s.cfg.Fields.Active() && s.cfg.Fields.Needs(SourcePTR) && s.cfg.Local != nil { // none under a relay
 		runs.set(SourcePTR, s.localPTR(ctx, rec, addr))
 	}
 }

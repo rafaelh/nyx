@@ -237,6 +237,23 @@ func (h *harness) setKey(source, val string) {
 	h.set("keys."+source, val)
 }
 
+// relay sets egress.socks5 in the default config file to addr, with the username and password
+// when userPass gives them (a lone username sets only that). "" removes all three.
+func (h *harness) relay(addr string, userPass ...string) {
+	h.t.Helper()
+	if addr == "" {
+		h.set("egress", nil)
+		return
+	}
+	h.set("egress.socks5", addr)
+	if len(userPass) > 0 {
+		h.set("egress.socks5_username", userPass[0])
+	}
+	if len(userPass) > 1 {
+		h.set("egress.socks5_password", userPass[1])
+	}
+}
+
 // configFile is the default config file of the runs that follow.
 func (h *harness) configFile() string {
 	return filepath.Join(h.env["XDG_CONFIG_HOME"], "nyx", "config.yaml")

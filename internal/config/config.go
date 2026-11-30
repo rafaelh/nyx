@@ -182,6 +182,8 @@ type Settings struct {
 	EOLWarnDays int
 	NSReverse   NSReverse
 	InNetblock  InNetblock
+	// Relay is egress.socks5 with its credentials; the zero value means no relay.
+	Relay Relay
 }
 
 // Key returns the configured API key for a source, matched case-insensitively. ok is false when
@@ -229,7 +231,8 @@ func Defaults() Settings {
 }
 
 // KeyValues supplies original and trimmed key variants for redaction, covering callers that
-// trim before sending.
+// trim before sending, and the relay's password. The relay's username is not one: it is written
+// only to the relay's socket, and masking a short common name would mask ordinary words.
 func (s Settings) KeyValues() []string {
 	var out []string
 	for _, n := range slices.Sorted(maps.Keys(s.Keys)) {
@@ -238,6 +241,9 @@ func (s Settings) KeyValues() []string {
 		if t := strings.TrimSpace(v); t != v {
 			out = append(out, t)
 		}
+	}
+	if p := s.Relay.Password.Reveal(); p != "" {
+		out = append(out, p)
 	}
 	return out
 }
@@ -492,6 +498,13 @@ type rawSettings struct {
 		MaxLookups         string `mapstructure:"max_lookups"`
 		MaxNamesPerAddress string `mapstructure:"max_names_per_address"`
 	} `mapstructure:"in_netblock"`
+	// Egress holds the relay's settings. They have no defaults, so that viper's IsSet tells a
+	// setting the file holds, even an empty one, from one it doesn't.
+	Egress struct {
+		Socks5         string `mapstructure:"socks5"`
+		Socks5Username string `mapstructure:"socks5_username"`
+		Socks5Password string `mapstructure:"socks5_password"`
+	} `mapstructure:"egress"`
 	// KeyTests stores setup's last key-test results. Other commands accept any contents;
 	// setup ignores unreadable entries.
 	KeyTests any `mapstructure:"key_tests"`
@@ -550,6 +563,7 @@ func check(data []byte, haveFile bool, path string, fs *pflag.FlagSet, env Env, 
 	c.numbers(raw, &s)
 	c.choices(raw, &s, fs)
 	c.files(raw, &s, env.home())
+	s.Relay = readRelaySettings(v).check(&probs)
 	return s, probs.Err()
 }
 
@@ -585,19 +599,26 @@ func setDefaults(v *viper.Viper, d Settings) {
 // is allowed; an explicit file is required. Read errors add a "config" problem and clear
 // haveFile.
 func readConfigFile(configPath string, env Env, probs *clierr.Problems) (path string, data []byte, haveFile bool) {
-	path, explicit := configPath, configPath != ""
-	if !explicit {
+	path = configPath
+	if configPath == "" {
 		path = DefaultConfigPath(env)
 	}
+	data, haveFile = readConfigAt(path, configPath != "", probs)
+	return path, data, haveFile
+}
+
+// readConfigAt reads the file at path. A file that is missing is not read unless explicit says
+// the user named it; a read error adds a "config" problem.
+func readConfigAt(path string, explicit bool, probs *clierr.Problems) (data []byte, haveFile bool) {
 	if _, err := os.Stat(path); explicit || (path != "" && err == nil) {
 		data, err := os.ReadFile(path)
 		if err != nil {
 			probs.Add("config", path, FileReadMessage(path, err), "")
-			return path, nil, false
+			return nil, false
 		}
-		return path, data, true
+		return data, true
 	}
-	return path, nil, false
+	return nil, false
 }
 
 // FileReadMessage shares config read/parse error wording between Load and Check.

@@ -126,6 +126,9 @@ func writeSummaryBlocks(o summaryWriter, env Envelope) {
 	for _, n := range s.Notes {
 		o.text(n)
 	}
+	if env.Meta.Relay != nil {
+		o.text("Sent through the SOCKS5 relay " + *env.Meta.Relay)
+	}
 	if env.Meta.DeadlineExceeded {
 		o.text(fmt.Sprintf("Stopped by the deadline: %d jobs completed, %d cancelled", env.Meta.JobsCompleted, env.Meta.JobsCancelled))
 	}

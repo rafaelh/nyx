@@ -3,7 +3,9 @@ package cve
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
+	"net/netip"
 	"os"
 	"strings"
 	"sync"
@@ -302,6 +304,38 @@ func TestClient_RefusedKeyStopsTheBatch(t *testing.T) {
 }
 
 func second(_ Record, err error) error { return err }
+
+// A relay that is unusable stops the batch: the first ID fails with the relay's message, without a
+// retry, and an ID not yet sent fails with the same error and no request. One that rejected the
+// credentials is an AUTH_FAILED that is not transient. A failure of one connection to the relay
+// is only that ID's, and is retried as any network failure is.
+func TestClient_AnUnusableRelayStopsTheBatch(t *testing.T) {
+	t.Parallel()
+	relay := netip.MustParseAddrPort("127.0.0.1:1080")
+	ctx := withTimeout(t, time.Minute)
+	for _, c := range []struct {
+		name      string
+		kind      error
+		code      clierr.Code
+		transient bool
+	}{
+		{"unusable", egress.ErrRelayUnusable, clierr.NetworkError, true},
+		{"rejected credentials", egress.ErrRelayAuth, clierr.AuthFailed, false},
+	} {
+		down := &egress.RelayError{Relay: relay, Kind: c.kind}
+		cl, f := newTestClient(false, answer{err: fmt.Errorf("Get %q: %w", "https://"+Host+"/x", down)})
+		first, next := failure(t, second(cl.Get(ctx, "CVE-2021-44228"))), failure(t, second(cl.Get(ctx, "CVE-2021-45046")))
+		if f.calls() != 1 || first.Err.Code != c.code || first.Err.Transient != c.transient || next.Err.Message != down.Error() ||
+			first.Err.Message != down.Error() || next.Err.Code != c.code {
+			t.Errorf("%s: after %d requests: %+v then %+v", c.name, f.calls(), first.Err, next.Err)
+		}
+	}
+	one := &egress.RelayError{Relay: relay, Kind: egress.ErrRelayFailed, HasReply: true, Reply: 1}
+	cl, f := newTestClient(false, answer{err: one}, found(t, "rejected.json"))
+	if _, err := cl.Get(ctx, "CVE-2021-44228"); err != nil || f.calls() != 2 {
+		t.Errorf("after a failed connection: %v after %d requests, want the retry to succeed", err, f.calls())
+	}
+}
 
 // --debug gets one line per attempt, naming the ID, the status, the attempt and the wait.
 func TestClient_DebugLines(t *testing.T) {

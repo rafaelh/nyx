@@ -120,7 +120,8 @@ type TargetTLS interface {
 
 type targetTLS struct{ e *Egress }
 
-func (t *targetTLS) Handshake(ctx context.Context, addr netip.Addr, port int, serverName string) (TLSResult, error) {
+func (t *targetTLS) Handshake(ctx context.Context, addr netip.Addr, port int, serverName string) (res TLSResult, err error) {
+	defer func() { noteRelay(ctx, err) }()
 	p := t.e.policy()
 	if r, ok := p.targetRefusal(); ok {
 		return r, nil
@@ -131,6 +132,9 @@ func (t *targetTLS) Handshake(ctx context.Context, addr netip.Addr, port int, se
 	addr = addr.Unmap()
 	if r, refused := p.portIneligible(addr); refused {
 		return r, nil
+	}
+	if err := t.e.relayLatched(targetDest(addr, port)); err != nil {
+		return nil, err
 	}
 	if err := wait(ctx, t.e.hostLimiter(addr)); err != nil {
 		return nil, err
@@ -144,10 +148,9 @@ func (t *targetTLS) Handshake(ctx context.Context, addr netip.Addr, port int, se
 func (e *Egress) handshake(ctx context.Context, addr netip.Addr, port int, serverName string) (TLSResult, error) {
 	hctx, cancel := context.WithTimeout(ctx, e.opts.HTTPTimeout)
 	defer cancel()
-	d := net.Dialer{Timeout: e.opts.ConnectTimeout}
-	raw, err := d.DialContext(hctx, "tcp", e.dialAddr(addr, port))
+	raw, err := e.dialTCP(hctx, targetDest(addr, port))
 	if err != nil {
-		return handshakeFailure(ctx, hctx, localRoute(err, addr, udpRoute), classify)
+		return handshakeFailure(ctx, hctx, err, classify)
 	}
 	conn := tls.Client(raw, targetTLSConfig(serverName))
 	defer conn.Close()
@@ -172,6 +175,12 @@ func (e *Egress) handshake(ctx context.Context, addr netip.Addr, port int, serve
 // handshakeFailure distinguishes cancellation/local errors, request timeout and other
 // classified handshake results, following requestFailure's rules.
 func handshakeFailure(parent, ctx context.Context, err error, reason func(error) string) (TLSResult, error) {
+	if o, ok := relayOutcome(err); ok {
+		return NoService{o.noServiceReason()}, nil
+	}
+	if f := relayFault(err); f != nil {
+		return nil, f
+	}
 	switch perr := parent.Err(); {
 	case perr != nil && !errors.Is(perr, context.DeadlineExceeded):
 		return nil, perr

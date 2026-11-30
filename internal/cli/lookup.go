@@ -135,18 +135,20 @@ type lookupEnvelope[T any] struct {
 }
 
 // lookupMeta always includes every envelope key. Empty errors/warnings are lists; absent hints
-// are null. CVE uses the hint to explain how to include omitted lists.
+// are null. CVE uses the hint to explain how to include omitted lists. Relay is the SOCKS5 relay
+// the call sent through, as host:port without credentials, and null without one.
 type lookupMeta struct {
 	Count    int         `json:"count"`
 	Errors   []errorLine `json:"errors"`
 	Warnings []string    `json:"warnings"`
 	Hint     *string     `json:"hint"`
+	Relay    *string     `json:"relay"`
 }
 
 // writeEnvelope emits lookup data, per-input errors, warnings and an optional hint.
 func writeEnvelope[T any](inv *invocation, data []T, metaErrs []*clierr.Error, warnings *report.Warnings, hint string, red *config.Redactor) error {
 	env := lookupEnvelope[T]{Data: data,
-		Meta: lookupMeta{Count: len(data), Errors: make([]errorLine, len(metaErrs)), Warnings: warnings.List()}}
+		Meta: lookupMeta{Count: len(data), Errors: make([]errorLine, len(metaErrs)), Warnings: warnings.List(), Relay: textOrNil(inv.lookupRelay.String())}}
 	if hint != "" {
 		env.Meta.Hint = &hint
 	}

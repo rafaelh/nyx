@@ -147,6 +147,9 @@ func notFound(name string, nxdomain, active bool) *clierr.Error {
 
 // resolverFailure classifies unanswered DNS queries, including deadline timeouts.
 func resolverFailure(ctx context.Context, name string, err error) *clierr.Error {
+	if e, ok := batch.RelayFailure(err); ok && ctx.Err() == nil {
+		return e // not the deadline's: a relay that timed out is the relay's failure
+	}
 	if timedOut(ctx, err) {
 		return &clierr.Error{Code: clierr.Timeout, Message: fmt.Sprintf("resolving %s timed out", name), Hint: "raise --timeout, or retry", Transient: true}
 	}
@@ -260,7 +263,7 @@ func (s *state) contact(ctx context.Context, a Address, rec *Record, in contactI
 	}
 	ports := probePorts(extra)
 	probe := egress.NewProbe(s.cfg.ProbeOptions, egress.ProbePolicy(addr, a.Hostnames, ports))
-	out := runProbe(ctx, probe, probeJob{Addr: addr, Hostnames: a.Hostnames, Ports: ports, TLS: f.NeedsTLS(), Web: f.NeedsWeb()})
+	out := runProbe(ctx, probe, probeJob{Addr: addr, Hostnames: a.Hostnames, Ports: ports, TLS: f.NeedsTLS(), Web: f.NeedsWeb(), Warn: s.warnOnce})
 	rec.Ports = nonNil(out.Ports)
 	rec.TLS = nonNil(out.TLS)
 	rec.Web = nonNil(out.Web)

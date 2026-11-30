@@ -155,12 +155,10 @@ const minRedacted = 4
 
 // fileError combines loader and skip-validation problems for an uneditable file.
 func (s *Store) fileError(probs clierr.Problems, doc *Doc, settings config.Settings) *setup.FileError {
-	var secrets []string
-	for _, v := range settings.Keys {
-		secrets = append(secrets, v.Reveal())
-	}
+	secrets := settings.KeyValues()
 	if doc != nil {
 		secrets = append(secrets, scalarsUnder(doc, "keys")...)
+		secrets = append(secrets, relayCredentials(doc)...)
 	}
 	secrets = slices.DeleteFunc(secrets, func(v string) bool { return len(v) < minRedacted })
 	red := config.NewRedactor(secrets...)
@@ -178,6 +176,23 @@ func (s *Store) fileError(probs clierr.Problems, doc *Doc, settings config.Setti
 		}
 	}
 	return fe
+}
+
+// relayCredentials are the scalar values of the relay's username and password, in every block
+// the file spells egress with. Setup shows neither, and a file error must not either.
+func relayCredentials(d *Doc) []string {
+	var out []string
+	for _, i := range find(d.root, "egress") {
+		block := d.root.Content[i+1]
+		for _, name := range []string{"socks5_username", "socks5_password"} {
+			for _, j := range find(block, name) {
+				if v := block.Content[j+1]; v.Kind == yaml.ScalarNode {
+					out = append(out, v.Value)
+				}
+			}
+		}
+	}
+	return out
 }
 
 // scalarsUnder searches case-insensitive document blocks for scalar values.

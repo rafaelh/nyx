@@ -365,6 +365,30 @@ func TestStore_AFileErrorNeverHoldsAKey(t *testing.T) {
 	}
 }
 
+// The relay's username and password, which setup neither shows nor edits, are never in the message
+// about a file that can't be opened, even when another setting's message quotes the value.
+func TestStore_AFileErrorNeverHoldsTheRelayCredentials(t *testing.T) {
+	t.Parallel()
+	const user, pass = "relay-user-7Qx", "Pw-9f3kLq2Zx-relay"
+	for name, body := range map[string]string{
+		"a quoted value": "nope: 1\nconcurrency: " + pass + "\nrate:\n  dns: " + user + "\negress:\n  socks5: 127.0.0.1:1080\n" +
+			"  socks5_username: " + user + "\n  socks5_password: " + pass + "\n",
+		"another spelling": "nope: 1\nconcurrency: " + pass + "\nEgress:\n  SOCKS5_Password: " + pass + "\n  Socks5_Username: " + user + "\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			w := newWorld(t, &body)
+			text := strings.Join(w.openErr().Problems, "\n")
+			if !strings.Contains(text, "concurrency") {
+				t.Fatalf("the problems do not quote the setting that would echo a value: %s", text)
+			}
+			if strings.Contains(text, pass) || strings.Contains(text, user) {
+				t.Errorf("a relay credential is in the problems: %s", text)
+			}
+		})
+	}
+}
+
 func TestStore_CaseVariantsShowAsTheSettingAndTwoVariantsAreInvalid(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t, new("Concurrency: 5\nKeys:\n  Shodan: abc\nRate:\n  PER_HOST: 3\n"))

@@ -26,19 +26,38 @@ func sumCounts(counts []report.ProcedureCount) int {
 	return n
 }
 
+// reconStop says why a run stopped before it did all its work, other than a signal.
+type reconStop struct {
+	deadline bool
+	// relayDown is the error that made the SOCKS5 relay unusable, or nil.
+	relayDown error
+	// relay is the relay the run used, as host:port, or "" without one.
+	relay string
+}
+
 // partialError reports deadline-limited or failed work after results are written, or nil for a
 // complete run. Its retry hint preserves the original invocation without --redo. If a deadline
 // allowed no successes, the hint asks for a longer timeout and the error is non-transient.
-// Failures caused solely by rejected keys are also non-transient.
-func partialError(args []string, timeout string, deadline bool, res run.Result) *clierr.Error {
+// Failures caused solely by rejected keys are also non-transient. An unusable relay stops the run
+// with the work kept, and jobs left for a relay without IPv6 make the run partial too.
+func partialError(args []string, timeout string, stop reconStop, res run.Result) *clierr.Error {
 	failed := sumCounts(res.Summary.FailedJobs)
-	if !deadline && failed == 0 {
+	e := &clierr.Error{Code: clierr.Partial, Hint: invocationHint(args)}
+	if stop.relayDown != nil {
+		e.Message = stop.relayDown.Error() + "; the remaining work is kept for the next run"
+		e.Transient = true
+		return e
+	}
+	if !stop.deadline && failed == 0 && res.RelayPending == 0 {
 		return nil
 	}
-	e := &clierr.Error{Code: clierr.Partial, Hint: invocationHint(args)}
-	if !deadline {
-		e.Message = fmt.Sprintf("%d jobs failed: %s", failed, procedureCounts(res.Summary.FailedJobs))
-		e.Transient = failed > res.KeyRejected
+	if !stop.deadline {
+		if failed > 0 {
+			e.Message = fmt.Sprintf("%d jobs failed: %s", failed, procedureCounts(res.Summary.FailedJobs))
+			e.Transient = failed > res.KeyRejected
+		}
+		e.Message = withRelayPending(e.Message, stop.relay, res.RelayPending)
+		e.Transient = e.Transient || res.RelayPending > 0
 		return e
 	}
 	cancelled := sumCounts(res.Cancelled)
@@ -49,9 +68,22 @@ func partialError(args []string, timeout string, deadline bool, res run.Result) 
 	if failed > 0 {
 		e.Message += "; failed jobs: " + procedureCounts(res.Summary.FailedJobs)
 	}
+	e.Message = withRelayPending(e.Message, stop.relay, res.RelayPending)
 	e.Transient = res.Succeeded > 0
 	if !e.Transient {
 		e.Hint = fmt.Sprintf("raise --timeout: no job succeeded within %s", timeout)
 	}
 	return e
+}
+
+// withRelayPending adds the IPv6 jobs a relay without IPv6 left for the next run to a message.
+func withRelayPending(msg, relay string, pending int) string {
+	if pending == 0 {
+		return msg
+	}
+	text := fmt.Sprintf("the SOCKS5 relay %s doesn't support IPv6; %d IPv6 jobs are kept for the next run", relay, pending)
+	if msg == "" {
+		return text
+	}
+	return msg + "; " + text
 }

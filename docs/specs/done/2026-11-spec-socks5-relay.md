@@ -154,8 +154,8 @@ B14. When a relay is set, every command that contacts the network names it by `h
 credentials, in the same way:
 - `nyx recon` names it in the run header, the summary and the `--json` envelope's `meta`;
 - `nyx ip`, `nyx cve` and `nyx setup --update-threat-data` say once in their human output, unless
-  `--quiet` is given, that the relay was used, and name it in their `--json` envelope's `meta`.
-  (amended by D21)
+  `--quiet` is given or the relay went down, that the relay was used, and name it in their `--json`
+  envelope's `meta`. (amended by D21, D24)
 
 B15. Completed target jobs stay completed whichever route they took. Changing the relay, or setting
 or clearing it, doesn't redo them.
@@ -327,8 +327,8 @@ unchanged.
   an error or timeout.
 - Up to 4 idle connections are kept per resolver. One idle for more than 10 s is dropped at
   checkout. Checkout tests `Relay.down` first (D6).
-- If a reused connection fails, the query retries once on a fresh connection. Only a fresh
-  connection's failure counts as that resolver failing.
+- If a reused connection fails, the query retries once on a fresh connection, except after a
+  timeout (D25). Only a fresh connection's failure counts as that resolver failing.
 - Any non-success CONNECT reply moves on to the next resolver (B5, B10).
 - If, in one query, every resolver's CONNECT got `02`, the down latch is set with "the SOCKS5
   relay <relay> refuses connections to the resolvers 1.1.1.1:53, 8.8.8.8:53, 9.9.9.9:53" (B5).
@@ -465,6 +465,18 @@ D22. **Test infrastructure.**
   saw every connection and the canaries stayed silent.
 - A narrow source scan forbids `net.Dialer{`, `net.Dial(`, `DialUDP`, `tls.Dial` and miekg's
   self-dialling `Exchange`/`ExchangeContext` outside `dial.go` and `local.go`.
+
+D23. **An empty `egress.socks5` is no relay** [user, settled after verification]. `egress.socks5: ""`
+is treated as unset, not as an invalid value, and the guide says so.
+
+D24. **The relay note is left out when the relay went down** [user, settled after verification].
+`nyx ip`, `nyx cve` and the threat update print `note: sent through the SOCKS5 relay <relay>` only when
+the relay didn't go down. When it did, the error and the warning name the relay.
+
+D25. **A reused DNS connection that times out isn't retried** [user, settled after verification]. A
+reused pooled connection that is closed or reset is retried once on a fresh connection, as D9 says.
+One that times out is not: the query moves on to the next resolver, so a slow resolver doesn't cost
+the wait twice.
 
 Critic findings dropped:
 - A debug event for every non-success CONNECT reply. Egress has no event sink, the spec doesn't ask
@@ -633,5 +645,217 @@ Re-run order: B9 and B11 each pin "first run stops, second run completes the res
 
 # Follow-ups
 
-- None needing a person. A platform relay must allow TCP 53 to the three resolvers (documented under
-  B18).
+- An empty `egress.socks5` counts as no relay: settled, D23.
+- The relay note is omitted when the relay went down: settled, D24 (B14 amended).
+- A reused DNS connection that times out isn't retried: settled, D25.
+- Manual: a platform relay must allow TCP port 53 to `1.1.1.1`, `8.8.8.8` and `9.9.9.9` (documented
+  in the guide's SOCKS5 relay section).
+
+# Implementation
+
+## Develop
+
+Base commit: b83afbcb9cef1305831d503782a438e8d23d682f
+
+Frozen tests (staged before any implementation): `internal/config/relay_test.go`;
+`internal/egress/relay_test.go`, `relay_dns_test.go`, `relay_down_test.go`, `relay_outcome_test.go`,
+`relay_recorder_test.go`, `relay_scan_test.go`, `relay_world_test.go`, and the hooks added to
+`export_test.go`; `internal/cli/relay_recon_test.go`, `relay_recon_failure_test.go`,
+`relay_lookup_test.go`, `relay_cve_threat_test.go`, `relay_setup_test.go`, `relay_docs_test.go`.
+Against the stubs, 119 failed on assertions and 8 passed (behaviour that already holds).
+Shared test infrastructure written first: `egresstest.SOCKS5` (fake relay), a TCP listener on
+`egresstest.DNS`, and the harness's `h.relay`.
+
+Pre-existing failures (already listed in `docs/todo.md` under "Two tests fail every time on macOS"):
+`go test ./internal/lookup/iplookup/ -run 'TestActive_EndToEnd$' -count=20` failed 20/20 on the base
+commit and 20/20 with the change; `go test ./internal/cli/ -run 'TestSetup_FailedSaveKeepsTheEdits$'
+-count=20` failed 20/20 on both.
+`internal/ghauth` (untouched by this change) failed under a full `go test ./... -count=1` on both the
+base and the change, and passed `go test ./internal/ghauth/ -count=10` 10/10 on both: load-sensitive
+child-process tests, now listed in `docs/todo.md`.
+
+How it was built. The behaviour tests were written first by four test writers (egress units, config
+and docs, the recon CLI, and the ip/cve/setup/threat CLI) against stubs, then frozen. The code was
+written in two waves: egress and config/docs in parallel, then the recon CLI and the
+ip/cve/setup/threat CLI in parallel on top of them.
+
+- Egress: `socks5.go` (the RFC 1928/1929 client, with the relay phase and the CONNECT phase each
+  timed by `ConnectTimeout`), `dial.go` (`dialTCP`, the only place egress opens a TCP connection, plus
+  `relayOutcome`), and `relay.go` (`Relay` with its down and IPv6 latches, the DNS idle pool,
+  `RelayError`, the sentinels and the per-job recorder). Under a relay, `Local()` returns
+  `ErrLocalUnderRelay` and sends nothing. Pinned by the frozen egress tests (reply-code matrix,
+  timers, latches, pool, recorder, every-client "relay saw everything" test, source scan), plus
+  `relay_pool_test.go` and `dial_internal_test.go` for code those don't reach.
+- Config: `ParseRelay`, `LoadRelay` and the three `egress.*` settings in `internal/config/relay.go`.
+  An empty `egress.socks5` is no relay; any scheme other than `socks5://` gets a hint that nyx
+  supports only SOCKS5 as host:port; a value containing `@` is left out of its problem. Extra tests:
+  `relay_hints_test.go`.
+- Recon: `--socks5`, one session per run whose `onDown` cancels the run context with the relay
+  error as its cause, `reconFailure` mapping unusable to exit 7 with a summary and auth to
+  `AUTH_FAILED`, the per-job recorder in `runOne` (relay-pending IPv6 jobs count as attempted, not
+  failed, and are skipped for the rest of the run), `StartWarnings` for the gh warning, and
+  `run_start.relay`, a summary line and `meta.relay`. Extra tests in `internal/recon/run/relay_test.go`,
+  `internal/recon/report/relay_test.go` and `internal/cli/recon_relay_internal_test.go`.
+- `nyx ip`, `nyx cve`, setup and the threat update: `--socks5` (ip, cve), `nyx ip --config`,
+  `LoadRelay` before input parsing (ip) and at the start of each key test, gh check and threat update
+  (setup), `GHRelay`, the relay note beside the hint lines (`inv.lookupRelay`, read by `writeHints`),
+  `meta.relay` in the lookup and threat envelopes, and the relay error mapping
+  (`batch.RelayFailure`, `threatdata`'s relay branches).
+- Docs: the settings and `nyx ip --config` in `docs/configuration.md`, `--socks5` in
+  `docs/commands.md`, a `## SOCKS5 relay` section in `docs/passive-boundary.md`, and updates to
+  `docs/abusive-networks.md` and `docs/sources.md`.
+
+Existing tests changed because the spec changes the behaviour they pinned: the exact meta key lists
+and byte-for-byte envelopes gain `"relay"` (`internal/cli/envelope_test.go`,
+`internal/recon/report/envelope_test.go`, `cve_test.go`, `threat_envelope_test.go`, `ip_test.go`);
+`TestIP_ConfigIsAnUnknownFlag` and `TestIP_SettingsAreNotRead` (ip now reads the relay from the
+file); `TestThreatUpdate_RunsWithoutATerminalOrAConfigFile` (an explicit missing `--config` file and an
+unparseable file now exit 2, moved to a new test); the ip help test in `ip_outcome_test.go`; and the
+help goldens for recon, cve, setup, root and help.
+
+Deviations and facts that turned out different:
+- An unknown key under `egress` is fatal in setup, as every unknown key is (`config.Check` reports it
+  as a `config` problem). Only invalid `egress.*` values are non-fatal and attach to no row, which is
+  what B3 asks for.
+- `thirdParty.scrub` keeps a redacted copy of the `*RelayError`, so `batch.RelayFailure`, the one
+  mapping from relay errors to codes (used by ip, cve, the threat update and recon's auth case), reads
+  the relay message directly. An earlier draft cut the error text instead; the simplify pass removed it.
+- An `nyx ip` address with a relay failure and no answering network source is failed, even when a
+  local list (abusive or drop) matched, so a down relay fails the inputs rather than exiting 7.
+- The unusable-relay warning for ip and cve comes from the session's `onDown` (once per run), not from
+  a new `cve.Config` warning hook.
+- `--socks5` is not in recon's everyday flags, so it is listed in `nyx recon --help` but not in the root
+  help.
+
+
+## Known limitations
+
+- B12: the extra `Local != nil` condition on the private-PTR branch is redundant (`localPTR` already
+  returns nothing without a local resolver), so no test can tell whether it's there.
+- B13: that a `keys.github` key goes through the relay as atyp 03 with the source hostname is
+  pinned only in egress unit tests. In the harness, source rebasing turns the host into a loopback
+  address before the dial.
+- B10: at the CLI level the tests check that the job fails and is retried, but not the wording that
+  names the reply. The egress tests pin the reply in the error.
+- B2: "No flag turns off a configured relay" has no test of its own (no such flag exists).
+
+Mutation checks (each broken by hand, the tests run, then the edit reversed by hand):
+- B1: hostname destinations bypass the relay in `dialTCP`, so 6 egress tests fail (e.g.
+  `TestRelayCarriesEveryClientsConnections`). Target destinations bypass it, so 8 CLI tests fail (e.g.
+  `TestRelayRecon_EveryConnectionGoesThroughTheRelay`).
+- B2: the file's credentials are sent to a different `--socks5` relay, so
+  `TestRelayRecon_NoCredentialsForAnotherRelay` fails. The relay password is dropped from
+  `Settings.KeyValues`, so `TestTestKey_TheRelayPasswordIsMaskedInTheReason` and
+  `TestSettingsKeyValues_RelayPassword` fail. The frozen output tests still pass in that case,
+  because no message carries the password to begin with; the redactor is defence in depth.
+- B4: IPv4 targets are sent as atyp 03, so `TestRelayTargetsAreSentByAddress` and 2 others fail.
+- B8: a target `0x02` becomes a refused connection, so 8 tests fail (e.g. `TestRelayReplyOutcomes`).
+- B5/B10: a DNS or third-party non-success reply becomes an outcome, so 5 tests fail, including
+  `TestRelayRecon_ResolversRefusedStopsTheRun`. Every resolver failing through the relay becomes
+  NXDOMAIN, so 3 tests fail, including `TestRelayRecon_EveryResolverFailingIsTransient`. A target
+  `0x01` becomes filtered, so 7 tests fail, including `TestRelayFailureFailsOnlyThatConnection`.
+- B9: the down latch is ignored before a dial, so 5 tests fail, including
+  `TestRelayDownStopsEveryClient`.
+- The per-job recorder: the runner ignores it, so `TestRelayRecon_IgnoredRelayFailureLeavesTheJobIncomplete`
+  and `TestRelayRecon_RelayWithoutIPv6KeepsIPv6Work` fail.
+- B15: a relay forces a redo of `ports`, so `TestRelayRecon_CompletedTargetJobsAreNotRedone` fails.
+
+# Verification
+
+## Result
+
+Reviewed against the base commit b83afbc (92 files, committed, staged and untracked). `go build ./...`
+and `go test ./... -count=1` pass apart from the failures `## Develop` already lists as pre-existing
+(`TestSetup_FailedSaveKeepsTheEdits`, `TestActive_EndToEnd`, and the load-sensitive `internal/ghauth`
+child-process tests, all in `docs/todo.md`). Verification itself changed no code.
+
+Goal: met. Every client dials through `Egress.dialTCP` (`internal/egress/dial.go`), which under a relay
+dials only the relay. The only other dial sites are the direct-only paths: UDP DNS, the route lookup
+and `Local`, which returns `ErrLocalUnderRelay` under a relay. Port states come only from
+`relayVerdict`. Relay faults are `*RelayError`, which no classifier turns into a state.
+
+- **B1** met. `ParseRelay` and `relaySettings.check` reject each listed value, with the
+  `socks5://` hint. The behavioural egress test and every CLI harness test assert that the fake relay
+  saw every connection and the canaries stayed silent. One reading to note: an *empty*
+  `egress.socks5` counts as no relay rather than `INVALID_INPUT`. B1 doesn't list it, and the guide
+  documents it (see Follow-ups). `--socks5 ""` is rejected.
+- **B2** met. `effectiveRelay` keeps the credentials only when the normalised addresses are equal. The
+  password is added to every redactor (`Settings.KeyValues`, `relayRedactor`, setup's `seen`,
+  `fileError`). The username is written only to the socket. A probe this session confirmed that
+  a malformed (list or map) credential's decode error doesn't echo the value.
+- **B3** met. `config.LoadRelay` reads only the three keys. `nyx ip --config`, the threat update's
+  `--config`, setup's `Test`, `GHSignIn` and `UpdateThreatData` each read the saved file when they
+  start. Setup leaves `egress.*` problems out of the save gate, because they are not named `config`.
+- **B4** met. `targetDest` sends atyp 01/04, and the Host header and SNI are unchanged.
+- **B5** met. DNS under a relay is TCP through it, with a per-resolver pool. A relay error moves on, and
+  all resolvers failing is a transient error, never an RCode. All `0x02` latches the relay down with
+  the resolvers' message. One design deviation: when a reused pooled connection *times out*, the
+  query is not retried on a fresh connection, though D9 says it retries any reused failure.
+  `TestRelayDNSPoolDoesNotRetryATimeout` pins this, and B5 is unaffected because the next resolver
+  is still tried.
+- **B6** met. The third-party transport dials the source hostname as atyp 03 and sets
+  `ForceAttemptHTTP2`.
+- **B7** met. `socksOpen` gives the relay phase and the CONNECT phase their own `ConnectTimeout`.
+  `classifyDial`, `requestFailure` and `handshakeFailure` consult `relayOutcome` first.
+- **B8** met in recon (the D7 recorder fails the job, exit 7) and in `nyx ip --active`
+  (`not-probed`, transient). `dialFirst` moves on after relay refusals and failures.
+- **B9** met. The down latch, `onDown` cancelling the recon run with the error as cause,
+  `reconFailure` and `partialError` (exit 7, or `AUTH_FAILED`), `batch.RelayFailure` for ip and cve,
+  the threat update's shared relay reason, and the key test's `could not check`.
+- **B10** met. The CLI tests check the retry, and the egress tests pin the reply in the message.
+- **B11** met. The IPv6 latch. Recon jobs are relay-pending, not failed, with one warning and exit 7.
+  `nyx ip` warns once per call.
+- **B12** met. `ParseInputsViaRelay`, and `Local: nil`.
+- **B13** met. `borrowGHToken` doesn't run gh and passes a start warning. Setup's `GHRelay` covers the
+  same case.
+- **B14** partly met, as `## Known limitations` says. Recon names the relay in the header, the summary
+  and `meta.relay`. `meta.relay` is always present in the lookup and threat envelopes. But
+  `relayNote` (`internal/cli/relay_lookup.go`) omits the stderr note for ip, cve and the threat update
+  when the relay went down; the error and warning name the relay instead. This is not in
+  `## Out of scope`, so it is a decision (Follow-ups).
+- **B15** met. Job keys don't include the relay.
+- **B16** met. **B17** met: without a relay, the direct paths are the same code moved into `dialTCP`,
+  and the existing suite passes.
+- **B18** met. `docs/passive-boundary.md#socks5-relay`, `docs/configuration.md` and `docs/commands.md`
+  cover every listed point, and the doc tests pin them.
+
+Implementation claims that turned out wrong (stale after later changes):
+- `## Develop` says `thirdParty.scrub` doesn't keep the `*RelayError`, and that cve and the threat update
+  recover the message by cutting the text. In fact `scrub` keeps a redacted copy of the
+  `*RelayError` (`TestScrubKeepsTheRelayError`), and no code cuts text.
+- `## Known limitations` says the 4-connection pool cap has no test, but
+  `TestRelayDNSPoolKeepsFourIdleConnections` pins it.
+
+External facts:
+- viper `IsSet` on an empty value: confirmed (`TestViperIsSetSeesAnEmptyValue` passes).
+- OpenSSH `ssh -D`: confirmed from `openssh-portable` `channels.c`. `channel_decode_socks5` queues the
+  success reply before `channel_pre_dynamic` sends the remote `direct-tcpip` open, and no non-zero
+  SOCKS5 reply is ever sent: a failed remote open just drops the connection. The guide's warning
+  ("some tunnelling tools ...") holds.
+- Resolvers keeping idle TCP open: not probed. The design doesn't depend on it.
+
+## Code review
+
+`/code-review high --fix` found six problems, all fixed in the working tree:
+- important: a setup key test through a relay that timed out said only "timed out". Now the relay's
+  message comes first (`keycheck.go`).
+- important: a local resource error (EMFILE, ENFILE, ENOBUFS, ENOMEM, EADDRNOTAVAIL, EADDRINUSE) when
+  dialling the relay latched it down and stopped the run. Now it fails only that connection
+  (`socks5.go`, `resourceFailure`).
+- nit: jobs that hit the down latch just before the run was cancelled were counted as failed. They are
+  now not done and cancelled (`procedurerun.go`).
+- nit: an invalid `--socks5` value containing `@` was quoted in the error and its `input`. Now it is
+  left out (`internal/cli/relay.go`).
+- nit: with relay auth rejected, a close error was hidden. `reconFailure` now checks the close error
+  first.
+- nit: `LoadRelay` dropped the parsed relay when there was a problem, so the caller couldn't redact
+  its password. It now returns both.
+Skipped, because the spec chose it: a job that mixes IPv4 and IPv6 work stays pending while the relay
+has no IPv6, and its IPv4 results are dropped with it (D11).
+
+The six review fixes each have a test, and each test failed with its fix reverted by hand:
+`TestCheck_RelayTimeoutNamesTheRelay`, `TestResourceFailure` with
+`TestRelayDialResourceFailureDoesNotLatch` (through a `Relay.dialTCP` test seam),
+`TestRunOne_RelayDownIsCancelledNotFailed`, `TestEffectiveRelay_InvalidValueWithAtIsNotQuoted`,
+`TestReconFailure_CloseErrorBeatsRelayAuth` and `TestLoadRelay_KeepsCredentialsBesideAProblem`.
+

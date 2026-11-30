@@ -38,11 +38,11 @@ func newSetupCommand(inv *invocation) *cobra.Command {
 			"arguments. The config file is where every setting and key nyx uses is kept.\n" +
 			"\n" +
 			"setup --update-threat-data is its one use without the editor (u on the Threat data tab runs the same update):\n" +
-			"it downloads Spamhaus's DROP lists and ipapi.is's abuse lists, needs no terminal, reads no config file and\n" +
-			"exits. It writes the downloaded copy, and nothing else, to the threat-data directory beside the default\n" +
-			"config file: spamhaus.jsonl and ipapi.json, each with a state file and a lock file. Its exit codes are 0 when\n" +
-			"no source failed, 7 when one did, 1 when both did, 2 when there is nowhere to keep the data, and 130, 143 or\n" +
-			"129 on a signal.\n" +
+			"it downloads Spamhaus's DROP lists and ipapi.is's abuse lists, needs no terminal, reads the config file only\n" +
+			"for the relay (egress.socks5 and its credentials) and exits. It writes the downloaded copy, and nothing else, to\n" +
+			"the threat-data directory beside the default config file: spamhaus.jsonl and ipapi.json, each with a state file\n" +
+			"and a lock file. Its exit codes are 0 when no source failed, 7 when one did, 1 when both did, 2 when there is\n" +
+			"nowhere to keep the data or the config file can't be used for the relay, and 130, 143 or 129 on a signal.\n" +
 			"\n" +
 			"For tab completion of nyx's commands, flags and their values, add source <(nyx completion zsh) to ~/.zshrc\n" +
 			"(after compinit) or source <(nyx completion bash) to ~/.bashrc (with the bash-completion package); see\n" +
@@ -62,7 +62,7 @@ func newSetupCommand(inv *invocation) *cobra.Command {
 	f.SortFlags = false
 	f.StringVar(&o.configPath, "config", "", configFlagUsage)
 	f.BoolVar(&o.updateThreatData, updateThreatDataFlag, false,
-		"Update the threat data (Spamhaus's DROP lists and ipapi.is's abuse lists) and exit, with no editor, no terminal and no config file")
+		"Update the threat data (Spamhaus's DROP lists and ipapi.is's abuse lists) and exit, with no editor and no terminal; the config file is read only for the relay")
 	f.BoolP("help", "h", false, "Help for setup")
 	return cmd
 }
@@ -97,14 +97,20 @@ type setupBackend struct {
 	threatKeeper        // shared client options for credential tests and threat-list updates
 	completion   string // the Settings tab's tab-completion line, from completionHint
 
-	ghToken func(context.Context, config.Env) ghauth.Result // Deps.GHToken
-	env     config.Env                                      // the environment gh is run with
+	ghToken func(context.Context, config.Env) ghauth.Result // Deps.GHToken, run with threatKeeper's env
 	seen    *secrets                                        // takes gh's token before GHSignIn returns
 }
 
 // GHSignIn asks gh for its github.com token, registers the token for redaction and, with test,
 // tests it with the one request a key test of github sends. The token never reaches the model.
+//
+// It does not run gh while the saved file sets a relay, or while its relay setting can't be read:
+// gh's own traffic can't go through the relay, and gh would send it directly.
 func (b setupBackend) GHSignIn(ctx context.Context, test bool) (setup.GHState, *setup.TestResult) {
+	relay, err := b.loadRelay()
+	if err != nil || relay.Set() {
+		return setup.GHState{State: setup.GHRelay, RelayInvalid: err != nil}, nil
+	}
 	got := b.ghToken(ctx, b.env)
 	switch got.State {
 	case ghauth.Missing:
@@ -121,7 +127,7 @@ func (b setupBackend) GHSignIn(ctx context.Context, test bool) (setup.GHState, *
 	if !test {
 		return state, nil
 	}
-	res := testKey(ctx, b.egress, "github", got.Token)
+	res := testKey(ctx, b.egress, "github", got.Token, relay)
 	res.Reason = config.NewRedactor(token).Redact(res.Reason)
 	return state, &res
 }
@@ -144,8 +150,15 @@ func saveReason(err error) error {
 	return err
 }
 
+// Test uses the relay as saved in the file now. While that can't be read or is invalid, it sends
+// nothing and says so.
 func (b setupBackend) Test(ctx context.Context, source string, key config.Secret) setup.TestResult {
-	return testKey(ctx, b.egress, source, key)
+	relay, err := b.loadRelay()
+	if err != nil {
+		return setup.TestResult{Status: setup.TestUnknown, Reason: relayProblem(b.configPath, err)}
+	}
+	b.seen.add(config.Settings{Relay: relay}.KeyValues()...) // before any request, so nothing the request reports can show it
+	return testKey(ctx, b.egress, source, key, relay)
 }
 
 // runSetup validates arguments, config path, terminal and editable file before starting the UI.
@@ -160,7 +173,7 @@ func runSetup(ctx context.Context, inv *invocation, positional []string, o *setu
 			Hint: "nyx setup --help", Input: map[string][]string{"argument": positional}}
 	}
 	if o.updateThreatData {
-		return runThreatUpdate(ctx, inv)
+		return runThreatUpdate(ctx, inv, o.configPath)
 	}
 	path := cmp.Or(o.configPath, config.DefaultConfigPath(d.Env))
 	if path == "" {
@@ -197,9 +210,11 @@ func runSetup(ctx context.Context, inv *invocation, positional []string, o *setu
 	if d.WindowSize != nil {
 		w, h = d.WindowSize()
 	}
+	keeper := newThreatKeeper(d)
+	keeper.configPath = abs // the relay is read from the file as saved, which need not exist
 	backend := setupBackend{
-		Store: store, threatKeeper: newThreatKeeper(d), completion: completionHint(d.Env),
-		ghToken: d.GHToken, env: d.Env, seen: seen,
+		Store: store, threatKeeper: keeper, completion: completionHint(d.Env),
+		ghToken: d.GHToken, seen: seen,
 	}
 	err := setup.Run(ctx, backend, setup.Options{
 		In: d.Stdin, Out: inv.rawOut, Env: d.Env, Depth: inv.st.out.Depth, Width: w, Height: h,

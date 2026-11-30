@@ -86,6 +86,12 @@ type Config struct {
 	// StartNotes are console-only lines the runner emits as note events straight after
 	// run_start.
 	StartNotes []string
+	// StartWarnings are warnings the runner emits straight after run_start, so they reach the
+	// run's warnings too.
+	StartWarnings []string
+	// Relay is the SOCKS5 relay the run's traffic goes through, as host:port, or "" without one.
+	// The header names it, and the IPv6 warning does.
+	Relay string
 }
 
 // Runner coordinates procedure execution, stored state and output for an engagement.
@@ -167,8 +173,10 @@ type observersCache struct {
 
 // procedureStats tracks work and outcomes for one procedure. spent accumulates the cost sent this
 // run; deferred records the cost left pending in the last pass. Completed, succeeded, cancelled and
-// rejected counters feed Result.
-type procedureStats struct{ attempted, failed, spent, deferred, completed, succeeded, cancelled, rejected int }
+// rejected counters feed Result. relayPending counts jobs left pending because the relay has no IPv6.
+type procedureStats struct {
+	attempted, failed, spent, deferred, completed, succeeded, cancelled, rejected, relayPending int
+}
 
 func New(cfg Config) *Runner {
 	r := &Runner{
@@ -242,14 +250,21 @@ func (r *Runner) Run(ctx context.Context) (Result, error) {
 		return Result{}, err
 	}
 	r.acked = eng.Acked()
-	r.emit("run_start", map[string]any{
+	start := map[string]any{
 		"engagement": filepath.Base(eng.Dir()),
 		"scope": fmt.Sprintf("%d roots, %d orgs, %d asns, %d cidrs, %d exclusions",
 			len(r.inputs.Roots), len(r.inputs.Orgs), len(r.inputs.ASNs), len(r.inputs.CIDRs), len(r.inputs.Exclusions)),
 		"passive": r.cfg.Passive, "authorised": r.acked,
-	})
+	}
+	if r.cfg.Relay != "" {
+		start["relay"] = r.cfg.Relay
+	}
+	r.emit("run_start", start)
 	for _, text := range r.cfg.StartNotes {
 		r.emit("note", map[string]any{"name": "start", "text": text})
+	}
+	for _, text := range r.cfg.StartWarnings {
+		r.warn("%s", text)
 	}
 	r.warnUnauthorised()
 	r.warnStaleEOLData()
@@ -656,16 +671,31 @@ func runJob(ctx context.Context, s Procedure, c Job, clients egress.Clients) (_ 
 // recordFailure counts a job as failed for this run without marking it complete, allowing
 // retry next run. rejected identifies failures caused by an API-key rejection.
 func (r *Runner) recordFailure(procedure, key string, rejected bool) {
+	r.markNotDone(procedure, key, func(s *procedureStats) {
+		s.failed++
+		if rejected {
+			s.rejected++
+		}
+	})
+}
+
+// markNotDone marks a job as not done this run, so later passes skip it and the next run retries
+// it, and counts it with count under the same lock.
+func (r *Runner) markNotDone(procedure, key string, count func(*procedureStats)) {
 	r.mu.Lock()
+	defer r.mu.Unlock()
 	if r.failed[procedure] == nil {
 		r.failed[procedure] = map[string]bool{}
 	}
 	r.failed[procedure][key] = true
-	r.stat(procedure).failed++
-	if rejected {
-		r.stat(procedure).rejected++
-	}
-	r.mu.Unlock()
+	count(r.stat(procedure))
+}
+
+// relayPending leaves a job pending for the next run because the SOCKS5 relay doesn't support
+// IPv6. It isn't completed and isn't a failure, but later passes skip it, and the run warns once.
+func (r *Runner) relayPending(procedure, key string) {
+	r.markNotDone(procedure, key, func(s *procedureStats) { s.relayPending++ })
+	r.warn("the SOCKS5 relay %s doesn't support IPv6; IPv6 target work is kept for the next run", r.cfg.Relay)
 }
 
 // emitCounts uses the rendered snapshot's visibility rules so emitted totals match the output

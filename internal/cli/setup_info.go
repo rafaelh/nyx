@@ -81,8 +81,12 @@ func setupProcedures(procedures []run.Procedure) []setup.Procedure {
 	return out
 }
 
-// testKey limits credential checks to one authenticated source request.
-func testKey(ctx context.Context, opts egress.Options, source string, key config.Secret) setup.TestResult {
+// testKey limits credential checks to one authenticated source request, through the relay when
+// one is set. The relay's password is masked in the reason, as the key is.
+func testKey(ctx context.Context, opts egress.Options, source string, key config.Secret, relay config.Relay) setup.TestResult {
+	rl := newRelay(relay, nil)
+	defer rl.Close()
+	opts.Relay = rl
 	r := keycheck.Run(ctx, opts, source, key)
 	switch r.Status {
 	case keycheck.Accepted:
@@ -91,7 +95,7 @@ func testKey(ctx context.Context, opts egress.Options, source string, key config
 		return setup.TestResult{Status: setup.TestRejected}
 	case keycheck.Unknown:
 	}
-	return setup.TestResult{Status: setup.TestUnknown, Reason: r.Reason}
+	return setup.TestResult{Status: setup.TestUnknown, Reason: relayRedactor(relay).Redact(r.Reason)}
 }
 
 // Info includes config metadata, any missing threat-storage explanation and the tab-completion
@@ -125,8 +129,22 @@ func (k threatKeeper) ThreatData() []setup.ThreatList {
 }
 
 // UpdateThreatData shares command update logic and converts results into list rows.
+//
+// It uses the relay as saved in the file now. While that can't be read or is invalid, it sends
+// nothing and every list says the update failed because of it.
 func (k threatKeeper) UpdateThreatData(ctx context.Context) setup.ThreatResult {
-	res := k.update(ctx)
+	relay, err := k.loadRelay()
+	if err != nil {
+		var out setup.ThreatResult
+		for _, l := range k.ThreatData() {
+			out.Lists = append(out.Lists, setup.ThreatListResult{ThreatList: l, Outcome: setup.ThreatFailed,
+				Text: "failed: " + relayProblem(k.configPath, err)})
+		}
+		return out
+	}
+	rl := newRelay(relay, nil)
+	defer rl.Close()
+	res := k.update(ctx, rl, relayRedactor(relay))
 	sources := sourcesByName(res)
 	byList := map[string]threatdata.ListResult{}
 	for _, l := range res.Lists {

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/netip"
 	"os"
 	"slices"
 	"strings"
@@ -15,6 +16,7 @@ import (
 	"time"
 
 	"github.com/rafaelh/nyx/internal/clierr"
+	"github.com/rafaelh/nyx/internal/egress"
 	"github.com/rafaelh/nyx/internal/threatdata"
 	"github.com/rafaelh/nyx/internal/threatdata/spamhaus"
 	tdt "github.com/rafaelh/nyx/internal/threatdata/threatdatatest"
@@ -1042,4 +1044,39 @@ func version(s threatdata.Set) string {
 		}
 	}
 	return ""
+}
+
+// A relay that is unusable fails each source as a transient NETWORK_ERROR, and one that rejects
+// the credentials fails each as an AUTH_FAILED that is not transient. The reason is the relay's own
+// message, so it is the same for both sources.
+func TestUpdate_RelayFailures(t *testing.T) {
+	t.Parallel()
+	relay := netip.MustParseAddrPort("127.0.0.1:1080")
+	for _, c := range []struct {
+		name      string
+		kind      error
+		code      clierr.Code
+		transient bool
+	}{
+		{"unusable", egress.ErrRelayUnusable, clierr.NetworkError, true},
+		{"rejected credentials", egress.ErrRelayAuth, clierr.AuthFailed, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			w := newWorld(t)
+			err := &egress.RelayError{Relay: relay, Kind: c.kind}
+			w.client = failing{err: fmt.Errorf("Get %q: %w", "https://www.spamhaus.org/drop/drop_v4.json", err)}
+			r := w.update()
+			for _, name := range []string{threatdata.Spamhaus, threatdata.Ipapi} {
+				s := source(t, r, name)
+				failedWith(t, c.name, s, c.code, c.transient, err.Error())
+				if s.Reason != err.Error() {
+					t.Errorf("%s: reason %q, want the relay's message %q alone", name, s.Reason, err.Error())
+				}
+				if !s.LastContacted.IsZero() || !s.NextUpdate.IsZero() {
+					t.Errorf("%s: last contacted %v, next update %v; want neither", name, s.LastContacted, s.NextUpdate)
+				}
+			}
+		})
+	}
 }

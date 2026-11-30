@@ -1186,7 +1186,12 @@ func TestIPHelp_IPHelpIsTheFullHelp(t *testing.T) {
 		!strings.Contains(own, "--json") || !strings.Contains(own, "nyx ip <input>") || lastLine(own) != exitCodesLine {
 		t.Errorf("nyx ip --help:\n%s", own)
 	}
-	for _, not := range []string{"--config", "--output-dir", "--rate-per-host", "--limit", "--match"} {
+	for _, want := range []string{"--config string", "--socks5 host:port"} {
+		if !strings.Contains(own, want) {
+			t.Errorf("nyx ip --help lacks %s:\n%s", want, own)
+		}
+	}
+	for _, not := range []string{"--output-dir", "--rate-per-host", "--limit", "--match"} {
 		if strings.Contains(own, not) {
 			t.Errorf("nyx ip --help lists %s:\n%s", not, own)
 		}
@@ -1204,7 +1209,7 @@ func TestIPHelp_IPHelpIsTheFullHelp(t *testing.T) {
 	if !strings.Contains(fields, "--active") && (at+1 >= len(lines) || !strings.Contains(lines[at+1], "--active")) {
 		t.Errorf("the help does not say that some of the names need --active:\n%s", own)
 	}
-	if code := h.execRoot("ip", "--config", "x.yaml", "8.8.4.4"); code != 2 {
-		t.Errorf("--config: exit %d, want 2", code)
+	if code := h.execRoot("ip", "--config", "x.yaml", "8.8.4.4"); code != 2 { // a file that is not there
+		t.Errorf("--config with a missing file: exit %d, want 2", code)
 	}
 }

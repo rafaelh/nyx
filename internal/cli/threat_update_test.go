@@ -54,13 +54,41 @@ func TestThreatUpdate_RunsWithoutATerminalOrAConfigFile(t *testing.T) {
 	}{
 		{"stdin and stdout are not terminals", new(""), nil},
 		{"no config file", nil, nil},
-		{"a config file that does not parse", new("keys: [\n"), nil},
 		{"a config file with an unknown key and a bad value", new("bogus: 1\nconcurrency: abc\n"), nil},
-		{"--config names a missing file", new(""), []string{"--config", "MISSING"}},
+		{"--config names a file with a bad value", new("concurrency: abc\n"), []string{"--config", "BADVALUE"}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
 			runsWithoutAConfig(t, c.config, c.args)
+		})
+	}
+}
+
+// The update reads the config file for the relay, so a file it can't use is refused before anything
+// is sent: one that doesn't parse, and an explicit one that is missing.
+func TestThreatUpdate_AFileItCannotUseIsRefused(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name   string
+		config string // the default config file's text
+		args   []string
+	}{
+		{"a config file that does not parse", "keys: [\n", nil},
+		{"--config names a missing file", "", []string{"--config", filepath.Join(t.TempDir(), "nowhere", "nyx.yaml")}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			w := newThreatWorld(t)
+			if err := os.WriteFile(w.h.configFile(), []byte(c.config), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			f := w.h.failed(w.update(append(slices.Clone(c.args), "--json")...), 2, true)
+			if f.code != "INVALID_INPUT" {
+				t.Errorf("error %+v, want INVALID_INPUT", f)
+			}
+			if got := w.requests(); len(got) != 0 {
+				t.Errorf("the hosts saw %v", got)
+			}
 		})
 	}
 }
@@ -82,8 +110,8 @@ func runsWithoutAConfig(t *testing.T, config *string, args []string) {
 	}
 	missing := filepath.Join(t.TempDir(), "nowhere", "nyx.yaml")
 	args = slices.Clone(args)
-	if i := slices.Index(args, "MISSING"); i >= 0 {
-		args[i] = missing
+	if i := slices.Index(args, "BADVALUE"); i >= 0 {
+		args[i] = writeFile(t, t.TempDir(), "nyx.yaml", "bogus: 1\nconcurrency: abc\n")
 	}
 	if code := w.update(append(args, "--json")...); code != 0 {
 		t.Fatalf("exit %d, want 0\nstdout %s\nstderr %s", code, w.h.stdout.String(), w.h.stderr.String())

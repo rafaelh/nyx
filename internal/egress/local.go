@@ -14,6 +14,10 @@ import (
 // ErrLocalTimeout is the error of a lookup that this machine's resolver did not answer in time.
 var ErrLocalTimeout = errors.New("this machine's resolver did not answer in time")
 
+// ErrLocalUnderRelay is the error of a lookup through this machine's resolver while a SOCKS5
+// relay is set: its traffic can't go through the relay, so it isn't sent.
+var ErrLocalUnderRelay = errors.New("this machine's resolver is not used while a SOCKS5 relay is set")
+
 // LocalResolver uses the machine's resolver for names public DNS may not know. NXDOMAIN and
 // names without A/AAAA return empty results without error.
 type LocalResolver interface {
@@ -43,6 +47,9 @@ func (e *Egress) localNet() *net.Resolver {
 // ErrLocalTimeout and treating nonexistent names as empty successful answers.
 func lookup[T any](ctx context.Context, e *Egress, fn func(context.Context, *net.Resolver) (T, error)) (T, error) {
 	var zero T
+	if e.opts.Relay != nil {
+		return zero, ErrLocalUnderRelay
+	}
 	if err := wait(ctx, e.dnsLim); err != nil {
 		return zero, err
 	}

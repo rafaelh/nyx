@@ -233,6 +233,7 @@ type lookupMeta struct {
 	Errors   []metaError `json:"errors"`
 	Warnings []string    `json:"warnings"`
 	Hint     *string     `json:"hint"`
+	Relay    *string     `json:"relay"`
 }
 
 // lookupEnvelope is the --json result of nyx cve or nyx ip, which share writeEnvelope.
@@ -264,7 +265,7 @@ func (h *harness) lookupEnvelope() (lookupEnvelope, string) {
 	if got := keysOf(h.t, json.RawMessage(line)); !slices.Equal(got, []string{"data", "meta"}) {
 		h.t.Fatalf("envelope keys = %v", got)
 	}
-	if got := keysOf(h.t, top.Meta); !slices.Equal(got, []string{"count", "errors", "warnings", "hint"}) {
+	if got := keysOf(h.t, top.Meta); !slices.Equal(got, []string{"count", "errors", "warnings", "hint", "relay"}) {
 		h.t.Fatalf("meta keys = %v", got)
 	}
 	if env.Data == nil || env.Meta.Errors == nil || env.Meta.Warnings == nil || env.Meta.Count != len(env.Data) {
@@ -662,7 +663,7 @@ func TestCVE_Envelope(t *testing.T) {
 		t.Fatalf("exit %d: %s", code, h.stderr.String())
 	}
 	if out := h.stdout.String(); !strings.HasPrefix(out, `{"data":[{"id":"CVE-2021-44228",`) ||
-		!strings.HasSuffix(out, `}],"meta":{"count":1,"errors":[],"warnings":[],"hint":null}}`+"\n") {
+		!strings.HasSuffix(out, `}],"meta":{"count":1,"errors":[],"warnings":[],"hint":null,"relay":null}}`+"\n") {
 		t.Errorf("stdout %s", out)
 	}
 	h.cveEnvelope()
@@ -723,7 +724,7 @@ func TestCVE_Fields(t *testing.T) {
 		if code := h.cveRun(true, log4j, "--fields", spec); code != 0 {
 			t.Fatalf("--fields %q: exit %d: %s", spec, code, h.stderr.String())
 		}
-		if got := h.stdout.String(); got != `{"data":[{"id":"CVE-2021-44228","cvss_score":10}],"meta":{"count":1,"errors":[],"warnings":[],"hint":null}}`+"\n" {
+		if got := h.stdout.String(); got != `{"data":[{"id":"CVE-2021-44228","cvss_score":10}],"meta":{"count":1,"errors":[],"warnings":[],"hint":null,"relay":null}}`+"\n" {
 			t.Errorf("--fields %q: %s", spec, got)
 		}
 		if code := h.cveRun(false, log4j, "--fields", spec); code != 0 || h.stdout.String() != "CVE-2021-44228\n\nCVSS Score\nBase Score: 10.0\n" {

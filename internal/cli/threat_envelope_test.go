@@ -20,7 +20,7 @@ import (
 var (
 	tdEnvelopeKeys = []string{"data", "meta"}
 	tdDataKeys     = []string{"lists", "sources"}
-	tdMetaKeys     = []string{"errors", "hint", "warnings"}
+	tdMetaKeys     = []string{"errors", "hint", "relay", "warnings"}
 	tdSourceKeys   = []string{"copyright", "error", "last_contacted", "next_update", "outcome", "source", "terms"}
 	tdListKeys     = []string{"added", "entries", "list", "new_updated", "old_entries", "old_updated", "removed", "source"}
 	tdErrorKeys    = []string{"error", "code", "hint", "input", "transient"}

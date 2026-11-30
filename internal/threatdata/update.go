@@ -16,6 +16,7 @@ import (
 	"github.com/rafaelh/nyx/internal/clierr"
 	"github.com/rafaelh/nyx/internal/egress"
 	"github.com/rafaelh/nyx/internal/fault"
+	"github.com/rafaelh/nyx/internal/lookup/batch"
 	"github.com/rafaelh/nyx/internal/term/sanitize"
 	"github.com/rafaelh/nyx/internal/threatdata/abusive"
 	"github.com/rafaelh/nyx/internal/threatdata/spamhaus"
@@ -71,6 +72,8 @@ type SourceResult struct {
 	Code      clierr.Code
 	Reason    string
 	Transient bool
+	// Relay marks a failure the SOCKS5 relay caused: its Reason names the relay, not the source.
+	Relay bool
 }
 
 // ListResult compares the active copy before and after an update. Old and new values differ
@@ -126,10 +129,11 @@ const (
 type failure struct {
 	code   clierr.Code
 	reason string
+	relay  bool // the SOCKS5 relay stopped the update, whatever the source
 }
 
 func unexpected(format string, args ...any) *failure {
-	return &failure{clierr.Unexpected, fmt.Sprintf(format, args...)}
+	return &failure{code: clierr.Unexpected, reason: fmt.Sprintf(format, args...)}
 }
 
 // transient reports whether a retry later may succeed.
@@ -240,7 +244,7 @@ func (r *srcRun) execute() sourceRun {
 			err = CheckDate(name, v.date, at)
 		}
 		if err != nil {
-			return r.fail(&failure{clierr.UpstreamError, fmt.Sprintf("%s: refused: %v", name, err)})
+			return r.fail(&failure{code: clierr.UpstreamError, reason: fmt.Sprintf("%s: refused: %v", name, err)})
 		}
 		downloads[i] = v
 	}
@@ -255,7 +259,7 @@ func (r *srcRun) replace(downloads []view) sourceRun {
 	anyNewer := false
 	for i, d := range downloads {
 		if err := CheckEmpty(d.Name, d.Entries); err != nil {
-			return r.fail(&failure{clierr.UpstreamError, "refused: " + err.Error()})
+			return r.fail(&failure{code: clierr.UpstreamError, reason: "refused: " + err.Error()})
 		}
 		// Treat corrupt downloads as absent so valid fetched lists can repair the
 		// bundle.
@@ -265,7 +269,7 @@ func (r *srcRun) replace(downloads []view) sourceRun {
 		}
 		anyNewer = true
 		if err := CheckShrink(d.Name, d.Entries, before[i].Entries); err != nil {
-			return r.fail(&failure{clierr.UpstreamError, "refused: " + err.Error()})
+			return r.fail(&failure{code: clierr.UpstreamError, reason: "refused: " + err.Error()})
 		}
 	}
 
@@ -353,7 +357,7 @@ func (r *srcRun) fail(f *failure) sourceRun {
 	r.op.prepare(r.o.Dir)
 	before, copyright, terms := r.op.before()
 	out := sourceRun{source: SourceResult{Source: r.src.name, Outcome: Failed, Copyright: copyright, Terms: terms,
-		Code: f.code, Reason: sanitize.Line(f.reason), Transient: f.transient()}}
+		Code: f.code, Reason: sanitize.Line(f.reason), Transient: f.transient(), Relay: f.relay}}
 	if !r.responded.IsZero() {
 		out.source.LastContacted, out.source.NextUpdate = r.responded, r.responded.Add(rateWindow)
 	}
@@ -474,10 +478,15 @@ func (r *srcRun) request(i int) ([]byte, *failure) {
 		if r.ctx.Err() != nil {
 			return nil, cancelled()
 		}
-		if deadline, _ := ctx.Deadline(); !time.Now().Before(deadline) {
-			return nil, &failure{clierr.Timeout, fmt.Sprintf("%s: no answer within %s", name, r.o.Timeout)}
+		// A relay's own message names the relay, not the list, so sources the relay failed for
+		// share one reason.
+		if e, ok := batch.RelayFailure(err); ok {
+			return nil, &failure{code: e.Code, reason: e.Message, relay: true}
 		}
-		return nil, &failure{clierr.NetworkError, fmt.Sprintf("%s: %v", name, err)}
+		if deadline, _ := ctx.Deadline(); !time.Now().Before(deadline) {
+			return nil, &failure{code: clierr.Timeout, reason: fmt.Sprintf("%s: no answer within %s", name, r.o.Timeout)}
+		}
+		return nil, &failure{code: clierr.NetworkError, reason: fmt.Sprintf("%s: %v", name, err)}
 	}
 	r.responded = r.o.Now()
 	r.st.LastResponse = &r.responded
@@ -487,13 +496,13 @@ func (r *srcRun) request(i int) ([]byte, *failure) {
 	fault.Point("threat-after-response")
 	switch {
 	case resp.Status/100 == 3:
-		return nil, &failure{clierr.UpstreamError, fmt.Sprintf("%s: redirected to %s, which nyx does not follow", name, resp.HeaderValue("Location"))}
+		return nil, &failure{code: clierr.UpstreamError, reason: fmt.Sprintf("%s: redirected to %s, which nyx does not follow", name, resp.HeaderValue("Location"))}
 	case resp.Status == 429:
-		return nil, &failure{clierr.RateLimited, fmt.Sprintf("%s: HTTP 429, the source is rate limiting nyx", name)}
+		return nil, &failure{code: clierr.RateLimited, reason: fmt.Sprintf("%s: HTTP 429, the source is rate limiting nyx", name)}
 	case resp.Status != 200:
-		return nil, &failure{clierr.UpstreamError, fmt.Sprintf("%s: HTTP %d", name, resp.Status)}
+		return nil, &failure{code: clierr.UpstreamError, reason: fmt.Sprintf("%s: HTTP %d", name, resp.Status)}
 	case resp.Truncated:
-		return nil, &failure{clierr.UpstreamError, fmt.Sprintf("%s: the answer is longer than 10 MiB", name)}
+		return nil, &failure{code: clierr.UpstreamError, reason: fmt.Sprintf("%s: the answer is longer than 10 MiB", name)}
 	}
 	return resp.Body, nil
 }

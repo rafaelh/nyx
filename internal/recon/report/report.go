@@ -267,6 +267,9 @@ func (c *Console) message(ev Event) (msg []layout.Span) {
 		if a, _ := f["authorised"].(bool); a {
 			m += "  [authorised]"
 		}
+		if relay := str(f, "relay"); relay != "" {
+			m += "  via SOCKS5 relay " + relay
+		}
 		msg = layout.Plain(m)
 	case "procedure":
 		msg = procedureSpans(s, str(f, "name"), str(f, "state"), str(f, "reason"), str(f, "jobs"), str(f, "failed"))

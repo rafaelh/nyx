@@ -267,7 +267,8 @@ func (t *targetHTTP) Head(ctx context.Context, r Request) (HTTPResult, error) {
 	return t.do(ctx, http.MethodHead, r)
 }
 
-func (t *targetHTTP) do(ctx context.Context, method string, r Request) (HTTPResult, error) {
+func (t *targetHTTP) do(ctx context.Context, method string, r Request) (res HTTPResult, err error) {
+	defer func() { noteRelay(ctx, err) }()
 	tg := r.target()
 	pl, refusal, refused := t.e.policy().planHTTP(tg, t.e.public)
 	if refused {
@@ -465,21 +466,38 @@ func (e *Egress) fetch(ctx context.Context, method string, tg target, pl httpPla
 }
 
 // dialFirst tries addresses in order after each host's rate limiter and returns the first
-// connection. The HTTP deadline starts with the first dial.
+// connection. The HTTP deadline starts with the first dial. Through a relay, a refusal or
+// failure by the relay, and the IPv6 latch, move on to the next address as a refused connect
+// does; when no address connected, the first of those is returned in preference to what the
+// last address gave. A relay that is unusable ends it at once.
 func (e *Egress) dialFirst(addrs []netip.Addr, port int, deadline func() *time.Timer) func(context.Context, string, string) (net.Conn, error) {
 	return func(ctx context.Context, _, _ string) (net.Conn, error) {
-		var last error
+		var last, relayErr error
 		for _, a := range addrs {
-			if err := e.hostLimiter(a).Wait(ctx); err != nil {
-				return nil, err
-			}
-			deadline()
-			d := net.Dialer{Timeout: e.opts.ConnectTimeout}
-			c, err := d.DialContext(ctx, "tcp", e.dialAddr(a, port))
+			d := targetDest(a, port)
+			err := e.relayLatched(d)
 			if err == nil {
-				return c, nil
+				if err := e.hostLimiter(a).Wait(ctx); err != nil {
+					return nil, err
+				}
+				deadline()
+				var c net.Conn
+				if c, err = e.dialTCP(ctx, d); err == nil {
+					return c, nil
+				}
 			}
-			last = localRoute(err, a, udpRoute)
+			last = err
+			if f := relayFault(err); f != nil {
+				if errors.Is(f, ErrRelayUnusable) {
+					return nil, f
+				}
+				if relayErr == nil {
+					relayErr = f
+				}
+			}
+		}
+		if relayErr != nil && ctx.Err() == nil {
+			return nil, relayErr
 		}
 		return nil, last
 	}
@@ -488,6 +506,12 @@ func (e *Egress) dialFirst(addrs []netip.Addr, port int, deadline func() *time.T
 // requestFailure preserves cancellation/local errors; other failures mean no HTTP service
 // answered.
 func requestFailure(parent, ctx context.Context, err error) (HTTPResult, error) {
+	if o, ok := relayOutcome(err); ok {
+		return NoService{o.noServiceReason()}, nil
+	}
+	if f := relayFault(err); f != nil {
+		return nil, f
+	}
 	switch perr := parent.Err(); {
 	case perr != nil && !errors.Is(perr, context.DeadlineExceeded):
 		return nil, perr

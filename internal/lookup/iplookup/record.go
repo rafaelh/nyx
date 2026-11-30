@@ -53,6 +53,17 @@ type Failure struct {
 	// retryable until the allowance resets. No source sets it now (a spent HackerTarget quota
 	// falls back to PTR records), but the key is part of the stable record.
 	Quota bool `json:"quota"`
+
+	// relayErr is set for a failure the SOCKS5 relay caused for every connection (it is unusable,
+	// or it rejected the credentials): the error that stands for the whole address, with the
+	// hint that says how to deal with it. It is not in the record.
+	relayErr *clierr.Error
+}
+
+// relayFailure is how src failed because the SOCKS5 relay is unusable, from batch.RelayFailure's
+// error for it.
+func relayFailure(src Source, e *clierr.Error) Failure {
+	return Failure{Source: src, Code: e.Code, Message: e.Message, Transient: e.Transient, relayErr: e}
 }
 
 // The state of a port, after the TCP scan.

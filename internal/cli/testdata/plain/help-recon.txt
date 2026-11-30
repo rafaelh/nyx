@@ -28,6 +28,7 @@ Flags:
       --redo string                                 Re-perform every job of one procedure (see nyx help procedures)
       --timeout duration                            Stop by this deadline, e.g. 30m or 2h, and exit 7; run again to carry on (default: none)
       --config string                               Config file (default $XDG_CONFIG_HOME/nyx/config.yaml, else ~/.config/nyx/config.yaml)
+      --socks5 host:port                            Send all traffic through the SOCKS5 relay at host:port for this run (overrides egress.socks5)
       --ports ports                                 TCP ports to check, separated by commas (e.g.: 37,53,79-81,443)
       --risky-ports ports                           Ports whose being open is reported as a risk (default 21,23,445,1433,1521,3306,3389,5432,5900,6379,9200,11211,27017)
       --sensitive-paths string                      YAML file of sensitive paths to request (default: built-in (268 entries))

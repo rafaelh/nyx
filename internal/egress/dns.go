@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"net/netip"
 	"strings"
 	"time"
@@ -76,9 +77,13 @@ type resolver struct {
 	timeout time.Duration // per resolver attempt; zero uses Options.DNSTimeout
 }
 
-func (r *resolver) Query(ctx context.Context, name string, qtype uint16) (DNSResult, error) {
+func (r *resolver) Query(ctx context.Context, name string, qtype uint16) (res DNSResult, err error) {
+	defer func() { noteRelay(ctx, err) }()
 	if qtype == dns.TypeAXFR || qtype == dns.TypeIXFR {
 		return DNSResult{}, errors.New("zone transfers are not permitted")
+	}
+	if err := r.e.relayLatched(socksDest{}); err != nil {
+		return DNSResult{}, err
 	}
 	if err := wait(ctx, r.e.dnsLim); err != nil {
 		return DNSResult{}, err
@@ -91,16 +96,23 @@ func (r *resolver) Query(ctx context.Context, name string, qtype uint16) (DNSRes
 	addrs := r.e.opts.ResolverAddrs
 	start := int(r.e.rr.Add(1)) % len(addrs)
 	var last *dns.Msg
-	var lastErr error
+	var lastErr, lastRelayErr error
+	refused := 0 // resolvers the relay refused (0x02) a connection to
 	for i := range addrs {
 		addr := addrs[(start+i)%len(addrs)]
-		resp, err := exchange(ctx, &dns.Client{Timeout: timeout}, m, addr)
-		if err == nil && resp.Truncated {
-			resp, err = exchange(ctx, &dns.Client{Net: "tcp", Timeout: timeout}, m, addr)
-		}
+		resp, err := r.e.ask(ctx, m, addr, timeout)
 		if err != nil {
 			if ctx.Err() != nil {
 				return DNSResult{}, ctx.Err()
+			}
+			if errors.Is(err, ErrRelayUnusable) {
+				return DNSResult{}, err
+			}
+			if f := relayFault(err); f != nil {
+				lastRelayErr = err
+				if f.HasReply && f.Reply == repNotAllowed {
+					refused++
+				}
 			}
 			lastErr = err
 			continue
@@ -114,7 +126,29 @@ func (r *resolver) Query(ctx context.Context, name string, qtype uint16) (DNSRes
 	if last != nil {
 		return toResult(last, qtype), nil
 	}
+	if refused == len(addrs) {
+		return DNSResult{}, r.e.opts.Relay.setDown(&RelayError{
+			Relay: r.e.opts.Relay.Addr(), Kind: ErrRelayUnusable,
+			msg: fmt.Sprintf("the SOCKS5 relay %s refuses connections to the resolvers %s", r.e.opts.Relay, strings.Join(addrs, ", ")),
+		})
+	}
+	if lastRelayErr != nil {
+		lastErr = lastRelayErr
+	}
 	return DNSResult{}, fmt.Errorf("dns query %s %s: %w", name, dns.TypeToString[qtype], lastErr)
+}
+
+// ask sends m to the resolver at addr: directly over UDP, falling back to TCP for a truncated
+// answer, or, under a relay, over TCP through it.
+func (e *Egress) ask(ctx context.Context, m *dns.Msg, addr string, timeout time.Duration) (*dns.Msg, error) {
+	if e.opts.Relay != nil {
+		return e.askViaRelay(ctx, m, addr, timeout)
+	}
+	resp, err := exchange(ctx, &dns.Client{Timeout: timeout}, m, addr)
+	if err == nil && resp.Truncated {
+		resp, err = exchange(ctx, &dns.Client{Net: "tcp", Timeout: timeout}, m, addr)
+	}
+	return resp, err
 }
 
 // exchange closes the connection on cancellation to interrupt blocked DNS reads immediately.
@@ -129,6 +163,60 @@ func exchange(ctx context.Context, c *dns.Client, m *dns.Msg, addr string) (*dns
 	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
 	defer stop()
 	resp, _, err := c.ExchangeWithConnContext(ctx, m, conn)
+	return resp, err
+}
+
+// askViaRelay asks the resolver at addr over a TCP connection through the relay: an idle one
+// the session holds for that resolver or a new one. A connection that gave a clean answer goes
+// back to the pool; one that failed is closed. When a reused connection fails, other than by
+// running out of time, the query is retried once on a new one, as the resolver may simply
+// have closed it while it was idle. Only that new connection's failure is the resolver's.
+func (e *Egress) askViaRelay(ctx context.Context, m *dns.Msg, addr string, timeout time.Duration) (*dns.Msg, error) {
+	rl := e.opts.Relay
+	c := &dns.Client{Net: "tcp", Timeout: timeout}
+	idle, err := rl.checkout(addr)
+	if err != nil {
+		return nil, err
+	}
+	if idle != nil {
+		resp, err := exchangeConn(ctx, c, m, idle)
+		if err == nil {
+			rl.checkin(addr, idle)
+			return resp, nil
+		}
+		_ = idle.Close()
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		if timedOut(err) {
+			return nil, err
+		}
+	}
+	d, err := hostPortDest(addr)
+	if err != nil {
+		return nil, err
+	}
+	conn, err := e.dialTCP(ctx, d)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := exchangeConn(ctx, c, m, conn)
+	if err != nil {
+		_ = conn.Close()
+		return nil, err
+	}
+	rl.checkin(addr, conn)
+	return resp, nil
+}
+
+// exchangeConn asks one question on conn. Cancelling ctx closes conn, which ends a blocked read
+// at once and gives ctx's error.
+func exchangeConn(ctx context.Context, c *dns.Client, m *dns.Msg, conn net.Conn) (*dns.Msg, error) {
+	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
+	resp, _, err := c.ExchangeWithConnContext(ctx, m, &dns.Conn{Conn: conn})
+	if !stop() {
+		return nil, ctx.Err()
+	}
 	return resp, err
 }
 

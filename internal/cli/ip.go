@@ -22,8 +22,8 @@ import (
 // ipOptions preserves flag text so validation can report problems together and retry hints can
 // reproduce the original values.
 type ipOptions struct {
-	active          bool
-	fields, timeout string
+	active                      bool
+	fields, timeout, configPath string
 }
 
 // ipStdin supplies IP-specific stdin/error wording.
@@ -39,6 +39,9 @@ const (
 	ipHTTPTimeout    = 10 * time.Second
 	ipRatePerHost    = 10
 )
+
+// ipConfigFlagUsage is the help text of --config on ip, which reads the config file only for the relay.
+const ipConfigFlagUsage = "Config file to read the SOCKS5 relay from, and nothing else " + configDefaultText
 
 // ipFieldLines lists --fields choices and marks active-only keys.
 func ipFieldLines() string {
@@ -81,6 +84,8 @@ func newIPCommand(inv *invocation) *cobra.Command {
 	f.StringVar(&o.fields, "fields", "", "Return only these fields, separated by commas, plus the address, hostnames, kind and failures; "+
 		"all returns every field the mode allows")
 	f.Var(timeoutFlag(&o.timeout), "timeout", "Deadline for the whole call, e.g. 30s or 2m (default grows with the number of addresses)")
+	f.StringVar(&o.configPath, "config", "", ipConfigFlagUsage)
+	socks5Flag(f)
 	f.BoolP("help", "h", false, "Help for ip")
 	return cmd
 }
@@ -116,6 +121,7 @@ func runIP(ctx context.Context, inv *invocation, cmd *cobra.Command, args []stri
 		return started.Add(iplookup.Deadline(o.active, n))
 	}
 	phase := func(n int) (context.Context, context.CancelFunc) { return context.WithDeadline(ctx, deadlineFor(n)) }
+	relay, red := inv.lookupRelayConfig(fs, o.configPath, probs) // before the inputs, which a relay changes
 
 	stdin := lookupArgs(probs, args, ipStdin)
 	inputs := args
@@ -134,7 +140,11 @@ func runIP(ctx context.Context, inv *invocation, cmd *cobra.Command, args []stri
 		}
 		inputs = lines
 	}
-	plan := iplookup.ParseInputs(inputs, o.active)
+	parse := iplookup.ParseInputs
+	if relay.Set() {
+		parse = iplookup.ParseInputsViaRelay
+	}
+	plan := parse(inputs, o.active)
 	n := plan.LiteralCount()
 	// A call that exits 2 lists every invalid input with its other problems.
 	if len(*probs) > 0 || plan.AllInvalid() || n > iplookup.MaxAddresses {
@@ -147,10 +157,11 @@ func runIP(ctx context.Context, inv *invocation, cmd *cobra.Command, args []stri
 		return err
 	}
 
-	red := config.NewRedactor()
 	em, warnings := newEmitter(inv, red)
+	rl := inv.startLookupRelay(relay, em)
+	defer rl.Close()
 	threat := inv.loadThreat(em, warnings, func(source string) bool { return ipReadsThreatSource(fields, source) })
-	cfg := ipConfig(d.Egress, fields, red, em, threat)
+	cfg := ipConfig(d.Egress, fields, red, em, threat, rl)
 	if inv.sh.debug {
 		cfg.Debug = report.Say(em, "debug")
 	}
@@ -171,7 +182,7 @@ func runIP(ctx context.Context, inv *invocation, cmd *cobra.Command, args []stri
 		return context.Cause(ctx)
 	}
 
-	retry := retryCommand("ip", inv.sh.json, fs, "active", "fields", "timeout")
+	retry := retryCommand("ip", inv.sh.json, fs, "active", "fields", "timeout", "socks5", "config")
 	records, metaErrs, outErr := iplookup.Outcome(resolved.Inputs, results, retry)
 	return endLookup(outErr, func() error { return writeIP(inv, records, metaErrs, fields, warnings, red) })
 }
@@ -189,13 +200,20 @@ func ipReadsThreatSource(fields iplookup.Fields, source string) bool {
 // ipConfig builds DNS and third-party egress from base, preserving test routing and explicit
 // timeout/rate settings. It uses no target scope policy, which could incorrectly reject source
 // hosts beneath an input hostname.
-func ipConfig(base egress.Options, fields iplookup.Fields, red *config.Redactor, em report.Emitter, threat threatdata.Set) iplookup.Config {
+//
+// rl, when not nil, carries every connection. This machine's resolver is then not used, so the
+// config has none.
+func ipConfig(base egress.Options, fields iplookup.Fields, red *config.Redactor, em report.Emitter, threat threatdata.Set, rl *egress.Relay) iplookup.Config {
 	o := ipEgressOptions(base, red)
+	o.Relay = rl
 	e := egress.New(o)
 	clients := e.Clients(false, iplookup.SourceHosts())
-	cfg := iplookup.Config{Fields: fields, ThirdParty: clients.ThirdParty, DNS: clients.DNS, Local: e.Local(),
+	cfg := iplookup.Config{Fields: fields, ThirdParty: clients.ThirdParty, DNS: clients.DNS,
 		Cymru:        e.DNSWithTimeout(cmp.Or(base.DNSTimeout, ipCymruTimeout)),
 		ProbeOptions: o, Abusive: threat.Abusive, Drop: &threat.Drop}
+	if rl == nil {
+		cfg.Local = e.Local()
+	}
 	cfg.Warn = report.Say(em, "warning")
 	return cfg
 }

@@ -144,6 +144,10 @@ func check(ctx context.Context, c egress.ThirdPartyHTTP, s source, key config.Se
 	}
 	resp, err := c.Do(ctx, req)
 	if err != nil {
+		// A relay failure names the relay, even when it is a timeout reaching the relay.
+		if ctx.Err() == nil && egress.IsRelayError(err) {
+			return unknown(clean(err.Error(), key))
+		}
 		if timedOut(ctx, err) {
 			return unknown("timed out")
 		}

@@ -61,15 +61,22 @@ func judge(r AddressResult) verdict {
 		return v
 	}
 	slices.SortStableFunc(v.failing, func(a, b Failure) int { return sourceRank(a.Source) - sourceRank(b.Source) })
-	v.none = !r.Answered && !slices.ContainsFunc(r.Asked, func(s Source) bool {
+	// A relay that stopped the call failed the address however a local list answered.
+	relayDown := slices.ContainsFunc(v.failing, func(f Failure) bool { return f.relayErr != nil })
+	v.none = (!r.Answered || relayDown) && !slices.ContainsFunc(r.Asked, func(s Source) bool {
 		return !slices.Contains(quotaSources, s) && !slices.Contains(failedSources, s)
 	})
 	return v
 }
 
 // err combines source messages using the first failed source's code, and is transient if any
-// failure is.
+// failure is. A failure caused by the relay is the whole message when there is one.
 func (v verdict) err() *clierr.Error {
+	// A relay that stopped the call is the reason, said once however many sources it stopped.
+	if i := slices.IndexFunc(v.failing, func(f Failure) bool { return f.relayErr != nil }); i >= 0 {
+		e := *v.failing[i].relayErr // a copy: the caller adds the inputs it failed
+		return &e
+	}
 	e := &clierr.Error{Code: v.failing[0].Code}
 	msgs := make([]string, len(v.failing))
 	for i, f := range v.failing {

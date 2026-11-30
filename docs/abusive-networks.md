@@ -136,8 +136,11 @@ downloaded copy: it uses the built-in data with no warning and no hint.
 ## Updating the threat data
 
 `nyx setup --update-threat-data` brings all five lists up to date and exits. It never opens the
-editor, and it reads no config file, so it runs with no terminal, with no config file and with an
-invalid one. `--config` is accepted and ignored, and an argument exits 2. The Threat data tab of
+editor, and it reads the config file only for the SOCKS5 relay (see
+[Configuration](configuration.md#configuration)), so it runs with no terminal, with no config file
+and with a file whose other settings are invalid. `--config` names the file it reads the relay from,
+and not the `threat-data` directory, and an argument exits 2. With a relay set, the update goes
+through it. The Threat data tab of
 `nyx setup` runs the same update when you press `u` (see [Setup](configuration.md#setup)).
 
 An update sends at most one request per list, with no retry, and nothing to any target:
@@ -196,6 +199,9 @@ already current, that it was skipped (with when it can next be updated) or that 
 reason: `failed: drop_v4: HTTP 500`, for example). The copyright line and the link are those the
 list in use carries.
 
+With a relay set, the update also writes `note: sent through the SOCKS5 relay <relay>` to stderr, beside
+the hint lines. `--quiet` and `--json` hide it.
+
 **Exit codes.** The update exits 0 when every source updated, was already current or was skipped, 7
 (`PARTIAL`) when one source failed, whatever the other did, and 1 when both failed, with their shared
 error code, or `UPSTREAM_ERROR` when the codes differ (stdout is then empty, and the error gives each
@@ -204,20 +210,22 @@ that fails has one of these error codes:
 
 | Code | When |
 |---|---|
-| `NETWORK_ERROR` | no response: DNS, connect, TLS, a reset |
+| `NETWORK_ERROR` | no response: DNS, connect, TLS, a reset, or a SOCKS5 relay that is unusable |
 | `TIMEOUT` | a request gave up after its 30 seconds |
 | `RATE_LIMITED` | the source answered 429 |
 | `UPSTREAM_ERROR` | any other answer, a redirect, a body cut short or a refused download |
 | `UNEXPECTED_ERROR` | a download that cannot be stored |
+| `AUTH_FAILED` | the SOCKS5 relay rejected nyx's username and password |
 
 The error is transient when any failure was a network failure, a timeout or a 429, and its hint says
 when each failed source can next be updated. With neither `XDG_CONFIG_HOME` nor `HOME` set the update
-exits 2 and says why (`INVALID_INPUT`).
+exits 2 and says why (`INVALID_INPUT`), and so it does when the config file's relay setting is invalid, or
+when a file `--config` names cannot be found, read or parsed. It sends nothing then.
 
 **`--json`.** On exit 0 or 7 the update writes one envelope, with every key always present:
 
 ```json
-{"data":{"sources":[{"source":"spamhaus","outcome":"updated","last_contacted":"2026-11-23T01:02:03Z","next_update":null,"copyright":"(c) 2026 The Spamhaus Project SLU","terms":"https://www.spamhaus.org/drop/terms/","error":null}],"lists":[{"list":"drop_v4","source":"spamhaus","old_updated":"2026-11-20T09:56:44Z","new_updated":"2026-11-21T17:56:44Z","old_entries":1750,"entries":1752,"added":5,"removed":3}]},"meta":{"errors":[],"warnings":[],"hint":null}}
+{"data":{"sources":[{"source":"spamhaus","outcome":"updated","last_contacted":"2026-11-23T01:02:03Z","next_update":null,"copyright":"(c) 2026 The Spamhaus Project SLU","terms":"https://www.spamhaus.org/drop/terms/","error":null}],"lists":[{"list":"drop_v4","source":"spamhaus","old_updated":"2026-11-20T09:56:44Z","new_updated":"2026-11-21T17:56:44Z","old_entries":1750,"entries":1752,"added":5,"removed":3}]},"meta":{"errors":[],"warnings":[],"hint":null,"relay":null}}
 ```
 
 - A **source** has `source` (`spamhaus` or `ipapi.is`), `outcome` (`updated`, `current`, `skipped` or
@@ -228,7 +236,8 @@ exits 2 and says why (`INVALID_INPUT`).
   `old_updated` and `new_updated`, `old_entries` and `entries`, and `added` and `removed`. The `old_*`
   keys describe the copy in use before the update and the others the copy in use after it, so they
   are equal unless the list was replaced.
-- `meta.errors` holds the failed sources' errors. The keys of the envelope are a stable interface.
+- `meta.errors` holds the failed sources' errors. `meta.relay` is the SOCKS5 relay the update went
+  through, as `host:port`, or `null` without one. The keys of the envelope are a stable interface.
 
 ### Where the downloaded copy is kept
 

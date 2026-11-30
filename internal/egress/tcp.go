@@ -39,7 +39,8 @@ type TargetTCP interface {
 
 type targetTCP struct{ e *Egress }
 
-func (t *targetTCP) Connect(ctx context.Context, addr netip.Addr, port int) (TCPResult, error) {
+func (t *targetTCP) Connect(ctx context.Context, addr netip.Addr, port int) (res TCPResult, err error) {
+	defer func() { noteRelay(ctx, err) }()
 	p := t.e.policy()
 	if r, ok := p.targetRefusal(); ok {
 		return r, nil
@@ -50,6 +51,9 @@ func (t *targetTCP) Connect(ctx context.Context, addr netip.Addr, port int) (TCP
 	addr = addr.Unmap()
 	if r, refused := p.portIneligible(addr); refused {
 		return r, nil
+	}
+	if err := t.e.relayLatched(targetDest(addr, port)); err != nil {
+		return nil, err
 	}
 	if err := wait(ctx, t.e.hostLimiter(addr)); err != nil {
 		return nil, err
@@ -70,13 +74,12 @@ func (e *Egress) dialAddr(addr netip.Addr, port int) string {
 const MaxBanner = 1024
 
 func (e *Egress) dialAndRead(ctx context.Context, addr netip.Addr, port int) (TCPResult, error) {
-	d := net.Dialer{Timeout: e.opts.ConnectTimeout}
-	conn, err := d.DialContext(ctx, "tcp", e.dialAddr(addr, port))
+	conn, err := e.dialTCP(ctx, targetDest(addr, port))
 	if err != nil {
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
-		return classifyDial(err, addr, udpRoute)
+		return classifyDial(err, addr, noRoute) // dialTCP has marked a local routing failure already
 	}
 	defer conn.Close()
 	buf := make([]byte, MaxBanner)
@@ -94,8 +97,18 @@ func (e *Egress) dialAndRead(ctx context.Context, addr netip.Addr, port int) (TC
 }
 
 // classifyDial maps refusals to Closed and unanswered dials to Filtered. Local failures remain
-// retryable errors, including routing errors reproduced by a local route lookup.
+// retryable errors, including routing errors reproduced by a local route lookup. What a relay
+// answered decides first: its replies describe the target, and its own failures are errors.
 func classifyDial(err error, addr netip.Addr, route func(netip.Addr) error) (TCPResult, error) {
+	if o, ok := relayOutcome(err); ok {
+		if o == outcomeRefused {
+			return Closed{}, nil
+		}
+		return Filtered{}, nil
+	}
+	if f := relayFault(err); f != nil {
+		return nil, f
+	}
 	err = localRoute(err, addr, route)
 	switch {
 	case errors.Is(err, syscall.ECONNREFUSED):
@@ -105,6 +118,10 @@ func classifyDial(err error, addr netip.Addr, route func(netip.Addr) error) (TCP
 	}
 	return Filtered{}, nil
 }
+
+// noRoute is the route lookup of a caller whose dial error has been through localRoute: it
+// finds no failure, so localRoute doesn't ask the kernel a second time.
+func noRoute(netip.Addr) error { return nil }
 
 // errLocalRoute marks a dial error that this machine's routing table produced.
 var errLocalRoute = errors.New("no route on this machine")
@@ -116,6 +133,9 @@ var routeErrnos = []syscall.Errno{syscall.ENETUNREACH, syscall.EHOSTUNREACH, sys
 // localRoute marks a routing error local only when a lookup for the same address reproduces its
 // errno. Otherwise it remains a network response.
 func localRoute(err error, addr netip.Addr, route func(netip.Addr) error) error {
+	if errors.Is(err, errLocalRoute) {
+		return err
+	}
 	for _, e := range routeErrnos {
 		if errors.Is(err, e) {
 			if errors.Is(route(addr), e) {
@@ -125,15 +145,6 @@ func localRoute(err error, addr netip.Addr, route func(netip.Addr) error) error 
 		}
 	}
 	return err
-}
-
-// udpRoute queries kernel routing through a UDP connect without sending a datagram.
-func udpRoute(addr netip.Addr) error {
-	c, err := net.DialUDP("udp", nil, net.UDPAddrFromAddrPort(netip.AddrPortFrom(addr, 9)))
-	if err != nil {
-		return err
-	}
-	return c.Close()
 }
 
 // localFailure identifies host-side resource, network, firewall or routing errors. These are

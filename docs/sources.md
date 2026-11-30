@@ -133,6 +133,8 @@ root's name.
   If gh is missing, signed out or fails, the procedure is `not-configured (no key)` and the console
   says how to fix it. GitHub refusing gh's token stops the procedure for the run, with a warning that
   suggests `gh auth login`.
+  While a SOCKS5 relay is set, gh is not run and its sign-in is not used (see
+  [SOCKS5 relay](passive-boundary.md#socks5-relay)); a `keys.github` key is used as normal.
 - **What is recorded.** Only public repositories are recorded, whatever the key: a match in a private
   or internal repository, which the account's own access can reveal, is dropped silently. Each match is a row in `code-mentions.csv` with its `repository`, file `path`
   and `url` on GitHub, and the `hostnames` that the returned fragment names under an in-scope root.

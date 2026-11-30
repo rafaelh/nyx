@@ -108,27 +108,26 @@ func TestIP_StdinLinesAreTrimmed(t *testing.T) {
 	w.untouched()
 }
 
-// There is no --config: no settings apply to nyx ip.
-func TestIP_ConfigIsAnUnknownFlag(t *testing.T) {
+// --config names the file nyx ip reads the relay from, and a file named that is missing is refused.
+func TestIP_AMissingConfigFileIsRefused(t *testing.T) {
 	t.Parallel()
 	for _, jsonMode := range modes {
 		w := newIPWorld(t)
-		args := []string{"8.8.4.4", "--config", filepath.Join(t.TempDir(), "nyx.yaml")}
+		path := filepath.Join(t.TempDir(), "nyx.yaml")
+		args := []string{"8.8.4.4", "--config", path}
 		if jsonMode {
 			args = append(args, "--json")
 		}
 		f := w.h.failed(w.run(args...), 2, jsonMode)
-		if f.code != "INVALID_INPUT" || !strings.Contains(f.msg, "unknown flag: --config") {
+		if f.code != "INVALID_INPUT" || !strings.Contains(f.msg, path) || strings.Contains(f.msg, "unknown flag") {
 			t.Errorf("json=%v: %+v", jsonMode, f)
-		}
-		if jsonMode && !slices.Equal(f.inputOf("flag"), []string{"--config"}) {
-			t.Errorf("input %v", f.input)
 		}
 		w.untouched()
 	}
 }
 
-// IP lookups ignore config files and NYX_* settings, including invalid values.
+// IP lookups read only the relay from the config file, and ignore NYX_* settings: an unknown key
+// or an invalid value of another setting changes nothing.
 func TestIP_SettingsAreNotRead(t *testing.T) {
 	t.Parallel()
 	w := newIPWorld(t)
@@ -142,7 +141,7 @@ func TestIP_SettingsAreNotRead(t *testing.T) {
 	if err := os.MkdirAll(cfgDir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	writeFile(t, cfgDir, "config.yaml", "rate: [this is not a valid setting\n")
+	writeFile(t, cfgDir, "config.yaml", "bogus: 1\nconcurrency: abc\nrate:\n  dns: fast\n")
 	w.h.setenv("NYX_OUTPUT_DIR", w.h.out)
 	w.h.setenv("NYX_RATE_PER_SOURCE", "not-a-number")
 	w.h.setenv("NYX_NO_SUCH_SETTING", "1")
@@ -1392,7 +1391,7 @@ func TestIP_EnvelopeKeysAndErrorEntries(t *testing.T) {
 		}
 		out := w.h.stdout.String()
 		if !strings.HasPrefix(out, `{"data":[{"address":"8.8.4.4","hostnames":[],"kind":"public","asn":64500,`) ||
-			!strings.HasSuffix(out, `],"meta":{"count":2,"errors":[],"warnings":[],"hint":null}}`+"\n") {
+			!strings.HasSuffix(out, `],"meta":{"count":2,"errors":[],"warnings":[],"hint":null,"relay":null}}`+"\n") {
 			t.Errorf("stdout %s", out)
 		}
 	})
@@ -1400,7 +1399,7 @@ func TestIP_EnvelopeKeysAndErrorEntries(t *testing.T) {
 		t.Parallel()
 		w := newIPWorld(t)
 		w.lookup("8.8.4.4", "--fields", "")
-		if got, want := w.h.stdout.String(), `{"data":[{"address":"8.8.4.4","hostnames":[],"kind":"public","failures":[]}],"meta":{"count":1,"errors":[],"warnings":[],"hint":null}}`+"\n"; got != want {
+		if got, want := w.h.stdout.String(), `{"data":[{"address":"8.8.4.4","hostnames":[],"kind":"public","failures":[]}],"meta":{"count":1,"errors":[],"warnings":[],"hint":null,"relay":null}}`+"\n"; got != want {
 			t.Errorf("stdout %s\nwant   %s", got, want)
 		}
 	})

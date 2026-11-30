@@ -64,6 +64,7 @@ func newCVECommand(inv *invocation) *cobra.Command {
 	f.Var(rawFlag{&o.match, &o.matchSets, "string"}, "match", "Keep only the entries of affected_products and references that contain this text, ignoring case")
 	f.Var(timeoutFlag(&o.timeout), "timeout", "Deadline for the whole call, e.g. 30s or 2m")
 	f.StringVar(&o.configPath, "config", "", configFlagUsage)
+	socks5Flag(f)
 	f.BoolP("help", "h", false, "Help for cve")
 	return cmd
 }
@@ -87,6 +88,7 @@ func runCVE(ctx context.Context, inv *invocation, cmd *cobra.Command, args []str
 	view := cveView(probs, o, fields, len(unknown) == 0)
 	timeout := parseTimeout(probs, o.timeout, "--timeout 60s")
 	settings, red := inv.loadSettings(fs, o.configPath, probs)
+	relay := effectiveRelay(fs, settings.Relay, probs)
 	stdin := lookupArgs(probs, args, cveStdin)
 	key, authHint := cveKey(d.Env, settings, o.configPath)
 	if err := probs.Err(); err != nil {
@@ -103,7 +105,9 @@ func runCVE(ctx context.Context, inv *invocation, cmd *cobra.Command, args []str
 	}
 
 	em, warnings := newEmitter(inv, red)
-	cfg := cve.Config{HTTP: nvdHTTP(d.Egress, key, red), Keyed: key != "", AuthHint: authHint}
+	rl := inv.startLookupRelay(relay, em)
+	defer rl.Close()
+	cfg := cve.Config{HTTP: nvdHTTP(d.Egress, key, red, rl), Keyed: key != "", AuthHint: authHint}
 	if inv.sh.debug {
 		cfg.Debug = report.Say(em, "debug")
 	}
@@ -113,7 +117,7 @@ func runCVE(ctx context.Context, inv *invocation, cmd *cobra.Command, args []str
 	if ctx.Err() != nil {
 		return context.Cause(ctx) // a signal: nothing is written
 	}
-	retry := retryCommand("cve", inv.sh.json, fs, "fields", "timeout", "config", "limit", "match")
+	retry := retryCommand("cve", inv.sh.json, fs, "fields", "timeout", "config", "limit", "match", "socks5")
 	records, metaErrs, outErr := cve.Outcome(results, retry)
 	return endLookup(outErr, func() error { return writeCVE(inv, records, metaErrs, view, warnings, red) })
 }
@@ -226,9 +230,11 @@ func lookUpOne(ctx context.Context, r *cve.Result, fetch fetchFunc) {
 }
 
 // nvdHTTP combines the base egress options, configured NVD key and invocation redactor. The NVD
-// sliding window handles pacing before egress's per-source limit can bind.
-func nvdHTTP(base egress.Options, key string, red *config.Redactor) egress.ThirdPartyHTTP {
+// sliding window handles pacing before egress's per-source limit can bind. rl, when not nil,
+// carries the calls.
+func nvdHTTP(base egress.Options, key string, red *config.Redactor, rl *egress.Relay) egress.ThirdPartyHTTP {
 	o := base
+	o.Relay = rl
 	o.Keys = nil
 	if key != "" {
 		o.Keys = map[string]config.Secret{"nvd": config.Secret(key)}

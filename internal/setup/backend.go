@@ -46,6 +46,9 @@ const (
 	GHSignedOut
 	// GHFailed is a gh that was found but gave no usable answer.
 	GHFailed
+	// GHRelay is a gh that was not run, because nyx sends through a SOCKS5 relay and gh's own
+	// traffic can't go through it.
+	GHRelay
 )
 
 // GHState is the gh sign-in as setup shows it. It holds no token.
@@ -53,6 +56,9 @@ type GHState struct {
 	State GHStatus
 	// Problem is a fixed phrase, set only when State is GHFailed.
 	Problem string
+	// RelayInvalid is set, with State GHRelay, when gh was not run because the relay setting in
+	// the saved file is invalid, so nyx can't tell whether a relay is set.
+	RelayInvalid bool
 }
 
 // Procedure describes a skippable procedure on the Skip tab.

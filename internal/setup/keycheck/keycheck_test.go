@@ -3,9 +3,11 @@ package keycheck
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"slices"
 	"strings"
 	"sync"
@@ -638,4 +640,27 @@ func TestRun_UnknownSource(t *testing.T) {
 func src(name string) source {
 	s, _ := lookup(name)
 	return s
+}
+
+// failingClient is a third-party client whose every request fails with err.
+type failingClient struct{ err error }
+
+func (f failingClient) Do(context.Context, egress.ThirdPartyRequest) (egress.ThirdPartyResponse, error) {
+	return egress.ThirdPartyResponse{}, f.err
+}
+
+// A relay failure names the relay even when its cause is a timeout, while a timeout that isn't the
+// relay's is still "timed out".
+func TestCheck_RelayTimeoutNamesTheRelay(t *testing.T) {
+	t.Parallel()
+	relayErr := &egress.RelayError{Relay: netip.MustParseAddrPort("127.0.0.1:1080"), Kind: egress.ErrRelayUnusable,
+		Err: fmt.Errorf("it can't be reached: %w", context.DeadlineExceeded)}
+	got := check(context.Background(), failingClient{relayErr}, src("nvd"), testKey)
+	if got.Status != Unknown || !strings.Contains(got.Reason, "127.0.0.1:1080") || !strings.Contains(got.Reason, "unusable") {
+		t.Errorf("a relay dial that timed out gave %+v, want the relay's own message", got)
+	}
+	got = check(context.Background(), failingClient{context.DeadlineExceeded}, src("nvd"), testKey)
+	if got.Status != Unknown || got.Reason != "timed out" {
+		t.Errorf("a timeout that isn't the relay's gave %+v, want \"timed out\"", got)
+	}
 }

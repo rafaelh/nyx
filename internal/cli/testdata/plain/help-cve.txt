@@ -18,6 +18,7 @@ Flags:
       --match string       Keep only the entries of affected_products and references that contain this text, ignoring case
       --timeout duration   Deadline for the whole call, e.g. 30s or 2m (default 60s)
       --config string      Config file (default $XDG_CONFIG_HOME/nyx/config.yaml, else ~/.config/nyx/config.yaml)
+      --socks5 host:port   Send all traffic through the SOCKS5 relay at host:port for this run (overrides egress.socks5)
   -h, --help               Help for cve
 
 Shared flags:

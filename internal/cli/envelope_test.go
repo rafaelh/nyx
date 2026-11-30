@@ -23,7 +23,7 @@ var (
 	envelopeKeys = []string{"data", "meta"}
 	dataKeys     = []string{"engagement", "directory", "counts", "failed_jobs", "deferred", "not_configured", "findings",
 		"candidates", "candidates_total", "unconfirmed_risky_ports", "hosts_in_scope_by_address", "notes", "changes"}
-	metaKeys = []string{"count", "deadline_exceeded", "jobs_completed", "jobs_cancelled", "warnings"}
+	metaKeys = []string{"count", "deadline_exceeded", "jobs_completed", "jobs_cancelled", "warnings", "relay"}
 )
 
 // keysOf are the keys of the JSON object at raw, in the order they are written.
@@ -89,7 +89,7 @@ func TestEnvelope_EveryKeyOnEveryRun(t *testing.T) {
 	for _, want := range []string{
 		`"failed_jobs":[]`, `"deferred":[]`, `"not_configured":[]`, `"findings":[]`, `"candidates":[]`,
 		`"candidates_total":0`, `"unconfirmed_risky_ports":0`, `"notes":[]`, `"changes":null`,
-		`"meta":{"count":1,"deadline_exceeded":false,"jobs_completed":0,"jobs_cancelled":0,"warnings":[]}}`,
+		`"meta":{"count":1,"deadline_exceeded":false,"jobs_completed":0,"jobs_cancelled":0,"warnings":[],"relay":null}}`,
 	} {
 		if !strings.Contains(line, want) {
 			t.Errorf("envelope lacks %s:\n%s", want, line)
@@ -115,7 +115,7 @@ func TestEnvelope_ExactBytes(t *testing.T) {
 		`{"category":"open ports (confirmed)","n":0},{"category":"open ports (third-party reported)","n":0},{"category":"third parties","n":0},` +
 		`{"category":"unresolved names","n":0},{"category":"urls","n":0},{"category":"web services","n":0}],"failed_jobs":[{"procedure":"flaky","n":1}],"deferred":[],"not_configured":[],` +
 		`"findings":[],"candidates":[],"candidates_total":0,"unconfirmed_risky_ports":0,"hosts_in_scope_by_address":0,"notes":[],"changes":null},` +
-		`"meta":{"count":1,"deadline_exceeded":false,"jobs_completed":2,"jobs_cancelled":0,"warnings":[]}}` + "\n"
+		`"meta":{"count":1,"deadline_exceeded":false,"jobs_completed":2,"jobs_cancelled":0,"warnings":[],"relay":null}}` + "\n"
 	if got := h.stdout.String(); got != want {
 		t.Errorf("envelope:\n got %s\nwant %s", got, want)
 	}
