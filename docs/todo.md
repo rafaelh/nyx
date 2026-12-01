@@ -12,31 +12,6 @@
 
 # CI improvements/fixes
 
-- **`TestLearnedNames_InterruptKeepsCompletedNames` depends on timing.** It cancels the run once
-  three slow (100 ms) learning lookups have been asked and asserts only that some, not all, names
-  were kept. Watch it for flakiness on slow CI machines.
-- **`internal/cli` tests fail at random under `-race` on a loaded machine** (seen on Linux on the
-  base commit 7cc6da2 and after it, 2026-11-29). `go test -race ./internal/cli/ -count=1` failed up to
-  two tests a run on the base and up to six after it, a different set each time: `TestPorts_WorkerBounds` (5 connects
-  in flight, want 4), `TestKeyed_RejectionStopsOnlyThatProcedure`, `TestKeyed_PageCapNotReached`,
-  `TestDNSRoot_ExcludedRootNotQueried`, `TestOriginCheckNames_CapOfItsOwn`,
-  `TestResolution_UnresolvedAndCNAME` and others. Many end in exit 7 with `permutations 1` failed:
-  a DNS answer that missed the harness's 200 ms `DNSTimeout`. Run alone with `-count=20 -race`, each
-  passes every time.
-- **`internal/ghauth` tests fail under a full `go test ./...` on macOS** (seen on the base commit
-  b83afbc and after it, 2026-11-30). With every package's tests running at once, `TestPathSearch`,
-  `TestArgumentsAndStdin`, `TestPathSymlinkRunsPathEntry`, `TestEnvironment`, `TestOldGHRetry`,
-  `TestGrandchildHoldingPipes` and `TestClassification` fail, some after their 5 s limit. Run alone
-  (`go test ./internal/ghauth/ -count=10`) they passed 10/10 on both sides: the child-process tests
-  are load-sensitive. Seen again in `make test` on 2026-12-01 (adcd8e7 plus its review fixes, which
-  don't touch `ghauth`); alone, one test failed in 20 runs, and one in 10 under `-race`.
-- **`make lint` fails on `internal/scope/scope.go`**: `gocognit` gives `(*Scope).promote` a
-  cognitive complexity of 31 (limit 30). Seen 2026-11-29 on a tree whose change doesn't touch the
-  file.
-- **`TestAbusiveDocs_GiveTheSnapshotDates` fails every time** (20/20 on the base commit a79fd35, so
-  not a regression): after `make threat-data`, the docs don't give the date of the built-in Spamhaus
-  asndrop list, 2026-11-24. The fix is to update the five dates in `docs/abusive-networks.md`.
-
 - **Test gaps in the hostnames read from responses.** Nothing pins that header values are read in
   sorted key order (which decides the names kept near the cap), the service cap's WARN line in
   plain mode (only the `--json` warnings, and the generic end warning, are checked), or that a job
