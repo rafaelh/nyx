@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"fmt"
@@ -79,7 +80,7 @@ func newReconCommand(inv *invocation) *cobra.Command {
 	f.StringVar(&o.excludeFile, "exclude-file", "", "File of exclusions, one per line (# comments allowed)")
 	f.StringVarP(&o.engagement, "engagement", "e", "", "Engagement name (default: derived from the first input)")
 	f.BoolVar(&o.passive, "passive", false, "Use third-party sources only; never contact target-owned systems")
-	f.BoolVar(&o.authorised, "authorised", false, "Confirm you are authorised to test this scope, for this and later runs (alias --authorized)")
+	f.BoolVar(&o.authorised, "authorised", false, "Confirm you are authorised to test this scope, for this and later runs; asked on a terminal when omitted (alias --authorized)")
 	f.BoolVar(&o.allowLarge, "allow-large-netblocks", false, "Proceed even if in-scope IPv4 netblocks exceed --netblock-limit")
 	f.StringVar(&o.redo, "redo", "", "Re-perform every job of one procedure (see nyx help procedures)")
 	f.Var(timeoutFlag(&o.timeout), "timeout", "Stop by this deadline, e.g. 30m or 2h, and exit 7; run again to carry on (default: none)")
@@ -177,6 +178,9 @@ func runRecon(ctx context.Context, inv *invocation, cmd *cobra.Command, position
 		}
 	}()
 	if err := prepareEngagement(eng, parsed, name, o); err != nil {
+		return err
+	}
+	if err := askAuthorisation(ctx, inv, eng, name, o, settings.Skip); err != nil {
 		return err
 	}
 
@@ -339,6 +343,44 @@ func prepareEngagement(eng *engagement.Engagement, parsed input.Parsed, name str
 		return eng.SetAck()
 	}
 	return nil
+}
+
+// authorisationPrompt asks on a terminal whether the run is authorised; %s is the engagement name.
+const authorisationPrompt = "Are you authorised to test the scope of engagement %s? " +
+	"Yes lets procedures contact target-owned systems, on this run and later ones. [y/N] "
+
+// askAuthorisation asks whether the operator is authorised when a person is at a terminal, the
+// engagement holds no acknowledgement, and a target procedure would otherwise be left out for the
+// lack of one. A yes is recorded as --authorised is; anything else, or end of input, runs without
+// it. It never asks under --json, --passive or --authorised, or when stdin or stderr is not a
+// terminal, so scripts and pipelines never wait on it. An interrupt while it waits ends the run.
+func askAuthorisation(ctx context.Context, inv *invocation, eng *engagement.Engagement, name string, o *reconOptions, skip []string) error {
+	d := inv.d
+	if o.authorised || o.passive || inv.sh.json || !d.StdinIsTTY() || !inv.st.err.Terminal || eng.Acked() ||
+		!slices.ContainsFunc(d.Procedures, func(p run.Procedure) bool {
+			return p.Contact() == run.Target && !slices.Contains(skip, p.Name())
+		}) {
+		return nil
+	}
+	_, _ = fmt.Fprintf(d.Stderr, authorisationPrompt, name)
+	answer := make(chan string, 1)
+	go func() { // left blocked on stdin if an interrupt ends the run first
+		line, _ := bufio.NewReader(d.Stdin).ReadString('\n')
+		answer <- line
+	}()
+	select {
+	case <-ctx.Done():
+		_, _ = fmt.Fprintln(d.Stderr)
+		return context.Cause(ctx)
+	case line := <-answer:
+		if !strings.HasSuffix(line, "\n") {
+			_, _ = fmt.Fprintln(d.Stderr) // end of input left the cursor on the prompt's line
+		}
+		if a := strings.ToLower(strings.TrimSpace(line)); a == "y" || a == "yes" {
+			return eng.SetAck()
+		}
+		return nil
+	}
 }
 
 // reconFailure resolves errors before summary output: fatal run errors/signals, state-save

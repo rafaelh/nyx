@@ -280,9 +280,15 @@ the skipped jobs.
 ## Authorisation acknowledgement
 
 Before any procedure that contacts target-owned systems, nyx requires you to confirm you are
-authorised to test the engagement's scope, with `--authorised` (`--authorized` also works). There
-is no prompt, on a terminal or anywhere else.
+authorised to test the engagement's scope, with `--authorised` (`--authorized` also works).
 
+- Without `--authorised`, when stdin and stderr are both terminals, nyx asks on stderr whether you
+  are authorised to test the engagement's scope (`[y/N]`). `y` or `yes` records the confirmation
+  exactly as `--authorised` does; anything else, or end of input, runs without it. Ctrl-C at the
+  question ends the run as any interrupt does. It doesn't ask under `--json`, `--passive` or
+  `--authorised`, when the engagement already holds the confirmation, when every procedure that
+  contacts the target is left out by `--skip`, or when stdin or stderr is not a terminal, so
+  scripts and pipelines never wait on it.
 - The confirmation is remembered per engagement, so later runs need not repeat it.
 - Without it, those procedures are shown as `not-configured (no authorisation)`, and the run writes one
   warning right after its header that names them and says that `--authorised` confirms
