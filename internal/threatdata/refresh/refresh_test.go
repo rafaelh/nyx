@@ -692,6 +692,28 @@ func TestRefresh_LeavesAListThatIsNotNewer(t *testing.T) {
 	})
 }
 
+// A list kept from an old snapshot with no stated count is refused, not written with a count of
+// 0 that the embedded-data checks would reject.
+func TestRefresh_RefusesAKeptListWithNoStatedCount(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	old := snapshot("2026-11-20", "2026-11-22", 16, 9)
+	old.ASNs.Stated = 0 // an old snapshot, from before lists had a stated count
+	w.ipapi = abusive.Marshal(old)
+	before := w.ipapi
+	r := w.run()
+	if r.code != 1 {
+		t.Fatalf("exit %d, want 1; stdout:\n%s\nstderr:\n%s", r.code, r.stdout, r.stderr)
+	}
+	if !strings.Contains(r.stderr, "ipapi.is") || !strings.Contains(r.stderr, "stated count 0") {
+		t.Errorf("stderr does not name ipapi.is and the missing stated count:\n%s", r.stderr)
+	}
+	if !bytes.Equal(w.ipapi, before) {
+		t.Error("the ipapi.is snapshot changed, though the list it kept has no stated count")
+	}
+	w.wantSpamhausWritten(w.fetchedBundle())
+}
+
 // A second refresh of the same downloads finds nothing newer and changes neither file.
 func TestRefresh_Idempotent(t *testing.T) {
 	t.Parallel()

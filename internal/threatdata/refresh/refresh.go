@@ -314,6 +314,11 @@ func refreshIpapi(o options, out io.Writer) error {
 	if err := abusive.Validate(next); err != nil {
 		return err
 	}
+	// The pages' counts were checked as they were parsed, so this refuses a list kept from an
+	// old snapshot with no stated count rather than writing it with a count of 0.
+	if err := abusive.ValidateCounts(next); err != nil {
+		return fmt.Errorf("a list kept from the built-in snapshot: %w", err)
+	}
 	fmt.Fprintf(&report, "Update docs/abusive-networks.md to give the new ipapi.is dates: networks %s, ASNs %s.\n", next.Nets.Updated, next.ASNs.Updated)
 	// Print before replacing so output errors also leave the original snapshot intact.
 	if _, err := io.WriteString(out, report.String()); err != nil {

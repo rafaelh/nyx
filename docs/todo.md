@@ -28,12 +28,6 @@ them as pure refactors.
 
 Confirm each with `/code-review` before fixing.
 
-- **Refresh tool writes `stated: 0`.** When only one ipapi.is page is newer and the kept list is
-  an old file with no `stated`, `internal/threatdata/refresh` writes `stated: 0` for it. Every
-  built-in list has a `stated` now, so it happens only if an old snapshot is restored; a guard in
-  `refresh.go` would close it.
-
-
 ## Design changes
 
 - **Inexact readings of hostnames in text** (`dnsname.HostnamesIn`). Accepted when it was written,
