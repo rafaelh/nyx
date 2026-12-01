@@ -45,7 +45,9 @@ type DNS struct {
 	inFlight, maxInFlight int
 	// udpQueries counts the queries received over UDP.
 	udpQueries int
-	tcp        *countingListener
+	// onQuery, when set, sees each query before it is counted or answered.
+	onQuery func(name, qtype string)
+	tcp     *countingListener
 }
 
 type soaRecord struct{ mname, rname string }
@@ -250,6 +252,15 @@ func (d *DNS) Slow(delay time.Duration, names ...string) {
 	}
 }
 
+// OnQuery calls fn with each query's name and type before the query is counted or answered, on
+// the server's goroutine and without the server's lock held, so fn may script the answer (Drop the
+// name, say) and a test can act at the moment a lookup is asked rather than poll for it.
+func (d *DNS) OnQuery(fn func(name, qtype string)) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.onQuery = fn
+}
+
 // MaxSlowInFlight is the most queries for Slow names that were being answered at once.
 func (d *DNS) MaxSlowInFlight() int {
 	d.mu.Lock()
@@ -423,6 +434,13 @@ func (d *DNS) serve(w mdns.ResponseWriter, r *mdns.Msg) {
 	ty := mdns.TypeToString[q.Qtype]
 
 	_, overUDP := w.RemoteAddr().(*net.UDPAddr)
+
+	d.mu.Lock()
+	hook := d.onQuery
+	d.mu.Unlock()
+	if hook != nil {
+		hook(name, ty)
+	}
 
 	d.mu.Lock()
 	d.queries[name+"|"+ty]++

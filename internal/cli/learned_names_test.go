@@ -7,9 +7,9 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
-	"time"
 
 	mdns "github.com/miekg/dns"
 
@@ -735,36 +735,39 @@ func TestLearnedNames_TimeoutFailsOnlyThatName(t *testing.T) {
 	}
 }
 
-// An interrupted run keeps the names it completed, and the re-run asks only the rest.
+// An interrupted run keeps the names it completed, and the re-run asks only the rest. The run is
+// cancelled when the third learned name is asked, and that name is never answered, so two names
+// have completed and the third is in flight, however slowly the machine runs.
 func TestLearnedNames_InterruptKeepsCompletedNames(t *testing.T) {
 	t.Parallel()
 	w, wl := learnBasic(t)
-	w.dns.Slow(100*time.Millisecond, learnBasicTried...)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	stop := make(chan struct{})
-	go func() {
-		tick := time.NewTicker(time.Millisecond)
-		defer tick.Stop()
-		for {
-			select {
-			case <-stop:
-				return
-			case <-tick.C:
-				asked := 0
-				for _, n := range learnA(w, learnBasicTried...) {
-					asked += n
-				}
-				if asked >= 3 { // two names answered, the third in flight
-					cancel()
-					return
-				}
-			}
+	var mu sync.Mutex
+	asked := map[string]bool{}
+	var held string
+	w.dns.OnQuery(func(name, qtype string) {
+		if qtype != "A" || !slices.Contains(learnBasicTried, name) {
+			return
 		}
-	}()
+		mu.Lock()
+		defer mu.Unlock()
+		if asked[name] {
+			return
+		}
+		asked[name] = true
+		if len(asked) == 3 {
+			held = name
+			w.dns.Drop(name)
+			cancel()
+		}
+	})
 	code := w.h.execCtx(ctx, "--json", "--rate-per-source", "1000", "--rate-dns", "100000",
 		"--passive", "--concurrency", "1", "--wordlist", wl, "example.com")
-	close(stop)
+	w.dns.OnQuery(nil)
+	mu.Lock()
+	w.dns.Undrop(held)
+	mu.Unlock()
 	if code != 130 {
 		t.Fatalf("exit %d, want 130 (interrupted while learning)\n%s", code, w.h.stderr.String())
 	}

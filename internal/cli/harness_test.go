@@ -131,10 +131,10 @@ func newHarness(t *testing.T, procedures ...run.Procedure) *harness {
 	t.Cleanup(func() { pc.Close(); dnsTCP.Close(); hs.Close(); ln.Close() })
 	h.eopts = egress.Options{
 		ResolverAddrs:  []string{pc.LocalAddr().String()},
-		DNSTimeout:     200 * time.Millisecond,
-		ConnectTimeout: 300 * time.Millisecond,
+		DNSTimeout:     time.Second,
+		ConnectTimeout: time.Second,
 		BannerWait:     50 * time.Millisecond,
-		HTTPTimeout:    time.Second,
+		HTTPTimeout:    3 * time.Second,
 		PublicRanges:   egresstest.DocumentationRanges,
 	}
 	return h

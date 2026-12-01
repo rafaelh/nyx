@@ -95,8 +95,10 @@ func (p *pworld) listenOn(bind, key, banner string, delay time.Duration) *portSr
 				p.peak = max(p.peak, p.cur)
 				p.mu.Unlock()
 				s.conns.Add(1)
-				// Stop counting in-flight work when the banner is sent, since
-				// observing the client's close lags its next connection.
+				// Stop counting in-flight work just before the banner is sent: the
+				// client can end the job and open its next connection as soon as the
+				// banner arrives, before this goroutine runs again, and observing the
+				// client's close lags further still.
 				var once sync.Once
 				settle := func() { once.Do(func() { p.mu.Lock(); p.cur--; p.mu.Unlock() }) }
 				defer settle()
@@ -104,8 +106,8 @@ func (p *pworld) listenOn(bind, key, banner string, delay time.Duration) *portSr
 					return
 				}
 				time.Sleep(delay)
-				_, _ = c.Write([]byte(banner))
 				settle()
+				_, _ = c.Write([]byte(banner))
 				n, _ := io.Copy(io.Discard, c) // until the client hangs up
 				s.bytes.Add(n)
 			}()

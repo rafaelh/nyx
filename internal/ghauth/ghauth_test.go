@@ -4,9 +4,11 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -44,7 +46,11 @@ const oldGH = `for a in "$@"; do
 done
 `
 
-// fakes maps a directory name under scripts to the body of its gh, after "#!/bin/sh\n".
+// shebang starts every runnable fake. Its second line ends a warm-up run (see warmFakes) before
+// the fake does or writes anything; no test sets NYXGH_WARM.
+const shebang = "#!/bin/sh\n[ \"$NYXGH_WARM\" = 1 ] && exit 0\n"
+
+// fakes maps a directory name under scripts to the body of its gh, after shebang.
 var fakes = map[string]string{
 	"record":       recorder + "printf 'rec-token\\n'\n",
 	"first":        recorder + "printf 'first-token\\n'\n",
@@ -96,6 +102,7 @@ func TestMain(m *testing.M) {
 		os.RemoveAll(dir)
 		os.Exit(1)
 	}
+	warmFakes(dir)
 	code := m.Run()
 	os.RemoveAll(dir)
 	os.Exit(code)
@@ -109,7 +116,7 @@ func writeFakes(dir string) error {
 		return os.WriteFile(path, []byte(body), mode)
 	}
 	for name, body := range fakes {
-		if err := write(filepath.Join(dir, name, "gh"), "#!/bin/sh\n"+body, 0o755); err != nil {
+		if err := write(filepath.Join(dir, name, "gh"), shebang+body, 0o755); err != nil {
 			return err
 		}
 	}
@@ -121,7 +128,7 @@ func writeFakes(dir string) error {
 		// A directory with other programs and no gh.
 		write(filepath.Join(dir, "none", "git"), "#!/bin/sh\nprintf 'git-token\\n'\n", 0o755),
 		// A gh that is a symlink to a program of another name, as Homebrew and snap install it.
-		write(filepath.Join(dir, "targets", "real-gh"), "#!/bin/sh\n"+recorder+"printf 'link-token\\n'\n", 0o755),
+		write(filepath.Join(dir, "targets", "real-gh"), shebang+recorder+"printf 'link-token\\n'\n", 0o755),
 		os.MkdirAll(filepath.Join(dir, "link"), 0o755),
 		os.Symlink(filepath.Join(dir, "targets", "real-gh"), filepath.Join(dir, "link", "gh")),
 		os.MkdirAll(filepath.Join(dir, "broken"), 0o755),
@@ -135,6 +142,27 @@ func writeFakes(dir string) error {
 		}
 	}
 	return nil
+}
+
+// warmFakes runs every runnable fake once, all at once and with no time limit, so each test's
+// run of one is not its first. macOS checks a newly written executable the first time it is run,
+// which takes a tenth of a second on an idle machine and several seconds while every package's
+// tests run at once: longer than the budgets the tests give gh. A warm-up run exits at once (see
+// shebang), so it records nothing.
+func warmFakes(dir string) {
+	paths := []string{filepath.Join(dir, "link", "gh")}
+	for name := range fakes {
+		paths = append(paths, filepath.Join(dir, name, "gh"))
+	}
+	var wg sync.WaitGroup
+	for _, p := range paths {
+		wg.Go(func() {
+			cmd := exec.Command(p)
+			cmd.Env = []string{"NYXGH_WARM=1"}
+			_ = cmd.Run() // a fake that fails here fails its test too, with a message of its own
+		})
+	}
+	wg.Wait()
 }
 
 // fake is the directory holding the named fake gh.
@@ -176,7 +204,9 @@ func (w world) calls() []string {
 	return strings.Split(strings.TrimSuffix(s, "\n"), "\n")[:strings.Count(s, "\n")]
 }
 
-const testBudget = 5 * time.Second
+// testBudget is the budget for a gh that is meant to answer. It is generous so that a loaded
+// machine is not taken for a timeout; the tests of the timeout give a budget of their own.
+const testBudget = 15 * time.Second
 
 func run(t *testing.T, env config.Env) Result {
 	t.Helper()
