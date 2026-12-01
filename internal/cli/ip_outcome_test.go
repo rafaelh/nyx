@@ -293,7 +293,9 @@ func TestIPTime_HackerTargetQuotaFallsBackToPTR(t *testing.T) {
 }
 
 // ipoPTRName is the PTR name the quota tests script for an address.
-func ipoPTRName(addr string) string { return "ptr-" + strings.ReplaceAll(addr, ".", "-") + ".example.net" }
+func ipoPTRName(addr string) string {
+	return "ptr-" + strings.ReplaceAll(addr, ".", "-") + ".example.net"
+}
 
 // ipoCountFallback requires every record to have no hackertarget failure and either
 // HackerTarget's reverse names or its own PTR name, with a matching count.

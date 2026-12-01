@@ -228,12 +228,12 @@ func TestTerm_Domain(t *testing.T) {
 		{"a", ""},
 		{"mx", ""},
 		{"include", ""},
-		{"include", "localhost"},                              // a single label
-		{"include", "spf..example.com"},                       // an empty label
-		{"include", "-spf.example.com"},                       // a label starting with a hyphen
-		{"include", "spf-.example.com"},                       // a label ending with a hyphen
-		{"include", "sp*f.example.com"},                       // a character no name has
-		{"include", strings.Repeat("a", 64) + ".example.com"}, // a label over 63 characters
+		{"include", "localhost"},                                      // a single label
+		{"include", "spf..example.com"},                               // an empty label
+		{"include", "-spf.example.com"},                               // a label starting with a hyphen
+		{"include", "spf-.example.com"},                               // a label ending with a hyphen
+		{"include", "sp*f.example.com"},                               // a character no name has
+		{"include", strings.Repeat("a", 64) + ".example.com"},         // a label over 63 characters
 		{"include", strings.Repeat("abcdefghi.", 25) + "example.com"}, // over 253 characters
 		{"ip4", "192.0.3.0/24"},
 		{"ip6", "2a00:1450::/32"},
