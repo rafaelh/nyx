@@ -563,10 +563,14 @@ func hackerTargetApplies(addr netip.Addr, shared bool) bool { return addr.Is4() 
 func (s *state) hackerTarget(ctx context.Context, rec *Record, addr netip.Addr) *Failure {
 	s.htMu.Lock()
 	names, err := ipsource.HackerTargetReverse(ctx, s.guard, addr) // a latched host is the guard's error
-	s.htMu.Unlock()
 	var latched *latchedError
-	if err != nil && (errors.Is(err, ipsource.ErrQuota) || errors.As(err, &latched)) {
+	spent := err != nil && (errors.Is(err, ipsource.ErrQuota) || errors.As(err, &latched))
+	if spent {
+		// Latch before the next address can take the lock, or it would spend another request.
 		s.guard.latch(ipsource.HackerTargetHost)
+	}
+	s.htMu.Unlock()
+	if spent {
 		if names, err = s.ptrNames(ctx, addr); err != nil {
 			f := dnsFailure(ctx, SourceHackerTarget, err)
 			f.Message = "HackerTarget quota is spent and the PTR lookup failed: " + f.Message
