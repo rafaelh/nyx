@@ -98,10 +98,10 @@ func TestFamily(t *testing.T) {
 func TestThirdParty(t *testing.T) {
 	t.Parallel()
 	for target, want := range map[string]string{
-		"cl2.myabsorb.eu":           "myabsorb.eu",
-		"Proxy-SSL.Webflow.com.":    "webflow.com",
-		"tenant.vendor.co.uk":       "vendor.co.uk",
-		"starrez.screenconnect.com": "screenconnect.com",
+		"cl2.myabsorb.eu":        "myabsorb.eu",
+		"Proxy-SSL.Webflow.com.": "webflow.com",
+		"tenant.vendor.co.uk":    "vendor.co.uk",
+		"acme.screenconnect.com": "screenconnect.com",
 	} {
 		e := provider.ThirdParty(target)
 		if e.Provider != want || e.Suffix != want || e.Class != provider.ClassSaaS || e.NXDomain || e.Body != "" {
