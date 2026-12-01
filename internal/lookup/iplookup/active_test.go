@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"net/netip"
 	"regexp"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -463,10 +464,24 @@ func listenTCP(t *testing.T, banner string) *target {
 	return tg
 }
 
-// closedAddr keeps a socket bound without listening for the whole test, preventing another
-// parallel listener from reusing the refusal port.
+// closedAddr returns a loopback address whose connections are refused at once. On Linux it keeps
+// a socket bound without listening for the whole test, preventing another parallel listener from
+// reusing the refusal port. macOS drops a SYN to such a socket instead of refusing it (the dial
+// times out), so there it frees a port a listener had: macOS picks ephemeral ports at random, so
+// another test taking the same one meanwhile is unlikely.
 func closedAddr(t *testing.T) string {
 	t.Helper()
+	if runtime.GOOS == "darwin" {
+		l, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		addr := l.Addr().String()
+		if err := l.Close(); err != nil {
+			t.Fatal(err)
+		}
+		return addr
+	}
 	fd, err := syscall.Socket(syscall.AF_INET, syscall.SOCK_STREAM, 0)
 	if err != nil {
 		t.Fatal(err)

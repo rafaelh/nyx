@@ -484,6 +484,9 @@ func TestSetup_FailedSaveKeepsTheEdits(t *testing.T) {
 	h := setupHarness(t)
 	dir := t.TempDir()
 	path := writeFile(t, dir, "nyx.yaml", "concurrency: 7\n")
+	// Wide enough that the "File: " line shows the whole path: macOS's temporary directories
+	// under /var/folders are long enough for the default window to cut them short.
+	h.winW = max(h.winW, len(path)+20)
 	if err := os.Chmod(dir, 0o500); err != nil {
 		t.Fatal(err)
 	}

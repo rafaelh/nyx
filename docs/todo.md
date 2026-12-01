@@ -6,21 +6,12 @@
 - Add the capability to define an internal scope of assets, IPs, domains, etc to identify automatically.
   If a domain has been reconned recently, should it resolve from those files?
 
-- Evaluate the difference in approach that  https://github.com/blacklanternsecurity/bbot uses for scanning.
-
 - Add a lookup of known bulletproof hosting providers - https://github.com/crimsonvector/BPH_Research and compare with the following free threat feeds:
 
   - ThreatFox, a project between abuse.ch and SpamHaus, provides threat reports for ASNs. See ThreatFox. To search for an ASN, enter the ASN number in the URL: https://threatfox.abuse.ch/asn/[ASN #].
 
 # CI improvements/fixes
 
-- **Two tests fail every time on macOS** (seen on cd8a75e and later, 2026-11-23):
-  - `go test ./internal/lookup/iplookup/ -run 'TestActive_EndToEnd$' -count=10`: 10/10 fail with
-    "port 21 = no-answer, want closed" (and 3306). A connection to a closed loopback port times
-    out instead of being refused, probably because of the local firewall.
-  - `go test ./internal/cli/ -run 'TestSetup_FailedSaveKeepsTheEdits$' -count=5`: 5/5 fail. The
-    100-column test window cuts the long `/var/folders/...` temporary path short with `…`, so the
-    asserted reason and path never appear whole. A wider `h.winW` in the test would fix it.
 - **`TestLearnedNames_InterruptKeepsCompletedNames` depends on timing.** It cancels the run once
   three slow (100 ms) learning lookups have been asked and asserts only that some, not all, names
   were kept. Watch it for flakiness on slow CI machines.
