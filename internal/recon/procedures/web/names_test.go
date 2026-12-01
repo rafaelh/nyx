@@ -129,6 +129,80 @@ func TestTextNames_ReadsHeaderValuesThenTheBody(t *testing.T) {
 	}
 }
 
+// Header values are read by header key in sorted order, whatever order the map gives and whatever
+// the names' own order, so a job that reaches its bound in the headers keeps the names of the keys
+// that sort first.
+func TestTextNames_ReadsHeaderKeysInSortedOrder(t *testing.T) {
+	t.Parallel()
+	const n = 40
+	header := map[string][]string{}
+	var want []string
+	for i := range n {
+		// The names sort the other way from their keys.
+		name := fmt.Sprintf("h%02d.example.com", n-1-i)
+		header[fmt.Sprintf("X-%02d", i)] = []string{name}
+		want = append(want, name)
+	}
+	resp := egress.Response{Status: 200, Header: header}
+	for range 5 { // each read ranges over the map in a fresh order
+		var c textNames
+		c.read(resp, underExample)
+		if !slices.Equal(c.names, want) {
+			t.Fatalf("names = %v,\nwant %v", c.names, want)
+		}
+	}
+
+	const room = 10
+	var c textNames
+	for _, f := range hostsFrom("fill", 0, maxTextNames+maxLeftOut-room) {
+		c.add(f)
+	}
+	c.read(resp, underExample)
+	if got := c.names[maxTextNames+maxLeftOut-room:]; !slices.Equal(got, want[:room]) {
+		t.Errorf("at the bound the headers gave %v, want those of the first %d keys %v", got, room, want[:room])
+	}
+	if !c.over {
+		t.Error("a response with more names than the room left did not set over")
+	}
+}
+
+// Once a job's collector passes its bound it stops scanning: nothing more of that response is
+// read, and no later response is, so the take rule is asked of no name after the one that passed.
+func TestTextNames_StopsScanningPastTheBound(t *testing.T) {
+	t.Parallel()
+	var c textNames
+	fill := hostsFrom("fill", 0, maxTextNames+maxLeftOut)
+	for _, f := range fill {
+		c.add(f)
+	}
+	var asked []string
+	keep := func(n string) bool {
+		asked = append(asked, n)
+		return underExample(n)
+	}
+	resp := egress.Response{
+		Status: 200,
+		Header: map[string][]string{
+			"A": {fill[0] + " past1.example.com past2.example.com"},
+			"B": {"past3.example.com"},
+		},
+		Body: []byte("past4.example.com"),
+	}
+	c.read(resp, keep)
+	if want := []string{"past1.example.com"}; !slices.Equal(asked, want) {
+		t.Errorf("the take rule was asked of %v, want only %v: the scan went on past the bound", asked, want)
+	}
+	if !c.over || len(c.names) != len(fill) {
+		t.Errorf("over %v with %d names, want true with %d", c.over, len(c.names), len(fill))
+	}
+
+	asked = nil
+	c.read(egress.Response{Status: 200, Header: map[string][]string{"A": {"later1.example.com"}}, Body: []byte("later2.example.com")}, keep)
+	if len(asked) != 0 {
+		t.Errorf("a response after the bound was read: the take rule was asked of %v", asked)
+	}
+}
+
 // A body that the cap cut gives no name for the text that runs into the cut; an uncut body does.
 func TestTextNames_ReadDropsTheNameAtACut(t *testing.T) {
 	t.Parallel()

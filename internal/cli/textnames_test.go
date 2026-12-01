@@ -109,7 +109,13 @@ func (x *web) capWarnings() []string { return x.h.messages("warning", "1,000") }
 // of names left out (or "more than 10,000").
 func (x *web) wantCapWarning(origin, leftOut string) {
 	x.t.Helper()
-	ws := x.capWarnings()
+	x.wantCapIn(x.capWarnings(), origin, leftOut)
+}
+
+// wantCapIn fails unless ws holds one cap warning, naming origin and the number of names left out
+// (or "more than 10,000").
+func (x *web) wantCapIn(ws []string, origin, leftOut string) {
+	x.t.Helper()
 	if len(ws) != 1 {
 		x.t.Errorf("cap warnings = %q, want one for %s (all warnings: %q)", ws, origin, x.warnings())
 		return
@@ -718,6 +724,69 @@ func TestTextNames_MoreThanTenThousandLeftOut(t *testing.T) {
 		t.Errorf("%d of the 13,000 names are hostnames, want 1,000", n)
 	}
 	x.wantCapWarning(tnOrigin, "more than 10,000")
+}
+
+// Header values are read in sorted key order, so near the cap the names of the headers whose keys
+// sort first are the ones taken: a header of 990 names sorts before twenty of one name each, whose
+// names sort the other way from their keys, and only the first ten of those keys' names are taken.
+func TestTextNames_HeaderOrderDecidesTheNamesNearTheCap(t *testing.T) {
+	t.Parallel()
+	fill := tnNames("fill", 990)
+	hdr := tnNames("hdr", 20)
+	keyed := make([]string, len(hdr)) // keyed[i] is the name of the header X-Name-<i>
+	for i := range hdr {
+		keyed[i] = hdr[len(hdr)-1-i]
+	}
+	x := tnWorld(t)
+	x.plain("203.0.113.5", 80, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("A-Fill", spaced(fill))
+		for i, n := range keyed {
+			w.Header().Set(fmt.Sprintf("X-Name-%02d", i), n)
+		}
+		page("<html></html>")(w, r)
+	})
+	x.mustRun("--crawl-pages", "0")
+
+	if n := x.taken(fill); n != len(fill) {
+		t.Errorf("%d of the %d names of A-Fill are hostnames, want all", n, len(fill))
+	}
+	set := x.hostnameSet()
+	for i, n := range keyed {
+		if want := i < 10; set[n] != want {
+			t.Errorf("the name %s of X-Name-%02d: taken %v, want %v", n, i, set[n], want)
+		}
+	}
+	x.wantCapWarning(tnOrigin, "10")
+}
+
+// runPlain runs as run does, without --json, so that the log goes to stderr as lines.
+func (x *web) runPlain(args ...string) int {
+	x.t.Helper()
+	x.fill()
+	full := append([]string{"--authorised", "--rate-per-host", "1000", "--no-permutations",
+		"--rate-per-source", "1000", "--rate-dns", "100000"}, args...)
+	return x.h.exec(append(full, "example.com")...)
+}
+
+// Without --json the cap warning is one WARN line on stderr.
+func TestTextNames_CapWarningIsAWarnLine(t *testing.T) {
+	t.Parallel()
+	names := tnNames("plain", 1001)
+	x := tnWorld(t)
+	x.plain("203.0.113.5", 80, page("<p>"+spaced(names)+"</p>"))
+	if code := x.runPlain("--crawl-pages", "0"); code != 0 {
+		t.Fatalf("exit %d\n%s", code, x.h.stderr.String())
+	}
+	if n := x.taken(names); n != 1000 {
+		t.Errorf("%d of the 1,001 names are hostnames, want 1,000", n)
+	}
+	var lines []string
+	for _, m := range x.h.logMsgs("WARN") {
+		if strings.Contains(m, "1,000") {
+			lines = append(lines, m)
+		}
+	}
+	x.wantCapIn(lines, tnOrigin, "1")
 }
 
 // --- Failures and re-runs ---

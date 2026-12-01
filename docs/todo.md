@@ -10,21 +10,6 @@
 
   - ThreatFox, a project between abuse.ch and SpamHaus, provides threat reports for ASNs. See ThreatFox. To search for an ASN, enter the ASN number in the URL: https://threatfox.abuse.ch/asn/[ASN #].
 
-# CI improvements/fixes
-
-- **Test gaps in the hostnames read from responses.** Nothing pins that header values are read in
-  sorted key order (which decides the names kept near the cap), the service cap's WARN line in
-  plain mode (only the `--json` warnings, and the generic end warning, are checked), or that a job
-  past 10,000 names stops scanning (seen only through "more than 10,000").
-
-- **Test gaps in the records of every name.** A provider range only half in provider space has a
-  unit test (`TestRecordObservations_SPFSharedRanges`) but no behaviour test, as the world's
-  provider-range fixture can't build one. The rule that hides a netblock candidate inside an
-  in-scope netblock is tested for `spf` and `rdap` candidates, not for `org-asn` ones or under
-  `nyx recon export`. Of the docs on these records, the tests check only that `docs/output.md`
-  names MX and the names below the roots, and that `docs/candidates.md` lists `spf` as a family of
-  its own.
-
 # Documentation gaps
 
 - **`docs/console-and-json.md` doesn't exist.** `README.md`, `docs/release-preparation.md` and

@@ -212,6 +212,34 @@ func TestSPFCandidates_ProviderRanges(t *testing.T) {
 	spfWant(t, w, "104.16.0.5/32", "2606:4700::1/128", "203.0.114.0/24")
 }
 
+// A range with only its first address, or only its last, in a shared provider's space is a
+// candidate; one whose first and last addresses are both shared is not, even when two of the
+// provider's ranges hold them.
+func TestSPFCandidates_RangeHalfInProviderSpace(t *testing.T) {
+	t.Parallel()
+	spfPublic(t, "198.51.101.0/24", "198.51.102.0/24", "198.51.103.0/24")
+	w := spfWorld(t)
+	// The world's fixture ranges are each wider than an SPF range may be, or not public, so no SPF
+	// range can be half inside one: Cloudflare's list gains ranges that are.
+	w.handle("www.cloudflare.com", func(rw http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/ips-v4":
+			_, _ = rw.Write([]byte(cloudflareV4 + "198.51.101.0/25\n198.51.102.128/25\n198.51.103.0/25\n198.51.103.128/25\n"))
+		case "/ips-v6":
+			_, _ = rw.Write([]byte(cloudflareV6))
+		default:
+			http.NotFound(rw, r)
+		}
+	})
+	w.dns.TXT("example.com", "v=spf1 ip4:198.51.101.0/24 ip4:198.51.102.0/24 ip4:198.51.103.0/24 -all")
+	runRoot(t, w)
+	if got := w.h.completed(eng, "providerranges"); !slices.Equal(got, allRangeJobs) {
+		t.Fatalf("providerranges completed %v, want every list", got)
+	}
+
+	spfWant(t, w, "198.51.101.0/24", "198.51.102.0/24")
+}
+
 // An in-scope include: or redirect= is followed, and its terms are candidates with the included
 // domain as the item, so two includers count once. One outside scope is never asked.
 func TestSPFCandidates_IncludedDomainsAreFollowed(t *testing.T) {
@@ -308,6 +336,73 @@ func TestSPFCandidates_RDAPCandidateInsideALaterCIDRLeaves(t *testing.T) {
 	}
 	if after := x.h.total("candidates"); after != before-1 {
 		t.Errorf("summary candidates = %d after the --cidr, want %d", after, before-1)
+	}
+}
+
+// An org-asn candidate inside a --cidr added on a later run leaves candidates.csv and the count
+// too.
+func TestSPFCandidates_OrgASNCandidateInsideALaterCIDRLeaves(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.handle("stat.ripe.net", func(rw http.ResponseWriter, r *http.Request) {
+		if strings.Contains(r.URL.Path, "searchcomplete") {
+			_, _ = rw.Write([]byte(`{"status":"ok","data":{"categories":[{"category":"ASNs","suggestions":[{"value":"AS64510","description":"ACME-NET - Acme Widgets"}]}]}}`))
+			return
+		}
+		_, _ = rw.Write([]byte(`{"status":"ok","data":{"prefixes":[{"prefix":"198.51.101.16/28"},{"prefix":"198.51.101.128/25"}]}}`))
+	})
+	runRoot(t, w, "--org", "Acme Widgets")
+	for _, p := range []string{"198.51.101.16/28", "198.51.101.128/25"} {
+		if r := spfCandidate(t, w, p); r["sources"] != "org-asn" {
+			t.Fatalf("%s: sources = %q, want org-asn", p, r["sources"])
+		}
+	}
+	before := w.h.total("candidates")
+
+	runRoot(t, w, "-e", eng, "--cidr", "198.51.101.0/27")
+	if r := find(w.table(eng, "candidates.csv"), "value", "198.51.101.16/28"); r != nil {
+		t.Errorf("an org-asn candidate inside an in-scope netblock is still listed: %v", r)
+	}
+	spfCandidate(t, w, "198.51.101.128/25")
+	if after := w.h.total("candidates"); after != before-1 {
+		t.Errorf("summary candidates = %d after the --cidr, want %d", after, before-1)
+	}
+}
+
+// spfExported is the netblock line of value in an export of the engagement.
+func spfExported(t *testing.T, w *world, value string) exLine {
+	t.Helper()
+	e := export(w.h, "-e", eng)
+	if e.code != 0 {
+		t.Fatalf("export exit %d: %s", e.code, e.stderr)
+	}
+	return exportLine(t, e.lines(t), "netblock", value)
+}
+
+// nyx recon export places a netblock candidate as a run does: once an in-scope netblock contains
+// it, its line has no scope and is not shown, while a candidate outside stays a candidate.
+func TestSPFCandidates_ExportLeavesOutACandidateInsideACIDR(t *testing.T) {
+	t.Parallel()
+	spfPublic(t, "192.0.3.16/28", "198.51.101.0/24")
+	w := spfWorld(t)
+	w.dns.TXT("example.com", "v=spf1 ip4:192.0.3.16/28 ip4:198.51.101.0/24 -all")
+	runRoot(t, w)
+	for _, v := range []string{"192.0.3.16/28", "198.51.101.0/24"} {
+		if l := spfExported(t, w, v); l.str("scope") != "candidate" {
+			t.Fatalf("before the --cidr, %s exported with scope %q, want candidate", v, l.str("scope"))
+		}
+	}
+
+	runRoot(t, w, "-e", eng, "--cidr", "192.0.3.0/26")
+	in := spfExported(t, w, "192.0.3.16/28")
+	if _, has := in["scope"]; has {
+		t.Errorf("a candidate inside an in-scope netblock exported with scope %q, want none", in.str("scope"))
+	}
+	if shown, ok := in["shown"].(bool); !ok || shown {
+		t.Errorf("a candidate inside an in-scope netblock exported with shown = %v, want false", in["shown"])
+	}
+	if l := spfExported(t, w, "198.51.101.0/24"); l.str("scope") != "candidate" {
+		t.Errorf("the candidate outside the --cidr exported with scope %q, want candidate", l.str("scope"))
 	}
 }
 
@@ -480,4 +575,33 @@ func TestSPFCandidates_DocsNameTheSourceAsItsOwnFamily(t *testing.T) {
 	if !strings.Contains(unit, "`spf`") {
 		t.Errorf("the sources that are a family of their own do not include `spf`: %q", unit)
 	}
+}
+
+// docs/candidates.md gives the name whose record named a range as an spf candidate's item, the
+// terms that are candidates and those that give none, that nothing in one is contacted, and that a
+// netblock candidate an in-scope netblock contains is not listed, whichever source found it.
+func TestSPFCandidates_DocsDescribeTheRules(t *testing.T) {
+	t.Parallel()
+	checkUnits(t, "candidates.md", docPage(t, "candidates.md"), []relayCheck{
+		{"that evidence_count counts, for spf, the name whose SPF record named the candidate",
+			relayWords("`spf`", "name whose spf record named it")},
+		{"which ip4: and ip6: terms are netblock candidates, with the name whose record named it as the item",
+			relayWords("`ip4:`", "`ip6:`", "no qualifier", "`+`", "input root", "below one", "includes or redirects",
+				"`netblock` candidate", "name whose record named it", "item")},
+		{"that a term qualified -, ~ or ? gives none", relayWords("qualified", "`-`", "`~`", "`?`")},
+		{"that a term after all gives none", relayWords("term after `all`", "never evaluated")},
+		{"that a range wider than /16 or /32 gives none", relayWords("wider than /16", "/32")},
+		{"that a range that is not public gives none", relayWords("range that is not public")},
+		{"that a range whose first and last addresses are shared provider addresses gives none",
+			relayWords("first and last addresses", "shared provider")},
+		{"that a name with more than one v=spf1 record gives none", relayWords("more than one `v=spf1` record")},
+		{"that an included record whose domain is outside scope is never asked",
+			relayWords("included record", "outside scope", "never asked")},
+		{"that nothing in an spf candidate is contacted until it is given as --cidr",
+			relayWords("nothing in an `spf` candidate", "contacted", "`--cidr`")},
+		{"that a netblock candidate an in-scope netblock contains is not listed or counted, whichever source found it",
+			relayWords("netblock candidate", "in-scope netblock contains", "not listed", "not counted", "whichever source")},
+		{"that a wider --cidr makes the candidates inside it leave candidates.csv on the next run, without --redo",
+			relayWords("`--cidr`", "leave `candidates.csv`", "next run", "without `--redo`")},
+	})
 }
