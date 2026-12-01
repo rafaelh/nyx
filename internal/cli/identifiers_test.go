@@ -1,6 +1,7 @@
 package cli_test
 
 import (
+	"encoding/json"
 	"maps"
 	"net/http"
 	"net/url"
@@ -359,10 +360,13 @@ func TestFavicon_OneGetPerService(t *testing.T) {
 
 // --- The pivot ---
 
-// pivotFake is api.shodan.io's host search: an answer per query, and a status per query or for all.
+// pivotFake is api.shodan.io's host count and host search: an answer per query, and a status
+// per query (for the search) or for all requests. The count gives the total of the query's
+// answer, or count when it is set.
 type pivotFake struct {
 	mu      sync.Mutex
 	answers map[string]string
+	counts  map[string]int
 	status  map[string]int
 	all     int
 }
@@ -372,7 +376,7 @@ func (f *pivotFake) serve(rw http.ResponseWriter, r *http.Request) {
 		http.Error(rw, "bad key", http.StatusUnauthorized)
 		return
 	}
-	if r.URL.Path != "/shodan/host/search" {
+	if r.URL.Path != "/shodan/host/search" && r.URL.Path != "/shodan/host/count" {
 		http.NotFound(rw, r)
 		return
 	}
@@ -383,15 +387,33 @@ func (f *pivotFake) serve(rw http.ResponseWriter, r *http.Request) {
 		http.Error(rw, "no", f.all)
 		return
 	}
+	body, ok := f.answers[q]
+	if !ok {
+		body = searchJSON(0)
+	}
+	if r.URL.Path == "/shodan/host/count" {
+		var a struct {
+			Total int `json:"total"`
+		}
+		_ = json.Unmarshal([]byte(body), &a)
+		if n, ok := f.counts[q]; ok {
+			a.Total = n
+		}
+		_, _ = rw.Write([]byte(searchJSON(a.Total)))
+		return
+	}
 	if code := f.status[q]; code != 0 {
 		http.Error(rw, "no", code)
 		return
 	}
-	if body, ok := f.answers[q]; ok {
-		_, _ = rw.Write([]byte(body))
-		return
-	}
-	_, _ = rw.Write([]byte(searchJSON(0)))
+	_, _ = rw.Write([]byte(body))
+}
+
+// count makes the host count of q answer n, whatever its search answers.
+func (f *pivotFake) count(q string, n int) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.counts[q] = n
 }
 
 func (f *pivotFake) set(q, body string) {
@@ -421,15 +443,20 @@ func hit(ip string, hostnames ...string) map[string]any {
 func (x *web) pivot() *pivotFake {
 	x.t.Helper()
 	x.h.setKey("shodan", shodanKey)
-	f := &pivotFake{answers: map[string]string{}, status: map[string]int{}}
+	f := &pivotFake{answers: map[string]string{}, counts: map[string]int{}, status: map[string]int{}}
 	x.handle("api.shodan.io", f.serve)
 	return f
 }
 
 // searches are the queries sent to the host search, in order, with the page asked for.
-func (x *web) searches() (queries, pages []string) {
+func (x *web) searches() (queries, pages []string) { return x.shodanQueries("/shodan/host/search") }
+
+// counted are the queries sent to the host count, in order.
+func (x *web) counted() []string { q, _ := x.shodanQueries("/shodan/host/count"); return q }
+
+func (x *web) shodanQueries(path string) (queries, pages []string) {
 	for _, r := range x.requests("api.shodan.io") {
-		if r.path() != "/shodan/host/search" {
+		if r.path() != path {
 			continue
 		}
 		v, _ := url.ParseQuery(r.query())
@@ -575,14 +602,22 @@ func TestIdentifierPivot_PerRunCapDefersTheRest(t *testing.T) {
 	}
 }
 
-// A search with more than 200 hosts is a shared or common identifier: nothing is recorded.
+// An identifier on more than 200 hosts is a shared or common identifier: the free host count
+// says so, no search is sent (its first page can be larger than the response limit) and nothing
+// is recorded.
 func TestIdentifierPivot_TooManyHostsRecordsNothing(t *testing.T) {
 	t.Parallel()
 	x, f, _, _ := pivotWorld(t)
 	f.set(qGA, searchJSON(201, hit("198.51.100.10", "sister.example.com", "brand.other-brand.co.uk")))
 	x.mustRun()
-	if got := sorted(x.queries()); !slices.Equal(got, sorted([]string{qFavicon, qPixel, qGA})) {
-		t.Errorf("searches = %v", got)
+	if got := sorted(x.counted()); !slices.Equal(got, sorted([]string{qFavicon, qPixel, qGA})) {
+		t.Errorf("counts = %v, want one per identifier", got)
+	}
+	if got := sorted(x.queries()); !slices.Equal(got, sorted([]string{qFavicon, qPixel})) {
+		t.Errorf("searches = %v, want none for the identifier on 201 hosts", got)
+	}
+	if got := x.completedKeys("identifier-pivot"); !slices.Contains(got, "html|G-AAAAAA1") {
+		t.Errorf("completed = %v, want the shared identifier's job done", got)
 	}
 	if row := find(x.table(eng, "ips.csv"), "ip", "198.51.100.10"); row != nil {
 		t.Errorf("an address from a search of 201 hosts was recorded: %v", row)
@@ -605,6 +640,42 @@ func TestIdentifierPivot_TooManyHostsRecordsNothing(t *testing.T) {
 	}
 }
 
+// A count within the limit whose search then reports more than 200 hosts (the index grew in
+// between) still records nothing.
+func TestIdentifierPivot_SearchOverTheLimitAfterTheCountRecordsNothing(t *testing.T) {
+	t.Parallel()
+	x, f, _, _ := pivotWorld(t)
+	f.set(qGA, searchJSON(201, hit("198.51.100.10", "sister.example.com")))
+	f.count(qGA, 150)
+	x.mustRun()
+	if !slices.Contains(x.queries(), qGA) {
+		t.Fatalf("searches = %v, want %s searched after a count of 150", x.queries(), qGA)
+	}
+	if row := find(x.table(eng, "ips.csv"), "ip", "198.51.100.10"); row != nil {
+		t.Errorf("an address from a search of 201 hosts was recorded: %v", row)
+	}
+	if w := x.warnings(); !strings.Contains(w, "G-AAAAAA1") || !strings.Contains(w, "201") {
+		t.Errorf("warnings = %q, want one naming the identifier and 201", w)
+	}
+}
+
+// An identifier Shodan holds on no host is not searched, and its job is done.
+func TestIdentifierPivot_NoHostsSendsNoSearch(t *testing.T) {
+	t.Parallel()
+	x, f, _, _ := pivotWorld(t)
+	f.set(qPixel, searchJSON(0))
+	x.mustRun()
+	if got := x.queries(); slices.Contains(got, qPixel) {
+		t.Errorf("searches = %v, want none for an identifier on no host", got)
+	}
+	if got := x.completedKeys("identifier-pivot"); !slices.Contains(got, "html|111111111") {
+		t.Errorf("completed = %v, want the job of the identifier on no host", got)
+	}
+	if st, _ := x.procedureState("identifier-pivot"); st != "done" {
+		t.Errorf("identifier-pivot = %s, want done", st)
+	}
+}
+
 // A key without search access fails the procedure once, with one warning.
 func TestIdentifierPivot_KeyWithoutSearchAccess(t *testing.T) {
 	t.Parallel()
@@ -614,8 +685,8 @@ func TestIdentifierPivot_KeyWithoutSearchAccess(t *testing.T) {
 	if e := x.h.partial(x.run("--concurrency", "1"), true); e.transient || !strings.Contains(e.msg, "identifier-pivot") {
 		t.Errorf("error = %+v, want a failure of identifier-pivot that is not transient", e)
 	}
-	if got := x.queries(); len(got) != 1 {
-		t.Errorf("searches after a 403 = %v, want the procedure aborted after the first", got)
+	if n := len(x.counted()) + len(x.queries()); n != 1 {
+		t.Errorf("%d counts and searches after a 403, want the procedure aborted after the first", n)
 	}
 	if st, _ := x.procedureState("identifier-pivot"); st != "failed" {
 		t.Errorf("identifier-pivot = %s, want failed", st)

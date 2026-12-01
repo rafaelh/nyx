@@ -132,7 +132,9 @@
 - **JavaScript endpoints.** `jsparse.max_scripts` (`--jsparse-max-scripts`, default 50, at least 1)
   caps the script files `jsparse` reads per origin.
 - **Web identifiers.** `keys.shodan` also turns on `identifier-pivot`. `identifier_pivot.max_queries` (`--identifier-pivot-max-queries`,
-  default 50, at least 1) caps the Shodan searches it sends in one run.
+  default 50, at least 1) caps the Shodan searches it sends in one run. Before each search it asks
+  Shodan's host count, which costs no query credit: an identifier on no host is not searched, nor
+  one on more than 200, which is shared (a template or product default) and records nothing.
 - **Names on in-scope addresses.** `in_netblock.enabled` (`--no-in-netblock` turns it off; default
   `true`) looks up candidate names and brings into scope those served from an in-scope netblock (see
   [Names on in-scope addresses](sources.md#names-on-in-scope-addresses)).

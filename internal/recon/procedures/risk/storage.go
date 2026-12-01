@@ -315,16 +315,42 @@ func list(ctx context.Context, e egress.Clients, in storageInput) ([]run.Observa
 	case resp.Status == 401 || resp.Status == 403:
 		attrs.Exists, attrs.Listable = &yes, &no
 	case in.provider == cloudstorage.Azure && (resp.Status == 404 && strings.Contains(body, "ResourceNotFound") ||
-		resp.Status == 409 && strings.Contains(body, "PublicAccessNotPermitted")):
+		resp.Status == 409 && strings.Contains(body, "PublicAccessNotPermitted") ||
+		resp.Status == 400 && errorCode(resp.Body) != ""):
 		// Azure uses the same anonymous response for private and missing containers.
 		// Keep existence unknown so privacy cannot be mistaken for a claimable
-		// resource.
+		// resource. A 400 with Azure's error document is an account that cannot serve
+		// the container at all (such as $root on an account with a hierarchical
+		// namespace): asking again gives the same answer.
 		attrs.Listable = &no
 	default:
-		return nil, fmt.Errorf("HTTP %d", resp.Status)
+		return nil, fmt.Errorf("HTTP %d%s", resp.Status, codeSuffix(resp.Body))
 	}
 	attrs.Region = region
 	return []run.Observation{kinds.Storage.Obs(cloudstorage.Key(in.provider, in.name, in.container), attrs)}, nil
+}
+
+// errorCodeRE is the shape of the providers' error codes, so a code is safe to print.
+var errorCodeRE = regexp.MustCompile(`^[A-Za-z0-9.]{1,64}$`)
+
+// errorCode is the Code of an S3, GCS or Azure XML error document, or "" when body is not one.
+func errorCode(body []byte) string {
+	var e struct {
+		XMLName xml.Name `xml:"Error"`
+		Code    string   `xml:"Code"`
+	}
+	if xml.Unmarshal(body, &e) != nil || !errorCodeRE.MatchString(e.Code) {
+		return ""
+	}
+	return e.Code
+}
+
+// codeSuffix names the provider's error code in a failure message, for --debug.
+func codeSuffix(body []byte) string {
+	if c := errorCode(body); c != "" {
+		return " (" + c + ")"
+	}
+	return ""
 }
 
 // object sends one anonymous HEAD for an object: it is public if that succeeds.

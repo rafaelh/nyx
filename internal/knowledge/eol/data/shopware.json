@@ -2,8 +2,8 @@
   {
     "cycle": "6.7",
     "eol": "2028-02-28",
-    "latest": "6.7.16.1",
-    "latestReleaseDate": "2026-11-18",
+    "latest": "6.7.16.2",
+    "latestReleaseDate": "2026-11-24",
     "lts": false,
     "releaseDate": "2025-06-17",
     "support": true,

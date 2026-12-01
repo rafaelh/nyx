@@ -2,8 +2,8 @@
   {
     "cycle": "2026.5",
     "eol": "2028-03-01",
-    "latest": "2026.5.5",
-    "latestReleaseDate": "2026-11-13",
+    "latest": "2026.5.6",
+    "latestReleaseDate": "2026-11-25",
     "link": "https://community.sonarsource.com/t/sonarqube-server-2026-5-lta/189075",
     "lts": true,
     "releaseDate": "2026-09-29",
@@ -42,8 +42,8 @@
   {
     "cycle": "2026.1",
     "eol": "2027-08-02",
-    "latest": "2026.1.8",
-    "latestReleaseDate": "2026-11-05",
+    "latest": "2026.1.9",
+    "latestReleaseDate": "2026-11-25",
     "link": "https://community.sonarsource.com/t/sonarqube-server-2026-release-1-4-lta/186558",
     "lts": true,
     "releaseDate": "2026-01-30",
@@ -72,8 +72,8 @@
   {
     "cycle": "2025.4",
     "eol": "2027-01-30",
-    "latest": "2025.4.11",
-    "latestReleaseDate": "2026-11-05",
+    "latest": "2025.4.12",
+    "latestReleaseDate": "2026-11-25",
     "link": "https://community.sonarsource.com/t/sonarqube-server-2025-release-4-8-lta/186559",
     "lts": true,
     "releaseDate": "2025-07-30",

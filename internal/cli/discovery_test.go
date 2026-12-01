@@ -300,25 +300,36 @@ func TestSources_UnreadableWaybackPageCountIsAnError(t *testing.T) {
 	}
 }
 
-func TestSources_CrtshHasALongerTimeout(t *testing.T) {
+// crt.sh and the Wayback Machine's CDX API are often slow, so they wait longer than the default
+// HTTP timeout; other sources do not.
+func TestSources_CrtshAndWaybackHaveALongerTimeout(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
 	w.h.eopts.HTTPTimeout = 150 * time.Millisecond
-	slow := func(body string) http.HandlerFunc {
+	slow := func(body func(r *http.Request) string) http.HandlerFunc {
 		return func(rw http.ResponseWriter, r *http.Request) {
 			time.Sleep(450 * time.Millisecond)
-			_, _ = rw.Write([]byte(body))
+			_, _ = rw.Write([]byte(body(r)))
 		}
 	}
-	w.handle("crt.sh", slow(`[{"name_value":"slow.example.com"}]`))
-	w.handle("web.archive.org", slow("0\n"))
+	w.handle("crt.sh", slow(func(*http.Request) string { return `[{"name_value":"slow.example.com"}]` }))
+	w.handle("web.archive.org", slow(func(r *http.Request) string {
+		if r.URL.Query().Get("showNumPages") != "" {
+			return "1\n"
+		}
+		return `[["original"],["https://archived.example.com/a"]]`
+	}))
+	w.handle("api.hackertarget.com", slow(func(*http.Request) string { return "fast.example.com,203.0.113.6\n" }))
 	w.dns.A("slow.example.com", "203.0.113.5")
 	w.run("--passive", "example.com")
 	if st, _ := stateOf(w, "crtsh"); st != "done" {
 		t.Errorf("crtsh should outlast the default timeout, got %s", st)
 	}
-	if st, _ := stateOf(w, "wayback"); st != "failed" {
-		t.Errorf("wayback uses the default timeout and should fail, got %s", st)
+	if st, _ := stateOf(w, "wayback"); st != "done" {
+		t.Errorf("wayback should outlast the default timeout, got %s", st)
+	}
+	if st, _ := stateOf(w, "hackertarget"); st != "failed" {
+		t.Errorf("hackertarget uses the default timeout and should fail, got %s", st)
 	}
 }
 

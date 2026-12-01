@@ -33,8 +33,9 @@ var defaultFavicons = map[string]string{
 	"-297069493": "Apache Tomcat",
 }
 
-// Pivot searches Shodan once per non-SaaS analytics ID, pixel ID or non-default favicon.
-// Copyright is not searched. It reads one result page, recording in-scope names, external
+// Pivot searches Shodan once per non-SaaS analytics ID, pixel ID or non-default favicon,
+// after a host count (which costs no credit) shows it is on at least one host and no more than
+// maxPivotHosts. Copyright is not searched. It reads one result page, recording in-scope names, external
 // candidate roots and addresses without granting contact permission.
 //
 // Keys contain the identifier, not scope, to avoid spending credits on every scope change.
@@ -104,24 +105,26 @@ func (*Pivot) Jobs(ctx context.Context, v run.View) iter.Seq2[run.Job, error] {
 	})
 }
 
-// Run checks the first search page, discarding oversized results with a warning. Key
+// Run counts the identifier's hosts first, which spends no query credit, and searches only when
+// there are some and no more than maxPivotHosts: a widely shared identifier records nothing, and
+// its first result page (100 full banners) can be larger than the response limit. Key
 // refusal/rate limits and exhausted-credit 402 responses abort the procedure for later retry.
 func (*Pivot) Run(ctx context.Context, c run.Job, e egress.Clients) ([]run.Observation, error) {
 	in := c.Input.(pivotInput)
-	q := url.Values{"query": {in.query}, "page": {"1"}}
-	body, err := httpsrc.GetCredits(ctx, e, egress.ThirdPartyRequest{
-		Method: "GET", URL: "https://api.shodan.io/shodan/host/search?" + q.Encode(), KeySource: "shodan", KeyParam: "key",
-	})
+	q := url.Values{"query": {in.query}}
+	count, err := pivotQuery(ctx, e, "count", q)
 	if err != nil {
 		return nil, fmt.Errorf("identifier-pivot %s: %w", in.id, err)
 	}
-	var r search
-	if err := json.Unmarshal(body, &r); err != nil {
-		return nil, fmt.Errorf("identifier-pivot %s: unreadable response: %w", in.id, err)
+	if count.Total == 0 || shared(ctx, in, count.Total) {
+		return nil, nil
 	}
-	if r.Total > maxPivotHosts {
-		run.Warnf(ctx, "identifier-pivot %s: %s matches %d hosts, more than %d: a shared identifier, so nothing is recorded",
-			in.id, in.query, r.Total, maxPivotHosts)
+	q.Set("page", "1")
+	r, err := pivotQuery(ctx, e, "search", q)
+	if err != nil {
+		return nil, fmt.Errorf("identifier-pivot %s: %w", in.id, err)
+	}
+	if shared(ctx, in, r.Total) { // the index grew between the count and the search
 		return nil, nil
 	}
 	var obs []run.Observation
@@ -137,4 +140,29 @@ func (*Pivot) Run(ctx context.Context, c run.Job, e egress.Clients) ([]run.Obser
 		obs = append(obs, nameObs(in.sc, seen, m.Hostnames, a, false)...)
 	}
 	return obs, nil
+}
+
+// pivotQuery sends one host count or host search and decodes its answer.
+func pivotQuery(ctx context.Context, e egress.Clients, method string, q url.Values) (search, error) {
+	body, err := httpsrc.GetCredits(ctx, e, egress.ThirdPartyRequest{
+		Method: "GET", URL: "https://api.shodan.io/shodan/host/" + method + "?" + q.Encode(), KeySource: "shodan", KeyParam: "key",
+	})
+	if err != nil {
+		return search{}, err
+	}
+	var r search
+	if err := json.Unmarshal(body, &r); err != nil {
+		return search{}, fmt.Errorf("unreadable %s response: %w", method, err)
+	}
+	return r, nil
+}
+
+// shared reports, with a warning, an identifier on more than maxPivotHosts hosts.
+func shared(ctx context.Context, in pivotInput, total int) bool {
+	if total <= maxPivotHosts {
+		return false
+	}
+	run.Warnf(ctx, "identifier-pivot %s: %s matches %d hosts, more than %d: a shared identifier, so nothing is recorded",
+		in.id, in.query, total, maxPivotHosts)
+	return true
 }

@@ -1,5 +1,13 @@
 [
   {
+    "cycle": "2026.3",
+    "eol": false,
+    "latest": "2026.3.20641",
+    "latestReleaseDate": "2026-11-24",
+    "lts": false,
+    "releaseDate": "2026-11-24"
+  },
+  {
     "cycle": "2026.2",
     "eol": false,
     "latest": "2026.2.19884",
@@ -17,7 +25,7 @@
   },
   {
     "cycle": "2025.3",
-    "eol": false,
+    "eol": "2026-11-24",
     "latest": "2025.3.178461",
     "latestReleaseDate": "2026-11-19",
     "lts": false,

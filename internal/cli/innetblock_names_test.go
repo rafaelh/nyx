@@ -103,9 +103,10 @@ func TestInNetblockNames_NoSourceIsAskedAboutIt(t *testing.T) {
 	if hosts := other.hostHeaders(); !slices.Contains(hosts, "www.other.org") {
 		t.Errorf("the page of www.other.org was not fetched by its name (Host headers %v)", hosts)
 	}
-	// The sources are on: the rooted identifier is searched and the rooted CDN name's history asked.
-	if q := x.queries(); !slices.Contains(q, `http.html:"G-NMROOTED1"`) {
-		t.Errorf("Shodan searches = %q, want the identifier of a.example.com", q)
+	// The sources are on: the rooted identifier is asked about (its hosts counted) and the rooted
+	// CDN name's history asked.
+	if q := x.counted(); !slices.Contains(q, `http.html:"G-NMROOTED1"`) {
+		t.Errorf("Shodan counts = %q, want the identifier of a.example.com", q)
 	}
 	if !slices.ContainsFunc(x.requests("api.securitytrails.com"), func(r loggedReq) bool {
 		return strings.HasPrefix(r.path(), "/v1/history/cdn.example.com/")

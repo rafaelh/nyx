@@ -392,6 +392,83 @@ func TestStorage_AzureUnknownContainersComplete(t *testing.T) {
 	}
 }
 
+// An Azure account that cannot serve a container at all (such as $root on an account with a
+// hierarchical namespace) answers 400 with its error document: the job completes, not listable
+// and with existence unknown, and is not asked again.
+func TestStorage_AzureContainerRejectedWith400Completes(t *testing.T) {
+	t.Parallel()
+	x := newRisk(t, "storage")
+	x.names("www.example.com")
+	x.host("www.example.com", "203.0.113.5")
+	x.plain("203.0.113.5", 80, redirectTo(302, "https://accthns.blob.core.windows.net/media/x.png"))
+	x.host("accthns.blob.core.windows.net", "203.0.113.31")
+	az := x.serve("accthns.blob.core.windows.net", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/xml")
+		if strings.HasPrefix(r.URL.Path, "/$root") {
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = w.Write([]byte(`<?xml version="1.0" encoding="utf-8"?><Error><Code>InvalidResourceName</Code><Message>The specified resource name contains invalid characters.</Message></Error>`))
+			return
+		}
+		w.WriteHeader(http.StatusConflict)
+		_, _ = w.Write([]byte(`<?xml version="1.0" encoding="utf-8"?><Error><Code>PublicAccessNotPermitted</Code></Error>`))
+	})
+	x.mustRun("--storage-max-names", "1", "--crawl-pages", "0")
+	if st := x.state("storage"); st.num("failed") != 0 {
+		t.Errorf("state = %v", st)
+	}
+	if got := current(x.rows("risk-storage.csv")); len(got) != 0 {
+		t.Errorf("a container Azure rejected is not a finding: %v", got)
+	}
+	if got := current(x.rows("risk-takeover.csv")); len(got) != 0 {
+		t.Errorf("a container Azure rejected is not a takeover: %v", got)
+	}
+	n := len(listRequests(az))
+	x.mustRun("--storage-max-names", "1", "--crawl-pages", "0")
+	if again := len(listRequests(az)); again != n {
+		t.Errorf("completed containers were listed again: %d requests", again-n)
+	}
+}
+
+// A status the listing does not expect fails the job, retried next run, and the failure names
+// the provider's error code; a 400 without an error document is such a status.
+func TestStorage_UnexpectedStatusNamesTheErrorCode(t *testing.T) {
+	t.Parallel()
+	x := newRisk(t, "storage")
+	x.names("www.example.com")
+	x.host("www.example.com", "203.0.113.5")
+	x.plain("203.0.113.5", 80, redirectTo(302, "https://acctbad.blob.core.windows.net/media/x.png"))
+	x.host("acctbad.blob.core.windows.net", "203.0.113.31")
+	x.serve("acctbad.blob.core.windows.net", func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.HasPrefix(r.URL.Path, "/$root"):
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = w.Write([]byte("bad request"))
+		case strings.HasPrefix(r.URL.Path, "/media"):
+			w.Header().Set("Content-Type", "application/xml")
+			w.WriteHeader(http.StatusServiceUnavailable)
+			_, _ = w.Write([]byte(`<?xml version="1.0" encoding="utf-8"?><Error><Code>ServerBusy</Code></Error>`))
+		default:
+			w.Header().Set("Content-Type", "application/xml")
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = w.Write([]byte(`<?xml version="1.0" encoding="utf-8"?><Error><Code>ResourceNotFound</Code></Error>`))
+		}
+	})
+	x.h.partial(x.run("--storage-max-names", "1", "--crawl-pages", "0"), true)
+	got := map[string]string{}
+	for _, f := range x.h.failedJobs("storage") {
+		got[f.key] = f.err
+	}
+	if len(got) != 2 {
+		t.Fatalf("failed storage jobs = %v, want $root and media", got)
+	}
+	if e := got["azure|acctbad/$root"]; !strings.HasSuffix(e, ": HTTP 400") {
+		t.Errorf("$root failure = %q, want a plain HTTP 400", e)
+	}
+	if e := got["azure|acctbad/media"]; !strings.HasSuffix(e, ": HTTP 503 (ServerBusy)") {
+		t.Errorf("media failure = %q, want the 503 and its code", e)
+	}
+}
+
 // A 307 for a new bucket may name its region only in Location.
 func TestStorage_RegionFromLocation(t *testing.T) {
 	t.Parallel()

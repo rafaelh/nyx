@@ -1,5 +1,14 @@
 [
   {
+    "cycle": "13.1",
+    "eol": "2027-03-31",
+    "extendedSupport": false,
+    "latest": "13.1.2",
+    "latestReleaseDate": "2026-11-21",
+    "lts": false,
+    "releaseDate": "2026-11-21"
+  },
+  {
     "cycle": "13.0",
     "eol": "2026-12-31",
     "extendedSupport": false,

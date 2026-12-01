@@ -63,16 +63,12 @@
 {"cidr":"27.124.41.0/24","sblid":"SBL613196","rir":"apnic"}
 {"cidr":"27.126.160.0/20","sblid":"SBL257064","rir":"apnic"}
 {"cidr":"27.146.0.0/16","sblid":"SBL326434","rir":"apnic"}
-{"cidr":"31.40.201.0/24","sblid":"SBL700869","rir":"ripencc"}
 {"cidr":"31.40.204.0/24","sblid":"SBL701049","rir":"ripencc"}
 {"cidr":"31.43.185.0/24","sblid":"SBL699431","rir":"ripencc"}
 {"cidr":"31.56.19.0/24","sblid":"SBL700257","rir":"ripencc"}
 {"cidr":"31.56.52.0/23","sblid":"SBL699585","rir":"ripencc"}
-{"cidr":"31.56.209.0/24","sblid":"SBL695375","rir":"ripencc"}
-{"cidr":"31.57.37.0/24","sblid":"SBL701221","rir":"ripencc"}
 {"cidr":"31.57.184.0/24","sblid":"SBL694577","rir":"ripencc"}
 {"cidr":"31.57.185.0/24","sblid":"SBL700870","rir":"ripencc"}
-{"cidr":"31.57.216.0/24","sblid":"SBL694576","rir":"ripencc"}
 {"cidr":"31.59.163.0/24","sblid":"SBL701038","rir":"ripencc"}
 {"cidr":"31.76.32.0/24","sblid":"SBL698391","rir":"ripencc"}
 {"cidr":"31.129.49.0/24","sblid":"SBL680605","rir":"ripencc"}
@@ -155,7 +151,6 @@
 {"cidr":"45.81.154.0/24","sblid":"SBL700455","rir":"ripencc"}
 {"cidr":"45.83.28.0/24","sblid":"SBL696369","rir":"ripencc"}
 {"cidr":"45.83.31.0/24","sblid":"SBL697646","rir":"ripencc"}
-{"cidr":"45.87.249.0/24","sblid":"SBL697973","rir":"ripencc"}
 {"cidr":"45.88.186.0/24","sblid":"SBL682998","rir":"ripencc"}
 {"cidr":"45.91.227.0/24","sblid":"SBL508101","rir":"ripencc"}
 {"cidr":"45.92.1.0/24","sblid":"SBL696370","rir":"ripencc"}
@@ -201,7 +196,6 @@
 {"cidr":"45.152.149.0/24","sblid":"SBL687509","rir":"ripencc"}
 {"cidr":"45.153.34.0/24","sblid":"SBL679667","rir":"ripencc"}
 {"cidr":"45.154.98.0/24","sblid":"SBL687510","rir":"ripencc"}
-{"cidr":"45.154.244.0/24","sblid":"SBL697929","rir":"ripencc"}
 {"cidr":"45.156.87.0/24","sblid":"SBL688017","rir":"ripencc"}
 {"cidr":"45.192.178.0/23","sblid":"SBL498361","rir":"afrinic"}
 {"cidr":"45.192.211.0/24","sblid":"SBL699311","rir":"afrinic"}
@@ -237,8 +231,8 @@
 {"cidr":"62.60.134.0/24","sblid":"SBL700391","rir":"ripencc"}
 {"cidr":"62.60.135.0/24","sblid":"SBL689243","rir":"ripencc"}
 {"cidr":"62.60.188.0/22","sblid":"SBL657458","rir":"ripencc"}
-{"cidr":"62.60.226.0/24","sblid":"SBL671779","rir":"ripencc"}
 {"cidr":"62.60.226.0/24","sblid":"SBL697779","rir":"ripencc"}
+{"cidr":"62.60.226.0/24","sblid":"SBL671779","rir":"ripencc"}
 {"cidr":"62.204.41.0/24","sblid":"SBL690073","rir":"ripencc"}
 {"cidr":"63.80.8.0/22","sblid":"SBL623896","rir":"arin"}
 {"cidr":"64.15.0.0/20","sblid":"SBL530365","rir":"arin"}
@@ -264,7 +258,6 @@
 {"cidr":"65.166.249.0/24","sblid":"SBL694571","rir":"arin"}
 {"cidr":"65.205.64.0/22","sblid":"SBL623899","rir":"arin"}
 {"cidr":"65.216.208.0/21","sblid":"SBL623885","rir":"arin"}
-{"cidr":"66.6.59.0/24","sblid":"SBL700854","rir":"arin"}
 {"cidr":"66.198.225.0/24","sblid":"SBL697038","rir":"arin"}
 {"cidr":"67.219.208.0/20","sblid":"SBL634338","rir":"arin"}
 {"cidr":"69.33.250.0/23","sblid":"SBL700943","rir":"arin"}
@@ -289,10 +282,9 @@
 {"cidr":"77.81.89.0/24","sblid":"SBL493582","rir":"ripencc"}
 {"cidr":"77.83.36.0/22","sblid":"SBL690640","rir":"ripencc"}
 {"cidr":"77.83.39.0/24","sblid":"SBL690639","rir":"ripencc"}
-{"cidr":"77.83.207.0/24","sblid":"SBL700871","rir":"ripencc"}
-{"cidr":"77.90.154.0/24","sblid":"SBL681782","rir":"ripencc"}
 {"cidr":"77.90.185.0/24","sblid":"SBL654925","rir":"ripencc"}
 {"cidr":"77.109.3.0/24","sblid":"SBL679506","rir":"ripencc"}
+{"cidr":"77.239.124.0/24","sblid":"SBL701449","rir":"ripencc"}
 {"cidr":"78.40.143.0/24","sblid":"SBL627920","rir":"ripencc"}
 {"cidr":"78.108.119.0/24","sblid":"SBL700855","rir":"ripencc"}
 {"cidr":"78.153.140.0/24","sblid":"SBL655362","rir":"ripencc"}
@@ -308,6 +300,7 @@
 {"cidr":"81.30.107.0/24","sblid":"SBL677595","rir":"ripencc"}
 {"cidr":"81.94.150.0/24","sblid":"SBL639765","rir":"ripencc"}
 {"cidr":"81.94.159.0/24","sblid":"SBL639846","rir":"ripencc"}
+{"cidr":"81.199.26.0/24","sblid":"SBL701560","rir":null}
 {"cidr":"82.135.156.0/23","sblid":"SBL619774","rir":"ripencc"}
 {"cidr":"82.135.228.0/22","sblid":"SBL496439","rir":"ripencc"}
 {"cidr":"82.152.234.0/24","sblid":"SBL700948","rir":"ripencc"}
@@ -323,7 +316,6 @@
 {"cidr":"85.158.149.0/24","sblid":"SBL619050","rir":"ripencc"}
 {"cidr":"85.203.26.0/24","sblid":"SBL635066","rir":"ripencc"}
 {"cidr":"85.203.46.0/24","sblid":"SBL697754","rir":"ripencc"}
-{"cidr":"85.208.84.0/24","sblid":"SBL700872","rir":"ripencc"}
 {"cidr":"85.208.212.0/22","sblid":"SBL677714","rir":"ripencc"}
 {"cidr":"85.209.204.0/22","sblid":"SBL698066","rir":"ripencc"}
 {"cidr":"85.239.144.0/24","sblid":"SBL699969","rir":"ripencc"}
@@ -357,7 +349,6 @@
 {"cidr":"87.228.109.0/24","sblid":"SBL692458","rir":"ripencc"}
 {"cidr":"87.228.110.0/24","sblid":"SBL693159","rir":"ripencc"}
 {"cidr":"87.251.79.0/24","sblid":"SBL654217","rir":"ripencc"}
-{"cidr":"88.214.50.0/24","sblid":"SBL700873","rir":"ripencc"}
 {"cidr":"89.18.16.0/22","sblid":"SBL691132","rir":"ripencc"}
 {"cidr":"89.18.20.0/22","sblid":"SBL681822","rir":"ripencc"}
 {"cidr":"89.23.126.0/24","sblid":"SBL682845","rir":"ripencc"}
@@ -394,7 +385,6 @@
 {"cidr":"89.46.47.0/24","sblid":"SBL493677","rir":"ripencc"}
 {"cidr":"89.106.83.0/24","sblid":"SBL698811","rir":"ripencc"}
 {"cidr":"89.190.156.0/24","sblid":"SBL635688","rir":"ripencc"}
-{"cidr":"89.251.29.0/24","sblid":"SBL700493","rir":"ripencc"}
 {"cidr":"91.92.40.0/24","sblid":"SBL699444","rir":"ripencc"}
 {"cidr":"91.92.41.0/24","sblid":"SBL701005","rir":"ripencc"}
 {"cidr":"91.92.42.0/24","sblid":"SBL699857","rir":"ripencc"}
@@ -605,6 +595,7 @@
 {"cidr":"104.167.19.0/24","sblid":"SBL692281","rir":"ripencc"}
 {"cidr":"104.167.25.0/24","sblid":"SBL692282","rir":"ripencc"}
 {"cidr":"104.193.228.0/22","sblid":"SBL294936","rir":"arin"}
+{"cidr":"104.223.26.0/24","sblid":"SBL700448","rir":"arin"}
 {"cidr":"104.232.96.0/20","sblid":"SBL696150","rir":"arin"}
 {"cidr":"104.243.240.0/20","sblid":"SBL695168","rir":"arin"}
 {"cidr":"104.244.56.0/21","sblid":"SBL294937","rir":"arin"}
@@ -746,11 +737,6 @@
 {"cidr":"138.219.172.0/22","sblid":"SBL286074","rir":"lacnic"}
 {"cidr":"138.226.236.0/23","sblid":"SBL693164","rir":"ripencc"}
 {"cidr":"138.241.0.0/16","sblid":"SBL386948","rir":"arin"}
-{"cidr":"138.249.120.0/24","sblid":"SBL700876","rir":"ripencc"}
-{"cidr":"138.249.121.0/24","sblid":"SBL700877","rir":"ripencc"}
-{"cidr":"138.249.122.0/24","sblid":"SBL700878","rir":"ripencc"}
-{"cidr":"138.249.124.0/24","sblid":"SBL700879","rir":"ripencc"}
-{"cidr":"138.249.125.0/24","sblid":"SBL700880","rir":"ripencc"}
 {"cidr":"139.183.192.0/18","sblid":"SBL675599","rir":"apnic"}
 {"cidr":"140.82.64.0/19","sblid":"SBL502921","rir":"arin"}
 {"cidr":"140.82.96.0/20","sblid":"SBL502920","rir":"arin"}
@@ -790,8 +776,6 @@
 {"cidr":"148.185.0.0/16","sblid":"SBL272522","rir":"ripencc"}
 {"cidr":"148.248.0.0/16","sblid":"SBL84763","rir":"lacnic"}
 {"cidr":"149.18.83.0/24","sblid":"SBL690005","rir":"arin"}
-{"cidr":"149.57.11.0/24","sblid":"SBL671785","rir":"arin"}
-{"cidr":"149.57.16.0/24","sblid":"SBL671786","rir":"arin"}
 {"cidr":"150.10.0.0/16","sblid":"SBL222568","rir":"apnic"}
 {"cidr":"150.22.128.0/17","sblid":"SBL235649","rir":"apnic"}
 {"cidr":"150.25.0.0/16","sblid":"SBL268451","rir":"apnic"}
@@ -856,7 +840,6 @@
 {"cidr":"162.217.160.0/21","sblid":"SBL698118","rir":"arin"}
 {"cidr":"162.246.184.0/22","sblid":"SBL700863","rir":"arin"}
 {"cidr":"162.249.20.0/22","sblid":"SBL325380","rir":"arin"}
-{"cidr":"163.5.102.0/24","sblid":"SBL695759","rir":"ripencc"}
 {"cidr":"163.47.19.0/24","sblid":"SBL209997","rir":"apnic"}
 {"cidr":"163.50.0.0/16","sblid":"SBL247800","rir":"apnic"}
 {"cidr":"163.61.188.0/23","sblid":"SBL697980","rir":"apnic"}
@@ -920,7 +903,6 @@
 {"cidr":"168.206.0.0/16","sblid":"SBL458172","rir":"afrinic"}
 {"cidr":"168.227.140.0/22","sblid":"SBL396809","rir":"lacnic"}
 {"cidr":"169.40.60.0/22","sblid":"SBL700954","rir":"ripencc"}
-{"cidr":"169.40.135.0/24","sblid":"SBL695760","rir":"ripencc"}
 {"cidr":"169.129.0.0/16","sblid":"SBL530031","rir":"afrinic"}
 {"cidr":"169.136.224.0/19","sblid":"SBL530361","rir":"arin"}
 {"cidr":"170.67.0.0/16","sblid":"SBL8148","rir":"arin"}
@@ -1021,7 +1003,6 @@
 {"cidr":"185.215.132.0/22","sblid":"SBL448554","rir":"ripencc"}
 {"cidr":"185.215.247.0/24","sblid":"SBL680980","rir":"ripencc"}
 {"cidr":"185.218.16.0/24","sblid":"SBL696770","rir":"ripencc"}
-{"cidr":"185.230.14.0/24","sblid":"SBL681783","rir":"ripencc"}
 {"cidr":"185.232.45.0/24","sblid":"SBL618810","rir":"ripencc"}
 {"cidr":"185.235.167.0/24","sblid":"SBL700883","rir":"ripencc"}
 {"cidr":"185.237.104.0/24","sblid":"SBL675590","rir":"ripencc"}
@@ -1180,7 +1161,6 @@
 {"cidr":"195.178.110.0/24","sblid":"SBL677468","rir":"ripencc"}
 {"cidr":"195.178.148.0/23","sblid":"SBL688920","rir":"ripencc"}
 {"cidr":"195.181.224.0/20","sblid":"SBL594334","rir":"apnic"}
-{"cidr":"195.216.154.0/24","sblid":"SBL700884","rir":"ripencc"}
 {"cidr":"196.10.61.0/24","sblid":"SBL530026","rir":"afrinic"}
 {"cidr":"196.10.62.0/23","sblid":"SBL530030","rir":"afrinic"}
 {"cidr":"196.10.64.0/19","sblid":"SBL458171","rir":"afrinic"}
@@ -1306,7 +1286,6 @@
 {"cidr":"198.246.162.0/24","sblid":"SBL462727","rir":"arin"}
 {"cidr":"198.252.32.0/19","sblid":"SBL187517","rir":"arin"}
 {"cidr":"198.252.174.0/24","sblid":"SBL676731","rir":"arin"}
-{"cidr":"199.1.24.0/21","sblid":"SBL679509","rir":"arin"}
 {"cidr":"199.5.16.0/21","sblid":"SBL698146","rir":"arin"}
 {"cidr":"199.5.24.0/23","sblid":"SBL698148","rir":"arin"}
 {"cidr":"199.5.135.0/24","sblid":"SBL698145","rir":"arin"}
@@ -1679,7 +1658,6 @@
 {"cidr":"207.70.192.0/19","sblid":"SBL641800","rir":"arin"}
 {"cidr":"207.105.108.0/22","sblid":"SBL624906","rir":"arin"}
 {"cidr":"207.110.64.0/18","sblid":"SBL177484","rir":"arin"}
-{"cidr":"207.180.58.0/24","sblid":"SBL699753","rir":"arin"}
 {"cidr":"207.183.64.0/19","sblid":"SBL502907","rir":"arin"}
 {"cidr":"207.183.96.0/20","sblid":"SBL387691","rir":"arin"}
 {"cidr":"207.183.192.0/19","sblid":"SBL104254","rir":"arin"}
@@ -1735,11 +1713,8 @@
 {"cidr":"216.238.36.0/22","sblid":"SBL699893","rir":"arin"}
 {"cidr":"216.250.16.0/20","sblid":"SBL530358","rir":"arin"}
 {"cidr":"217.60.77.0/24","sblid":"SBL700377","rir":"ripencc"}
-{"cidr":"217.60.102.0/24","sblid":"SBL699566","rir":"ripencc"}
-{"cidr":"217.60.103.0/24","sblid":"SBL699567","rir":"ripencc"}
 {"cidr":"217.60.195.0/24","sblid":"SBL697968","rir":"ripencc"}
 {"cidr":"217.60.197.0/24","sblid":"SBL700885","rir":"ripencc"}
-{"cidr":"217.60.199.0/24","sblid":"SBL695849","rir":"ripencc"}
 {"cidr":"217.60.241.0/24","sblid":"SBL697916","rir":"ripencc"}
 {"cidr":"217.60.250.0/24","sblid":"SBL694808","rir":"ripencc"}
 {"cidr":"217.69.174.0/24","sblid":"SBL701127","rir":"ripencc"}
@@ -1751,7 +1726,7 @@
 {"cidr":"223.155.16.0/24","sblid":"SBL656595","rir":"apnic"}
 {"cidr":"223.169.0.0/16","sblid":"SBL208009","rir":"apnic"}
 {"cidr":"223.254.0.0/16","sblid":"SBL212803","rir":"apnic"}
-{"type":"metadata","timestamp":1795433204,"size":106869,"records":1752,"copyright":"(c) 2026 The Spamhaus Project SLU","terms":"https://www.spamhaus.org/drop/terms/"}
+{"type":"metadata","timestamp":1796063204,"size":105313,"records":1727,"copyright":"(c) 2026 The Spamhaus Project SLU","terms":"https://www.spamhaus.org/drop/terms/"}
 {"list":"drop_v6"}
 {"cidr":"2001:678:254::/48","sblid":"SBL697648","rir":"ripencc"}
 {"cidr":"2001:678:6c0::/48","sblid":"SBL624855","rir":"ripencc"}
@@ -1843,15 +1818,18 @@
 {"cidr":"2a14:8000::/29","sblid":"SBL690641","rir":"arin"}
 {"cidr":"2a14:c380:11::/48","sblid":"SBL688279","rir":"ripencc"}
 {"cidr":"2a14:c380:12::/48","sblid":"SBL688015","rir":"ripencc"}
-{"type":"metadata","timestamp":1795433204,"size":5676,"records":90,"copyright":"(c) 2026 The Spamhaus Project SLU","terms":"https://www.spamhaus.org/drop/terms/"}
+{"type":"metadata","timestamp":1795685204,"size":5676,"records":90,"copyright":"(c) 2026 The Spamhaus Project SLU","terms":"https://www.spamhaus.org/drop/terms/"}
 {"list":"asndrop"}
 {"asn":245,"rir":"arin","domain":"planningresearchcorp.com","cc":"US","asname":"PRC-AS"}
 {"asn":2601,"rir":"ripencc","domain":"pitline.net","cc":"UA","asname":"RADIOLINK-AS"}
 {"asn":2702,"rir":"arin","domain":"novx-systems","cc":"US","asname":"INTERSERVE"}
 {"asn":3507,"rir":"arin","domain":"ipswat.com","cc":"US","asname":"IPSWAT_TEAM"}
 {"asn":3563,"rir":"arin","domain":"pilot.net","cc":"US","asname":"PILOT-ASN"}
+{"asn":5060,"rir":"ripencc","domain":"darkness-reigns.net","cc":"NL","asname":"DE-KAT"}
+{"asn":5061,"rir":"ripencc","domain":"darkness-reigns.net","cc":"NL","asname":"DRH-RND"}
 {"asn":5065,"rir":"arin","domain":"bunnycommunications.com","cc":"US","asname":"BUNNY-COMMUNICATIONS-GLOBAL"}
 {"asn":6060,"rir":"arin","domain":"management-alliance-group","cc":"US","asname":"MAGI-NET-GW"}
+{"asn":6152,"rir":"ripencc","domain":"darkness-reigns.net","cc":"NL","asname":"OPEN-INTERNET"}
 {"asn":6186,"rir":"arin","domain":"mylir.co.uk","cc":"GB","asname":"GARCIA-ASN"}
 {"asn":6207,"rir":"arin","domain":"bunnycommunications.com","cc":"US","asname":"BUNNY-COMMUNICATIONS"}
 {"asn":6729,"rir":"ripencc","domain":"bignet.ua","cc":"UA","asname":"DEMENIN-AS"}
@@ -1861,10 +1839,12 @@
 {"asn":8129,"rir":"arin","domain":"caiwireless.net","cc":"US","asname":"CAIWIRELESS"}
 {"asn":8649,"rir":"ripencc","domain":"zexotek.de","cc":"DE","asname":"Webtraffic"}
 {"asn":9164,"rir":"ripencc","domain":"bignet.ua","cc":"UA","asname":"R-TEL-AS"}
+{"asn":9504,"rir":"ripencc","domain":"darkness-reigns.net","cc":"NL","asname":"DARKNESS-REIGNS-AS1"}
 {"asn":11527,"rir":"arin","domain":"xproxies.com","cc":"US","asname":"NOVABROADBAND"}
 {"asn":13875,"rir":"arin","domain":"mxfiber.com","cc":"HK","asname":"AS13875-MX-FIBER"}
 {"asn":14576,"rir":"arin","domain":"king-servers.com","cc":"US","asname":"HOSTING-SOLUTIONS"}
 {"asn":14956,"rir":"arin","domain":"cloudzy.com","cc":"IR","asname":"ROUTERHOSTING"}
+{"asn":16087,"rir":"ripencc","domain":"darkness-reigns.net","cc":"NL","asname":"DARKNESS-REIGNS-AS4"}
 {"asn":17447,"rir":"apnic","domain":"net4india.com","cc":"IN","asname":"NET4-IN"}
 {"asn":17612,"rir":"apnic","domain":"rinnai.co.kr","cc":"KR","asname":"RINNAI-AS-KR"}
 {"asn":17994,"rir":"apnic","domain":"appserv.co.nz","cc":"NZ","asname":"SPARK-AS-AP"}
@@ -1883,6 +1863,7 @@
 {"asn":33042,"rir":"arin","domain":"netiface.co.uk","cc":"GB","asname":"NETIFACE-TORONTO"}
 {"asn":33993,"rir":"ripencc","domain":"stark-industries.solutions","cc":"MD","asname":"UFO-AS"}
 {"asn":34450,"rir":"ripencc","domain":"net-gate.ro","cc":"RO","asname":"WDC-AS"}
+{"asn":34562,"rir":"ripencc","domain":"darkness-reigns.net","cc":"NL","asname":"PROIP-AS"}
 {"asn":34985,"rir":"apnic","domain":"netinnovation.net","cc":"JP","asname":"NETINNOVATIONLLC-AS-AP"}
 {"asn":35478,"rir":"ripencc","domain":"bunea.eu","cc":"RO","asname":"DATACENTER"}
 {"asn":35624,"rir":"ripencc","domain":"fineproxy.org","cc":"RU","asname":"SILVERSTAR-AS"}
@@ -1929,8 +1910,11 @@
 {"asn":48693,"rir":"ripencc","domain":"ntup.net","cc":"RU","asname":"NTSERVICE-AS"}
 {"asn":49418,"rir":"ripencc","domain":"chosting.solutions","cc":"UA","asname":"AS-NETSHIELD"}
 {"asn":49443,"rir":"ripencc","domain":"kontrast.md","cc":"MD","asname":"Contrust-Solutions"}
+{"asn":49471,"rir":"ripencc","domain":"darkness-reigns.net","cc":"NL","asname":"TPK-AS"}
+{"asn":49500,"rir":"ripencc","domain":"darkness-reigns.net","cc":"NL","asname":"DE-KAT-AS2"}
 {"asn":49581,"rir":"ripencc","domain":"tube-hosting.de","cc":"DE","asname":"TUBE-HOSTING"}
 {"asn":50236,"rir":"ripencc","domain":"62yun.com","cc":"RU","asname":"Vertexlink_Communications"}
+{"asn":50814,"rir":"ripencc","domain":"darkness-reigns.net","cc":"NL","asname":"DE-KAT-AS"}
 {"asn":51045,"rir":"ripencc","domain":"bignet.ua","cc":"UA","asname":"DEMENIN-AS"}
 {"asn":51124,"rir":"ripencc","domain":"bignet.ua","cc":"UA","asname":"ITPLUS-UA-AS"}
 {"asn":51381,"rir":"ripencc","domain":"eliteteam.to","cc":"SC","asname":"ELITETEAM-PEERING-AZ1"}
@@ -1938,6 +1922,8 @@
 {"asn":51447,"rir":"ripencc","domain":"rootlayer.net","cc":"BD","asname":"ROOTLAYERNET"}
 {"asn":51511,"rir":"ripencc","domain":"pitline.net","cc":"UA","asname":"TRADE-EXPRESS-AS"}
 {"asn":51722,"rir":"ripencc","domain":"pixoof.com","cc":"TR","asname":"AS-PIXOOF"}
+{"asn":52132,"rir":"ripencc","domain":"darkness-reigns.net","cc":"NL","asname":"DARKNESS-REIGNS-AS2"}
+{"asn":52138,"rir":"ripencc","domain":"darkness-reigns.net","cc":"NL","asname":"DARKNESS-REIGNS-AS3-B"}
 {"asn":52209,"rir":"ripencc","domain":"lordvps.net","cc":"IR","asname":"LORDVPSNLNETWORKNL"}
 {"asn":53958,"rir":"arin","domain":"auproxies.com","cc":"US","asname":"BART-BM"}
 {"asn":54497,"rir":"arin","domain":"lhwebtech.com","cc":"US","asname":"LHWEBTECH-AS"}
@@ -1945,6 +1931,7 @@
 {"asn":55154,"rir":"arin","domain":"madgenius.com","cc":"US","asname":"MADGEN-01"}
 {"asn":55748,"rir":"apnic","domain":"morsejp.com","cc":"JP","asname":"MORSE-JP"}
 {"asn":55933,"rir":"apnic","domain":"cloudie.hk","cc":"HK","asname":"CLOUDIE-AS-AP"}
+{"asn":56264,"rir":"apnic","domain":"tomatoweb.com.bd","cc":"BD","asname":"TOMATOWEB-BD"}
 {"asn":56291,"rir":"apnic","domain":"ace-idc.com","cc":"JP","asname":"ACE-AS-AP"}
 {"asn":56362,"rir":"ripencc","domain":"pitline.net","cc":"UA","asname":"PITLINE-AS"}
 {"asn":56584,"rir":"ripencc","domain":"serverion.com","cc":"NL","asname":"INTER-IX"}
@@ -1952,7 +1939,9 @@
 {"asn":57100,"rir":"ripencc","domain":"pitline.net","cc":"UA","asname":"WEBNETWORK"}
 {"asn":57415,"rir":"ripencc","domain":"bignet.ua","cc":"UA","asname":"R-TEL-AS"}
 {"asn":57509,"rir":"ripencc","domain":"cloudbs.biz","cc":"BG","asname":"LL-Investment-Ltd"}
+{"asn":57518,"rir":"ripencc","domain":"darkness-reigns.net","cc":"NL","asname":"RBRS-AS2"}
 {"asn":57523,"rir":"ripencc","domain":"changway.hk","cc":"HK","asname":"changway-as"}
+{"asn":58089,"rir":"ripencc","domain":"darkness-reigns.net","cc":"NL","asname":"DARKNESS-REIGNS-AS3"}
 {"asn":58192,"rir":"ripencc","domain":"lordvps.net","cc":"IR","asname":"DDOS-PROTECTION-GAJNET"}
 {"asn":58854,"rir":"apnic","domain":"kaopuyun.com","cc":"CN","asname":"kaopy"}
 {"asn":58961,"rir":"apnic","domain":"klikindonesia.or.id","cc":"ID","asname":"OPENIP-AS"}
@@ -1960,6 +1949,8 @@
 {"asn":59651,"rir":"ripencc","domain":"fineproxy.org","cc":"RU","asname":"AS-QualityNetwork"}
 {"asn":59683,"rir":"ripencc","domain":"vip-net.net","cc":"RU","asname":"iridatelecom"}
 {"asn":60842,"rir":"ripencc","domain":"62yun.com","cc":"RU","asname":"HUIZE-HOLDINGS-AS"}
+{"asn":61161,"rir":"ripencc","domain":"darkness-reigns.net","cc":"NL","asname":"DR-AS"}
+{"asn":61258,"rir":"ripencc","domain":"darkness-reigns.net","cc":"NL","asname":"RBRS-AS"}
 {"asn":61432,"rir":"ripencc","domain":"link-host.com","cc":"UA","asname":"VAIZ-AS"}
 {"asn":61879,"rir":"lacnic","domain":"aleducacional.com.br","cc":"BR","asname":"América_Latina_Educacional_Adm._e_Serviços_LTDA"}
 {"asn":62206,"rir":"ripencc","domain":"pitline.net","cc":"UA","asname":"PITLINE-AS"}
@@ -1980,11 +1971,16 @@
 {"asn":133668,"rir":"apnic","domain":"eikontech.net","cc":"IN","asname":"INFOBB-AS-IN"}
 {"asn":133692,"rir":"apnic","domain":"fastnetcpl.com","cc":"IN","asname":"Fastnet-AS-IN"}
 {"asn":133731,"rir":"apnic","domain":"cloudie.hk","cc":"HK","asname":"CLOUDIE-AS-AP"}
+{"asn":133867,"rir":"apnic","domain":"tomatoweb.com.bd","cc":"BD","asname":"TOMATOWEB-BD"}
 {"asn":133994,"rir":"apnic","domain":"rmhospitality.co.in","cc":"IN","asname":"RMHOSPITALITY-AS-IN"}
+{"asn":134108,"rir":"apnic","domain":"datomato.com","cc":"BD","asname":"REDDATA-AS-AP"}
 {"asn":134121,"rir":"apnic","domain":"itsidc.com","cc":"HK","asname":"RAINBOW-HK"}
+{"asn":134135,"rir":"apnic","domain":"datomato.com","cc":"BD","asname":"UBER-AS-AP"}
 {"asn":134176,"rir":"apnic","domain":"cloudie.hk","cc":"HK","asname":"CLOUDIE-AS-AP"}
 {"asn":134196,"rir":"apnic","domain":"cloudie.hk","cc":"HK","asname":"ANYUN-INTERNET-TECHNOLOGY-HK-CO-LIMITED"}
 {"asn":134353,"rir":"apnic","domain":"netcocloud.com","cc":"BD","asname":"NetcoCloud-VirtuaIization-Technology"}
+{"asn":134669,"rir":"apnic","domain":"tomatoweb.com.bd","cc":"BD","asname":"TOMATOWEB-BD"}
+{"asn":134978,"rir":"apnic","domain":"tomatoweb.com.bd","cc":"BD","asname":"TOMATOWEB-BD"}
 {"asn":135271,"rir":"apnic","domain":"globtelgroup.com","cc":"US","asname":"GLOBTELGROUP-AS-AP"}
 {"asn":135388,"rir":"apnic","domain":"serveroffer.lt","cc":"LT","asname":"RPL-HK"}
 {"asn":135392,"rir":"apnic","domain":"tele-asia.net","cc":"HK","asname":"MILLENIALHOSTLIMITED-AS-GB"}
@@ -2042,6 +2038,7 @@
 {"asn":150100,"rir":"apnic","domain":"arkcomtele.com","cc":"IN","asname":"ARKCOM-AS-IN"}
 {"asn":150101,"rir":"apnic","domain":"ithostline.com","cc":"IN","asname":"YASHITS-AS-IN"}
 {"asn":150102,"rir":"apnic","domain":"ithostline.com","cc":"IN","asname":"ITSERVICE-AS-IN"}
+{"asn":150180,"rir":"apnic","domain":"afrenit.com.bd","cc":"BD","asname":"AFRENIT-AS-AP"}
 {"asn":150303,"rir":"apnic","domain":"solordp.com","cc":"IN","asname":"SOLORDP-AS-AP"}
 {"asn":150604,"rir":"apnic","domain":"globalsol.co.in","cc":"IN","asname":"GLOBALSOL-AS-IN"}
 {"asn":150813,"rir":"apnic","domain":"thoimmo.com","cc":"VN","asname":"MINHTHOIPC-VN"}
@@ -2054,6 +2051,9 @@
 {"asn":152327,"rir":"apnic","domain":"rasuhost.com.bd","cc":"BD","asname":"RASUWEBHOST-AS-AP"}
 {"asn":152485,"rir":"apnic","domain":"hosterdaddy.com","cc":"IN","asname":"HOSTER-AS-IN"}
 {"asn":152486,"rir":"apnic","domain":"jdmbroadband.com","cc":"IN","asname":"NTSHIELD-AS-IN"}
+{"asn":152646,"rir":"apnic","domain":"rakinit.com.bd","cc":"BD","asname":"RAKINIT-AS-AP"}
+{"asn":152689,"rir":"apnic","domain":"hasanhost.com.bd","cc":"BD","asname":"HASANHOST-AS-AP"}
+{"asn":153383,"rir":"apnic","domain":"nazimhost.com.bd","cc":"BD","asname":"NAZIMHOST-AS-AP"}
 {"asn":154177,"rir":"apnic","domain":"kaopuyun.com","cc":"CN","asname":"LIGHT4-AS-AP"}
 {"asn":154206,"rir":"apnic","domain":"cloudie.hk","cc":"HK","asname":"CDN1COM-AS-AP"}
 {"asn":155037,"rir":"apnic","domain":"techmoved.com","cc":"BD","asname":"TECHMOVED-AS-AP"}
@@ -2074,15 +2074,12 @@
 {"asn":199457,"rir":"ripencc","domain":"solidserver.io","cc":"HK","asname":"SolidCore"}
 {"asn":199467,"rir":"ripencc","domain":"swissnetwork.io","cc":"IR","asname":"Hossein_Zangooei"}
 {"asn":199804,"rir":"ripencc","domain":"the-first-east-star","cc":"GB","asname":"TFES-AS"}
-{"asn":200010,"rir":"ripencc","domain":"cantech.international","cc":"US","asname":"OLFE"}
 {"asn":200051,"rir":"ripencc","domain":"kyonix.com","cc":"RU","asname":"VPSLab-Networks"}
 {"asn":200130,"rir":"ripencc","domain":"ryzehosting.com","cc":"AT","asname":"SIMON-MARIACHER"}
 {"asn":200373,"rir":"ripencc","domain":"plainproxies.com","cc":"DE","asname":"Drei-K-Tech-GmbH"}
 {"asn":200499,"rir":"ripencc","domain":"enterprises-holding","cc":"GB","asname":"EHL-AS"}
 {"asn":200593,"rir":"ripencc","domain":"pro-spero.ru","cc":"RU","asname":"PROSPERO-AS"}
 {"asn":200671,"rir":"ripencc","domain":"start-building","cc":"GB","asname":"START-AS"}
-{"asn":200699,"rir":"ripencc","domain":"xor.sc","cc":"SC","asname":"DATASHIELD_NL"}
-{"asn":200912,"rir":"ripencc","domain":"hypernex.cc","cc":"DE","asname":"KRAUSE-AS"}
 {"asn":201249,"rir":"ripencc","domain":"iprowireless.com","cc":"AL","asname":"IPRO"}
 {"asn":201292,"rir":"ripencc","domain":"agrofirma-aleks","cc":"UA","asname":"AS-AGRO"}
 {"asn":201380,"rir":"ripencc","domain":"excitedmatch.com","cc":"UA","asname":"ALFABISNES-AS"}
@@ -2121,7 +2118,6 @@
 {"asn":204794,"rir":"ripencc","domain":"kontrast.md","cc":"MD","asname":"Contrust-Solutions"}
 {"asn":204868,"rir":"ripencc","domain":"kontrast.md","cc":"MD","asname":"Contrust-Solutions"}
 {"asn":204872,"rir":"ripencc","domain":"kontrast.md","cc":"MD","asname":"Contrust-Solutions"}
-{"asn":205083,"rir":"ripencc","domain":"xor.sc","cc":"SC","asname":"DATASHIELD_FILTER"}
 {"asn":205301,"rir":"ripencc","domain":"kontrast.md","cc":"MD","asname":"Contrust-Solutions"}
 {"asn":205329,"rir":"ripencc","domain":"pfcloud.io","cc":"DE","asname":"Kai-Jung-Chen"}
 {"asn":205397,"rir":"ripencc","domain":"69host.cc","cc":"US","asname":"AS-69HOST"}
@@ -2198,14 +2194,12 @@
 {"asn":211238,"rir":"ripencc","domain":"zumy.eu","cc":"IN","asname":"DCYBER"}
 {"asn":211443,"rir":"ripencc","domain":"sinoworldwidetrading.com","cc":"HK","asname":"SINOWORLDWIDE"}
 {"asn":211663,"rir":"ripencc","domain":"changway.hk","cc":"HK","asname":"GALEON-AS"}
-{"asn":211720,"rir":"ripencc","domain":"xor.sc","cc":"SC","asname":"DATASHIELD_CH"}
 {"asn":211762,"rir":"ripencc","domain":"fineproxy.org","cc":"RU","asname":"REGION40"}
 {"asn":211860,"rir":"ripencc","domain":"vpsdedic.ru","cc":"RU","asname":"VPSDEDIC-AS"}
 {"asn":211922,"rir":"ripencc","domain":"ipconnect.services","cc":"SC","asname":"IPDISTR"}
 {"asn":211955,"rir":"ripencc","domain":"notbad.cloud","cc":"RU","asname":"NOTBADHOSTING"}
 {"asn":212017,"rir":"ripencc","domain":"cubilloconstrucciones.com","cc":"ES","asname":"CUBILLO"}
 {"asn":212283,"rir":"ripencc","domain":"rosa-holidays.com","cc":"BG","asname":"ROZA-AS"}
-{"asn":212448,"rir":"ripencc","domain":"turkbil.com.tr","cc":"TR","asname":"turkbil"}
 {"asn":212622,"rir":"ripencc","domain":"livecomm","cc":"UA","asname":"LIVECOMM-AS"}
 {"asn":212651,"rir":"ripencc","domain":"d-conect","cc":"UA","asname":"D-CONECT-AS"}
 {"asn":212666,"rir":"ripencc","domain":"eksenbilisim.com.tr","cc":"TR","asname":"ipv4-net"}
@@ -2262,6 +2256,7 @@
 {"asn":218731,"rir":"ripencc","domain":"qwins.co","cc":"EE","asname":"Andris-Jakovlevs"}
 {"asn":218732,"rir":"ripencc","domain":"rapidoserver.com","cc":"IR","asname":"rapidoserver"}
 {"asn":218785,"rir":"ripencc","domain":"tcdatacenter.com","cc":"HK","asname":"TC-DATACENTER"}
+{"asn":218930,"rir":"ripencc","domain":"nexdc.net","cc":"US","asname":"NEXDC"}
 {"asn":218974,"rir":"ripencc","domain":"changway.hk","cc":"HK","asname":"UFO-TECHNOLOGIES-LIMITED"}
 {"asn":218986,"rir":"ripencc","domain":"snowcore.io","cc":"GB","asname":"SnowcoreInc"}
 {"asn":219048,"rir":"ripencc","domain":"sunservers.net","cc":"IN","asname":"SUN-IT-SOLUTIONS"}
@@ -2305,4 +2300,4 @@
 {"asn":402253,"rir":"arin","domain":"skntelecom.com","cc":"KN","asname":"SKN-NETWORK-1"}
 {"asn":402647,"rir":"arin","domain":"ipswat.com","cc":"US","asname":"NETRONEX_SOLUTIONS"}
 {"asn":403005,"rir":"arin","domain":"blatant.host","cc":"SC","asname":"BLATANTHOST"}
-{"type":"metadata","timestamp":1795481804,"size":40958,"records":460,"copyright":"(c) 2026 The Spamhaus Project SLU","terms":"https://www.spamhaus.org/drop/terms/"}
+{"type":"metadata","timestamp":1796101004,"size":42841,"records":480,"copyright":"(c) 2026 The Spamhaus Project SLU","terms":"https://www.spamhaus.org/drop/terms/"}

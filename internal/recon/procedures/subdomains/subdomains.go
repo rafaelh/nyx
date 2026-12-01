@@ -248,11 +248,15 @@ func withScheme(raw string) string {
 	return raw
 }
 
+// waybackTimeout is the wait for each CDX request: a domain-wide query of a large site is often
+// slower than the default HTTP timeout, so it gets the longest egress allows.
+const waybackTimeout = 120 * time.Second
+
 func wayback(ctx context.Context, in rootInput, c egress.Clients) (result, error) {
 	root := in.root
 	base := url.Values{"url": {root}, "matchType": {"domain"}, "output": {"json"}, "fl": {"original"}, "collapse": {"urlkey"}}
 	count := url.Values{"url": {root}, "matchType": {"domain"}, "showNumPages": {"true"}}
-	body, err := httpsrc.Get(ctx, c, egress.ThirdPartyRequest{Method: "GET", URL: "https://web.archive.org/cdx/search/cdx?" + count.Encode()})
+	body, err := httpsrc.Get(ctx, c, egress.ThirdPartyRequest{Method: "GET", URL: "https://web.archive.org/cdx/search/cdx?" + count.Encode(), Timeout: waybackTimeout})
 	if err != nil {
 		return result{}, err
 	}
@@ -268,7 +272,7 @@ func wayback(ctx context.Context, in rootInput, c egress.Clients) (result, error
 	for p := range pages {
 		q := maps.Clone(base) // shallow is enough: only Set follows
 		q.Set("page", strconv.Itoa(p))
-		body, err := httpsrc.Get(ctx, c, egress.ThirdPartyRequest{Method: "GET", URL: "https://web.archive.org/cdx/search/cdx?" + q.Encode()})
+		body, err := httpsrc.Get(ctx, c, egress.ThirdPartyRequest{Method: "GET", URL: "https://web.archive.org/cdx/search/cdx?" + q.Encode(), Timeout: waybackTimeout})
 		if err != nil {
 			return result{}, err
 		}

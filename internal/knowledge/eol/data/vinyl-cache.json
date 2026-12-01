@@ -1,10 +1,10 @@
 [
   {
     "cycle": "9.1",
-    "eol": "2027-09-16",
+    "eol": false,
     "latest": "9.1.0",
     "latestReleaseDate": "2026-09-16",
-    "lts": false,
+    "lts": "2026-10-29",
     "releaseDate": "2026-09-16"
   },
   {
