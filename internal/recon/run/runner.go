@@ -73,7 +73,7 @@ type Config struct {
 	Passive             bool
 	AllowLargeNetblocks bool
 	Redo                string
-	NoFsync             bool // skip disk syncs in tests; see output.Render
+	NoFsync             bool // skip disk syncs in tests; see output.NewWriter
 	// Abusive supplies the network and ASN snapshot used by findings. Nil selects the
 	// embedded snapshot.
 	Abusive *abusive.Snapshot
@@ -140,12 +140,10 @@ type Runner struct {
 	historical  map[string]bool                 // the procedures whose addresses come from DNS history
 	families    candidates.Families             // candidate source families supplied by procedures
 
-	base       *baseline        // starting baseline; nil for a first run
-	changes    []output.Change  // changes from the starting baseline at the last render
-	target     map[string]bool  // the procedures that make contact with the target
-	lastShown  []store.ShownRow // last saved baseline and whether a baseline exists
-	shownSaved bool
-	out        *output.Writer // renderer that skips unchanged files
+	base    *baseline       // starting baseline; nil for a first run
+	changes []output.Change // changes from the starting baseline at the last render
+	target  map[string]bool // the procedures that make contact with the target
+	out     *output.Writer  // renderer that skips unchanged files
 	// renderSig identifies the inputs used for the cached rendered snapshot.
 	renderSig string
 	rendered  output.Snapshot
@@ -554,7 +552,7 @@ func (r *Runner) setState(name, state, reason string, jobs, failed int) {
 	if reason != "" {
 		f["reason"] = reason
 	}
-	if state == "done" || state == "failed" {
+	if state == report.StateDone || state == report.StateFailed {
 		f["jobs"], f["failed"] = jobs, failed
 	}
 	r.emit("procedure", f)
@@ -567,7 +565,7 @@ func (r *Runner) runProcedure(ctx context.Context, s Procedure, first bool) (boo
 	name := s.Name()
 	if ok, reason := r.gate(s); !ok {
 		if !unlisted(s, ok, reason) {
-			r.setState(name, "not-configured", reason, 0, 0)
+			r.setState(name, report.StateNotConfigured, reason, 0, 0)
 		}
 		return false, nil
 	}
@@ -606,13 +604,13 @@ func (r *Runner) showOutcome(name string, n, spent, deferred int, first, doneBef
 	r.mu.Unlock()
 	switch {
 	case total > 0 && failed == total:
-		r.setState(name, "failed", "", total, failed)
+		r.setState(name, report.StateFailed, "", total, failed)
 	case total > 0:
-		r.setState(name, "done", "", total, failed)
+		r.setState(name, report.StateDone, "", total, failed)
 	case first && doneBefore:
-		r.setState(name, "done-previously", "", 0, 0)
+		r.setState(name, report.StateDonePreviously, "", 0, 0)
 	case first:
-		r.setState(name, "done", "", 0, 0)
+		r.setState(name, report.StateDone, "", 0, 0)
 	}
 }
 

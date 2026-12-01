@@ -106,11 +106,6 @@ type textBudget struct {
 	more  bool            // more than maxLeftOut were left out
 }
 
-// newTextBudget returns the budget of a web service, with the names already taken from it.
-func newTextBudget(service string, seed []string) *textBudget {
-	return budgetOf(textUnit{name: service, per: perService, taken: seed})
-}
-
 // budgetOf returns the budget of u, seeded with its taken names.
 func budgetOf(u textUnit) *textBudget {
 	b := &textBudget{unit: u, taken: make(map[string]bool, len(u.taken)), left: map[string]bool{}}

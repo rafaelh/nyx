@@ -44,7 +44,7 @@ type fakeBackend struct {
 	ghFn func(ctx context.Context, test bool) (GHState, *TestResult)
 
 	opens     int
-	ghCalls   []bool // the test argument of each GHSignIn call
+	ghCalls   []bool   // the test argument of each GHSignIn call
 	updates   []string // the source of each UpdateThreatData call
 	saves     []Edits
 	saveSnaps []Snapshot
@@ -531,4 +531,10 @@ func (f *fakeBackend) check(t *testing.T, i int) string {
 func (f *fakeBackend) testCall(t *testing.T, i int) testCall {
 	t.Helper()
 	return nth(t, f, &f.tests, i, "Test")
+}
+
+// view assembles the terminal frame.
+func (m *model) view() string {
+	s, _ := m.viewCursor()
+	return s
 }

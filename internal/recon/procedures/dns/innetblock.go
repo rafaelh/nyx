@@ -12,6 +12,7 @@ import (
 
 	"github.com/rafaelh/nyx/internal/config"
 	"github.com/rafaelh/nyx/internal/egress"
+	"github.com/rafaelh/nyx/internal/input"
 	"github.com/rafaelh/nyx/internal/knowledge/dnsname"
 	"github.com/rafaelh/nyx/internal/recon/kinds"
 	"github.com/rafaelh/nyx/internal/recon/run"
@@ -168,13 +169,7 @@ func (p *InNetblock) foundByOther(v run.View, sc *scope.Scope) map[string]bool {
 // under one.
 func rootlessName(sc *scope.Scope, jobKey string) bool {
 	host, _, _ := strings.Cut(jobKey, "|")
-	if _, rest, ok := strings.Cut(host, "://"); ok {
-		host, _, _ = strings.Cut(rest, "/")
-	}
-	if _, err := netip.ParseAddrPort(host); err == nil || strings.HasPrefix(host, "[") {
-		return false // an address and port
-	}
-	if h, _, ok := strings.Cut(host, ":"); ok && strings.Count(host, ":") == 1 {
+	if h, ok := input.BareHost(host); ok {
 		host = h
 	}
 	if _, err := netip.ParseAddr(host); err == nil || host == "" {

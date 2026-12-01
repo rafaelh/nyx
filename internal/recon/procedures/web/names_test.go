@@ -268,3 +268,8 @@ func TestTextBudget_ConcurrentJobsKeepTheCap(t *testing.T) {
 	}
 	checkWarning(t, b.EndWarning(), total-maxTextNames)
 }
+
+// newTextBudget returns the budget of a web service, with the names already taken from it.
+func newTextBudget(service string, seed []string) *textBudget {
+	return budgetOf(textUnit{name: service, per: perService, taken: seed})
+}

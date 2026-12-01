@@ -38,12 +38,6 @@ func fitTail(s string, w int) string {
 	return "…" + string(r[i:])
 }
 
-// view assembles the terminal frame.
-func (m *model) view() string {
-	s, _ := m.viewCursor()
-	return s
-}
-
 // viewCursor returns the frame and optional active-field cursor.
 func (m *model) viewCursor() (string, *tea.Cursor) {
 	if m.width < minWidth || m.height < minHeight {

@@ -66,13 +66,6 @@ type File struct {
 	Order func(a, b Row) int
 }
 
-// Render atomically replaces files through .nyx/tmp. fsync saves data before rename to avoid
-// empty output after power loss. Tests disable it because macOS flushes the drive cache for
-// each file.
-func Render(dir string, files []File, snap Snapshot, fsync bool) error {
-	return NewWriter(dir, fsync).Render(files, snap)
-}
-
 // Writer remembers rendered contents and rewrites only changed files across passes. The cache
 // is in memory, so a new process writes every file on its first render.
 type Writer struct {
@@ -81,7 +74,9 @@ type Writer struct {
 	wrote map[string][sha256.Size]byte // file name -> hash of the contents last written
 }
 
-// NewWriter returns a Writer for the engagement directory dir (see Render for fsync).
+// NewWriter returns a Writer for the engagement directory dir. Its Render atomically replaces
+// files through .nyx/tmp; fsync saves data before rename to avoid empty output after power loss.
+// Tests disable it because macOS flushes the drive cache for each file.
 func NewWriter(dir string, fsync bool) *Writer {
 	return &Writer{dir: dir, fsync: fsync, wrote: map[string][sha256.Size]byte{}}
 }

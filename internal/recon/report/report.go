@@ -170,13 +170,22 @@ func (c *Console) Emit(ev Event) {
 	fmt.Fprintln(c.o.Log, LineSpans(c.o.LogStream, c.o.Clock().In(c.o.Location), level, c.message(ev)))
 }
 
+// The states a procedure event reports, which the runner emits and the console log shows.
+const (
+	StateRunning        = "running"
+	StateDone           = "done"
+	StateDonePreviously = "done-previously"
+	StateFailed         = "failed"
+	StateNotConfigured  = "not-configured"
+)
+
 // eventLevel returns display severity and whether the event has a log line.
 func eventLevel(ev Event) (level Level, ok bool) {
 	switch ev.Type {
 	case "run_start", "found", "count", "note":
 		return Info, true
 	case "procedure":
-		if str(ev.Fields, "state") == "failed" {
+		if str(ev.Fields, "state") == StateFailed {
 			return Error, true
 		}
 		return Info, true
@@ -200,13 +209,13 @@ func textStyle(s layout.Stream, name string) func(string) string {
 // muted.
 func stateStyle(s layout.Stream, state string) func(string) string {
 	switch state {
-	case "running":
+	case StateRunning:
 		return textStyle(s, "info")
-	case "done", "done-previously":
+	case StateDone, StateDonePreviously:
 		return textStyle(s, "success")
-	case "failed":
+	case StateFailed:
 		return textStyle(s, "error")
-	case "not-configured":
+	case StateNotConfigured:
 		return textStyle(s, "muted")
 	}
 	return nil
@@ -230,7 +239,7 @@ func procedureSpans(s layout.Stream, name, state, reason, jobs, failed string) [
 	if reason != "" {
 		rest += " (" + reason + ")"
 	}
-	if state == "done" {
+	if state == StateDone {
 		rest += fmt.Sprintf(" (%s jobs, %s failed)", jobs, failed)
 	}
 	if rest != "" {

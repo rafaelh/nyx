@@ -123,8 +123,8 @@ type Options struct {
 	Relay *Relay
 }
 
-// dialSource is the third-party transport's dial function under a relay: the relay is sent the
-// source's hostname.
+// dialSource is the third-party transport's dial function under a relay, and dials a resolver
+// through it: the relay is sent the source's hostname.
 func (e *Egress) dialSource(ctx context.Context, _, hostport string) (net.Conn, error) {
 	d, err := hostPortDest(hostport)
 	if err != nil {

@@ -59,10 +59,7 @@ func (l *LearnedNames) Jobs(ctx context.Context, v run.View) iter.Seq2[run.Job, 
 	}
 	var words map[string]bool
 	if s := v.Settings(); !slices.Contains(s.Skip, NewPermutations().Name()) {
-		words = map[string]bool{}
-		for _, w := range rootWords(lowerWords(s)) {
-			words[w] = true
-		}
+		words = wordlistOf(ctx, s).validSet
 	}
 	zoneOK := func(zone string) bool {
 		return sc.HostInScope(zone) && wildcardChecked(v, zone) && !v.WildcardZone(zone)

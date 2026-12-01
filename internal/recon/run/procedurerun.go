@@ -10,6 +10,7 @@ import (
 
 	"github.com/rafaelh/nyx/internal/egress"
 	"github.com/rafaelh/nyx/internal/fault"
+	"github.com/rafaelh/nyx/internal/recon/report"
 )
 
 // procedureRun manages one procedure pass. The calling goroutine enumerates jobs and sends them to
@@ -210,7 +211,7 @@ func (sr *procedureRun) produce() {
 			continue
 		}
 		if !sr.running {
-			sr.r.setState(sr.name, "running", "", 0, 0)
+			sr.r.setState(sr.name, report.StateRunning, "", 0, 0)
 			sr.running = true
 		}
 		select {

@@ -207,11 +207,7 @@ func exchange(ctx context.Context, c *dns.Client, m *dns.Msg, addr string) (*dns
 // the session holds for that resolver or a new one. See askPooled.
 func (e *Egress) askViaRelay(ctx context.Context, m *dns.Msg, addr string, timeout time.Duration) (*dns.Msg, error) {
 	return askPooled(ctx, e.opts.Relay.pool, m, addr, timeout, func(ctx context.Context) (net.Conn, error) {
-		d, err := hostPortDest(addr)
-		if err != nil {
-			return nil, err
-		}
-		return e.dialTCP(ctx, d)
+		return e.dialSource(ctx, "", addr)
 	})
 }
 

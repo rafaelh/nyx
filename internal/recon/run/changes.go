@@ -193,9 +193,7 @@ func (r *Runner) loadBaseline() (*baseline, error) {
 		return nil, err
 	}
 	entries := entriesOf(snap)
-	if saved {
-		r.lastShown, r.shownSaved = rows, true // avoid saving an unchanged baseline on the first render
-	} else {
+	if !saved {
 		rows = shownRows(entries)
 	}
 	// An entry newly visible because the inputs changed counts as new. Only entries that
@@ -219,21 +217,14 @@ func newBaseline(rows []store.ShownRow, started map[entryKey]bool) *baseline {
 
 // saveShown saves the rendered rows and any rows carried through a passive run. It writes after
 // the files so a crash can repeat a change report but cannot lose one. Unchanged baselines need
-// no write.
+// no write (the store skips one).
 func (r *Runner) saveShown(entries []entry, carried []store.ShownRow) error {
 	rows := shownRows(entries)
 	if len(carried) > 0 {
 		rows = append(rows, carried...)
 		slices.SortFunc(rows, func(a, b store.ShownRow) int { return cmp.Or(cmp.Compare(a.Kind, b.Kind), cmp.Compare(a.Key, b.Key)) })
 	}
-	if r.shownSaved && slices.EqualFunc(rows, r.lastShown, store.ShownRow.Equal) {
-		return nil
-	}
-	if err := r.st.SaveShown(rows); err != nil {
-		return err
-	}
-	r.lastShown, r.shownSaved = rows, true
-	return nil
+	return r.st.SaveShown(rows)
 }
 
 func targetProcedures(procedures []Procedure) map[string]bool {

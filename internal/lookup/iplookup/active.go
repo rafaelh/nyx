@@ -149,6 +149,11 @@ func (r *probeRun) set(f Failure) {
 	}
 }
 
+// refused records egress refusing a probe as the run's failure.
+func (r *probeRun) refused(v egress.Refused) {
+	r.set(Failure{Source: SourceProbe, Code: clierr.NetworkError, Message: "probe refused: " + v.Reason})
+}
+
 // runProbe checks ports, then performs TLS/HTTP probes on open ports. Remote responses are
 // results; only host-side failures produce Failure values.
 func runProbe(ctx context.Context, p egress.Probe, j probeJob) probeOutcome {
@@ -196,7 +201,7 @@ func (r *probeRun) scan(ctx context.Context, ports []int) []Port {
 			case egress.Filtered:
 				out[i].State = PortNoAnswer
 			case egress.Refused:
-				r.set(Failure{Source: SourceProbe, Code: clierr.NetworkError, Message: "probe refused: " + v.Reason})
+				r.refused(v)
 			}
 		})
 	}
@@ -262,7 +267,7 @@ func (r *probeRun) handshake(ctx context.Context, e *TLSEntry) {
 	case egress.NoService:
 		e.Outcome = noServiceOutcome(v.Reason)
 	case egress.Refused:
-		r.set(Failure{Source: SourceProbe, Code: clierr.NetworkError, Message: "probe refused: " + v.Reason})
+		r.refused(v)
 	}
 }
 
@@ -320,7 +325,7 @@ func (r *probeRun) requests(ctx context.Context, ports []int, open map[int]bool)
 			case egress.NoService:
 				e.Outcome = noServiceOutcome(v.Reason)
 			case egress.Refused:
-				r.set(Failure{Source: SourceProbe, Code: clierr.NetworkError, Message: "probe refused: " + v.Reason})
+				r.refused(v)
 			}
 		})
 	}

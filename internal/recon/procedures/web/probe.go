@@ -63,8 +63,14 @@ func (*Probe) Jobs(ctx context.Context, v run.View) iter.Seq2[run.Job, error] {
 			v.Warn("httpprobe: technology detection is off: %v", err)
 		}
 		sc, taken := v.Scope(), v.TextHostnames()
+		served := map[string]bool{} // ProviderServed by host: a host has several jobs
 		emit := func(key string, in probeInput) bool {
-			in.sc, in.taken, in.shared = sc, taken, v.ProviderServed(in.host)
+			shared, ok := served[in.host]
+			if !ok {
+				shared = v.ProviderServed(in.host)
+				served[in.host] = shared
+			}
+			in.sc, in.taken, in.shared = sc, taken, shared
 			return yield(run.Job{Key: key, Input: in}, nil)
 		}
 		for _, h := range v.ProbeHostnames() {

@@ -504,23 +504,35 @@ func (e *Egress) dialFirst(addrs []netip.Addr, port int, deadline func() *time.T
 }
 
 // requestFailure preserves cancellation/local errors; other failures mean no HTTP service
-// answered.
+// answered (see probeFailure).
 func requestFailure(parent, ctx context.Context, err error) (HTTPResult, error) {
+	ns, err := probeFailure(parent, errors.Is(context.Cause(ctx), errHTTPTimeout), err, classify)
+	if err != nil {
+		return nil, err
+	}
+	return ns, nil
+}
+
+// probeFailure applies the rules a failed request or handshake to a target follows. A relay's
+// outcome is no service and its fault an error; the run's cancellation and local failures are
+// errors; the operation's deadline passing (timedOut) is no service by timeout, and anything else
+// is no service for reason(err).
+func probeFailure(parent context.Context, timedOut bool, err error, reason func(error) string) (NoService, error) {
 	if o, ok := relayOutcome(err); ok {
 		return NoService{o.noServiceReason()}, nil
 	}
 	if f := relayFault(err); f != nil {
-		return nil, f
+		return NoService{}, f
 	}
 	switch perr := parent.Err(); {
 	case perr != nil && !errors.Is(perr, context.DeadlineExceeded):
-		return nil, perr
-	case errors.Is(context.Cause(ctx), errHTTPTimeout):
+		return NoService{}, perr
+	case timedOut:
 		return NoService{NoServiceTimeout}, nil
 	case localFailure(err):
-		return nil, err
+		return NoService{}, err
 	}
-	return NoService{classify(err)}, nil
+	return NoService{reason(err)}, nil
 }
 
 // bodyFailure preserves run cancellation; otherwise it reports a body-read failure for host,

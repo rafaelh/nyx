@@ -71,8 +71,8 @@ func writeLayoutSamples(b *strings.Builder, s layout.Stream, now time.Time) {
 		state, reason string
 		level         Level
 	}{
-		{"running", "", Info}, {"done", "", Info}, {"done-previously", "", Info},
-		{"failed", "", Error}, {"not-configured", "no key", Info},
+		{StateRunning, "", Info}, {StateDone, "", Info}, {StateDonePreviously, "", Info},
+		{StateFailed, "", Error}, {StateNotConfigured, "no key", Info},
 	} {
 		b.WriteString(LineSpans(s, now, c.level, procedureSpans(s, "crtsh", c.state, c.reason, "12", "1")) + "\n")
 	}

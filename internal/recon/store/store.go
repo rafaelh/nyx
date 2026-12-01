@@ -1000,10 +1000,14 @@ func (r ShownRow) Equal(o ShownRow) bool {
 }
 
 // SaveShown atomically replaces the baseline. Once a baseline is cached by reading or saving
-// it, only changed rows are written. Treat rows as immutable after the call.
+// it, only changed rows are written, and an unchanged baseline is not written at all. Treat rows
+// as immutable after the call.
 func (s *Store) SaveShown(rows []ShownRow) error {
 	s.shownMu.Lock()
 	defer s.shownMu.Unlock()
+	if s.shownKnown && slices.EqualFunc(rows, s.shown, ShownRow.Equal) {
+		return nil
+	}
 	err := s.update(func(tx *sql.Tx) (map[string]bool, error) {
 		var old map[shownKey]ShownRow // unknown baseline: replace all rows
 		if s.shownKnown {

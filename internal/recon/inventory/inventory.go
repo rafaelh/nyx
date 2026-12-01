@@ -134,10 +134,12 @@ type Inventory struct {
 
 	closed map[netip.AddrPort]bool // ports nyx found closed, with unmapped addresses
 
-	// Views derived per scope, guarded by mu: see HostnamesByIP, ProbeHostnames and ProviderHosts.
+	// Views derived per scope, guarded by mu: see HostnamesByIP, ProbeHostnames, ProviderHosts
+	// and ParentNames.
 	hosts    map[*scope.Scope]map[netip.Addr][]string
 	probe    map[*scope.Scope][]string
 	provider map[*scope.Scope][]ProviderHost
+	parents  map[parentsKey][]string
 
 	servers map[string][]netip.Addr // name server or mail host -> looked-up addresses
 
@@ -156,7 +158,8 @@ func New(d Data, db *provider.DB) *Inventory {
 	i := &Inventory{d: d, db: db, addr: map[string][]netip.Addr{}, cn: map[string][]string{}, srv: map[string][]uint16{},
 		wo: map[string]bool{}, zone: map[string]bool{}, closed: map[netip.AddrPort]bool{},
 		class: map[netip.Addr]provider.Result{}, regOf: map[netip.Addr]int{}, cnameShared: map[netip.Addr]provider.Match{}, servers: map[string][]netip.Addr{},
-		hosts: map[*scope.Scope]map[netip.Addr][]string{}, probe: map[*scope.Scope][]string{}, provider: map[*scope.Scope][]ProviderHost{}}
+		hosts: map[*scope.Scope]map[netip.Addr][]string{}, probe: map[*scope.Scope][]string{}, provider: map[*scope.Scope][]ProviderHost{},
+		parents: map[parentsKey][]string{}}
 	for _, r := range d.Roots {
 		i.roots = append(i.roots, dnsname.Normalise(r))
 	}
@@ -374,8 +377,21 @@ func (i *Inventory) RecordNames(sc *scope.Scope) []string {
 
 // ParentNames returns, sorted, every ancestor of a current in-scope hostname under an input root
 // that is itself under an input root and is not one, leaving out an ancestor that has a hostname
-// record from a producer other than the generator.
+// record from a producer other than the generator. It is cached per scope and generator; the
+// caller gets its own copy.
 func (i *Inventory) ParentNames(sc *scope.Scope, generator string) []string {
+	return slices.Clone(perScope(i, i.parents, parentsKey{sc, generator}, func(k parentsKey) []string {
+		return i.parentNames(k.sc, k.generator)
+	}))
+}
+
+// parentsKey caches ParentNames.
+type parentsKey struct {
+	sc        *scope.Scope
+	generator string
+}
+
+func (i *Inventory) parentNames(sc *scope.Scope, generator string) []string {
 	other := map[string]bool{}
 	for _, h := range i.d.Hosts {
 		if FoundByOther(h.Producers, generator) {
@@ -677,18 +693,19 @@ func (i *Inventory) HostnamesByIP(sc *scope.Scope) map[netip.Addr][]string {
 	})
 }
 
-// perScope returns the view cached in m for sc, deriving it on first use. The inventory and the
-// scope never change, so the view stays valid; two callers racing may both derive it.
-func perScope[T any](i *Inventory, m map[*scope.Scope]T, sc *scope.Scope, derive func(*scope.Scope) T) T {
+// perScope returns the view cached in m for k (a scope, or a key holding one), deriving it on
+// first use. The inventory and the scope never change, so the view stays valid; two callers
+// racing may both derive it.
+func perScope[K comparable, T any](i *Inventory, m map[K]T, k K, derive func(K) T) T {
 	i.mu.Lock()
-	v, ok := m[sc]
+	v, ok := m[k]
 	i.mu.Unlock()
 	if ok {
 		return v
 	}
-	v = derive(sc)
+	v = derive(k)
 	i.mu.Lock()
-	m[sc] = v
+	m[k] = v
 	i.mu.Unlock()
 	return v
 }

@@ -187,11 +187,11 @@ func search(ctx context.Context, e egress.Clients, root string, page int, keyFro
 		if err != nil {
 			return searchResult{}, err
 		}
-		switch {
-		case resp.Status == 401:
+		switch resp.Status {
+		case 401:
 			warnRefusedGH(ctx, keyFrom, resp.Status)
 			return searchResult{}, fmt.Errorf("HTTP 401 (key rejected): %w", run.ErrKeyRejected)
-		case resp.Status == 403 || resp.Status == 429:
+		case 403, 429:
 			wait, ok := resetWait(resp, time.Now())
 			if !ok && !bytes.Contains(bytes.ToLower(resp.Body), []byte("rate limit")) {
 				warnRefusedGH(ctx, keyFrom, resp.Status) // a refusal, not a rate limit
@@ -203,13 +203,13 @@ func search(ctx context.Context, e egress.Clients, root string, page int, keyFro
 				return searchResult{}, err
 			}
 			continue
-		case resp.Status != 200:
-			return searchResult{}, fmt.Errorf("HTTP %d", resp.Status)
-		case resp.Truncated:
-			return searchResult{}, errors.New("response was larger than the 10 MiB limit")
+		}
+		body, err := httpsrc.Body(req, resp)
+		if err != nil {
+			return searchResult{}, err
 		}
 		var res searchResult
-		if err := json.Unmarshal(resp.Body, &res); err != nil || res.Items == nil {
+		if err := json.Unmarshal(body, &res); err != nil || res.Items == nil {
 			return searchResult{}, errors.New("unreadable response")
 		}
 		return res, nil

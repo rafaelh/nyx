@@ -6,8 +6,7 @@ import (
 	"testing"
 )
 
-// attrTypes are the attribute structs of every Of kind but finding and candidate_lookup (whose
-// CNAME links decode through JSON).
+// attrTypes are the attribute structs of every Of kind but finding.
 var attrTypes = []any{
 	HostnameAttrs{}, NetblockAttrs{}, ExcludedAttrs{}, ResolutionAttrs{}, UnresolvedAttrs{}, WildcardAttrs{},
 	IPOwnerAttrs{}, IPHostnameAttrs{}, ProviderRangeAttrs{}, WebServiceAttrs{}, HTTPPortAttrs{}, URLAttrs{},
@@ -16,6 +15,7 @@ var attrTypes = []any{
 	CandidateRankAttrs{}, CodeMentionAttrs{}, DNSClaimAttrs{}, HistoricalAddressAttrs{}, OriginCheckAttrs{},
 	PortCheckAttrs{}, RegistrationAttrs{}, ReportedPortAttrs{}, ScriptAttrs{}, ServerAddressAttrs{},
 	ShodanNetblockAttrs{}, TextHostnameAttrs{}, ThirdPartyAttrs{}, WebIdentifierAttrs{}, WebPostureAttrs{},
+	CandidateLookupAttrs{},
 }
 
 // filled returns a value of t with every field set to a non-zero value.
@@ -35,6 +35,8 @@ func filled(t reflect.Type) reflect.Value {
 		case f.Kind() == reflect.Pointer:
 			b := false // a set false must survive, unlike absence
 			f.Set(reflect.ValueOf(&b))
+		case f.Kind() == reflect.Slice && f.Type().Elem().Kind() == reflect.Struct:
+			f.Set(reflect.Append(reflect.MakeSlice(f.Type(), 0, 2), filled(f.Type().Elem()), filled(f.Type().Elem())))
 		case f.Kind() == reflect.Slice:
 			f.Set(reflect.ValueOf([]string{"a", "b"}))
 		}

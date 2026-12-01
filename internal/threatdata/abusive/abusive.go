@@ -100,23 +100,15 @@ type ASNMatch struct {
 	Updated    string  `json:"updated"` // the list's date, YYYY-MM-DD
 }
 
-var (
-	defaultOnce sync.Once
-	defaultSnap *Snapshot
-)
-
 // Default parses embedded data once. Invalid embedded data panics; tests validate the file
 // before release.
-func Default() *Snapshot {
-	defaultOnce.Do(func() {
-		s, err := Parse(embedded)
-		if err != nil {
-			panic("abusive: the embedded snapshot is unreadable: " + err.Error())
-		}
-		defaultSnap = Load(s)
-	})
-	return defaultSnap
-}
+var Default = sync.OnceValue(func() *Snapshot {
+	s, err := Parse(embedded)
+	if err != nil {
+		panic("abusive: the embedded snapshot is unreadable: " + err.Error())
+	}
+	return Load(s)
+})
 
 // Parse decodes snapshot JSON; call Validate separately.
 func Parse(b []byte) (Snapshot, error) {

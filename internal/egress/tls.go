@@ -9,7 +9,6 @@ import (
 	"net"
 	"net/netip"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -122,21 +121,11 @@ type targetTLS struct{ e *Egress }
 
 func (t *targetTLS) Handshake(ctx context.Context, addr netip.Addr, port int, serverName string) (res TLSResult, err error) {
 	defer func() { noteRelay(ctx, err) }()
-	p := t.e.policy()
-	if r, ok := p.targetRefusal(); ok {
-		return r, nil
+	addr, refusal, err := t.e.admitTarget(ctx, addr, port)
+	if refusal != nil {
+		return *refusal, nil
 	}
-	if !p.portAllowed(port, false) {
-		return Refused{"port " + strconv.Itoa(port) + " not in the configured list"}, nil
-	}
-	addr = addr.Unmap()
-	if r, refused := p.portIneligible(addr); refused {
-		return r, nil
-	}
-	if err := t.e.relayLatched(targetDest(addr, port)); err != nil {
-		return nil, err
-	}
-	if err := wait(ctx, t.e.hostLimiter(addr)); err != nil {
+	if err != nil {
 		return nil, err
 	}
 	return t.e.handshake(ctx, addr, port, serverName)
@@ -172,24 +161,14 @@ func (e *Egress) handshake(ctx context.Context, addr netip.Addr, port int, serve
 	return out, nil
 }
 
-// handshakeFailure distinguishes cancellation/local errors, request timeout and other
-// classified handshake results, following requestFailure's rules.
+// handshakeFailure distinguishes cancellation/local errors, the handshake's timeout and other
+// classified handshake results (see probeFailure).
 func handshakeFailure(parent, ctx context.Context, err error, reason func(error) string) (TLSResult, error) {
-	if o, ok := relayOutcome(err); ok {
-		return NoService{o.noServiceReason()}, nil
-	}
-	if f := relayFault(err); f != nil {
-		return nil, f
-	}
-	switch perr := parent.Err(); {
-	case perr != nil && !errors.Is(perr, context.DeadlineExceeded):
-		return nil, perr
-	case ctx.Err() != nil:
-		return NoService{NoServiceTimeout}, nil //nolint:nilerr // the deadline passing is the result, not a failure
-	case localFailure(err):
+	ns, err := probeFailure(parent, ctx.Err() != nil, err, reason)
+	if err != nil {
 		return nil, err
 	}
-	return NoService{reason(err)}, nil
+	return ns, nil
 }
 
 // timedOut reports whether err is a network timeout.

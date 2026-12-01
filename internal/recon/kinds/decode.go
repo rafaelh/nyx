@@ -118,6 +118,33 @@ func setter(t reflect.Type) func(reflect.Value, any) {
 			}
 			v.Set(reflect.ValueOf(out))
 		}
+	case t.Kind() == reflect.Slice && t.Elem().Kind() == reflect.Struct:
+		return structsSetter(t)
 	}
 	return nil
+}
+
+// structsSetter decodes a list of objects into a slice of a struct type with a plan, or returns
+// nil when the struct has none.
+func structsSetter(t reflect.Type) func(reflect.Value, any) {
+	p := buildPlan(t.Elem())
+	if p == nil {
+		return nil
+	}
+	return func(v reflect.Value, x any) {
+		list, ok := x.([]any)
+		if !ok {
+			return
+		}
+		out := reflect.MakeSlice(t, len(list), len(list))
+		for i, e := range list {
+			m, _ := e.(map[string]any) // json.Unmarshal leaves a mismatched element zero
+			for _, f := range p {
+				if y, ok := m[f.name]; ok && y != nil {
+					f.set(out.Index(i).Field(f.index), y)
+				}
+			}
+		}
+		v.Set(out)
+	}
 }

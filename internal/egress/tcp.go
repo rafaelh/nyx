@@ -41,24 +41,39 @@ type targetTCP struct{ e *Egress }
 
 func (t *targetTCP) Connect(ctx context.Context, addr netip.Addr, port int) (res TCPResult, err error) {
 	defer func() { noteRelay(ctx, err) }()
-	p := t.e.policy()
-	if r, ok := p.targetRefusal(); ok {
-		return r, nil
+	addr, refusal, err := t.e.admitTarget(ctx, addr, port)
+	if refusal != nil {
+		return *refusal, nil
 	}
-	if !p.portAllowed(port, false) {
-		return Refused{"port " + strconv.Itoa(port) + " not in the configured list"}, nil
-	}
-	addr = addr.Unmap()
-	if r, refused := p.portIneligible(addr); refused {
-		return r, nil
-	}
-	if err := t.e.relayLatched(targetDest(addr, port)); err != nil {
-		return nil, err
-	}
-	if err := wait(ctx, t.e.hostLimiter(addr)); err != nil {
+	if err != nil {
 		return nil, err
 	}
 	return t.e.dialAndRead(ctx, addr, port)
+}
+
+// admitTarget applies the checks every target TCP connection (a banner read or a TLS handshake)
+// passes before it is dialled: the policy's target refusal, the configured ports, port
+// eligibility, a latched relay and the address's rate. It returns the unmapped address to dial,
+// or the refusal or error to return instead.
+func (e *Egress) admitTarget(ctx context.Context, addr netip.Addr, port int) (netip.Addr, *Refused, error) {
+	p := e.policy()
+	if r, ok := p.targetRefusal(); ok {
+		return addr, &r, nil
+	}
+	if !p.portAllowed(port, false) {
+		return addr, &Refused{"port " + strconv.Itoa(port) + " not in the configured list"}, nil
+	}
+	addr = addr.Unmap()
+	if r, refused := p.portIneligible(addr); refused {
+		return addr, &r, nil
+	}
+	if err := e.relayLatched(targetDest(addr, port)); err != nil {
+		return addr, nil, err
+	}
+	if err := wait(ctx, e.hostLimiter(addr)); err != nil {
+		return addr, nil, err
+	}
+	return addr, nil, nil
 }
 
 func (e *Egress) dialAddr(addr netip.Addr, port int) string {

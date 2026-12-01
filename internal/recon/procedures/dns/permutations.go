@@ -51,9 +51,8 @@ func (*Permutations) Budget(s config.Settings) int { return s.Permutations.MaxNa
 func (p *Permutations) Jobs(ctx context.Context, v run.View) iter.Seq2[run.Job, error] {
 	return func(yield func(run.Job, error) bool) {
 		s := v.Settings()
-		hash := config.ListHash(s.WordlistWords)
-		words := lowerWords(s)
-		valid := rootWords(words)
+		wl := wordlistOf(ctx, s)
+		hash, words, valid := wl.hash, wl.lower, wl.valid
 		zones := wildcardZones(v)
 		for _, root := range slices.Sorted(slices.Values(v.Inputs().Roots)) {
 			if z := dnsname.Normalise(root); v.WildcardZone(z) || wildcardPending(v, zones, z) {
@@ -88,13 +87,31 @@ func (p *Permutations) Jobs(ctx context.Context, v run.View) iter.Seq2[run.Job, 
 	}
 }
 
-// lowerWords is the wordlist in lower case.
-func lowerWords(s config.Settings) []string {
-	words := make([]string, len(s.WordlistWords))
-	for i, w := range s.WordlistWords {
-		words[i] = strings.ToLower(w)
-	}
-	return words
+// wordlist is the run's wordlist, prepared once per run as the settings do not change within one:
+// its hash, its words in lower case, and the labels a root job tries (rootWords), as a list and as
+// a set. Treat it as read-only.
+type wordlist struct {
+	hash     string
+	lower    []string
+	valid    []string
+	validSet map[string]bool
+}
+
+type wordlistKey struct{}
+
+func wordlistOf(ctx context.Context, s config.Settings) *wordlist {
+	return run.PerRun(ctx, wordlistKey{}, func() *wordlist {
+		wl := &wordlist{hash: config.ListHash(s.WordlistWords), lower: make([]string, len(s.WordlistWords))}
+		for i, w := range s.WordlistWords {
+			wl.lower[i] = strings.ToLower(w)
+		}
+		wl.valid = rootWords(wl.lower)
+		wl.validSet = make(map[string]bool, len(wl.valid))
+		for _, w := range wl.valid {
+			wl.validSet[w] = true
+		}
+		return wl
+	})
 }
 
 // rootWords are the labels a root job tries directly under each root: the valid words of the
