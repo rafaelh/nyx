@@ -319,18 +319,26 @@ found this way is resolved, probed and crawled like any other in-scope hostname.
   markup included) and `origincheck` receive, headers and body, and every banner `ports` reads
   from an open port, whichever hostnames its address serves. Only the part nyx already reads is
   searched: a body past its size limit (1 MiB, or 4 MiB for a script) is not, and a name that runs
-  up to the point a limit cut, or to the end of a banner that filled the 1,024-byte read, is left
-  out.
+  up to the point a limit cut, or to the end of a banner that filled its 1,024 bytes, is left
+  out. A banner sent in several pieces is read whole: `ports` keeps reading until the service has
+  been quiet for a quarter of a second, closes the connection or has sent 1,024 bytes, within the
+  usual wait for a banner.
 - **How a name is read.** A name written with escapes is read through them: percent-encoding
   (`https%3A%2F%2Fapi.example.com`), backslash-escaped slashes (`https:\/\/api.example.com`), JSON
-  and script escapes (`\u002F`, `\x2F`) and HTML character references (`&#x2F;`). Upper case is
-  read as lower case. A name is read whole, so `www.example.com.evil.net` gives nothing.
+  and script escapes (`\u002F`, `\x2F`, and octal ones such as `\057`) and HTML character
+  references (`&#x2F;`, or `&#x2F` without its semicolon). Upper case is read as lower case. A
+  name is read whole, so `www.example.com.evil.net` gives nothing. A backslash in a Windows path
+  separates names rather than beginning an escape (`C:\sites\new.example.com` gives
+  `new.example.com`), and in a banner or a TXT value a backslash is always itself. A name written
+  with Latin, Greek or Cyrillic letters outside ASCII is read in its ASCII form, so
+  `bücher.example.com` gives `xn--bcher-kva.example.com`.
 - **What is left out.** A name under no input root (it is not a candidate and not a third party;
   names from links, redirects and certificates still give candidates), an input root itself, the
   responding host's own name, and a name with an underscore in it (`_dmarc.example.com`). A name
-  written with non-ASCII letters is not read, and a Latin, Greek or Cyrillic letter touching a name
-  leaves it out. The responses to the sensitive-path list and the favicon are not searched, nor the banners
-  only Shodan reports. An excluded name is listed as excluded and never contacted.
+  written in another script, such as Chinese, is not read: its letters separate names, so a name
+  written inside Chinese text is read. The responses to the sensitive-path list and the favicon
+  are not searched, nor the banners only Shodan reports. An excluded name is listed as excluded
+  and never contacted.
 - **The cap.** At most 1,000 distinct names are taken from the responses of one web service over
   the engagement: its probe, its crawl and the scripts it serves together, a script counting
   against the origin that serves it. `crawl` and `jsparse` take hostnames only this way, so the

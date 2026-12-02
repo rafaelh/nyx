@@ -162,14 +162,14 @@ func (*Ports) Run(ctx context.Context, c run.Job, e egress.Clients) ([]run.Obser
 }
 
 // bannerNames takes the names below an input root that a banner spells, whichever names its
-// address serves (a banner has no host of its own). A banner that filled the one read may have
-// been cut, so a name running into its end is left out. There is no cap: a banner is at most
+// address serves (a banner has no host of its own). A banner that filled egress.MaxBanner may
+// have been cut, so a name running into its end is left out. There is no cap: a banner is at most
 // egress.MaxBanner bytes, and the shortest name below a root takes about seven with its
 // separator, so one cannot hold the 1,000 names a web service may give.
 func bannerNames(banner []byte, sc *scope.Scope) []run.Observation {
 	var out []run.Observation
 	seen := map[string]bool{}
-	for n := range dnsname.HostnamesIn(banner, len(banner) == egress.MaxBanner) {
+	for n := range dnsname.HostnamesIn(banner, dnsname.Raw, len(banner) == egress.MaxBanner) {
 		if r := sc.RootOf(n); r != "" && r != n && !seen[n] {
 			seen[n] = true
 			out = append(out, kinds.Hostname.Obs(n, kinds.HostnameAttrs{}))

@@ -106,6 +106,9 @@ type Options struct {
 	ConfiguredResolvers, DNSTCPOnly bool
 
 	DNSTimeout, ConnectTimeout, BannerWait, HTTPTimeout time.Duration
+	// BannerGap is how long a banner read waits for more after the service's last bytes, so a
+	// banner sent in several TCP segments is read whole; BannerWait still bounds the whole read.
+	BannerGap time.Duration
 
 	RateDNS, RatePerHost, RatePerSource float64
 
@@ -196,6 +199,7 @@ func New(o Options) *Egress {
 	o.DNSTimeout = cmp.Or(o.DNSTimeout, 3*time.Second)
 	o.ConnectTimeout = cmp.Or(o.ConnectTimeout, 5*time.Second)
 	o.BannerWait = cmp.Or(o.BannerWait, 3*time.Second)
+	o.BannerGap = cmp.Or(o.BannerGap, 250*time.Millisecond)
 	o.HTTPTimeout = cmp.Or(o.HTTPTimeout, 15*time.Second)
 	o.UserAgent = cmp.Or(o.UserAgent, DefaultUserAgent)
 	if o.Now == nil {

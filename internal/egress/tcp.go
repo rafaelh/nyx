@@ -84,8 +84,7 @@ func (e *Egress) dialAddr(addr netip.Addr, port int) string {
 	return hp
 }
 
-// MaxBanner is the size of the one read that takes a banner: a banner of this length may have
-// been cut.
+// MaxBanner is the most of a banner that is read: a banner of this length may have been cut.
 const MaxBanner = 1024
 
 func (e *Egress) dialAndRead(ctx context.Context, addr netip.Addr, port int) (TCPResult, error) {
@@ -98,17 +97,43 @@ func (e *Egress) dialAndRead(ctx context.Context, addr netip.Addr, port int) (TC
 	}
 	defer conn.Close()
 	buf := make([]byte, MaxBanner)
-	if err := conn.SetReadDeadline(time.Now().Add(e.opts.BannerWait)); err != nil {
+	deadline := time.Now().Add(e.opts.BannerWait)
+	if err := conn.SetReadDeadline(deadline); err != nil {
 		return Open{}, nil // the port is open; without a deadline the read could block forever
 	}
 	// Cancelling ctx closes the connection, which ends the read at once.
 	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
-	n, _ := conn.Read(buf)
+	n := readBanner(conn, buf, deadline, e.opts.BannerGap)
 	stop()
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
 	}
 	return Open{Banner: append([]byte(nil), buf[:n]...)}, nil
+}
+
+// readBanner reads what the service sends into buf until buf is full, the service closes the
+// connection, it has sent nothing for gap since its last bytes, or deadline passes, and gives the
+// number of bytes read. A banner sent in several TCP segments is so read whole.
+func readBanner(conn net.Conn, buf []byte, deadline time.Time, gap time.Duration) int {
+	n := 0
+	for n < len(buf) {
+		k, err := conn.Read(buf[n:])
+		n += k
+		if err != nil { // closed, silent until a deadline, or cancelled
+			break
+		}
+		if k == 0 {
+			continue
+		}
+		next := time.Now().Add(gap)
+		if next.After(deadline) {
+			next = deadline
+		}
+		if conn.SetReadDeadline(next) != nil {
+			break
+		}
+	}
+	return n
 }
 
 // classifyDial maps refusals to Closed and unanswered dials to Filtered. Local failures remain

@@ -2,6 +2,7 @@ package cli_test
 
 import (
 	"encoding/json"
+	"net"
 	"fmt"
 	"regexp"
 	"slices"
@@ -290,6 +291,48 @@ func TestBannerNames_NameAtTheCutIsNotTaken(t *testing.T) {
 	wantTaken(t, p.web, "ports", "early.example.com")
 	if slices.Contains(hostnameKeys(p.web), "cutname.example.com") || slices.Contains(p.lines(eng, "subdomains.txt"), "cutname.example.com") {
 		t.Error("the name that runs up to the end of a full banner was taken")
+	}
+}
+
+// A banner sent in several TCP segments is read whole, so a name split between two of them is
+// taken whole, and the name in a later segment is taken too.
+func TestBannerNames_BannerInSeveralSegments(t *testing.T) {
+	t.Parallel()
+	p := newPorts(t)
+	p.app()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { ln.Close() })
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			go func() {
+				defer c.Close()
+				for _, part := range []string{"220-api.example.com", "munity.example.com ESMTP\r\n", "220 late.example.com\r\n"} {
+					if _, err := c.Write([]byte(part)); err != nil {
+						return
+					}
+					time.Sleep(30 * time.Millisecond)
+				}
+				_, _ = c.Read(make([]byte, 1))
+			}()
+		}
+	}()
+	p.mapTo(appHost, 25, ln.Addr().String())
+	p.ports[25] = true
+	p.sweep([]int{25})
+
+	if got, want := storedBanner(t, p.web, appHost+":25"), "220-api.example.community.example.com ESMTP\r\n220 late.example.com\r\n"; got != want {
+		t.Fatalf("banner = %q, want %q", got, want)
+	}
+	wantTaken(t, p.web, "ports", "late.example.com")
+	if slices.Contains(hostnameKeys(p.web), "api.example.com") {
+		t.Error("the part of a name in the first segment was taken as a name")
 	}
 }
 

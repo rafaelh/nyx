@@ -176,18 +176,30 @@ type hostnameCase struct {
 // slice, which must give the same names.
 func hostnamesIn(t *testing.T, text string, cut bool) []string {
 	t.Helper()
-	got := slices.Collect(dnsname.HostnamesIn(text, cut))
-	if fromBytes := slices.Collect(dnsname.HostnamesIn([]byte(text), cut)); !slices.Equal(fromBytes, got) {
-		t.Errorf("HostnamesIn(%q, %v) gives %q from a string but %q from bytes", text, cut, got, fromBytes)
+	return hostnamesInForm(t, text, dnsname.Markup, cut)
+}
+
+// hostnamesInForm is hostnamesIn for text of any form.
+func hostnamesInForm(t *testing.T, text string, form dnsname.Form, cut bool) []string {
+	t.Helper()
+	got := slices.Collect(dnsname.HostnamesIn(text, form, cut))
+	if fromBytes := slices.Collect(dnsname.HostnamesIn([]byte(text), form, cut)); !slices.Equal(fromBytes, got) {
+		t.Errorf("HostnamesIn(%q, %v, %v) gives %q from a string but %q from bytes", text, form, cut, got, fromBytes)
 	}
 	return got
 }
 
 func checkHostnames(t *testing.T, cases []hostnameCase) {
 	t.Helper()
+	checkForm(t, dnsname.Markup, cases)
+}
+
+// checkForm checks the names read from texts of one form.
+func checkForm(t *testing.T, form dnsname.Form, cases []hostnameCase) {
+	t.Helper()
 	for _, c := range cases {
-		if got := hostnamesIn(t, c.text, false); !slices.Equal(got, c.want) {
-			t.Errorf("HostnamesIn(%q) = %q, want %q", c.text, got, c.want)
+		if got := hostnamesInForm(t, c.text, form, false); !slices.Equal(got, c.want) {
+			t.Errorf("HostnamesIn(%q, %v) = %q, want %q", c.text, form, got, c.want)
 		}
 	}
 }
@@ -251,11 +263,16 @@ func TestHostnamesIn_Escapes(t *testing.T) {
 		// a backslash and any other non-letter is that character
 		{`api\.example\.com`, api},
 		{`https:\/\/api\.example\.com\/x`, api},
-		// a backslash and three decimal digits is that byte; over 255 separates
-		{`api\046example\046com`, api},
-		{`www\300api.example.com`, api},
-		// a backslash and a digit not followed by two more separates
+		// a backslash and one to three octal digits is that byte, as in a script
+		{`api\056example\056com`, api},
+		{`https:\057\057api.example.com`, api},
+		{`www\040api.example.com`, api},
+		{`api\56example\56com`, api},
 		{`x\0api.example.com`, api},
+		{`\12api.example.com`, api},
+		// a first digit of 4 to 7 takes two: \400 is a space and a 0; 8 and 9 are themselves
+		{`www\400api.example.com`, []string{"0api.example.com"}},
+		{`api\8example.com`, []string{"api8example.com"}},
 		// control escapes separate
 		{`\napi.example.com`, api},
 		{`\tapi.example.com`, api},
@@ -272,9 +289,15 @@ func TestHostnamesIn_Escapes(t *testing.T) {
 		{`api&#046;example&#46com`, api},
 		{`api&#x2E;example&#x2e;com`, api},
 		{`https:&#x2F&#x2Fwww.example.com`, []string{"www.example.com"}},
-		// the digits are read greedily: U+2F00 and U+11F8 separate
-		{`&#x2F00.example.com`, []string{"example.com"}},
-		{`&#4600.example.com`, []string{"example.com"}},
+		// without the semicolon the digits stop before the value reaches U+0100, so the letters
+		// and digits of a link written a character at a time are the link's
+		{`https:&#x2F&#x2Fapi.example.com`, api},
+		{`https:&#47&#47api.example.com`, api},
+		{`&#x2F00.example.com`, []string{"00.example.com"}},
+		{`&#x0000002Fapi.example.com`, api},
+		// with it every digit is read: U+2F00 and U+11F8 separate
+		{`&#x2F00;.example.com`, []string{"example.com"}},
+		{`&#4600;.example.com`, []string{"example.com"}},
 		// seven digits are read, more separate
 		{`api&#0000046;example.com`, api},
 		{`api&#00000046;example.com`, []string{"example.com"}},
@@ -294,25 +317,43 @@ func TestHostnamesIn_Escapes(t *testing.T) {
 	})
 }
 
-// A Latin, Greek or Cyrillic non-ASCII letter, written or escaped, and a byte that is not UTF-8
-// reject the whole run; any other non-ASCII text separates names.
+// A Latin, Greek or Cyrillic non-ASCII letter, written or escaped, is a name character, and a name
+// that holds one is given in its ASCII form; a byte that is not UTF-8 rejects the whole run; any
+// other non-ASCII text, written or escaped, separates names.
 func TestHostnamesIn_NonASCII(t *testing.T) {
 	t.Parallel()
 	api := []string{"api.example.com"}
+	bucher := []string{"xn--bcher-kva.example.com"}
 	checkHostnames(t, []hostnameCase{
-		{"bücher.example.com", nil},
-		{`b\195\188cher.example.com`, nil},
-		{`b%C3%BCcher.example.com`, nil},
+		{"bücher.example.com", bucher},
+		{"BÜCHER.Example.com", bucher},
+		{`b%C3%BCcher.example.com`, bucher},
+		{`b%25C3%25BCcher.example.com`, bucher},
+		{`b\u00FCcher.example.com`, bucher},
+		{`b&#252;cher.example.com`, bucher},
+		{`b&#xFCcher.example.com`, bucher}, // without the semicolon, FC and not FCC
+		{"ελληνικά.example.com", []string{"xn--hxargifdar.example.com"}},
+		{"пример.example.com", []string{"xn--e1afmkfd.example.com"}},
+		{"see bücher.example.com, then api.example.com", []string{"xn--bcher-kva.example.com", "api.example.com"}},
+		{"api.exаmple.com", []string{"api.xn--exmple-4nf.com"}}, // a Cyrillic а
+		{"αapi.example.com", []string{"xn--api-nxc.example.com"}},
+		// a name whose ASCII form is not a hostname gives nothing: this label of 60 letters is
+		// longer than 63 bytes in it
+		{strings.Repeat("ü", 60) + ".example.com", nil},
+		// bytes that are not UTF-8, written or escaped, reject
 		{`b\xFCcher.example.com`, nil},
-		{`b\u00FCcher.example.com`, nil},
-		{`b&#252;cher.example.com`, nil},
-		{"api.example.comü", nil},
-		{"αapi.example.com", nil},
-		{"api.exаmple.com", nil}, // a Cyrillic а
-		{"api.example.comя", nil},
 		{"b\xfccher.example.com", nil}, // a Latin-1 ü
 		{"api.example.com\xfc", nil},   // a Latin-1 ü after the name
 		{"\xfc api.example.com", api},  // a Latin-1 byte apart from the name
+		{`b%FCcher.example.com`, nil},
+		{`b%C3cher.example.com`, nil}, // a lead byte with no continuation
+		{`b%BCcher.example.com`, nil}, // a continuation with no lead
+		{`b%C0%AFcher.example.com`, nil},
+		// escaped UTF-8 of any other script separates, as written text does
+		{`%E8%AF%B7api.example.com%E8%8E%B7`, api},
+		{`\xE4\xB8\xADapi.example.com`, api},
+		{`\344\270\255api.example.com`, api},
+		{`%F0%9F%9A%80api.example.com`, api},
 		{"请访问api.example.com获取更多信息", api},
 		{"詳細はapi.example.comをご覧ください", api},
 		{"api.example.com和www.example.com", []string{"api.example.com", "www.example.com"}},
@@ -381,10 +422,10 @@ func TestHostnamesIn_NamedTypes(t *testing.T) {
 	type page string
 	type body []byte
 	want := []string{"api.example.com"}
-	if got := slices.Collect(dnsname.HostnamesIn(page("see api.example.com"), false)); !slices.Equal(got, want) {
+	if got := slices.Collect(dnsname.HostnamesIn(page("see api.example.com"), dnsname.Markup, false)); !slices.Equal(got, want) {
 		t.Errorf("from a named string: %q, want %q", got, want)
 	}
-	if got := slices.Collect(dnsname.HostnamesIn(body("see api.example.com"), false)); !slices.Equal(got, want) {
+	if got := slices.Collect(dnsname.HostnamesIn(body("see api.example.com"), dnsname.Markup, false)); !slices.Equal(got, want) {
 		t.Errorf("from a named byte slice: %q, want %q", got, want)
 	}
 }
@@ -395,7 +436,7 @@ func TestHostnamesIn_StopsWhenTheCallerStops(t *testing.T) {
 	t.Parallel()
 	text := "first.example.com second.example.com " + strings.Repeat("a", 8<<20) + " last.example.com"
 	var got []string
-	dnsname.HostnamesIn(text, false)(func(h string) bool {
+	dnsname.HostnamesIn(text, dnsname.Markup, false)(func(h string) bool {
 		got = append(got, h)
 		return false
 	})
@@ -403,7 +444,7 @@ func TestHostnamesIn_StopsWhenTheCallerStops(t *testing.T) {
 		t.Fatalf("stopping after the first name yielded %q, want %q", got, want)
 	}
 	start := time.Now()
-	all := slices.Collect(dnsname.HostnamesIn(text, false))
+	all := slices.Collect(dnsname.HostnamesIn(text, dnsname.Markup, false))
 	whole := time.Since(start)
 	if want := []string{"first.example.com", "second.example.com", "last.example.com"}; !slices.Equal(all, want) {
 		t.Fatalf("whole scan = %q, want %q", all, want)
@@ -411,7 +452,7 @@ func TestHostnamesIn_StopsWhenTheCallerStops(t *testing.T) {
 	early := whole
 	for range 5 {
 		start := time.Now()
-		for range dnsname.HostnamesIn(text, false) {
+		for range dnsname.HostnamesIn(text, dnsname.Markup, false) {
 			break
 		}
 		early = min(early, time.Since(start))
@@ -421,14 +462,15 @@ func TestHostnamesIn_StopsWhenTheCallerStops(t *testing.T) {
 	}
 }
 
-// The reading is linear and holds no more than a name: 4 MiB of short names, and 4 MiB of one
-// run too long to be a name, are each read in well under a second.
+// The reading is linear and holds no more than a name: 4 MiB of short names, and some 4 MiB of one
+// run too long to be a name or of escaped bytes that never complete a character, are each read in
+// well under a second.
 func TestHostnamesIn_Linear(t *testing.T) {
 	t.Parallel()
 	short := strings.Repeat("a.b.c ", (4<<20)/6)
 	n := 0
 	within(t, time.Second, func() {
-		for h := range dnsname.HostnamesIn(short, false) {
+		for h := range dnsname.HostnamesIn(short, dnsname.Markup, false) {
 			if h == "a.b.c" {
 				n++
 			}
@@ -437,10 +479,13 @@ func TestHostnamesIn_Linear(t *testing.T) {
 	if want := (4 << 20) / 6; n != want {
 		t.Errorf("4 MiB of short names gave %d of them, want %d", n, want)
 	}
-	for _, long := range []string{strings.Repeat("a", 4<<20), strings.Repeat("a.", 2<<20)} {
+	for _, long := range []string{
+		strings.Repeat("a", 4<<20), strings.Repeat("a.", 2<<20), strings.Repeat("ü", 2<<20),
+		strings.Repeat("%E4%B8", 1<<19), strings.Repeat("%F0%9F%9A", 1<<19), strings.Repeat(`\\s`, 1<<20),
+	} {
 		var got []string
 		within(t, time.Second, func() {
-			got = slices.Collect(dnsname.HostnamesIn([]byte(long+" api.example.com"), false))
+			got = slices.Collect(dnsname.HostnamesIn([]byte(long+" api.example.com"), dnsname.Markup, false))
 		})
 		if want := []string{"api.example.com"}; !slices.Equal(got, want) {
 			t.Errorf("a 4 MiB run then a name gave %q, want %q", got, want)

@@ -535,6 +535,30 @@ func TestDNSRecords_NamesInTXTValues(t *testing.T) {
 	}
 }
 
+// A TXT value arrives in its presentation form, which is undone before it is read: a backslash in
+// the value is itself, not the start of an escape, and non-ASCII letters, which arrive as decimal
+// escapes, give the name's ASCII form.
+func TestDNSRecords_TXTPresentationForm(t *testing.T) {
+	t.Parallel()
+	w := drWorld(t, "txt.example.com")
+	w.dns.A("txt.example.com", drAddr)
+	// The fake server takes a TXT value in presentation form, as miekg/dns does: \\ is one
+	// backslash on the wire, and ü goes as its two UTF-8 bytes.
+	w.dns.TXT("txt.example.com", `share C:\\new.example.com`)
+	w.dns.TXT("txt.example.com", "shop bücher.example.com")
+	drRun(t, w)
+
+	subs := w.lines(eng, "subdomains.txt")
+	for _, n := range []string{"new.example.com", "xn--bcher-kva.example.com"} {
+		if !slices.Contains(subs, n) {
+			t.Errorf("%s, written in a TXT value, is not in subdomains.txt: %v", n, subs)
+		}
+	}
+	if slices.Contains(subs, "ew.example.com") {
+		t.Errorf("the backslash in a TXT value was read as an escape: %v", subs)
+	}
+}
+
 // --- Names outside scope ---
 
 // A subdomain's NS and MX targets outside scope are ns and mx third parties of its root, a

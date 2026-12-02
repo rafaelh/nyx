@@ -74,7 +74,7 @@ func (c *textNames) read(resp egress.Response, keep func(string) bool) {
 // readText adds the names in text that keep lets through, cut saying a size limit cut the text,
 // and reports whether the caller may go on scanning.
 func readText[T ~string | ~[]byte](c *textNames, text T, cut bool, keep func(string) bool) bool {
-	for n := range dnsname.HostnamesIn(text, cut) {
+	for n := range dnsname.HostnamesIn(text, dnsname.Markup, cut) {
 		if !c.seen[n] && keep(n) && !c.add(n) {
 			return false
 		}

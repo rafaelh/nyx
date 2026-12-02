@@ -251,11 +251,11 @@ func recordObservations(in recordInput, answers []egress.Answer) []run.Observati
 		return obs
 	}
 	// A TXT value is read with the reader that web text uses (dnsname.HostnamesIn), so there is one
-	// reader of hostnames in text. TXT still drops an excluded name (and any name recordHost
-	// refuses) here, where web text records it as excluded.
+	// reader of hostnames in text; it arrives in its presentation form. TXT still drops an excluded
+	// name (and any name recordHost refuses) here, where web text records it as excluded.
 	seen := map[string]bool{}
 	for _, v := range values {
-		for h := range dnsname.HostnamesIn(v, false) {
+		for h := range dnsname.HostnamesIn(v, dnsname.Presentation, false) {
 			if !seen[h] && h != in.name && in.sc.RootOf(h) != h && recordHost(in.sc, h) {
 				seen[h] = true
 				obs = append(obs, kinds.Hostname.Obs(h, kinds.HostnameAttrs{}))
