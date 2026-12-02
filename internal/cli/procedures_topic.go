@@ -9,57 +9,6 @@ import (
 	"github.com/rafaelh/nyx/internal/term/palette"
 )
 
-// procedureHelp supplies key requirements and purpose. Bracketed keys are optional; empty means
-// unkeyed.
-type procedureHelp struct{ key, does string }
-
-// procedureHelps describes every procedure of defaultProcedures, by name.
-var procedureHelps = map[string]procedureHelp{
-	"asn":              {"", "Netblocks announced by each input ASN (RIPEstat)"},
-	"org-asn":          {"", "Netblocks registered to each --org, as candidates (RIPEstat)"},
-	"ct-org":           {"", "Root domains on certificates issued to each --org (crt.sh)"},
-	"whoisxml":         {"whoisxml", "Root domains registered to each --org, by reverse WHOIS"},
-	"crtsh":            {"", "Subdomains from certificate transparency logs (crt.sh)"},
-	"wayback":          {"", "Subdomains and URLs archived by the Wayback Machine"},
-	"commoncrawl":      {"", "Subdomains and URLs in the Common Crawl index"},
-	"virustotal":       {"virustotal", "Subdomains VirusTotal knows of"},
-	"securitytrails":   {"securitytrails", "Subdomains SecurityTrails knows of"},
-	"hackertarget":     {"", "Subdomains from HackerTarget's host search"},
-	"urlscan":          {"", "Subdomains seen in urlscan.io scans"},
-	"certspotter":      {"(certspotter)", "Subdomains from certificate transparency logs (Cert Spotter)"},
-	"censys":           {"censys", "Subdomains Censys knows of"},
-	"chaos":            {"chaos", "Subdomains in ProjectDiscovery's Chaos dataset"},
-	"github":           {"github", "Public code on GitHub that mentions an in-scope root"},
-	"shodan":           {"shodan", "Addresses, hostnames and ports Shodan reports in each in-scope netblock"},
-	"shodan-dns":       {"shodan", "Subdomains and DNS records Shodan holds for each root"},
-	"providerranges":   {"", "Address ranges cloud and CDN providers publish, to tell shared infrastructure"},
-	"resolve":          {"", "A and AAAA records of each hostname and root, from the configured resolvers (the public ones by default)"},
-	"wildcard":         {"", "Lookups of random labels in each zone, to detect wildcard DNS"},
-	"permutations":     {"", "Variations of found labels and the wordlist that exist in DNS"},
-	"learned-names":    {"", "Labels of found names tried under the other zones that have names"},
-	"rdns":             {"", "PTR records of the addresses in in-scope netblocks"},
-	"in-netblock":      {"", "Addresses of candidate names, which bring into scope those served from an in-scope netblock"},
-	"ipowner":          {"", "Origin AS of each address outside the in-scope netblocks (Team Cymru)"},
-	"netblockowner":    {"", "Origin AS of the addresses inside the in-scope netblocks, once per /24 or /48, for the abusive-network check (Team Cymru)"},
-	"dnsrecords":       {"", "NS, MX and TXT records of each name below the roots, and the names and third parties they show"},
-	"dnsroot":          {"", "NS, SOA, TXT, CAA, MX and SRV records of each root, and the third parties they show"},
-	"rdap":             {"", "Who registered each netblock, and what is registered to each --org"},
-	"shodan-host":      {"shodan", "Ports, banners and hostnames Shodan holds for addresses its search missed"},
-	"reverseip":        {"(securitytrails)", "Other hostnames that point at each dedicated address (HackerTarget)"},
-	"dnshistory":       {"securitytrails", "Addresses each CDN- or WAF-fronted hostname resolved to in the past (SecurityTrails)"},
-	"email":            {"", "Mail posture of each root (MX, SPF, DMARC, MTA-STS, DKIM) and its mail providers"},
-	"nsreverse":        {"securitytrails", "Domains hosted on the name servers and mail hosts the organisation runs itself (SecurityTrails)"},
-	"httpprobe":        {"", "HTTP and HTTPS services on each hostname and open port, as a browser sees them, and the hostnames their answers name"},
-	"crawl":            {"", "GET-only walk of each web service's own pages, robots.txt and sitemaps, taking the hostnames they name"},
-	"jsparse":          {"", "URLs and hostnames named in the scripts the crawl found"},
-	"identifier-pivot": {"shodan", "Shodan searches for hosts that share a site's analytics IDs or favicon"},
-	"storage":          {"", "Cloud storage buckets that are referenced or guessed, checked anonymously"},
-	"takeover":         {"", "One GET of each provider-hosted site, matched against unclaimed-resource pages"},
-	"sensitive-paths":  {"", "Requests for the sensitive-path list on each web service"},
-	"origincheck":      {"", "One GET of / to each candidate origin of a CDN- or WAF-fronted hostname, to see whether it serves the site, and the hostnames its answer names"},
-	"ports":            {"", "TCP handshakes to the configured ports, keeping any banner sent unprompted and the hostnames it names"},
-}
-
 // proceduresHeading is the heading of the procedures topic.
 const proceduresHeading = "Procedures, in the order each pass runs them:"
 
@@ -91,8 +40,11 @@ func procedureRows(procedures []run.Procedure) []procedureRow {
 		if isRequired(s) {
 			r.name += "*"
 		}
-		h := procedureHelps[s.Name()]
-		r.key, r.does = h.key, h.does
+		d := s.Describe()
+		r.key, r.does = d.Key, d.Does
+		if d.KeyOptional {
+			r.key = "(" + d.Key + ")"
+		}
 		rows = append(rows, r)
 	}
 	return rows

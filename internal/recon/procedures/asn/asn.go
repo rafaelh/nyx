@@ -23,6 +23,10 @@ func (*Procedure) Contact() run.Contact              { return run.ThirdParty }
 func (*Procedure) Sources() []string                 { return []string{"stat.ripe.net"} }
 func (*Procedure) Configured(run.Env) (bool, string) { return true, "" }
 
+func (*Procedure) Describe() run.Description {
+	return run.Description{Does: "Netblocks announced by each input ASN (RIPEstat)"}
+}
+
 // ExpandsInputASNs declares netblock observations as input-ASN scope expansion.
 func (*Procedure) ExpandsInputASNs() {}
 

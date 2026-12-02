@@ -1,32 +1,19 @@
 package cli_test
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/rafaelh/nyx/internal/recon/run"
 	"github.com/rafaelh/nyx/internal/term/palette"
-	"github.com/rafaelh/nyx/internal/testkit"
 )
 
-// helpProcedures supplies stable representative procedure names so golden help does not change with
-// every registry addition.
+// helpProcedures picks representative real procedures, in registry order, so golden help does not
+// change with every registry addition: unkeyed and keyed third parties, required ones and targets.
 func helpProcedures() []run.Procedure {
-	st := func(name string, kind run.Contact) run.Procedure {
-		return &testkit.Procedure{ProcedureName: name, Kind: kind}
-	}
-	req := func(name string) run.Procedure {
-		return requiredProcedure{&testkit.Procedure{ProcedureName: name, Kind: run.ThirdParty}}
-	}
-	return []run.Procedure{
-		st("crtsh", run.ThirdParty), st("shodan", run.ThirdParty), req("providerranges"),
-		req("resolve"), req("wildcard"), st("httpprobe", run.Target), st("ports", run.Target),
-	}
+	keep := []string{"crtsh", "shodan", "providerranges", "resolve", "wildcard", "httpprobe", "ports"}
+	return slices.DeleteFunc(defaultProcedureList(), func(s run.Procedure) bool { return !slices.Contains(keep, s.Name()) })
 }
-
-// requiredProcedure is a fake procedure that --skip refuses.
-type requiredProcedure struct{ *testkit.Procedure }
-
-func (requiredProcedure) Required() {}
 
 // helpScreens are every help screen: the root help, each command's own help, help's own and the
 // two topics.

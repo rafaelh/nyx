@@ -46,6 +46,11 @@ func (*Procedure) Sources() []string {
 	return []string{ipsource.HackerTargetHost, "api.securitytrails.com"}
 }
 
+func (*Procedure) Describe() run.Description {
+	return run.Description{Does: "Other hostnames that point at each dedicated address (HackerTarget)",
+		Key: "securitytrails", KeyOptional: true}
+}
+
 // Configured: HackerTarget needs no key, so the procedure always runs; a SecurityTrails
 // key adds a source.
 func (*Procedure) Configured(run.Env) (bool, string) { return true, "" }
@@ -63,7 +68,8 @@ type input struct {
 // becomes eligible for a job when one is added.
 func (*Procedure) Jobs(_ context.Context, v run.View) iter.Seq2[run.Job, error] {
 	set := v.Settings()
-	_, keyed := set.Key("securitytrails")
+	k, _ := set.Key("securitytrails")
+	keyed := !k.Blank() // a key of only whitespace is no key, as for the procedures that need it
 	sc := v.Scope()
 	addrs := v.IPs(func(a netip.Addr) bool { return (a.Is4() || keyed) && v.PortEligible(a) })
 	return run.JobsOf(addrs, func(a netip.Addr) run.Job {

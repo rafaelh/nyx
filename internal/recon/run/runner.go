@@ -511,6 +511,9 @@ func (r *Runner) gate(s Procedure) (bool, string) {
 	if ok, reason := r.gateByRun(s); !ok {
 		return false, reason
 	}
+	if needsKey(s.Describe(), r.cfg.Settings) {
+		return false, ReasonNoKey
+	}
 	return s.Configured(Env{Settings: r.cfg.Settings, Passive: r.cfg.Passive, Authorised: r.acked})
 }
 

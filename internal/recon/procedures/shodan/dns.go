@@ -29,6 +29,10 @@ func NewDNS() *DNS { return &DNS{} }
 
 func (*DNS) Name() string { return "shodan-dns" }
 
+func (p *DNS) Describe() run.Description {
+	return p.describe("Subdomains and DNS records Shodan holds for each root")
+}
+
 // Paid: each result page spends a Shodan query credit, which a free account lacks.
 func (*DNS) Paid() {}
 

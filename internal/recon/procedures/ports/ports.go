@@ -28,6 +28,10 @@ func (*Ports) Name() string         { return "ports" }
 func (*Ports) Contact() run.Contact { return run.Target }
 func (*Ports) Sources() []string    { return nil }
 
+func (*Ports) Describe() run.Description {
+	return run.Description{Does: "TCP handshakes to the configured ports, keeping any banner sent unprompted and the hostnames it names"}
+}
+
 // Configured is false with no ports to check. Passive mode and the
 // authorisation are gated by the runner for every Target procedure.
 func (*Ports) Configured(e run.Env) (bool, string) {
@@ -113,7 +117,7 @@ func eligible(ctx context.Context, v run.View) []netip.Addr {
 		switch {
 		case v.PortEligible(a):
 			out = append(out, a)
-		case !v.OwnerKnown(a):
+		case !v.Inventory().OwnerKnown(a, sc):
 			// Held back, not refused, if it would be eligible with a known,
 			// dedicated owner: it is checked once its owner is known.
 			if ok, _, _ := sc.PortEligible(a, func(netip.Addr) (bool, bool) { return false, true }); ok {

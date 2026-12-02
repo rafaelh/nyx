@@ -466,7 +466,8 @@ func multibyte[T ~string | ~[]byte](text T, lead byte, i int, form Form) escape 
 		want = 4
 	}
 	for k := 1; k < want; k++ {
-		if next >= len(text) || !introducer(text[next]) {
+		// In Raw text a backslash is itself, so it continues no sequence.
+		if next >= len(text) || !introducer(text[next]) || form == Raw && text[next] == '\\' {
 			return escape{class: clReject, next: i}
 		}
 		d := decodeChar(text, next+1, text[next], form)

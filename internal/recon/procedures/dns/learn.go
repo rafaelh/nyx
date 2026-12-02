@@ -24,6 +24,10 @@ type LearnedNames struct{ base }
 // NewLearnedNames returns the learned-names procedure.
 func NewLearnedNames() *LearnedNames { return &LearnedNames{base{"learned-names"}} }
 
+func (*LearnedNames) Describe() run.Description {
+	return run.Description{Does: "Labels of found names tried under the other zones that have names"}
+}
+
 // Configured is permutations' answer: turning permutations off turns learning off too.
 func (*LearnedNames) Configured(e run.Env) (bool, string) { return NewPermutations().Configured(e) }
 
@@ -39,7 +43,7 @@ func (*LearnedNames) Budget(s config.Settings) int { return s.LearnedNames.MaxNa
 func (l *LearnedNames) Jobs(ctx context.Context, v run.View) iter.Seq2[run.Job, error] {
 	sc := v.Scope()
 	var hosts []learnHost
-	for _, h := range v.Learnable() {
+	for _, h := range v.Inventory().Learnable(v.Scope()) {
 		_, zone, _ := strings.Cut(h, ".")
 		if wildcardChecked(v, zone) {
 			hosts = append(hosts, learnHost{Name: h, Root: sc.RootOf(h)})

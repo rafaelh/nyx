@@ -46,10 +46,12 @@ func (*Procedure) Name() string         { return "nsreverse" }
 func (*Procedure) Contact() run.Contact { return run.ThirdParty }
 func (*Procedure) Sources() []string    { return []string{"api.securitytrails.com"} }
 
-// Configured: it needs keys.securitytrails.
-func (*Procedure) Configured(e run.Env) (bool, string) {
-	return httpsrc.Configured(e, "securitytrails", true)
+func (*Procedure) Describe() run.Description {
+	return run.Description{Does: "Domains hosted on the name servers and mail hosts the organisation runs itself (SecurityTrails)", Key: "securitytrails"}
 }
+
+// Configured: only the key Describe names gates it.
+func (*Procedure) Configured(run.Env) (bool, string) { return true, "" }
 
 // server is the Job.Input.
 type server struct {
@@ -68,7 +70,7 @@ func (*Procedure) Jobs(_ context.Context, v run.View) iter.Seq2[run.Job, error] 
 		// The host comes from the target's DNS: a name that is not a valid hostname (a "|"
 		// would split the job key in Evidence) is never searched.
 		host, err := input.ParseHostname(host, false)
-		if k := role + "|" + host; err == nil && !seen[k] && v.SelfHosted(host) {
+		if k := role + "|" + host; err == nil && !seen[k] && v.Inventory().SelfHosted(host, sc) {
 			seen[k] = true
 			servers = append(servers, server{role, host, limit})
 		}

@@ -21,6 +21,10 @@ type Resolve struct{ base }
 // NewResolve returns the resolve procedure.
 func NewResolve() *Resolve { return &Resolve{base{"resolve"}} }
 
+func (*Resolve) Describe() run.Description {
+	return run.Description{Does: "A and AAAA records of each hostname and root, from the configured resolvers (the public ones by default)"}
+}
+
 // Required: resolution decides which names are real, so it cannot be skipped.
 func (*Resolve) Required() {}
 

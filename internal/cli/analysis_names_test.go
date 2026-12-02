@@ -31,10 +31,12 @@ func TestAnalysisNames_NoneIsAProcedure(t *testing.T) {
 
 // An analysis writes a kind of its own, so a record has at most one analysis. The one kind a
 // procedure and an analysis share is third_party. A procedure has no way to say which kinds it
-// writes, so this reads the source of the procedures for the other analyses' kinds.
+// writes, so this reads the source of the procedures for the other analyses' kinds: a procedure may
+// read one through View.Records, and may name it nowhere else.
 func TestAnalysisNames_NoProcedureWritesAnAnalysesKind(t *testing.T) {
 	t.Parallel()
 	own := regexp.MustCompile(`\bkinds\.(Finding|CandidateRank|ExcludedKind)\b`)
+	read := regexp.MustCompile(`\bRecords\(kinds\.(Finding|CandidateRank|ExcludedKind)\)`)
 	err := filepath.WalkDir("../recon/procedures", func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
 			return err
@@ -43,7 +45,7 @@ func TestAnalysisNames_NoProcedureWritesAnAnalysesKind(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		if m := own.Find(src); m != nil {
+		if m := own.Find(read.ReplaceAll(src, nil)); m != nil {
 			t.Errorf("%s writes %s, a kind an analysis owns", path, m)
 		}
 		return nil

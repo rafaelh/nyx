@@ -31,6 +31,10 @@ type Permutations struct{ base }
 // NewPermutations returns the permutations procedure.
 func NewPermutations() *Permutations { return &Permutations{base{"permutations"}} }
 
+func (*Permutations) Describe() run.Description {
+	return run.Description{Does: "Variations of found labels and the wordlist that exist in DNS"}
+}
+
 // Configured is false when permutations are turned off.
 func (*Permutations) Configured(e run.Env) (bool, string) {
 	if !e.Settings.Permutations.Enabled {
@@ -67,8 +71,8 @@ func (p *Permutations) Jobs(ctx context.Context, v run.View) iter.Seq2[run.Job, 
 				return
 			}
 		}
-		// Seeds are never directly under a wildcard zone: the view leaves them out.
-		for _, seed := range v.Seeds(p.Name()) {
+		// Seeds are never directly under a wildcard zone: Inventory.Seeds leaves them out.
+		for _, seed := range v.Inventory().Seeds(v.Scope(), p.Name()) {
 			if _, zone, _ := strings.Cut(seed, "."); wildcardPending(v, zones, zone) {
 				continue
 			}

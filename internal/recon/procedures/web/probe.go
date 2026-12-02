@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"iter"
 	"net/netip"
+	"slices"
 	"strings"
 
 	"github.com/rafaelh/nyx/internal/egress"
@@ -29,6 +30,10 @@ type Probe struct{}
 func NewProbe() *Probe { return &Probe{} }
 
 func (*Probe) Name() string { return "httpprobe" }
+
+func (*Probe) Describe() run.Description {
+	return run.Description{Does: "HTTP and HTTPS services on each hostname and open port, as a browser sees them, and the hostnames their answers name"}
+}
 
 // CandidateSources: the probe is a family of its own.
 func (*Probe) CandidateSources() map[string]string {
@@ -63,11 +68,11 @@ func (*Probe) Jobs(ctx context.Context, v run.View) iter.Seq2[run.Job, error] {
 			v.Warn("httpprobe: technology detection is off: %v", err)
 		}
 		sc, taken := v.Scope(), v.TextHostnames()
-		served := map[string]bool{} // ProviderServed by host: a host has several jobs
+		served := map[string]bool{} // provider-served by host: a host has several jobs
 		emit := func(key string, in probeInput) bool {
 			shared, ok := served[in.host]
 			if !ok {
-				shared = v.ProviderServed(in.host)
+				shared = v.Inventory().ProviderServed(in.host)
 				served[in.host] = shared
 			}
 			in.sc, in.taken, in.shared = sc, taken, shared
@@ -86,6 +91,26 @@ func (*Probe) Jobs(ctx context.Context, v run.View) iter.Seq2[run.Job, error] {
 	}
 }
 
+// openPort holds an open address/port pair and any banner received without sending application
+// data.
+type openPort struct {
+	Addr   netip.AddrPort
+	Banner string
+}
+
+// openPorts returns current open ports sorted by their address:port text (so 10.0.0.10 comes
+// before 10.0.0.2), skipping invalid keys.
+func openPorts(v run.View) []openPort {
+	var out []openPort
+	for _, rec := range v.Records(kinds.OpenPort) {
+		if ap, ok := kinds.ParsePortKey(rec.Key); ok {
+			out = append(out, openPort{Addr: ap, Banner: kinds.OpenPort.Attrs(rec).Banner})
+		}
+	}
+	slices.SortFunc(out, func(a, b openPort) int { return strings.Compare(a.Addr.String(), b.Addr.String()) })
+	return out
+}
+
 // probeEmit yields one job, reporting whether to go on.
 type probeEmit func(key string, in probeInput) bool
 
@@ -94,7 +119,7 @@ type probeEmit func(key string, in probeInput) bool
 func detectionJobs(v run.View, emit probeEmit) bool {
 	sc := v.Scope()
 	detecting := map[string]bool{} // "rep:port" of the detection jobs yielded
-	for _, op := range v.OpenPorts() {
+	for _, op := range openPorts(v) {
 		if op.Banner != "" { // HTTP servers never speak first
 			continue
 		}

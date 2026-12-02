@@ -27,6 +27,10 @@ func (*SensitivePaths) Contact() run.Contact              { return run.Target }
 func (*SensitivePaths) Sources() []string                 { return nil }
 func (*SensitivePaths) Configured(run.Env) (bool, string) { return true, "" }
 
+func (*SensitivePaths) Describe() run.Description {
+	return run.Description{Does: "Requests for the sensitive-path list on each web service"}
+}
+
 // RetiresUnlistedJobs replaces evidence from edited path entries.
 func (*SensitivePaths) RetiresUnlistedJobs() {}
 

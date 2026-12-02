@@ -15,6 +15,7 @@ import (
 	"github.com/rafaelh/nyx/internal/knowledge/dnsname"
 	"github.com/rafaelh/nyx/internal/recon/kinds"
 	"github.com/rafaelh/nyx/internal/recon/run"
+	"github.com/rafaelh/nyx/internal/recon/store"
 	"github.com/rafaelh/nyx/internal/scope"
 )
 
@@ -33,6 +34,10 @@ type InNetblock struct{ base }
 
 // NewInNetblock returns the in-netblock procedure.
 func NewInNetblock() *InNetblock { return &InNetblock{base{"in-netblock"}} }
+
+func (*InNetblock) Describe() run.Description {
+	return run.Description{Does: "Addresses of candidate names, which bring into scope those served from an in-scope netblock"}
+}
 
 // rowsPrefix marks the key of a rows job.
 const rowsPrefix = "in|"
@@ -122,13 +127,30 @@ func rowsJobs(v run.View, sc *scope.Scope) ([]run.Job, []string) {
 	return jobs, names
 }
 
+// candidateNames returns the names of the current candidate hostnames and roots in candidates.csv's
+// order; a name that is both is listed twice.
+func candidateNames(v run.View) []string {
+	recs := kinds.CandidateRecords(v.Visibility(), func(k kinds.Named) []store.Record {
+		if n := k.Name(); n != kinds.Hostname.Name() && n != kinds.Root.Name() {
+			return nil
+		}
+		return v.Records(k)
+	}, v.Records(kinds.CandidateRank))
+	slices.SortStableFunc(recs, kinds.CandidateRecord.Compare)
+	out := make([]string, len(recs))
+	for i, c := range recs {
+		out[i] = c.Record.Key
+	}
+	return out
+}
+
 // lookupNames returns, once each, the names in scope by address and then the current candidates in
 // candidates.csv's order, keeping those another source found independently, under no root and
 // candidates by their name alone.
 func (p *InNetblock) lookupNames(v run.View, sc *scope.Scope, inScope []string) []string {
 	found := p.foundByOther(v, sc)
 	names := slices.Clone(inScope)
-	for _, c := range v.Candidates() {
+	for _, c := range candidateNames(v) {
 		names = append(names, dnsname.Normalise(c))
 	}
 	var out []string

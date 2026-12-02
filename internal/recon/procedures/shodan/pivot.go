@@ -49,6 +49,10 @@ func NewPivot() *Pivot { return &Pivot{} }
 
 func (*Pivot) Name() string { return "identifier-pivot" }
 
+func (p *Pivot) Describe() run.Description {
+	return p.describe("Shodan searches for hosts that share a site's analytics IDs or favicon")
+}
+
 // Paid: Shodan searches spend query credits, which a free account lacks.
 func (*Pivot) Paid() {}
 

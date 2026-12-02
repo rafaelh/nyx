@@ -31,6 +31,10 @@ func NewHost() *Host { return &Host{} }
 
 func (*Host) Name() string { return "shodan-host" }
 
+func (p *Host) Describe() run.Description {
+	return p.describe("Ports, banners and hostnames Shodan holds for addresses its search missed")
+}
+
 // CandidateSources classifies Shodan evidence as passive DNS.
 func (*Host) CandidateSources() map[string]string {
 	return map[string]string{"shodan-host": candidates.PassiveDNS}

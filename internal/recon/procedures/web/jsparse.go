@@ -45,6 +45,10 @@ func (*JSParse) Contact() run.Contact              { return run.Target }
 func (*JSParse) Sources() []string                 { return nil }
 func (*JSParse) Configured(run.Env) (bool, string) { return true, "" }
 
+func (*JSParse) Describe() run.Description {
+	return run.Description{Does: "URLs and hostnames named in the scripts the crawl found"}
+}
+
 // RetiresUnlistedJobs removes evidence from scripts no longer referenced by crawling. Parser
 // changes create new jobs for remaining scripts.
 func (*JSParse) RetiresUnlistedJobs() {}

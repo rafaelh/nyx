@@ -26,13 +26,17 @@ func (*OriginCheck) Contact() run.Contact              { return run.Target }
 func (*OriginCheck) Sources() []string                 { return nil }
 func (*OriginCheck) Configured(run.Env) (bool, string) { return true, "" }
 
+func (*OriginCheck) Describe() run.Description {
+	return run.Description{Does: "One GET of / to each candidate origin of a CDN- or WAF-fronted hostname, to see whether it serves the site, and the hostnames its answer names"}
+}
+
 // RetiresUnlistedJobs removes evidence from completed pairs no longer yielded.
 func (*OriginCheck) RetiresUnlistedJobs() {}
 
 // Jobs requires a contactable pair and a successful fronted-host HTTPS baseline.
 func (*OriginCheck) Jobs(ctx context.Context, v run.View) iter.Seq2[run.Job, error] {
 	return func(yield func(run.Job, error) bool) {
-		for _, p := range v.OriginPairs() {
+		for _, p := range origin.Pairs(v.Scope(), v.Inventory(), v.Visibility(), v.Records, v.Settings().OriginCheck.MaxCandidates) {
 			if ctx.Err() != nil {
 				return
 			}

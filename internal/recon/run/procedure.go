@@ -8,20 +8,16 @@ import (
 	"maps"
 	"net/netip"
 	"slices"
-	"strings"
 	"sync"
 	"sync/atomic"
 
 	"github.com/rafaelh/nyx/internal/config"
 	"github.com/rafaelh/nyx/internal/egress"
 	"github.com/rafaelh/nyx/internal/input"
-	"github.com/rafaelh/nyx/internal/knowledge/cloudstorage"
 	"github.com/rafaelh/nyx/internal/knowledge/dnsname"
 	"github.com/rafaelh/nyx/internal/recon/analysis/candidates"
-	"github.com/rafaelh/nyx/internal/recon/analysis/findings"
 	"github.com/rafaelh/nyx/internal/recon/inventory"
 	"github.com/rafaelh/nyx/internal/recon/kinds"
-	"github.com/rafaelh/nyx/internal/recon/origin"
 	"github.com/rafaelh/nyx/internal/recon/store"
 	"github.com/rafaelh/nyx/internal/scope"
 )
@@ -130,7 +126,10 @@ type Procedure interface {
 	Name() string // listed in --help, accepted by --redo
 	Contact() Contact
 	Sources() []string // third-party host patterns, e.g. "stat.ripe.net", "*.s3.amazonaws.com"
+	// Configured reports a setting that turns the procedure off. The key Describe names is not
+	// its concern: the runner checks that first.
 	Configured(Env) (ok bool, reason string)
+	Describe() Description // for the procedures help topic, setup and the key check
 	Jobs(ctx context.Context, v View) iter.Seq2[Job, error]
 	Run(ctx context.Context, c Job, e egress.Clients) ([]Observation, error)
 }
@@ -194,6 +193,17 @@ type Required interface {
 	Required()
 }
 
+// Description is how the procedures help topic and setup present a procedure.
+type Description struct {
+	// Does says what the procedure finds or checks, in one line that starts with a capital letter.
+	Does string
+	// Key names the source whose keys.<source> the procedure uses, if any. Unless KeyOptional,
+	// the runner does not run the procedure (ReasonNoKey) while that key is blank.
+	Key string
+	// KeyOptional is true when the procedure works without Key and uses it when set.
+	KeyOptional bool
+}
+
 // GHSignIn marks a procedure whose key source can be filled from the gh CLI's sign-in when its key
 // is blank. GHSignInKey names that key source.
 type GHSignIn interface {
@@ -204,11 +214,22 @@ type GHSignIn interface {
 // supplied.
 const KeyFromGH = "gh"
 
-// ReasonNoKey is the Configured reason of a procedure whose source needs a key that is not set.
+// ReasonNoKey is the reason a procedure whose Description names a key it needs is not run while
+// that key is blank.
 const ReasonNoKey = "no key"
 
+// needsKey reports whether d names a key the procedure needs and s has none for it. A key of only
+// whitespace is no key.
+func needsKey(d Description, s config.Settings) bool {
+	if d.Key == "" || d.KeyOptional {
+		return false
+	}
+	k, _ := s.Key(d.Key)
+	return k.Blank()
+}
+
 // Paid marks procedures whose source offers no free plan that does their work, such as a reverse
-// WHOIS bought per search. Without the key (Configured's reason is ReasonNoKey) such a procedure
+// WHOIS bought per search. Without the key (the gate's reason is ReasonNoKey) such a procedure
 // is left out of the run's output, with no procedure state and no not_configured entry, rather
 // than shown as not-configured: there is no free key to sign up for.
 type Paid interface {
@@ -240,8 +261,9 @@ type recordCache struct {
 	readFailed atomic.Bool
 }
 
-// View exposes the store and scope as of one procedure pass. Records are cached for that pass;
-// treat returned slices as read-only.
+// View exposes the store, scope and inventory as of one procedure pass. Records are cached for that
+// pass; treat returned slices as read-only. It holds the queries several procedures share and those
+// that need the runner; a query only one procedure makes lives with that procedure.
 type View struct {
 	r     *Runner
 	sc    *scope.Scope
@@ -279,6 +301,14 @@ func (v View) DoneBy(procedure, key string) bool {
 
 // Scope returns the scope snapshot for this pass.
 func (v View) Scope() *scope.Scope { return v.sc }
+
+// Inventory returns the inventory for this pass, built from the same records as Scope. Its
+// queries that judge scope take Scope.
+func (v View) Inventory() *inventory.Inventory { return v.inv }
+
+// Visibility returns the showing rules for this pass's scope and inventory, for a query that
+// reads records as the output shows them.
+func (v View) Visibility() *kinds.Visibility { return v.vis }
 
 // KeyFrom names where the key for source came from when it was not set in the config file, such
 // as "gh". It is empty for a key from the config file or no key.
@@ -396,23 +426,6 @@ func (v View) ResolvableHostnames(generator string) []string {
 	return slices.Sorted(maps.Keys(set))
 }
 
-// Candidates returns the names of the current candidate hostnames and roots in candidates.csv's
-// order; a name that is both is listed twice.
-func (v View) Candidates() []string {
-	recs := kinds.CandidateRecords(v.vis, func(k kinds.Named) []store.Record {
-		if n := k.Name(); n != kinds.Hostname.Name() && n != kinds.Root.Name() {
-			return nil
-		}
-		return v.Records(k)
-	}, v.Records(kinds.CandidateRank))
-	slices.SortStableFunc(recs, kinds.CandidateRecord.Compare)
-	out := make([]string, len(recs))
-	for i, c := range recs {
-		out[i] = c.Record.Key
-	}
-	return out
-}
-
 // Observer is a job supporting a record, and whether its procedure contacts targets.
 type Observer struct {
 	Procedure, JobKey string
@@ -447,38 +460,9 @@ func (v View) Observers(k kinds.Named) map[string][]Observer {
 // hostname.
 func (v View) ProbeHostnames() []string { return v.inv.ProbeHostnames(v.sc) }
 
-// ProviderHosts returns in-scope names on shared infrastructure for takeover checks. Dangling
-// CNAME chains have Resolves=false.
-func (v View) ProviderHosts() []inventory.ProviderHost { return v.inv.ProviderHosts(v.sc) }
-
 // SaaSServed identifies third-party SaaS hosting from CNAME chains, ASNs or address ranges.
 // host can be a name or IP literal.
 func (v View) SaaSServed(host string) bool { return v.inv.SaaSServed(host) }
-
-// ProviderServed identifies hosting on shared infrastructure of any class: a third party's
-// platform, a CDN or a cloud provider's shared service. host can be a name or IP literal.
-func (v View) ProviderServed(host string) bool { return v.inv.ProviderServed(host) }
-
-// FrontedHostnames returns sorted probe names resolving to a CDN or WAF.
-func (v View) FrontedHostnames() []string {
-	var out []string
-	for _, f := range origin.FrontedHosts(v.sc, v.inv) {
-		out = append(out, f.Host)
-	}
-	return out
-}
-
-// OriginPairs returns the same candidate origins used by findings, capped per host by
-// origincheck.max_candidates.
-func (v View) OriginPairs() []origin.Pair {
-	return origin.Pairs(v.sc, v.inv, v.vis, v.Records, v.Settings().OriginCheck.MaxCandidates)
-}
-
-// StorageRefs returns sorted bucket and container references from in-scope names and pages.
-// These references establish attribution.
-func (v View) StorageRefs() []cloudstorage.Reference {
-	return findings.References(findings.Input{Scope: v.sc, Inv: v.inv, Records: v.Records, Vis: v.vis})
-}
 
 // WildcardZone identifies known wildcard-answering zones.
 func (v View) WildcardZone(name string) bool { return v.inv.WildcardZone(name) }
@@ -488,58 +472,8 @@ func (v View) WildcardZone(name string) bool { return v.inv.WildcardZone(name) }
 // left out: it is resolved as the hostname it is.
 func (v View) ParentNames(generator string) []string { return v.inv.ParentNames(v.sc, generator) }
 
-// Learnable returns the in-scope hostnames under an input root that have an address or a CNAME
-// and are not wildcard-only: the names whose labels learning tries elsewhere.
-func (v View) Learnable() []string { return v.inv.Learnable(v.sc) }
-
-// RecordNames returns the in-scope hostnames under an input root, other than the roots, that are
-// neither wildcard-only nor an alias: the names whose own NS, MX and TXT records may be asked for.
-// A name in scope only by its address has no input root, so it is never one of them.
-func (v View) RecordNames() []string { return v.inv.RecordNames(v.sc) }
-
-// SharedAddr reports whether the address is known shared provider infrastructure.
-func (v View) SharedAddr(a netip.Addr) bool { return v.inv.Shared(a) }
-
-// Seeds returns hostnames for name generation. It excludes names observed only by this
-// generator and direct children of wildcard zones to avoid feeding generated names back into
-// discovery.
-func (v View) Seeds(generator string) []string { return v.inv.Seeds(v.sc, generator) }
-
-// OpenPort holds an open address/port pair and any banner received without sending application
-// data.
-type OpenPort struct {
-	Addr   netip.AddrPort
-	Banner string
-}
-
-// OpenPorts returns current open ports sorted by their address:port text (so 10.0.0.10 comes
-// before 10.0.0.2), skipping invalid keys.
-func (v View) OpenPorts() []OpenPort {
-	var out []OpenPort
-	for _, rec := range v.Records(kinds.OpenPort) {
-		if ap, ok := kinds.ParsePortKey(rec.Key); ok {
-			out = append(out, OpenPort{Addr: ap, Banner: kinds.OpenPort.Attrs(rec).Banner})
-		}
-	}
-	slices.SortFunc(out, func(a, b OpenPort) int { return strings.Compare(a.Addr.String(), b.Addr.String()) })
-	return out
-}
-
 // PortEligible uses the same port-checking decision as egress and ips.csv.
 func (v View) PortEligible(a netip.Addr) bool { return v.inv.PortEligible(a, v.sc) }
-
-// SelfHosted reports whether the organisation runs a mail host or name server; see
-// inventory.SelfHosted.
-func (v View) SelfHosted(host string) bool { return v.inv.SelfHosted(host, v.sc) }
-
-// Registered checks whether a current registration range contains the address.
-func (v View) Registered(a netip.Addr) bool {
-	_, ok := v.inv.RegistrationOf(a)
-	return ok
-}
-
-// OwnerKnown reports whether ownership information is available for the address.
-func (v View) OwnerKnown(a netip.Addr) bool { return v.inv.OwnerKnown(a, v.sc) }
 
 // HostsFor returns sorted probe hostnames resolving to the address that may be dialled there.
 func (v View) HostsFor(a netip.Addr) []string {

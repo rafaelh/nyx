@@ -132,7 +132,11 @@ compatible, renaming, removing or retyping one is a breaking change.
 The default `nyx cve` selection leaves out the `affected_products` and `references` lists and has
 their counts (`affected_products_count`, `references_count`); `--fields all` has both.
 
-**Procedures** (`internal/recon/run/procedure.go`) implement `Name/Contact/Sources/Configured/Jobs/Run`.
+**Procedures** (`internal/recon/run/procedure.go`) implement `Name/Contact/Sources/Configured/Describe/Jobs/Run`;
+`Describe` says what the procedure does and the key it needs or can use, for `nyx help procedures`
+and setup. The key is declared only there: the runner does not run a procedure whose `Describe().Key`
+it needs (not `KeyOptional`) while that key is blank (`run.ReasonNoKey`), so `Configured` checks only
+other settings.
 A procedure is one concrete way of carrying out a technique, and a job is one resumable unit of work
 it performs and records.
 - `Contact` is either `ThirdParty` or `Target`, never both. A procedure that would do both is split
@@ -156,13 +160,15 @@ it performs and records.
   first job that would pass it and all after it, without failing or retiring them, and the
   summary reports the deferred cost; a job with `Job.Unbudgeted` set is admitted without a charge
   even after that). `Paid` marks a procedure whose source has no free plan that
-  does its work: when `Configured` gives `run.ReasonNoKey`, the runner leaves it out of the output
+  does its work: without its key (`run.ReasonNoKey`), the runner leaves it out of the output
   (no procedure state, no `not_configured` entry) instead of showing it as not-configured. `Required` marks a procedure others depend on, which
   `--skip` refuses. `Historical` marks a procedure whose addresses come from DNS history: an address that only such procedures
   observe is left out of the abusive-network check. Code outside a procedure never names a procedure: it asks the
   procedures through these interfaces.
 - Procedures read state only through `run.View`, which offers scope, inventory and cached current
-  records. Web procedures must use `ProbeHostnames()` (wildcard-aware), not the hostname records.
+  records, and the queries several procedures share. A query only one procedure makes is written in
+  that procedure, from `View.Scope`, `View.Inventory` and `View.Records`. Web procedures must use
+  `ProbeHostnames()` (wildcard-aware), not the hostname records.
 - The registry order is `defaultProcedures()` in `internal/cli/cli.go`, and that order matters (see
   its comment). The runner repeats passes over all procedures until no new work appears. After any
   procedure does work it flushes the store, rebuilds the scope (which also updates the egress Policy)

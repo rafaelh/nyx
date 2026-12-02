@@ -329,7 +329,9 @@ found this way is resolved, probed and crawled like any other in-scope hostname.
   references (`&#x2F;`, or `&#x2F` without its semicolon). Upper case is read as lower case. A
   name is read whole, so `www.example.com.evil.net` gives nothing. A backslash in a Windows path
   separates names rather than beginning an escape (`C:\sites\new.example.com` gives
-  `new.example.com`), and in a banner or a TXT value a backslash is always itself. A name written
+  `new.example.com`). In a banner a backslash is always itself; in a TXT value it begins only the
+  escapes DNS writes there (`\.`, or `\195` for a byte), and the text they give is read as a
+  banner is. A name written
   with Latin, Greek or Cyrillic letters outside ASCII is read in its ASCII form, so
   `bücher.example.com` gives `xn--bcher-kva.example.com`.
 - **What is left out.** A name under no input root (it is not a candidate and not a third party;

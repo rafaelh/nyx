@@ -33,6 +33,9 @@ func (s *Procedure) Name() string         { return s.ProcedureName }
 func (s *Procedure) Contact() run.Contact { return s.Kind }
 func (s *Procedure) Sources() []string    { return s.Src }
 
+// Describe is empty: a fake is listed with no key and nothing in its description.
+func (s *Procedure) Describe() run.Description { return run.Description{} }
+
 func (s *Procedure) Configured(e run.Env) (bool, string) {
 	if s.ConfiguredFn != nil {
 		return s.ConfiguredFn(e)

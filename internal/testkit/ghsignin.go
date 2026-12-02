@@ -34,8 +34,9 @@ type KeyLeaker struct {
 	seen []string
 }
 
-func (*KeyLeaker) Contact() run.Contact { return run.ThirdParty }
-func (*KeyLeaker) Sources() []string    { return nil }
+func (*KeyLeaker) Contact() run.Contact      { return run.ThirdParty }
+func (*KeyLeaker) Sources() []string         { return nil }
+func (*KeyLeaker) Describe() run.Description { return run.Description{} }
 
 // Name defaults to "leak".
 func (l *KeyLeaker) Name() string {

@@ -20,6 +20,7 @@ import (
 	"github.com/rafaelh/nyx/internal/config"
 	"github.com/rafaelh/nyx/internal/egress"
 	"github.com/rafaelh/nyx/internal/knowledge/dnsname"
+	"github.com/rafaelh/nyx/internal/recon/kinds"
 	"github.com/rafaelh/nyx/internal/recon/run"
 	"github.com/rafaelh/nyx/internal/testkit"
 )
@@ -666,9 +667,10 @@ func TestPorts_ExclusionHidesAnOpenPortButNotTheView(t *testing.T) {
 	p.h.procedures = append(p.h.procedures, &testkit.Procedure{ProcedureName: "peek", Kind: run.ThirdParty,
 		JobsFn: func(v run.View) []run.Job {
 			var got []string
-			for _, op := range v.OpenPorts() {
-				got = append(got, op.Addr.String())
+			for _, rec := range v.Records(kinds.OpenPort) {
+				got = append(got, rec.Key)
 			}
+			slices.Sort(got)
 			seen.Store(got)
 			return nil
 		}})
@@ -688,7 +690,7 @@ func TestPorts_ExclusionHidesAnOpenPortButNotTheView(t *testing.T) {
 		t.Errorf("summary open ports = %d, want 1", n)
 	}
 	if got, _ := seen.Load().([]string); !slices.Equal(got, []string{"203.0.113.250:7001", "203.0.113.7:7001"}) {
-		t.Errorf("View.OpenPorts() = %v, want it unfiltered", got)
+		t.Errorf("View.Records(kinds.OpenPort) = %v, want it unfiltered", got)
 	}
 }
 

@@ -20,6 +20,7 @@ func (relayJobProcedure) Name() string                                     { ret
 func (relayJobProcedure) Contact() Contact                                 { return ThirdParty }
 func (relayJobProcedure) Sources() []string                                { return []string{"api.source.test"} }
 func (relayJobProcedure) Configured(Env) (bool, string)                    { return true, "" }
+func (relayJobProcedure) Describe() Description                            { return Description{} }
 func (relayJobProcedure) Jobs(context.Context, View) iter.Seq2[Job, error] { return nil }
 
 func (relayJobProcedure) Run(ctx context.Context, _ Job, e egress.Clients) ([]Observation, error) {

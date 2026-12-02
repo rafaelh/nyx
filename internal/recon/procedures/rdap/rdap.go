@@ -43,6 +43,10 @@ func New() *Procedure { return &Procedure{} }
 func (*Procedure) Name() string         { return "rdap" }
 func (*Procedure) Contact() run.Contact { return run.ThirdParty }
 
+func (*Procedure) Describe() run.Description {
+	return run.Description{Does: "Who registered each netblock, and what is registered to each --org"}
+}
+
 func (*Procedure) Sources() []string { return ipsource.RDAPHosts() }
 
 func (*Procedure) Configured(run.Env) (bool, string) { return true, "" }
@@ -94,7 +98,7 @@ func (*Procedure) Jobs(ctx context.Context, v run.View) iter.Seq2[run.Job, error
 			if ctx.Err() != nil {
 				return
 			}
-			if v.PortEligible(a) && !sc.InScopeIP(a) && !v.Registered(a) {
+			if _, registered := v.Inventory().RegistrationOf(a); v.PortEligible(a) && !sc.InScopeIP(a) && !registered {
 				if !yield(run.Job{Key: "ip|" + a.String(), Input: ipInput{a}}, nil) {
 					return
 				}

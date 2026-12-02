@@ -30,13 +30,21 @@ type orgProcedure struct {
 	family  string // of the candidates it finds; see package candidates
 	sources []string
 	keyed   bool
+	does    string // see run.Description
 }
 
-func (s orgProcedure) Name() string       { return s.name }
-func (orgProcedure) Contact() run.Contact { return run.ThirdParty }
-func (s orgProcedure) Sources() []string  { return s.sources }
-func (s orgProcedure) Configured(e run.Env) (bool, string) {
-	return httpsrc.Configured(e, s.name, s.keyed)
+func (s orgProcedure) Name() string                    { return s.name }
+func (orgProcedure) Contact() run.Contact              { return run.ThirdParty }
+func (s orgProcedure) Sources() []string               { return s.sources }
+func (orgProcedure) Configured(run.Env) (bool, string) { return true, "" }
+
+// Describe gives the key a keyed procedure needs under its own name.
+func (s orgProcedure) Describe() run.Description {
+	d := run.Description{Does: s.does}
+	if s.keyed {
+		d.Key = s.name
+	}
+	return d
 }
 
 // CandidateSources declares the procedure's evidence family.
@@ -88,7 +96,8 @@ type CTOrg struct{ orgProcedure }
 
 // NewCTOrg returns the ct-org procedure.
 func NewCTOrg() *CTOrg {
-	return &CTOrg{orgProcedure{name: "ct-org", family: candidates.CertTransparency, sources: []string{"crt.sh"}}}
+	return &CTOrg{orgProcedure{name: "ct-org", family: candidates.CertTransparency, sources: []string{"crt.sh"},
+		does: "Root domains on certificates issued to each --org (crt.sh)"}}
 }
 
 // Run searches crt.sh by organisation (O=) and reduces the names to registrable domains.
@@ -123,7 +132,8 @@ type WhoisXML struct{ orgProcedure }
 
 // NewWhoisXML returns the whoisxml procedure.
 func NewWhoisXML() *WhoisXML {
-	return &WhoisXML{orgProcedure{name: "whoisxml", family: candidates.Registrant, sources: []string{"reverse-whois.whoisxmlapi.com"}, keyed: true}}
+	return &WhoisXML{orgProcedure{name: "whoisxml", family: candidates.Registrant, sources: []string{"reverse-whois.whoisxmlapi.com"}, keyed: true,
+		does: "Root domains registered to each --org, by reverse WHOIS"}}
 }
 
 // Paid: reverse WHOIS is bought per search, and a free account gets only a one-off allowance.
@@ -163,7 +173,8 @@ type OrgASN struct{ orgProcedure }
 
 // NewOrgASN returns the org-asn procedure.
 func NewOrgASN() *OrgASN {
-	return &OrgASN{orgProcedure{name: "org-asn", family: candidates.Registrant, sources: []string{"stat.ripe.net"}}}
+	return &OrgASN{orgProcedure{name: "org-asn", family: candidates.Registrant, sources: []string{"stat.ripe.net"},
+		does: "Netblocks registered to each --org, as candidates (RIPEstat)"}}
 }
 
 // Run follows matching organisation ASNs to announced prefixes, applying the shared word rule

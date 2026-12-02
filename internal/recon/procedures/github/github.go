@@ -56,15 +56,14 @@ func (*Procedure) Name() string         { return "github" }
 func (*Procedure) Contact() run.Contact { return run.ThirdParty }
 func (*Procedure) Sources() []string    { return []string{"api.github.com"} }
 
-// Configured needs a key for github, which is keys.github or, when that is blank, the token the
-// gh sign-in supplies: GitHub's code search does not answer unauthenticated requests. A key of
-// only whitespace is no key.
-func (*Procedure) Configured(e run.Env) (bool, string) {
-	if k, ok := e.Key("github"); !ok || k.Blank() {
-		return false, run.ReasonNoKey
-	}
-	return true, ""
+func (*Procedure) Describe() run.Description {
+	return run.Description{Does: "Public code on GitHub that mentions an in-scope root", Key: "github"}
 }
+
+// Configured: only the key Describe names gates it, which is keys.github or, when that is blank,
+// the token the gh sign-in supplies: GitHub's code search does not answer unauthenticated
+// requests.
+func (*Procedure) Configured(run.Env) (bool, string) { return true, "" }
 
 // GHSignInKey names the key source the gh sign-in can fill when keys.github is blank.
 func (*Procedure) GHSignInKey() string { return "github" }

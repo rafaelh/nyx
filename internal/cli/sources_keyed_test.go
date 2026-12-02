@@ -116,6 +116,28 @@ func TestKeyed_NotConfiguredWithoutKey(t *testing.T) {
 	}
 }
 
+// A key of only whitespace is no key, for every source that needs one.
+func TestKeyed_BlankKeyIsNoKey(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	for _, s := range keyedSources {
+		w.h.setKey(s.source, "   ")
+	}
+	if code := w.run("--passive", "example.com"); code != 0 {
+		t.Fatalf("exit %d", code)
+	}
+	for _, s := range keyedSources {
+		if s.paid {
+			assertUnlisted(t, w, s.procedure)
+		} else if st, reason := stateOf(w, s.procedure); st != "not-configured" || reason != "no key" {
+			t.Errorf("%s = %s (%s), want not-configured (no key)", s.procedure, st, reason)
+		}
+		if n := len(w.requests(s.host)); n != 0 {
+			t.Errorf("%s sent %d requests with a blank key", s.procedure, n)
+		}
+	}
+}
+
 func TestKeyed_NamesAreRecordedAndKeySent(t *testing.T) {
 	t.Parallel()
 	forEachKeyed(t, func(t *testing.T, w *world, s keyedSource) {

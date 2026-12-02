@@ -93,7 +93,7 @@ func newWorldWith(t *testing.T, keep ...string) *world {
 		defer w.probeMu.Unlock()
 		w.probeNames = v.ProbeHostnames()
 		w.provHosts = nil
-		for _, p := range v.ProviderHosts() {
+		for _, p := range v.Inventory().ProviderHosts(v.Scope()) {
 			w.provHosts = append(w.provHosts, p.Hostname+"|"+p.Provider)
 		}
 		return nil

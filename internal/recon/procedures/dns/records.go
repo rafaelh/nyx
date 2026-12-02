@@ -33,6 +33,10 @@ type DNSRecords struct{ recordProcedure }
 // NewDNSRecords returns the dnsrecords procedure.
 func NewDNSRecords() *DNSRecords { return &DNSRecords{recordProcedure{base{"dnsrecords"}}} }
 
+func (*DNSRecords) Describe() run.Description {
+	return run.Description{Does: "NS, MX and TXT records of each name below the roots, and the names and third parties they show"}
+}
+
 // recordProcedure is what dnsroot and dnsrecords share: the procedures whose TXT jobs give SPF
 // candidates.
 type recordProcedure struct{ base }
@@ -78,7 +82,7 @@ func (d *DNSRecords) Jobs(ctx context.Context, v run.View) iter.Seq2[run.Job, er
 	}
 	job := func(key, name string, t rootType, depth int) run.Job {
 		return run.Job{Key: key, Input: recordInput{name: name, root: sc.RootOf(name), t: t, sc: sc, depth: depth,
-			shared: v.SharedAddr, spfThirdParties: true}}
+			shared: v.Inventory().Shared, spfThirdParties: true}}
 	}
 	var jobs []run.Job
 	for _, n := range names {
@@ -126,7 +130,7 @@ func recordNames(v run.View) []string {
 		hosts[rec.Key] = true
 	}
 	var out []string
-	for _, n := range v.RecordNames() {
+	for _, n := range v.Inventory().RecordNames(v.Scope()) {
 		if (v.DoneBy(resolve, n) || v.DoneBy(resolve, parentPrefix+n)) && !nxdomain[n] && ready(n) {
 			out = append(out, n)
 		}

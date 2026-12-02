@@ -49,9 +49,6 @@ Confirm each with `/code-review` before fixing.
 - **Scope build.** Separate the egress Policy from the scope build, and derive `scopeKinds` from a
   table.
 
-- **Procedure-owned behaviour.** Move the procedure-specific `View` queries out to the procedures
-  that use them, and make procedure descriptions and the unskippable rule procedure interfaces.
-
 - **Config settings table.** One table driving every setting in `config`: the biggest maintenance
   win, since each integer setting is listed in five places. It's a redesign of `Load`, and because
   flag help order is fixed the table must cover every flag, not just the integers.
@@ -74,7 +71,7 @@ Confirm each with `/code-review` before fixing.
 
 - **Provider "fronts a site" rule.** Give the provider data its own rule.
 
-- **Numeric port order.** Sort `OpenPorts` with `AddrPort.Compare`. Changes the order users see
+- **Numeric port order.** Sort httpprobe's `openPorts` with `AddrPort.Compare`. Changes the order users see
   from text to numeric.
 
 - **Stop `learned-names` enumeration at the cap.** Its `Jobs` yields the whole backlog every pass

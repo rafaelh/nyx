@@ -170,6 +170,9 @@ func TestHelp_ProceduresTopic(t *testing.T) {
 		if !strings.Contains(row, "  "+contact+"  ") || len(f) < 3 {
 			t.Errorf("%s: row %q lacks its contact (%s) or what it does", s.Name(), row, contact)
 		}
+		if d := s.Describe(); d.Does == "" || d.KeyOptional && d.Key == "" {
+			t.Errorf("%s: description %+v lacks what it does, or is optional about no key", s.Name(), d)
+		}
 		unskippable := slices.Contains([]string{"resolve", "wildcard", "ipowner", "providerranges"}, s.Name())
 		if starred := strings.HasPrefix(strings.TrimSpace(row), s.Name()+"*"); starred != unskippable {
 			t.Errorf("%s: marked * = %v, want %v", s.Name(), starred, unskippable)

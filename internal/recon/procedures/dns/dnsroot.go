@@ -25,6 +25,10 @@ type DNSRoot struct{ recordProcedure }
 // NewDNSRoot returns the dnsroot procedure.
 func NewDNSRoot() *DNSRoot { return &DNSRoot{recordProcedure{base{"dnsroot"}}} }
 
+func (*DNSRoot) Describe() run.Description {
+	return run.Description{Does: "NS, SOA, TXT, CAA, MX and SRV records of each root, and the third parties they show"}
+}
+
 // rootType is a record type asked of a name, one job each, so a type that keeps failing never
 // blocks the others.
 type rootType struct {
@@ -63,7 +67,7 @@ var srvType = rootType{"SRV", egress.TypeSRV}
 func (*DNSRoot) Jobs(ctx context.Context, v run.View) iter.Seq2[run.Job, error] {
 	return func(yield func(run.Job, error) bool) {
 		for _, root := range v.InScopeRoots() {
-			in := recordInput{name: root, root: root, sc: v.Scope(), shared: v.SharedAddr, mxByEmail: true, servFailFails: true}
+			in := recordInput{name: root, root: root, sc: v.Scope(), shared: v.Inventory().Shared, mxByEmail: true, servFailFails: true}
 			for _, t := range rootTypes {
 				key := root + "|" + t.name
 				if t == nsType {

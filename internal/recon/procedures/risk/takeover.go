@@ -23,6 +23,10 @@ func (*Takeover) Contact() run.Contact              { return run.Target }
 func (*Takeover) Sources() []string                 { return nil }
 func (*Takeover) Configured(run.Env) (bool, string) { return true, "" }
 
+func (*Takeover) Describe() run.Description {
+	return run.Description{Does: "One GET of each provider-hosted site, matched against unclaimed-resource pages"}
+}
+
 // RetiresUnlistedJobs replaces evidence from edited provider fingerprints.
 func (*Takeover) RetiresUnlistedJobs() {}
 
@@ -37,7 +41,7 @@ type takeoverInput struct {
 func (*Takeover) Jobs(ctx context.Context, v run.View) iter.Seq2[run.Job, error] {
 	return func(yield func(run.Job, error) bool) {
 		byHost := map[string][]inventory.ProviderHost{}
-		for _, ph := range v.ProviderHosts() {
+		for _, ph := range v.Inventory().ProviderHosts(v.Scope()) {
 			if ph.Entry.Body != "" {
 				byHost[ph.Hostname] = append(byHost[ph.Hostname], ph)
 			}

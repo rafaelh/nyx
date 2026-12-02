@@ -24,6 +24,10 @@ type NetblockOwner struct{ base }
 // NewNetblockOwner returns the netblockowner procedure.
 func NewNetblockOwner() *NetblockOwner { return &NetblockOwner{base{"netblockowner"}} }
 
+func (*NetblockOwner) Describe() run.Description {
+	return run.Description{Does: "Origin AS of the addresses inside the in-scope netblocks, once per /24 or /48, for the abusive-network check (Team Cymru)"}
+}
+
 // Jobs lists occupied ownership units in address order, including history-only IPs because
 // the answer describes the entire unit.
 func (*NetblockOwner) Jobs(ctx context.Context, v run.View) iter.Seq2[run.Job, error] {

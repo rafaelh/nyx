@@ -124,6 +124,7 @@ func TestHostnamesIn_Raw(t *testing.T) {
 		{`C:\new.example.com`, []string{"new.example.com"}},
 		{`\napi.example.com`, []string{"napi.example.com"}},
 		{`\x2Fapi.example.com`, []string{"x2fapi.example.com"}},
+		{`b%C3\xBCcher.example.com`, []string{"xbccher.example.com"}}, // no \x escape continues a %C3
 		{`\w\.example\.com`, nil},
 		{`https%3A%2F%2Fapi.example.com`, api},
 		{`https%3A%5C%5Capi.example.com`, api},

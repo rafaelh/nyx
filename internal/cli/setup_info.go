@@ -25,11 +25,12 @@ func keyTurnsOn(source string, procedures []run.Procedure) string {
 	}
 	var needs, adds []string
 	for _, s := range procedures {
-		switch procedureHelps[s.Name()].key {
-		case source:
-			needs = append(needs, s.Name())
-		case "(" + source + ")":
+		switch d := s.Describe(); {
+		case d.Key != source:
+		case d.KeyOptional:
 			adds = append(adds, s.Name())
+		default:
+			needs = append(needs, s.Name())
 		}
 	}
 	var parts []string
@@ -76,7 +77,7 @@ func setupProcedures(procedures []run.Procedure) []setup.Procedure {
 		if isRequired(s) {
 			continue
 		}
-		out = append(out, setup.Procedure{Name: s.Name(), Does: procedureHelps[s.Name()].does})
+		out = append(out, setup.Procedure{Name: s.Name(), Does: s.Describe().Does})
 	}
 	return out
 }

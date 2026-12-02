@@ -13,6 +13,7 @@ import (
 
 	"github.com/rafaelh/nyx/internal/egress"
 	"github.com/rafaelh/nyx/internal/knowledge/cloudstorage"
+	"github.com/rafaelh/nyx/internal/recon/analysis/findings"
 	"github.com/rafaelh/nyx/internal/recon/kinds"
 	"github.com/rafaelh/nyx/internal/recon/run"
 )
@@ -29,6 +30,10 @@ func (*Storage) Name() string         { return "storage" }
 func (*Storage) Contact() run.Contact { return run.ThirdParty }
 func (*Storage) Sources() []string {
 	return []string{"s3.amazonaws.com", "s3.*.amazonaws.com", "storage.googleapis.com", "*.blob.core.windows.net"}
+}
+
+func (*Storage) Describe() run.Description {
+	return run.Description{Does: "Cloud storage buckets that are referenced or guessed, checked anonymously"}
 }
 func (*Storage) Configured(run.Env) (bool, string) { return true, "" }
 
@@ -52,7 +57,7 @@ var (
 func (*Storage) Jobs(ctx context.Context, v run.View) iter.Seq2[run.Job, error] {
 	return func(yield func(run.Job, error) bool) {
 		emit := func(key string, in storageInput) bool { return yield(run.Job{Key: key, Input: in}, nil) }
-		refs := v.StorageRefs()
+		refs := findings.References(findings.Input{Scope: v.Scope(), Inv: v.Inventory(), Records: v.Records, Vis: v.Visibility()})
 		if !bucketJobs(v, refs, emit) || !containerJobs(v, refs, emit) {
 			return
 		}

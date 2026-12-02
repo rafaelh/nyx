@@ -53,6 +53,10 @@ func (*Procedure) Name() string                      { return "providerranges" }
 func (*Procedure) Contact() run.Contact              { return run.ThirdParty }
 func (*Procedure) Configured(run.Env) (bool, string) { return true, "" }
 
+func (*Procedure) Describe() run.Description {
+	return run.Description{Does: "Address ranges cloud and CDN providers publish, to tell shared infrastructure"}
+}
+
 // Required: provider ranges identify shared addresses that must not be port-checked, so it
 // cannot be skipped.
 func (*Procedure) Required() {}

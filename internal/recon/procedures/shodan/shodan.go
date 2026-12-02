@@ -51,7 +51,15 @@ type shodanAPI struct{}
 func (shodanAPI) Contact() run.Contact { return run.ThirdParty }
 func (shodanAPI) Sources() []string    { return []string{"api.shodan.io"} }
 
-func (shodanAPI) Configured(e run.Env) (bool, string) { return httpsrc.Configured(e, "shodan", true) }
+func (shodanAPI) Configured(run.Env) (bool, string) { return true, "" }
+
+// keySource names the keys.<source> every Shodan procedure needs.
+const keySource = "shodan"
+
+// describe gives a Shodan procedure's description, which needs the Shodan key.
+func (shodanAPI) describe(does string) run.Description {
+	return run.Description{Does: does, Key: keySource}
+}
 
 // Procedure is the shodan procedure.
 type Procedure struct{ shodanAPI }
@@ -60,6 +68,10 @@ type Procedure struct{ shodanAPI }
 func New() *Procedure { return &Procedure{} }
 
 func (*Procedure) Name() string { return "shodan" }
+
+func (p *Procedure) Describe() run.Description {
+	return p.describe("Addresses, hostnames and ports Shodan reports in each in-scope netblock")
+}
 
 // Paid: a net: search needs a paid Shodan plan. shodan-host is not Paid: host lookups work on a
 // free key.

@@ -30,6 +30,10 @@ func NewCrawl() *Crawl { return &Crawl{} }
 
 func (*Crawl) Name() string { return "crawl" }
 
+func (*Crawl) Describe() run.Description {
+	return run.Description{Does: "GET-only walk of each web service's own pages, robots.txt and sitemaps, taking the hostnames they name"}
+}
+
 // CandidateSources: the crawl is a family of its own.
 func (*Crawl) CandidateSources() map[string]string { return map[string]string{"crawl": "crawl"} }
 func (*Crawl) Contact() run.Contact                { return run.Target }

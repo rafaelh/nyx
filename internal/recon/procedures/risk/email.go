@@ -32,6 +32,10 @@ func (*Email) Contact() run.Contact              { return run.ThirdParty }
 func (*Email) Sources() []string                 { return nil }
 func (*Email) Configured(run.Env) (bool, string) { return true, "" }
 
+func (*Email) Describe() run.Description {
+	return run.Description{Does: "Mail posture of each root (MX, SPF, DMARC, MTA-STS, DKIM) and its mail providers"}
+}
+
 // RetiresUnlistedJobs replaces evidence from superseded selector-list jobs.
 func (*Email) RetiresUnlistedJobs() {}
 

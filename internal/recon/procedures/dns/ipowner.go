@@ -24,6 +24,10 @@ type IPOwner struct {
 // NewIPOwner returns the ipowner procedure.
 func NewIPOwner() *IPOwner { return &IPOwner{base: base{"ipowner"}, holders: map[int]string{}} }
 
+func (*IPOwner) Describe() run.Description {
+	return run.Description{Does: "Origin AS of each address outside the in-scope netblocks (Team Cymru)"}
+}
+
 // Required: owners identify shared addresses that must not be port-checked, so it cannot be
 // skipped.
 func (*IPOwner) Required() {}

@@ -52,6 +52,7 @@ type rootInput struct {
 // Procedure is one subdomain source.
 type Procedure struct {
 	name    string
+	does    string // see run.Description
 	family  string // of the candidates it finds; see package candidates
 	sources []string
 	keyed   bool
@@ -67,18 +68,27 @@ type Procedure struct {
 // New returns every subdomain procedure in registry order.
 func New() []run.Procedure {
 	return []run.Procedure{
-		&Procedure{name: "crtsh", family: candidates.CertTransparency, sources: []string{"crt.sh"}, fetch: crtsh},
-		&Procedure{name: "wayback", family: candidates.WebArchive, sources: []string{"web.archive.org"}, archive: true, fetch: wayback},
+		&Procedure{name: "crtsh", does: "Subdomains from certificate transparency logs (crt.sh)",
+			family: candidates.CertTransparency, sources: []string{"crt.sh"}, fetch: crtsh},
+		&Procedure{name: "wayback", does: "Subdomains and URLs archived by the Wayback Machine",
+			family: candidates.WebArchive, sources: []string{"web.archive.org"}, archive: true, fetch: wayback},
 		NewCommonCrawl(ccBackoff),
-		&Procedure{name: "virustotal", family: candidates.PassiveDNS, sources: []string{"www.virustotal.com"}, keyed: true, fetch: virustotal},
-		&Procedure{name: "securitytrails", family: candidates.PassiveDNS, sources: []string{"api.securitytrails.com"}, keyed: true, fetch: securitytrails},
-		&Procedure{name: "hackertarget", family: candidates.PassiveDNS, sources: []string{ipsource.HackerTargetHost}, fetch: hackertarget},
-		&Procedure{name: "urlscan", family: candidates.PassiveDNS, sources: []string{"urlscan.io"}, fetch: urlscan},
-		&Procedure{name: "certspotter", family: candidates.CertTransparency, sources: []string{"api.certspotter.com"}, optionalKey: true,
+		&Procedure{name: "virustotal", does: "Subdomains VirusTotal knows of",
+			family: candidates.PassiveDNS, sources: []string{"www.virustotal.com"}, keyed: true, fetch: virustotal},
+		&Procedure{name: "securitytrails", does: "Subdomains SecurityTrails knows of",
+			family: candidates.PassiveDNS, sources: []string{"api.securitytrails.com"}, keyed: true, fetch: securitytrails},
+		&Procedure{name: "hackertarget", does: "Subdomains from HackerTarget's host search",
+			family: candidates.PassiveDNS, sources: []string{ipsource.HackerTargetHost}, fetch: hackertarget},
+		&Procedure{name: "urlscan", does: "Subdomains seen in urlscan.io scans",
+			family: candidates.PassiveDNS, sources: []string{"urlscan.io"}, fetch: urlscan},
+		&Procedure{name: "certspotter", does: "Subdomains from certificate transparency logs (Cert Spotter)",
+			family: candidates.CertTransparency, sources: []string{"api.certspotter.com"}, optionalKey: true,
 			pageCap: func(c config.Settings) int { return c.Certspotter.MaxPages }, fetch: certspotter},
-		paid{&Procedure{name: "censys", family: candidates.CertTransparency, sources: []string{"api.platform.censys.io"}, keyed: true,
+		paid{&Procedure{name: "censys", does: "Subdomains Censys knows of",
+			family: candidates.CertTransparency, sources: []string{"api.platform.censys.io"}, keyed: true,
 			pageCap: func(c config.Settings) int { return c.Censys.MaxPages }, fetch: censys}},
-		&Procedure{name: "chaos", family: candidates.PassiveDNS, sources: []string{"dns.projectdiscovery.io"}, keyed: true,
+		&Procedure{name: "chaos", does: "Subdomains in ProjectDiscovery's Chaos dataset",
+			family: candidates.PassiveDNS, sources: []string{"dns.projectdiscovery.io"}, keyed: true,
 			pageCap: func(c config.Settings) int { return c.Chaos.MaxPages }, fetch: chaos},
 	}
 }
@@ -93,7 +103,8 @@ func (paid) Paid() {}
 // an overloaded index response without Retry-After, doubling the wait for each later retry. New
 // uses ccBackoff; tests pass a shorter wait.
 func NewCommonCrawl(backoff time.Duration) *Procedure {
-	return &Procedure{name: "commoncrawl", family: candidates.WebArchive, sources: []string{"index.commoncrawl.org"}, archive: true,
+	return &Procedure{name: "commoncrawl", does: "Subdomains and URLs in the Common Crawl index",
+		family: candidates.WebArchive, sources: []string{"index.commoncrawl.org"}, archive: true,
 		fetch: func(ctx context.Context, in rootInput, c egress.Clients) (result, error) {
 			return commoncrawl(ctx, in, c, backoff)
 		}}
@@ -102,6 +113,15 @@ func NewCommonCrawl(backoff time.Duration) *Procedure {
 func (s *Procedure) Name() string         { return s.name }
 func (s *Procedure) Contact() run.Contact { return run.ThirdParty }
 func (s *Procedure) Sources() []string    { return s.sources }
+
+// Describe gives the key a keyed source needs, or an optional one uses, under its own name.
+func (s *Procedure) Describe() run.Description {
+	d := run.Description{Does: s.does, KeyOptional: s.optionalKey}
+	if s.keyed || s.optionalKey {
+		d.Key = s.name
+	}
+	return d
+}
 
 // CandidateSources declares the procedure's evidence family.
 func (s *Procedure) CandidateSources() map[string]string { return map[string]string{s.name: s.family} }
@@ -113,10 +133,8 @@ func (s *Procedure) Evidence(jobKey string) (source, item string) {
 	return s.name, root
 }
 
-// Configured: keyed sources need keys.<source>.
-func (s *Procedure) Configured(e run.Env) (bool, string) {
-	return httpsrc.Configured(e, s.name, s.keyed)
-}
+// Configured: only the key Describe names gates a keyed source.
+func (*Procedure) Configured(run.Env) (bool, string) { return true, "" }
 
 // Jobs emits in-scope, non-excluded roots. Archive and paged keys include their respective
 // caps so changing one limit reruns only affected sources.
@@ -127,7 +145,8 @@ func (s *Procedure) Jobs(ctx context.Context, v run.View) iter.Seq2[run.Job, err
 		base.pages = s.pageCap(set)
 	}
 	if s.optionalKey {
-		_, base.keyed = set.Key(s.name)
+		k, _ := set.Key(s.name)
+		base.keyed = !k.Blank() // a key of only whitespace is no key
 	}
 	return run.JobsOf(v.InScopeRoots(), func(r string) run.Job {
 		key := r

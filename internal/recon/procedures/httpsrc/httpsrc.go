@@ -15,16 +15,6 @@ import (
 	"github.com/rafaelh/nyx/internal/recon/run"
 )
 
-// Configured is the Configured result for a source: a keyed source needs keys.<name>.
-func Configured(e run.Env, name string, keyed bool) (bool, string) {
-	if keyed {
-		if _, ok := e.Key(name); !ok {
-			return false, run.ReasonNoKey
-		}
-	}
-	return true, ""
-}
-
 // Crtsh queries crt.sh's JSON API for unexpired, deduplicated certificates
 // matching q. crt.sh is slow on large result sets, hence the long timeout. q is not modified.
 func Crtsh(ctx context.Context, c egress.Clients, q url.Values) ([]byte, error) {

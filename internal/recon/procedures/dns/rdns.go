@@ -18,6 +18,10 @@ type RDNS struct{ base }
 // NewRDNS returns the rdns procedure.
 func NewRDNS() *RDNS { return &RDNS{base{"rdns"}} }
 
+func (*RDNS) Describe() run.Description {
+	return run.Description{Does: "PTR records of the addresses in in-scope netblocks"}
+}
+
 // CandidateSources: reverse DNS is a family of its own.
 func (*RDNS) CandidateSources() map[string]string { return map[string]string{"rdns": "rdns"} }
 

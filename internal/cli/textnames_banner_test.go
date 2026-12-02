@@ -2,8 +2,8 @@ package cli_test
 
 import (
 	"encoding/json"
-	"net"
 	"fmt"
+	"net"
 	"regexp"
 	"slices"
 	"strconv"

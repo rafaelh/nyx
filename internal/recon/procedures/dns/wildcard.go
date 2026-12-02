@@ -32,6 +32,10 @@ func NewWildcard(label func() string) *Wildcard {
 	return &Wildcard{base{wildcardName}, label}
 }
 
+func (*Wildcard) Describe() run.Description {
+	return run.Description{Does: "Lookups of random labels in each zone, to detect wildcard DNS"}
+}
+
 const wildcardName = "wildcard"
 
 // wildcardChecked reports whether the zone's wildcard job has completed; its key is the zone.

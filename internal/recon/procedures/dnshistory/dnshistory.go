@@ -18,6 +18,7 @@ import (
 	"github.com/rafaelh/nyx/internal/egress"
 	"github.com/rafaelh/nyx/internal/input"
 	"github.com/rafaelh/nyx/internal/recon/kinds"
+	"github.com/rafaelh/nyx/internal/recon/origin"
 	"github.com/rafaelh/nyx/internal/recon/procedures/httpsrc"
 	"github.com/rafaelh/nyx/internal/recon/run"
 )
@@ -41,17 +42,21 @@ func (*Procedure) Name() string         { return "dnshistory" }
 func (*Procedure) Contact() run.Contact { return run.ThirdParty }
 func (*Procedure) Sources() []string    { return []string{"api.securitytrails.com"} }
 
-// Configured: it needs keys.securitytrails.
-func (*Procedure) Configured(e run.Env) (bool, string) {
-	return httpsrc.Configured(e, "securitytrails", true)
+func (*Procedure) Describe() run.Description {
+	return run.Description{Does: "Addresses each CDN- or WAF-fronted hostname resolved to in the past (SecurityTrails)", Key: "securitytrails"}
 }
+
+// Configured: only the key Describe names gates it.
+func (*Procedure) Configured(run.Env) (bool, string) { return true, "" }
 
 // Budget is dnshistory.max_hosts: each job is one hostname.
 func (*Procedure) Budget(s config.Settings) int { return s.DNSHistory.MaxHosts }
 
 // Jobs yields, in name order, each fronted in-scope hostname.
 func (*Procedure) Jobs(_ context.Context, v run.View) iter.Seq2[run.Job, error] {
-	return run.JobsOf(v.FrontedHostnames(), func(h string) run.Job { return run.Job{Key: h, Input: h, Cost: 1} })
+	return run.JobsOf(origin.FrontedHosts(v.Scope(), v.Inventory()), func(f origin.Front) run.Job {
+		return run.Job{Key: f.Host, Input: f.Host, Cost: 1}
+	})
 }
 
 // record is one period of a history: the addresses a name had, and when it was seen to.
