@@ -65,7 +65,7 @@ prepare() {
 
 	run_check lint "A golangci-lint upgrade can add findings: fix them, or pin the previous version in tools/go.mod."
 	run_check vuln "Upgrade the vulnerable module, or the Go toolchain (the go line in go.mod) for a standard library finding."
-	run_check test "If TestAbusiveDocs_GiveTheSnapshotDates failed, copy the dates printed by make threat-data into the table in docs/abusive-networks.md and run make test again."
+	run_check test "Fix the failing tests and run make test again."
 
 	step "Changes to review"
 	git status --short
@@ -75,9 +75,8 @@ prepare() {
 Next:
   1. Review the diff: dependency bumps, internal/eol/data, internal/spamhaus/builtin.jsonl and
      internal/abusive/snapshot.json.
-  2. If the threat data changed, check the five dates in docs/abusive-networks.md.
-  3. Commit as "chore: prepare vX.Y.Z" and push to origin main.
-  4. make release VERSION=vX.Y.Z
+  2. Commit as "chore: prepare vX.Y.Z" and push to origin main.
+  3. make release VERSION=vX.Y.Z
 EOF
 }
 

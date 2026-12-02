@@ -67,8 +67,7 @@ eol-data:
 # Download five lists to temporary files, then validate and atomically replace each source's
 # embedded bundle. Failed downloads stop before refresh; temporary files are always removed.
 # The tool reports entry changes and retains older/equal lists. ALLOW_SHRINK=1 bypasses only
-# the half-size rejection for reviewed data. Review the diff and update the five dates in
-# docs/abusive-networks.md before committing.
+# the half-size rejection for reviewed data. Review the diff before committing.
 threat-data:
 	@set -e; d=$$(mktemp -d); trap 'rm -rf "$$d"' EXIT; \
 	curl -fsS --retry 3 -o "$$d/drop_v4.json" https://www.spamhaus.org/drop/drop_v4.json; \

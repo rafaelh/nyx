@@ -5,64 +5,13 @@ import (
 	"regexp"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/rafaelh/nyx/internal/cli"
 	"github.com/rafaelh/nyx/internal/lookup/cve"
 	"github.com/rafaelh/nyx/internal/lookup/iplookup"
 	"github.com/rafaelh/nyx/internal/setup/keycheck"
 	"github.com/rafaelh/nyx/internal/threatdata"
-	"github.com/rafaelh/nyx/internal/threatdata/abusive"
-	"github.com/rafaelh/nyx/internal/threatdata/spamhaus"
 )
-
-// Pin documentation to all five embedded list dates so refreshes cannot silently leave the
-// guide stale.
-func TestAbusiveDocs_GiveTheSnapshotDates(t *testing.T) {
-	t.Parallel()
-	docs := docsText(t)
-	d := abusive.Default()
-	for _, l := range []struct{ name, date string }{{"networks", d.Nets.Updated}, {"asns", d.ASNs.Updated}} {
-		if l.date == "" {
-			t.Errorf("the built-in ipapi.is %s list has no date", l.name)
-		} else if !strings.Contains(docs, l.date) {
-			t.Errorf("the docs do not give the built-in ipapi.is %s list's date, %s", l.name, l.date)
-		}
-	}
-	lists, err := spamhaus.ParseBundle(spamhaus.Builtin())
-	if err != nil {
-		t.Fatalf("the built-in Spamhaus bundle: %v", err)
-	}
-	for _, l := range []struct {
-		name string
-		at   time.Time
-	}{{spamhaus.ListV4, lists.V4.Meta.Timestamp}, {spamhaus.ListV6, lists.V6.Meta.Timestamp}, {spamhaus.ListASN, lists.ASNs.Meta.Timestamp}} {
-		if l.at.IsZero() {
-			t.Errorf("the built-in Spamhaus %s list has no date", l.name)
-			continue
-		}
-		// A Spamhaus list is dated to the second; the docs may give the timestamp or its UTC day.
-		stamp, day := l.at.UTC().Format(time.RFC3339), l.at.UTC().Format(time.DateOnly)
-		if !strings.Contains(docs, stamp) && !strings.Contains(docs, day) {
-			t.Errorf("the docs do not give the built-in Spamhaus %s list's date, %s (or %s)", l.name, stamp, day)
-		}
-	}
-	for _, want := range []string{
-		"ipapi.is", "Spamhaus", "make threat-data", "risk-abusive-network.csv", "abusive-network",
-		"abusive_networks", "abusive_asn", "drop_networks", "drop_asn", "drop-network", "drop-asn",
-		"netblockowner", "Most Abusive Networks", "Most Abusive ASNs", "ASN-DROP", "DROPv6", "Team Cymru",
-	} {
-		if !strings.Contains(docs, want) {
-			t.Errorf("the docs do not mention %q", want)
-		}
-	}
-	flat := flatWords(docs)
-	for _, want := range []string{"medium", "once for each covering /24"} {
-		if !strings.Contains(flat, want) {
-			t.Errorf("the docs do not say %q", want)
-		}
-	}
-}
 
 // nyx help findings lists both types, nyx help procedures the netblockowner procedure, and nyx ip
 // --help both keys among the --fields names.

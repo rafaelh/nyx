@@ -56,10 +56,8 @@ Then review the changes before committing:
   the `go` line in `go.mod` to it.
 - **End-of-life data.** Skim `internal/knowledge/eol/data`. A cycle whose end date moved changes findings.
 - **Threat data.** `make threat-data` prints each list's old and new date and the entries that
-  changed. Copy the five dates into the table in
-  [abusive-networks.md](abusive-networks.md#the-data-in-use).
-  `TestAbusiveDocs_GiveTheSnapshotDates` fails until they match. A list that shrank to under half
-  its entries is refused. If the shrink is real, rerun with `make threat-data ALLOW_SHRINK=1`.
+  changed. A list that shrank to under half its entries is refused. If the shrink is real, rerun
+  with `make threat-data ALLOW_SHRINK=1`.
 
 Rerun `make test` after any fix. Then commit as `chore: prepare vX.Y.Z` and push to `origin main`.
 
@@ -92,7 +90,7 @@ gh auth status
 go get -u ./... && go mod tidy && go mod verify
 go get -modfile=tools/go.mod -u tool && go mod tidy -modfile=tools/go.mod
 make eol-data
-make threat-data                    # then update the dates table in docs/abusive-networks.md
+make threat-data
 make lint vuln test
 git commit -am "chore: prepare vX.Y.Z" && git push origin main
 

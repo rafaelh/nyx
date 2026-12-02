@@ -175,10 +175,6 @@ func refreshSpamhaus(o options, out io.Writer) error {
 		next.ASNs = down.ASNs
 		writeList(&report, spamhaus.ListASN, was(prev.ASNs.Meta.Timestamp), down.ASNs.Meta.Updated(), asnDropEntries(&prev.ASNs), asnDropEntries(&down.ASNs), asnDropFields)
 	}
-	if newer {
-		fmt.Fprintf(&report, "Update docs/abusive-networks.md to give the new Spamhaus dates: %s %s, %s %s, %s %s.\n",
-			spamhaus.ListV4, next.V4.Meta.Updated(), spamhaus.ListV6, next.V6.Meta.Updated(), spamhaus.ListASN, next.ASNs.Meta.Updated())
-	}
 	// Print before replacing so output errors also leave the original bundle intact.
 	if _, err := io.WriteString(out, report.String()); err != nil {
 		return err
@@ -297,7 +293,6 @@ func refreshIpapi(o options, out io.Writer) error {
 	if err := abusive.ValidateCounts(next); err != nil {
 		return fmt.Errorf("a list kept from the built-in snapshot: %w", err)
 	}
-	fmt.Fprintf(&report, "Update docs/abusive-networks.md to give the new ipapi.is dates: networks %s, ASNs %s.\n", next.Nets.Updated, next.ASNs.Updated)
 	// Print before replacing so output errors also leave the original snapshot intact.
 	if _, err := io.WriteString(out, report.String()); err != nil {
 		return err

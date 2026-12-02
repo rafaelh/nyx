@@ -98,17 +98,6 @@ Each list is dated as precisely as its source dates it: a Spamhaus list to the s
 UTC timestamp (`2026-11-21T17:56:44Z`), and an ipapi.is list to the day (`2026-11-21`). The `nyx ip`
 record, `risk-abusive-network.csv` and the update's `--json` envelope write them the same way.
 
-The built-in copies are dated as follows. They are updated when a build is made (see
-[Refreshing the built-in copies](#refreshing-the-built-in-copies)):
-
-| List | Source | Built-in copy dated |
-|---|---|---|
-| DROP (`drop_v4`) | Spamhaus | 2026-11-30T18:26:44Z |
-| DROPv6 (`drop_v6`) | Spamhaus | 2026-11-26T09:26:44Z |
-| ASN-DROP (`asndrop`) | Spamhaus | 2026-12-01T04:56:44Z |
-| Most Abusive Networks (`networks`) | ipapi.is | 2026-11-27 |
-| Most Abusive ASNs (`asns`) | ipapi.is | 2026-11-27 |
-
 For each list nyx uses whichever copy, built-in or downloaded, is dated later, and the downloaded one
 when both have the same date. The lists of one source are used together: a downloaded copy is used
 only when all of its lists parse, hold no control character, list no entry twice, have their date
@@ -265,5 +254,4 @@ source's copy, `internal/threatdata/spamhaus/builtin.jsonl` and
 not at all. A list dated no later than the built-in copy is left as it is, and a source that fails
 leaves its file as it was while the other is still written. A maintainer who has reviewed a list that
 shrank to under half its entries can let it through with `make threat-data ALLOW_SHRINK=1`, which
-lifts only that rule. Review the diff, update the five dates in the table above, and commit. A test
-fails if this page does not give the built-in copies' dates.
+lifts only that rule. Review the diff and commit.
