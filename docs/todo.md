@@ -46,12 +46,6 @@ Confirm each with `/code-review` before fixing.
   would have to write `hostname`, which other analyses read, and the four web procedures have the
   same `--redo` limit.
 
-- **`addrkind.PublicPrefix` is stricter than `addrkind.Of`.** It calls a prefix not public when any
-  non-public special-purpose row overlaps it, so a globally reachable exception inside one
-  (`192.0.0.9/32`, `2001:3::/32`) or the public `64:ff9b::/96` gives no SPF candidate, though `Of`
-  calls every address in it public. Using the longest row that contains the prefix, plus any
-  non-public row inside it, would make the two agree.
-
 - **Scope build.** Separate the egress Policy from the scope build, and derive `scopeKinds` from a
   table.
 

@@ -34,7 +34,8 @@ in-scope name below one, or of an in-scope domain such a record includes or redi
 `netblock` candidate (a single address as a /32 or /128), with the name whose record named it as
 its item. These give none: a term qualified `-`, `~` or `?`; a term after `all`, which is never
 evaluated; a range wider than /16 (IPv4) or /32
-(IPv6); a range that is not public, or that holds a special-purpose block; a range (not a single
+(IPv6); a range that is not public, or that holds a special-purpose block that is not globally
+reachable; a range (not a single
 address) whose first and last addresses are both known shared provider addresses, which is the
 provider's sending pool; a name with more than one `v=spf1` record; and any term of an included
 record whose domain is outside scope, which is never asked. Nothing in an `spf` candidate is

@@ -289,9 +289,8 @@ func TestRegistry_EachKindIsProduced(t *testing.T) {
 	}
 }
 
-// A prefix is public only when no special-purpose block that is not globally reachable overlaps
-// it, whether the block holds the prefix or the prefix holds the block, and an IPv6 prefix must
-// also lie inside global unicast.
+// A prefix is public only when the longest block that holds it is globally reachable (or, with
+// none, an IPv6 prefix lies inside global unicast) and it holds no block that is not.
 func TestPublicPrefix(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -323,7 +322,27 @@ func TestPublicPrefix(t *testing.T) {
 		{"0.0.0.0/0", false},      // holds everything
 		{"203.0.112.0/23", false}, // reaches into 203.0.113.0/24
 		{"192.168.0.0/15", false}, // overlaps 192.168.0.0/16
+		// Globally reachable exceptions inside a block that is not.
+		{"192.0.0.9/32", true},
+		{"192.0.0.10/32", true},
+		{"192.0.0.8/31", false},  // holds the dummy address
+		{"192.0.0.10/31", false}, // 192.0.0.11 is not reachable
+		{"192.31.196.0/24", true},
+		{"192.31.196.0/23", true}, // 192.31.197.0/24 is in no row
+		{"192.88.99.2/32", false},
+		{"192.88.99.3/32", true},
 		// IPv6.
+		{"64:ff9b::/96", true},
+		{"64:ff9b::808:800/120", true},
+		{"64:ff9b::/64", false}, // outside global unicast beyond the /96
+		{"64:ff9b:1::/48", false},
+		{"2001:3::/32", true},
+		{"2001:3:1::/48", true},
+		{"2001:1::1/128", true},
+		{"2001:1::/126", false}, // 2001:1:: is not reachable
+		{"2001:20::/28", true},
+		{"2001:4:112::/48", true},
+		{"2620:4f:8000::/48", true},
 		{"2a00:1450::/32", true},
 		{"2a00:1450:4000::/36", true},
 		{"2a00:1450::1/128", true},
@@ -346,4 +365,34 @@ func TestPublicPrefix(t *testing.T) {
 	if PublicPrefix(netip.Prefix{}) {
 		t.Error("an invalid prefix must not be public")
 	}
+}
+
+// A single address is a public prefix exactly when Of calls it public, at every row's first and
+// last address and on either side of them.
+func TestPublicPrefix_AgreesWithOf(t *testing.T) {
+	t.Parallel()
+	for _, r := range registry {
+		if r.kind == "ipv4-mapped" {
+			continue // Of unmaps first; PublicPrefix keeps the mapped range non-public
+		}
+		first, last := r.prefix.Addr(), lastAddr(r.prefix)
+		for _, a := range []netip.Addr{first, last, first.Prev(), last.Next()} {
+			if !a.IsValid() || a.Is4In6() {
+				continue
+			}
+			single := netip.PrefixFrom(a, a.BitLen())
+			if got, want := PublicPrefix(single), Of(a) == Public; got != want {
+				t.Errorf("PublicPrefix(%s) = %v, Of = %q", single, got, Of(a))
+			}
+		}
+	}
+}
+
+func lastAddr(p netip.Prefix) netip.Addr {
+	b := p.Addr().AsSlice()
+	for i := p.Bits(); i < len(b)*8; i++ {
+		b[i/8] |= 1 << (7 - i%8)
+	}
+	a, _ := netip.AddrFromSlice(b)
+	return a
 }

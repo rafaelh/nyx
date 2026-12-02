@@ -120,17 +120,29 @@ func Of(a netip.Addr) Kind {
 	return Public
 }
 
-// PublicPrefix reports whether every address of a prefix may be public: no special-purpose row
-// that is not globally reachable overlaps it, and an IPv6 prefix lies inside 2000::/3.
+// PublicPrefix reports whether Of calls every address of a prefix public: the longest row that
+// holds the prefix is public (or, with none, the prefix is IPv4 or lies inside 2000::/3), and no
+// row inside it is not. A non-public row inside the prefix counts even if public rows inside it
+// covered it whole, which no row of the registry is.
 func PublicPrefix(p netip.Prefix) bool {
 	if !p.IsValid() {
 		return false
 	}
 	p = p.Masked()
+	var holder found
 	for _, r := range registry {
-		if r.kind != Public && r.prefix.Overlaps(p) {
-			return false
+		bits := r.prefix.Bits()
+		switch {
+		case bits > p.Bits():
+			if r.kind != Public && p.Contains(r.prefix.Addr()) {
+				return false
+			}
+		case r.prefix.Contains(p.Addr()) && (!holder.ok || bits > holder.bits):
+			holder = found{r.kind, bits, true}
 		}
+	}
+	if holder.ok {
+		return holder.kind == Public
 	}
 	return p.Addr().Is4() || p.Bits() >= globalUnicast.Bits() && globalUnicast.Contains(p.Addr())
 }
