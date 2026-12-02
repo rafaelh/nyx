@@ -5,7 +5,7 @@ description: >
   wants to implement it.
 argument-hint: "<spec.md> [--wt] [--main]"
 metadata:
-  version: "1.7"
+  version: "1.8"
 ---
 
 Implement a specification file into code and tests. The arguments are the specification file and,
@@ -125,7 +125,10 @@ and `spec-develop-worker` writes the code.
    agreed to in step 7. Undo any other change by hand.
 
 9. **Update the specification file.** Under the base commit line, finish `# Implementation` using
-   the skeleton's headings:
+   the skeleton's headings. Start from the `## Deviations and limitations` section that ends each
+   sub-agent's report file: its headings map onto the ones below. Merge them, drop what step 7 or
+   8 has since resolved, and add what only you know, such as a frozen test changed with the user's
+   agreement or a deviation you made yourself.
    - `## Develop`: a short, concise account of how the specification was implemented, how each
      behaviour was tested, any deviations from the plan, and any external fact that turned out
      different from `## External facts`.

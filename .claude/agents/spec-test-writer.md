@@ -86,8 +86,31 @@ names, or `$TMPDIR` if it names none. Include:
 - each invented signature;
 - the failing run's command, with each test's failure message;
 - the tests that pass already, and why;
-- the goldens left to the code agent;
-- any behaviour, or part of one, you couldn't test, and why.
+- the goldens left to the code agent.
+
+End the report with this section, exactly these headings in this order. Every heading needs content:
+write `None.` under one with nothing to record, so the orchestrator knows you considered it. The
+orchestrator merges this section into the spec's `# Implementation`, so write each item as a
+standalone sentence that names its behaviour by its wording, never by a spec number.
+
+```markdown
+## Deviations and limitations
+
+### Deviations from the design
+<each place the tests differ from `## Tests` (a test it lists that you wrote another way or left
+out, a behaviour tested by unit test rather than through the harness), and why; invented
+signatures stay in their own list above>
+
+### Known limitations
+<each behaviour, or part of one, you couldn't test, and why, naming the behaviour>
+
+### External facts that differed
+<each fact from `## External facts` that turned out different, with what you found and the
+command or source that showed it>
+
+### Follow-ups
+<anything left for a person to do or decide, such as a manual step or an open question>
+```
 
 Return **at most 10 lines**: a status line (`done` or `blocked: <why>`), the report's path, then
 only what the orchestrator must act on: invented signatures, blockers, untested behaviours and

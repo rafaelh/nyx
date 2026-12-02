@@ -68,8 +68,32 @@ your job is to make them pass. Other workers are editing the same working tree a
 
 Write the full report to `spec-develop-<group>.md` in the scratchpad directory your environment
 names, or `$TMPDIR` if it names none. Include the behaviour-to-test map, the files you changed, the
-tests you added and the code they cover, the goldens you generated, each check's command and exit
-code, any deviation from the spec, and any spec fact that turned out wrong.
+tests you added and the code they cover, the goldens you generated, and each check's command and
+exit code.
+
+End the report with this section, exactly these headings in this order. Every heading needs content:
+write `None.` under one with nothing to record, so the orchestrator knows you considered it. The
+orchestrator merges this section into the spec's `# Implementation`, so write each item as a
+standalone sentence that names its behaviour by its wording, never by a spec number.
+
+```markdown
+## Deviations and limitations
+
+### Deviations from the design
+<each place the code differs from `# Design` (a signature, a file, an approach), and why>
+
+### Known limitations
+<each behaviour, or part of one, the code doesn't fully meet, and each edge case it doesn't
+handle, naming the behaviour; not what `## Out of scope` already leaves out>
+
+### External facts that differed
+<each fact from `## External facts` that turned out different, with what you found and the
+command or source that showed it>
+
+### Follow-ups
+<anything left for a person to do or decide, such as a manual step, an open question or a test
+outside your group that failed unexpectedly (with its command)>
+```
 
 Return **at most 10 lines**: a status line (`done` or `blocked: <why>`), the report's path, then
 only what the orchestrator must act on, such as deviations, blockers and wrong spec facts. Don't
