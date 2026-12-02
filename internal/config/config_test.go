@@ -478,3 +478,41 @@ func checkIntRejected(t *testing.T, c intSetting) {
 		}
 	}
 }
+
+// A file entry that is not a setting, or a setting whose value has the wrong shape, is a problem
+// with the whole file (named "config", which stops setup editing it) that names the key, and the
+// rest of the file is still read.
+func TestFileShapeProblems(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct{ name, file, want string }{
+		{"unknown", "concurency: 3\n", "concurency: unknown setting"},
+		{"unknown in a section", "rate:\n  per_hst: 2\n", "rate.per_hst: unknown setting"},
+		{"section given a value", "rate: 5\n", "rate: must be a section holding per_host, per_source, dns"},
+		{"value given a list", "crawl:\n  max_depth: [1, 2]\n", "crawl.max_depth: must be a single value"},
+		{"list given a section", "ports: {a: 1}\n", "ports: must be a value or a list of values"},
+		{"keys given a value", "keys: 5\n", "keys: must be a section"},
+		{"relay unknown", "egress:\n  foo: 1\n", "egress.foo: unknown setting"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			path := writeFile(t, c.file+"netblock_limit: 7\n")
+			s, err := load(t, nil, path)
+			var probs clierr.Problems
+			if !errors.As(err, &probs) || len(probs) != 1 {
+				t.Fatalf("err = %v, want one problem", err)
+			}
+			if p := probs[0]; p.Name != "config" || p.Value != path || !strings.HasPrefix(p.Message, c.want) {
+				t.Errorf("problem = %+v, want config, %s and %q", p, path, c.want)
+			}
+			if s.NetblockLimit != 7 {
+				t.Errorf("netblock_limit = %d: the rest of the file was not read", s.NetblockLimit)
+			}
+		})
+	}
+	// A flag still sets a setting whose file value is unreadable.
+	s, err := load(t, nil, writeFile(t, "concurrency: [1]\n"), "--concurrency", "4")
+	var probs clierr.Problems
+	if !errors.As(err, &probs) || len(probs) != 1 || s.Concurrency != 4 {
+		t.Errorf("concurrency = %d, err = %v; want 4 and one problem", s.Concurrency, err)
+	}
+}

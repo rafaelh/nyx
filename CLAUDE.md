@@ -243,6 +243,8 @@ procedure (a `run.GHSignIn`) uses the token `gh` hands over, which is redacted l
 (`Deps.Env`), never with `os.Getenv` or viper's `AutomaticEnv`. API keys come only from
 `keys.<source>`; tests set one with the harness's `h.setKey` (and any setting with `h.set`). They are
 `config.Secret` values and get redacted from all output, so never add a key flag or log a key.
+A setting is a field in `Settings` and a row in `table` (`internal/config/settings.go`), whose order
+is the flags' help order; the row registers the flag and holds the default, the checks and the text.
 
 **Output** files are written to `.nyx/tmp` and then renamed into place. A file is written only
 when it has rows, and is removed once it has none.

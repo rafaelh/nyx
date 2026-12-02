@@ -11,7 +11,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 
@@ -196,38 +195,11 @@ func (s Settings) Key(source string) (k Secret, ok bool) {
 // Defaults provides starting limits and rates. These values do not encode source fair-use terms
 // or engagement-specific limits.
 func Defaults() Settings {
-	return Settings{
-		Keys:            map[string]Secret{},
-		Ports:           DefaultPorts(),
-		RiskyPorts:      slices.Clone(defaultRisky),
-		Concurrency:     10,
-		PortConcurrency: 100,
-		Rate:            Rate{PerHost: 5, PerSource: 1, DNS: 50},
-		Crawl:           Crawl{MaxDepth: 2, MaxPages: 100},
-		Archive:         Archive{MaxURLs: 20000},
-		Storage:         Storage{MaxNames: 50},
-		CertExpiryDays:  30,
-		OutputDir:       ".",
-		NetblockLimit:   4096,
-		Permutations:    Permutations{Enabled: true, MaxPerSeed: 200, MaxNames: 200000},
-		LearnedNames:    LearnedNames{MaxNames: 50000},
-		Certspotter:     PagedSource{MaxPages: 10},
-		ShodanDNS:       PagedSource{MaxPages: 10},
-		Shodan:          Shodan{MaxHosts: 500},
-		ReverseIP:       ReverseIP{MaxDomains: 100},
-		JSParse:         JSParse{MaxScripts: 50},
-		IdentifierPivot: IdentifierPivot{MaxQueries: 50},
-		GitHub:          GitHub{MaxResults: 500},
-		DNSHistory:      DNSHistory{MaxHosts: 200},
-		OriginCheck:     OriginCheck{MaxCandidates: 5},
-		EOLWarnDays:     90,
-		NSReverse:       NSReverse{MaxDomains: 1000},
-		InNetblock:      InNetblock{Enabled: true, MaxLookups: 1000, MaxNamesPerAddress: 100},
-		Censys:          PagedSource{MaxPages: 10},
-		Chaos:           PagedSource{MaxPages: 10},
-
-		SensitivePathMaxRequests: 50000,
+	s := Settings{Keys: map[string]Secret{}}
+	for _, sp := range table {
+		sp.kind.setDefault(&s)
 	}
+	return s
 }
 
 // KeyValues supplies original and trimmed key variants for redaction, covering callers that
@@ -331,186 +303,6 @@ func DefaultConfigPath(env Env) string {
 	return filepath.Join(base, "nyx", "config.yaml")
 }
 
-// setting binds a flag to its config key.
-type setting struct{ flag, key string }
-
-var settingTable = []setting{
-	{"ports", "ports"}, {"risky-ports", "risky_ports"}, {"sensitive-paths", "sensitive_paths"},
-	{"wordlist", "wordlist"}, {"concurrency", "concurrency"}, {"port-concurrency", "port_concurrency"}, {"rate-per-host", "rate.per_host"},
-	{"rate-per-source", "rate.per_source"}, {"rate-dns", "rate.dns"}, {"crawl-depth", "crawl.max_depth"},
-	{"crawl-pages", "crawl.max_pages"}, {"output-dir", "output_dir"}, {"netblock-limit", "netblock_limit"},
-	{"permutations-max", "permutations.max_per_seed"}, {"archive-max-urls", "archive.max_urls"},
-	{"storage-max-names", "storage.max_names"}, {"cert-expiry-days", "cert_expiry_days"},
-	{"skip", "skip"}, {"certspotter-max-pages", "certspotter.max_pages"},
-	{"shodan-dns-max-pages", "shodan_dns.max_pages"}, {"censys-max-pages", "censys.max_pages"}, {"chaos-max-pages", "chaos.max_pages"},
-	{"permutations-max-names", "permutations.max_names"}, {"learned-names-max-names", "learned_names.max_names"},
-	{"sensitive-path-max-requests", "sensitive_path_max_requests"},
-	{"shodan-max-hosts", "shodan.max_hosts"}, {"reverseip-max-domains", "reverseip.max_domains"},
-	{"jsparse-max-scripts", "jsparse.max_scripts"}, {"identifier-pivot-max-queries", "identifier_pivot.max_queries"},
-	{"github-max-results", "github.max_results"},
-	{"dnshistory-max-hosts", "dnshistory.max_hosts"}, {"origincheck-max-candidates", "origincheck.max_candidates"},
-	{"eol-warn-days", "eol_warn_days"}, {"nsreverse-max-domains", "nsreverse.max_domains"},
-	{"in-netblock-max-lookups", "in_netblock.max_lookups"},
-	{"in-netblock-max-names-per-address", "in_netblock.max_names_per_address"},
-}
-
-// RegisterFlags exposes settings through flags while leaving credentials file-only.
-func RegisterFlags(fs *pflag.FlagSet) {
-	d := Defaults()
-	portsRaw, riskyRaw := FormatPorts(d.Ports), FormatPorts(d.RiskyPorts)
-	var pt, rt bool
-	fs.Var(portsFlag{&portsRaw, &pt}, "ports", "TCP ports to check, separated by commas (e.g.: 37,53,79-81,443)")
-	// Keep the long default port list out of concise flag help.
-	fs.Lookup("ports").DefValue = ""
-	fs.Var(portsFlag{&riskyRaw, &rt}, "risky-ports", "Ports whose being open is reported as a risk")
-	fs.String("sensitive-paths", "", "YAML file of sensitive paths to request (default: "+BuiltinSensitivePathsLabel()+")")
-	fs.String("wordlist", "", "Subdomain wordlist file (default: "+BuiltinWordlistLabel()+")")
-	intFlag(fs, "concurrency", d.Concurrency, "Workers per procedure (ports: --port-concurrency)")
-	intFlag(fs, "port-concurrency", d.PortConcurrency, "Workers for the port sweep, higher than --concurrency to prevent stalling on silent ports waiting for timeout")
-	floatFlag(fs, "rate-per-host", d.Rate.PerHost, "Requests per second per dialled target IP (HTTP requests and TCP connects)")
-	floatFlag(fs, "rate-per-source", d.Rate.PerSource, "Requests per second per third-party source")
-	floatFlag(fs, "rate-dns", d.Rate.DNS, "DNS queries per second in total across the configured resolvers (the public ones by default)")
-	intFlag(fs, "crawl-depth", d.Crawl.MaxDepth, "Maximum crawl depth")
-	intFlag(fs, "crawl-pages", d.Crawl.MaxPages, "Maximum pages crawled per web service (0 disables the crawl)")
-	intFlag(fs, "archive-max-urls", d.Archive.MaxURLs, "Maximum archived URLs recorded per root from Wayback and Common Crawl")
-	intFlag(fs, "storage-max-names", d.Storage.MaxNames, "Cloud-storage bucket names guessed per root and per organisation (checked on AWS, Azure and GCP)")
-	intFlag(fs, "cert-expiry-days", d.CertExpiryDays, "Report certificates that expire within this many days")
-	fs.String("output-dir", d.OutputDir, "Directory in which engagement directories are created")
-	fs.Bool("no-permutations", false, "Do not resolve permutations of discovered subdomain labels, nor learned names (default: on, including with --passive)")
-	intFlag(fs, "permutations-max", d.Permutations.MaxPerSeed, "Maximum permutations generated per discovered subdomain label")
-	intFlag(fs, "netblock-limit", d.NetblockLimit, "IPv4 address count above which the run stops unless --allow-large-netblocks is given")
-	fs.StringArray("skip", nil, "Procedure to turn off for this run (repeatable; replaces the skip setting, and none clears it; see nyx help procedures)")
-	intFlag(fs, "certspotter-max-pages", d.Certspotter.MaxPages, "Result pages followed per root from Cert Spotter")
-	intFlag(fs, "shodan-dns-max-pages", d.ShodanDNS.MaxPages, "Result pages followed per root from Shodan's DNS data (one query credit each)")
-	intFlag(fs, "censys-max-pages", d.Censys.MaxPages, "Result pages followed per root from Censys")
-	intFlag(fs, "chaos-max-pages", d.Chaos.MaxPages, "Result pages followed per root from Chaos (it answers in one page, so this is not reached)")
-	intFlag(fs, "permutations-max-names", d.Permutations.MaxNames, "Maximum permutation names generated per run; the rest are deferred to later runs")
-	intFlag(fs, "learned-names-max-names", d.LearnedNames.MaxNames, "Maximum learned names tried per run; the rest are deferred to later runs")
-	intFlag(fs, "sensitive-path-max-requests", d.SensitivePathMaxRequests, "Maximum sensitive-path requests sent per run; the rest are deferred to later runs")
-	intFlag(fs, "shodan-max-hosts", d.Shodan.MaxHosts, "Maximum addresses looked up on Shodan per run; the rest are deferred to later runs")
-	intFlag(fs, "reverseip-max-domains", d.ReverseIP.MaxDomains, "Registrable domains one address may return from reverse lookups before it is treated as shared hosting and nothing is recorded")
-	intFlag(fs, "jsparse-max-scripts", d.JSParse.MaxScripts, "Maximum script files read per origin for the URLs and hostnames they name")
-	intFlag(fs, "identifier-pivot-max-queries", d.IdentifierPivot.MaxQueries, "Maximum Shodan searches per run for web identifiers (tracking IDs and favicon hashes); the rest are deferred to later runs")
-	intFlag(fs, "github-max-results", d.GitHub.MaxResults, "Maximum GitHub code search results read per root (at most 1000); changing it searches again")
-	intFlag(fs, "dnshistory-max-hosts", d.DNSHistory.MaxHosts, "Maximum hostnames behind a CDN or WAF whose historical addresses are fetched from SecurityTrails per run; the rest are deferred to later runs")
-	intFlag(fs, "origincheck-max-candidates", d.OriginCheck.MaxCandidates, "Maximum origin candidates kept, and checked, for each hostname behind a CDN or WAF")
-	intFlag(fs, "eol-warn-days", d.EOLWarnDays, "Report software whose security support ends within this many days (0 turns the warning off)")
-	intFlag(fs, "nsreverse-max-domains", d.NSReverse.MaxDomains, "Domains one self-hosted name server or mail host may host before it is treated as shared hosting and nothing is recorded")
-	fs.Bool("no-in-netblock", false, "Do not look up candidate names, nor bring into scope those served from an in-scope netblock (default: on)")
-	intFlag(fs, "in-netblock-max-lookups", d.InNetblock.MaxLookups, "Maximum candidate names looked up per run; the rest are deferred to later runs")
-	intFlag(fs, "in-netblock-max-names-per-address", d.InNetblock.MaxNamesPerAddress, "Names one in-scope address may serve before it is treated as shared hosting and none of them enters scope")
-}
-
-// numberFlag preserves numeric text for combined validation in Load. Its Type avoids
-// int/float64 because Viper would silently convert invalid text such as "abc" to zero.
-type numberFlag struct {
-	raw  string
-	kind string // "integer" or "float", shown in help
-}
-
-func (n *numberFlag) String() string     { return n.raw }
-func (n *numberFlag) Set(s string) error { n.raw = s; return nil }
-func (n *numberFlag) Type() string       { return n.kind }
-
-func intFlag(fs *pflag.FlagSet, name string, def int, usage string) {
-	fs.Var(&numberFlag{raw: strconv.Itoa(def), kind: "integer"}, name, usage)
-}
-
-func floatFlag(fs *pflag.FlagSet, name string, def float64, usage string) {
-	fs.Var(&numberFlag{raw: strconv.FormatFloat(def, 'f', -1, 64), kind: "float"}, name, usage)
-}
-
-// rawPages is the raw form of a PagedSource.
-type rawPages struct {
-	MaxPages string `mapstructure:"max_pages"`
-}
-
-type rawSettings struct {
-	Keys            map[string]string `mapstructure:"keys"`
-	Ports           []string          `mapstructure:"ports"`
-	RiskyPorts      []string          `mapstructure:"risky_ports"`
-	SensitivePaths  string            `mapstructure:"sensitive_paths"`
-	Wordlist        string            `mapstructure:"wordlist"`
-	Concurrency     string            `mapstructure:"concurrency"`
-	PortConcurrency string            `mapstructure:"port_concurrency"`
-	Rate            struct {
-		PerHost   string `mapstructure:"per_host"`
-		PerSource string `mapstructure:"per_source"`
-		DNS       string `mapstructure:"dns"`
-	} `mapstructure:"rate"`
-	Crawl struct {
-		MaxDepth string `mapstructure:"max_depth"`
-		MaxPages string `mapstructure:"max_pages"`
-	} `mapstructure:"crawl"`
-	Archive struct {
-		MaxURLs string `mapstructure:"max_urls"`
-	} `mapstructure:"archive"`
-	Storage struct {
-		MaxNames string `mapstructure:"max_names"`
-	} `mapstructure:"storage"`
-	CertExpiryDays string `mapstructure:"cert_expiry_days"`
-	OutputDir      string `mapstructure:"output_dir"`
-	NetblockLimit  string `mapstructure:"netblock_limit"`
-	Permutations   struct {
-		Enabled    string `mapstructure:"enabled"`
-		MaxPerSeed string `mapstructure:"max_per_seed"`
-		MaxNames   string `mapstructure:"max_names"`
-	} `mapstructure:"permutations"`
-	LearnedNames struct {
-		MaxNames string `mapstructure:"max_names"`
-	} `mapstructure:"learned_names"`
-	Certspotter rawPages `mapstructure:"certspotter"`
-	Skip        []string `mapstructure:"skip"`
-	ShodanDNS   rawPages `mapstructure:"shodan_dns"`
-	Censys      rawPages `mapstructure:"censys"`
-	Chaos       rawPages `mapstructure:"chaos"`
-
-	SensitivePathMaxRequests string `mapstructure:"sensitive_path_max_requests"`
-	Shodan                   struct {
-		MaxHosts string `mapstructure:"max_hosts"`
-	} `mapstructure:"shodan"`
-	ReverseIP struct {
-		MaxDomains string `mapstructure:"max_domains"`
-	} `mapstructure:"reverseip"`
-	JSParse struct {
-		MaxScripts string `mapstructure:"max_scripts"`
-	} `mapstructure:"jsparse"`
-	IdentifierPivot struct {
-		MaxQueries string `mapstructure:"max_queries"`
-	} `mapstructure:"identifier_pivot"`
-	GitHub struct {
-		MaxResults string `mapstructure:"max_results"`
-	} `mapstructure:"github"`
-	DNSHistory struct {
-		MaxHosts string `mapstructure:"max_hosts"`
-	} `mapstructure:"dnshistory"`
-	OriginCheck struct {
-		MaxCandidates string `mapstructure:"max_candidates"`
-	} `mapstructure:"origincheck"`
-	EOLWarnDays string `mapstructure:"eol_warn_days"`
-	NSReverse   struct {
-		MaxDomains string `mapstructure:"max_domains"`
-	} `mapstructure:"nsreverse"`
-	InNetblock struct {
-		Enabled            string `mapstructure:"enabled"`
-		MaxLookups         string `mapstructure:"max_lookups"`
-		MaxNamesPerAddress string `mapstructure:"max_names_per_address"`
-	} `mapstructure:"in_netblock"`
-	// Egress holds the relay's settings. They have no defaults, so that viper's IsSet tells a
-	// setting the file holds, even an empty one, from one it doesn't.
-	Egress struct {
-		Socks5         string `mapstructure:"socks5"`
-		Socks5Username string `mapstructure:"socks5_username"`
-		Socks5Password string `mapstructure:"socks5_password"`
-	} `mapstructure:"egress"`
-	// DNS holds the dns section, which checkDNS reads from viper itself: typed any, with no
-	// defaults, so that UnmarshalExact never reports a key under it.
-	DNS any `mapstructure:"dns"`
-	// KeyTests stores setup's last key-test results. Other commands accept any contents;
-	// setup ignores unreadable entries.
-	KeyTests any `mapstructure:"key_tests"`
-}
-
 // Load merges defaults, YAML and explicitly set flags in that order. The default config path is
 // optional; explicit paths must exist. All problems are collected by setting key, including
 // unreadable files and unknown keys. Returned settings retain valid values for error redaction,
@@ -531,70 +323,30 @@ func Check(data []byte, path string, env Env) (Settings, error) {
 // check shares Load/Check validation, adding to existing file problems. haveFile identifies
 // actual file data; nil fs means no flags.
 func check(data []byte, haveFile bool, path string, fs *pflag.FlagSet, env Env, probs clierr.Problems) (Settings, error) {
-	d := Defaults()
 	v := viper.New()
-	setDefaults(v, d)
 	if haveFile {
 		v.SetConfigType("yaml")
 		if err := v.ReadConfig(bytes.NewReader(data)); err != nil {
 			probs.Add("config", path, FileReadMessage(path, err), "")
 		}
 	}
+	shapeBad := checkFile(v.AllSettings(), path, &probs)
 	bindFlags(v, fs, &probs)
 
-	var raw rawSettings
-	if err := v.UnmarshalExact(&raw); err != nil {
-		probs.Add("config", path, fmt.Sprintf("config: %v", err), "")
-		// Remove unknown keys and continue validating known settings.
-		raw = rawSettings{}
-		if err := v.Unmarshal(&raw); err != nil {
-			return d, probs
+	s := Defaults()
+	var keys map[string]string
+	if !shapeBad["keys"] && v.IsSet("keys") && v.UnmarshalKey("keys", &keys) == nil {
+		for name, val := range keys {
+			s.Keys[strings.ToLower(name)] = Secret(val)
 		}
 	}
-
-	s := d
-	s.Keys = map[string]Secret{}
-	for name, val := range raw.Keys {
-		s.Keys[strings.ToLower(name)] = Secret(val)
+	c := settingChecker{probs: &probs, v: v, fs: fs, home: env.home(), shapeBad: shapeBad}
+	for _, sp := range table {
+		sp.kind.parse(c, sp, &s)
 	}
-
-	c := settingChecker{probs: &probs}
-	c.ports("ports", raw.Ports, &s.Ports)
-	c.ports("risky_ports", raw.RiskyPorts, &s.RiskyPorts)
-	c.numbers(raw, &s)
-	c.choices(raw, &s, fs)
-	c.files(raw, &s, env.home())
 	s.Relay = readRelaySettings(v).check(&probs)
 	s.DNS = checkDNS(v, &probs)
 	return s, probs.Err()
-}
-
-// setDefaults seeds Viper from typed defaults.
-func setDefaults(v *viper.Viper, d Settings) {
-	defaults := map[string]any{
-		"ports": FormatPorts(d.Ports), "risky_ports": FormatPorts(d.RiskyPorts),
-		"sensitive_paths": "", "wordlist": "", "concurrency": d.Concurrency,
-		"port_concurrency": d.PortConcurrency,
-		"rate.per_host":    d.Rate.PerHost, "rate.per_source": d.Rate.PerSource, "rate.dns": d.Rate.DNS,
-		"crawl.max_depth": d.Crawl.MaxDepth, "crawl.max_pages": d.Crawl.MaxPages, "archive.max_urls": d.Archive.MaxURLs,
-		"output_dir": d.OutputDir, "netblock_limit": d.NetblockLimit,
-		"storage.max_names": d.Storage.MaxNames, "cert_expiry_days": d.CertExpiryDays,
-		"permutations.enabled": d.Permutations.Enabled, "permutations.max_per_seed": d.Permutations.MaxPerSeed, "permutations.max_names": d.Permutations.MaxNames,
-		"learned_names.max_names": d.LearnedNames.MaxNames,
-		"certspotter.max_pages":   d.Certspotter.MaxPages, "skip": []string{},
-		"shodan_dns.max_pages": d.ShodanDNS.MaxPages, "censys.max_pages": d.Censys.MaxPages, "chaos.max_pages": d.Chaos.MaxPages,
-		"sensitive_path_max_requests": d.SensitivePathMaxRequests, "shodan.max_hosts": d.Shodan.MaxHosts,
-		"reverseip.max_domains": d.ReverseIP.MaxDomains, "jsparse.max_scripts": d.JSParse.MaxScripts,
-		"identifier_pivot.max_queries": d.IdentifierPivot.MaxQueries,
-		"github.max_results":           d.GitHub.MaxResults,
-		"dnshistory.max_hosts":         d.DNSHistory.MaxHosts, "origincheck.max_candidates": d.OriginCheck.MaxCandidates,
-		"eol_warn_days": d.EOLWarnDays, "nsreverse.max_domains": d.NSReverse.MaxDomains,
-		"in_netblock.enabled": d.InNetblock.Enabled, "in_netblock.max_lookups": d.InNetblock.MaxLookups,
-		"in_netblock.max_names_per_address": d.InNetblock.MaxNamesPerAddress,
-	}
-	for k, val := range defaults {
-		v.SetDefault(k, val)
-	}
 }
 
 // readConfigFile resolves the default or explicit path and reads its bytes. A missing default
@@ -626,147 +378,6 @@ func readConfigAt(path string, explicit bool, probs *clierr.Problems) (data []by
 // FileReadMessage shares config read/parse error wording between Load and Check.
 func FileReadMessage(path string, err error) string {
 	return fmt.Sprintf("config file %s: %v", path, ErrorText(err))
-}
-
-// bindFlags applies only explicitly set flags over file settings; nil skips binding.
-func bindFlags(v *viper.Viper, fs *pflag.FlagSet, probs *clierr.Problems) {
-	if fs == nil {
-		return
-	}
-	for _, s := range settingTable {
-		if f := fs.Lookup(s.flag); f != nil {
-			if err := v.BindPFlag(s.key, f); err != nil {
-				probs.Add(s.flag, "", err.Error(), "")
-			}
-		}
-	}
-}
-
-// settingChecker parses typed settings and collects errors by key.
-type settingChecker struct{ probs *clierr.Problems }
-
-func (c settingChecker) bad(key, val, why string) {
-	c.probs.Add(key, val, fmt.Sprintf("%s: invalid value %q: %s", key, val, why), "")
-}
-
-func (c settingChecker) ports(key string, items []string, dst *[]int) {
-	ps, err := parsePortItems(items)
-	if err != nil {
-		c.bad(key, strings.Join(items, ","), err.Error())
-		return
-	}
-	*dst = ps
-}
-
-func (c settingChecker) posInt(key, val string, min int, dst *int) {
-	n, err := strconv.Atoi(strings.TrimSpace(val))
-	switch {
-	case err != nil:
-		c.bad(key, val, "not an integer")
-	case n < min:
-		c.bad(key, val, fmt.Sprintf("must be at least %d", min))
-	default:
-		*dst = n
-	}
-}
-
-func (c settingChecker) posFloat(key, val string, dst *float64) {
-	f, err := strconv.ParseFloat(strings.TrimSpace(val), 64)
-	switch {
-	case err != nil:
-		c.bad(key, val, "not a number")
-	case f <= 0:
-		c.bad(key, val, "must be greater than 0")
-	default:
-		*dst = f
-	}
-}
-
-// numbers parses the numeric settings.
-func (c settingChecker) numbers(raw rawSettings, s *Settings) {
-	c.posInt("concurrency", raw.Concurrency, 1, &s.Concurrency)
-	c.posInt("port_concurrency", raw.PortConcurrency, 1, &s.PortConcurrency)
-	c.posFloat("rate.per_host", raw.Rate.PerHost, &s.Rate.PerHost)
-	c.posFloat("rate.per_source", raw.Rate.PerSource, &s.Rate.PerSource)
-	c.posFloat("rate.dns", raw.Rate.DNS, &s.Rate.DNS)
-	c.posInt("crawl.max_depth", raw.Crawl.MaxDepth, 0, &s.Crawl.MaxDepth)
-	c.posInt("crawl.max_pages", raw.Crawl.MaxPages, 0, &s.Crawl.MaxPages)
-	c.posInt("archive.max_urls", raw.Archive.MaxURLs, 1, &s.Archive.MaxURLs)
-	c.posInt("netblock_limit", raw.NetblockLimit, 1, &s.NetblockLimit)
-	c.posInt("storage.max_names", raw.Storage.MaxNames, 1, &s.Storage.MaxNames)
-	c.posInt("cert_expiry_days", raw.CertExpiryDays, 0, &s.CertExpiryDays)
-	c.posInt("permutations.max_per_seed", raw.Permutations.MaxPerSeed, 1, &s.Permutations.MaxPerSeed)
-	c.posInt("permutations.max_names", raw.Permutations.MaxNames, 1, &s.Permutations.MaxNames)
-	c.posInt("learned_names.max_names", raw.LearnedNames.MaxNames, 1, &s.LearnedNames.MaxNames)
-	c.posInt("sensitive_path_max_requests", raw.SensitivePathMaxRequests, 1, &s.SensitivePathMaxRequests)
-	c.posInt("certspotter.max_pages", raw.Certspotter.MaxPages, 1, &s.Certspotter.MaxPages)
-	c.posInt("shodan_dns.max_pages", raw.ShodanDNS.MaxPages, 1, &s.ShodanDNS.MaxPages)
-	c.posInt("censys.max_pages", raw.Censys.MaxPages, 1, &s.Censys.MaxPages)
-	c.posInt("chaos.max_pages", raw.Chaos.MaxPages, 1, &s.Chaos.MaxPages)
-	c.posInt("shodan.max_hosts", raw.Shodan.MaxHosts, 1, &s.Shodan.MaxHosts)
-	c.posInt("reverseip.max_domains", raw.ReverseIP.MaxDomains, 1, &s.ReverseIP.MaxDomains)
-	c.posInt("jsparse.max_scripts", raw.JSParse.MaxScripts, 1, &s.JSParse.MaxScripts)
-	c.posInt("identifier_pivot.max_queries", raw.IdentifierPivot.MaxQueries, 1, &s.IdentifierPivot.MaxQueries)
-	c.posInt("github.max_results", raw.GitHub.MaxResults, 1, &s.GitHub.MaxResults)
-	c.posInt("dnshistory.max_hosts", raw.DNSHistory.MaxHosts, 1, &s.DNSHistory.MaxHosts)
-	c.posInt("origincheck.max_candidates", raw.OriginCheck.MaxCandidates, 1, &s.OriginCheck.MaxCandidates)
-	c.posInt("eol_warn_days", raw.EOLWarnDays, 0, &s.EOLWarnDays)
-	c.posInt("nsreverse.max_domains", raw.NSReverse.MaxDomains, 1, &s.NSReverse.MaxDomains)
-	c.posInt("in_netblock.max_lookups", raw.InNetblock.MaxLookups, 1, &s.InNetblock.MaxLookups)
-	c.posInt("in_netblock.max_names_per_address", raw.InNetblock.MaxNamesPerAddress, 1, &s.InNetblock.MaxNamesPerAddress)
-	if s.GitHub.MaxResults > maxGitHubResults {
-		c.bad("github.max_results", raw.GitHub.MaxResults, fmt.Sprintf("must be at most %d", maxGitHubResults))
-	}
-}
-
-// choices validates skip, permutation and in-netblock choices, applying explicit
-// --no-permutations and --no-in-netblock.
-func (c settingChecker) choices(raw rawSettings, s *Settings, fs *pflag.FlagSet) {
-	if skip, err := parseSkip(raw.Skip); err != nil {
-		c.bad("skip", strings.Join(raw.Skip, ","), err.Error())
-	} else {
-		s.Skip = skip
-	}
-	c.toggle("permutations.enabled", raw.Permutations.Enabled, "no-permutations", fs, &s.Permutations.Enabled)
-	c.toggle("in_netblock.enabled", raw.InNetblock.Enabled, "no-in-netblock", fs, &s.InNetblock.Enabled)
-}
-
-// toggle parses an on/off setting into dst, which an explicit --no-<name> flag turns off.
-func (c settingChecker) toggle(key, raw, noFlag string, fs *pflag.FlagSet, dst *bool) {
-	if enabled, err := strconv.ParseBool(strings.TrimSpace(raw)); err != nil {
-		c.bad(key, raw, "not true or false")
-	} else {
-		*dst = enabled
-	}
-	if fs != nil {
-		if f := fs.Lookup(noFlag); f != nil && f.Changed && f.Value.String() == "true" {
-			*dst = false
-		}
-	}
-}
-
-// files expands path tildes and loads custom word/sensitive-path lists, falling back to
-// embedded lists when unset.
-func (c settingChecker) files(raw rawSettings, s *Settings, home string) {
-	s.OutputDir = expandHome(raw.OutputDir, home)
-	if s.OutputDir == "" {
-		c.bad("output_dir", "", "must not be empty")
-	}
-	s.Wordlist, s.SensitivePaths = expandHome(raw.Wordlist, home), expandHome(raw.SensitivePaths, home)
-	if s.Wordlist == "" {
-		s.WordlistWords = slices.Clone(builtinWordlist())
-	} else if b, err := os.ReadFile(s.Wordlist); err != nil {
-		c.bad("wordlist", s.Wordlist, "cannot read file: "+ErrorText(err))
-	} else if s.WordlistWords, err = input.ParseList(bytes.NewReader(b)); err != nil {
-		c.bad("wordlist", s.Wordlist, "cannot read file: "+ErrorText(err))
-	}
-	if s.SensitivePaths == "" {
-		s.SensitivePathEntries = slices.Clone(builtinSensitivePaths())
-	} else if b, err := os.ReadFile(s.SensitivePaths); err != nil {
-		c.bad("sensitive_paths", s.SensitivePaths, "cannot read file: "+ErrorText(err))
-	} else if s.SensitivePathEntries, err = parseSensitivePaths(b); err != nil {
-		c.bad("sensitive_paths", s.SensitivePaths, err.Error())
-	}
 }
 
 // parseSkip trims, lowercases and deduplicates procedure names. A lone "none" clears the list;
@@ -808,37 +419,24 @@ func expandHome(p, home string) string {
 // paths without a known home unchanged.
 func ExpandHome(p string, env Env) string { return expandHome(p, env.home()) }
 
-// DefaultText formats a default as YAML would store it, using built-in labels for lists and ""
-// for unknown keys.
+// DefaultText formats a setting's default as YAML would store it, using the built-in label for a
+// list file, and "" for an unknown key.
 func DefaultText(key string) string {
-	switch key {
-	case "wordlist":
-		return BuiltinWordlistLabel()
-	case "sensitive_paths":
-		return BuiltinSensitivePathsLabel()
+	sp, ok := lookup(key)
+	if p, isPath := sp.kind.(pathKind); isPath && p.builtin != "" {
+		return p.builtin
 	}
-	return SettingText(Defaults(), key)
+	if !ok {
+		return ""
+	}
+	return sp.kind.text(Defaults())
 }
 
-// SettingText formats a setting for storage: paths unchanged and numbers in their shortest
-// form. Unknown keys return "".
+// SettingText formats a setting as the config file stores it: paths unchanged, numbers in their
+// shortest form and ports as FormatPorts writes them. An unknown key returns "".
 func SettingText(s Settings, key string) string {
-	f := func(x float64) string { return strconv.FormatFloat(x, 'f', -1, 64) }
-	switch key {
-	case "output_dir":
-		return s.OutputDir
-	case "wordlist":
-		return s.Wordlist
-	case "sensitive_paths":
-		return s.SensitivePaths
-	case "concurrency":
-		return strconv.Itoa(s.Concurrency)
-	case "rate.per_host":
-		return f(s.Rate.PerHost)
-	case "rate.per_source":
-		return f(s.Rate.PerSource)
-	case "rate.dns":
-		return f(s.Rate.DNS)
+	if sp, ok := lookup(key); ok {
+		return sp.kind.text(s)
 	}
 	return ""
 }

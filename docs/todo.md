@@ -49,10 +49,6 @@ Confirm each with `/code-review` before fixing.
 - **Scope build.** Separate the egress Policy from the scope build, and derive `scopeKinds` from a
   table.
 
-- **Config settings table.** One table driving every setting in `config`: the biggest maintenance
-  win, since each integer setting is listed in five places. It's a redesign of `Load`, and because
-  flag help order is fixed the table must cover every flag, not just the integers.
-
 - **Egress HTTP.** Give each request kind its own case in `targetHTTP.do`, place API keys once per
   source instead of at every call site, and export `ErrHTTPTimeout`.
 
