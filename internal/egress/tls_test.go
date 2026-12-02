@@ -20,7 +20,7 @@ import (
 	"time"
 
 	"github.com/rafaelh/nyx/internal/egress"
-	"github.com/rafaelh/nyx/internal/scope"
+	"github.com/rafaelh/nyx/internal/testkit/fixture"
 )
 
 var tlsNow = time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
@@ -43,7 +43,7 @@ func getTLS(t *testing.T, host string, port int) egress.HTTPResult {
 	rs := map[string][]netip.Addr{host: {addr("127.0.0.1")}}
 	eg := egress.New(egress.Options{RatePerHost: 1000, HTTPTimeout: 2 * time.Second, Now: func() time.Time { return tlsNow }, PublicRanges: testPublic})
 	eg.SetPolicy(&egress.Policy{
-		Scope: scope.New(scope.Config{Roots: []string{"example.com"}, Resolutions: rs}),
+		Scope: fixture.Scope(t, "example.com").Resolutions(rs).Build(),
 		Ack:   true, Ports: []int{port},
 	})
 	r, err := eg.Clients(true, nil).HTTP.Get(context.Background(), egress.Root(host, "https", port))

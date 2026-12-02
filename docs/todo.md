@@ -83,11 +83,6 @@ Confirm each with `/code-review` before fixing.
 
 - **Provider "fronts a site" rule.** Give the provider data its own rule.
 
-- **Shared helpers.** Shared hash and atomic-write helpers (five copies of the atomic write now,
-  `threatdata` included), and one polled-flock helper for `threatdata` and `engagement`; shared
-  test fixtures, including a scope builder in `testkit` and the copied test helper that strips
-  escapes.
-
 - **Numeric port order.** Sort `OpenPorts` with `AddrPort.Compare`. Changes the order users see
   from text to numeric.
 
@@ -110,14 +105,13 @@ Confirm each with `/code-review` before fixing.
 - One Listed rule shared by the output files and changes.csv.
 - Moving storage attribution out of findings.
 - Normalising addresses in one layer.
-- One atomic file-writer helper for five call sites.
-Rendering the summary from one list of blocks.
+
 
 - Procedures: move each procedure's description and key requirement from the cli map onto the procedures themselves; trim run.View's one-caller methods.
 - Sources: use one quota error instead of two; one table of where each source's key goes; a per-source description for the threat-data lists.
 - Scope and gh token: store scope settings generically; replace the gh token-origin plumbing.
 Config: describe each integer setting in one table instead of seven places.
-- Shared helpers: one atomic-write helper instead of five copies; shared plain-text wrapping for nyx cve and nyx ip; one section list for both CVE renderers.
+- Shared helpers: shared plain-text wrapping for nyx cve and nyx ip; one section list for both CVE renderers.
 - Startup and per-pass cost: caching the completed jobs per procedure, loading the built-in lists lazily for commands that don't use them, and memoising where each hostname is placed.
 
 ## Architecture

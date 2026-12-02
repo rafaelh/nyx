@@ -11,6 +11,7 @@ import (
 	"github.com/rafaelh/nyx/internal/term/layout"
 	"github.com/rafaelh/nyx/internal/term/palette"
 	"github.com/rafaelh/nyx/internal/testkit"
+	"github.com/rafaelh/nyx/internal/testkit/fixture"
 )
 
 // logPrefix builds the stream's timestamp, level and separators.
@@ -51,7 +52,7 @@ func TestLineWrapsOnATerminal(t *testing.T) {
 			if cells(l) > width {
 				t.Errorf("%+v: line %d is %d cells, width %d: %q", c.s.Depth, i, cells(l), width, l)
 			}
-			p := stripEscapes(l)
+			p := fixture.StripSGR(l)
 			if i == 0 {
 				p = string([]rune(p)[c.indent:])
 			} else {
@@ -163,7 +164,7 @@ func TestConsoleFoundLineWraps(t *testing.T) {
 			t.Errorf("%+v: the badge is not whole on the first line: %q", c.s.Depth, lines[0])
 		}
 		for i, l := range lines[1:] {
-			if p := stripEscapes(l); p[:c.indent] != strings.Repeat(" ", c.indent) || p[c.indent] == ' ' {
+			if p := fixture.StripSGR(l); p[:c.indent] != strings.Repeat(" ", c.indent) || p[c.indent] == ' ' {
 				t.Errorf("%+v: continuation %d not at column %d: %q", c.s.Depth, i+1, c.indent, p)
 			}
 			if cells(l) > 80 {
@@ -277,7 +278,7 @@ func TestConsoleTextAtWrapPoints(t *testing.T) {
 			c := newCons(termStream(d, 60), report.Info)
 			c.Emit(ev("warning", map[string]any{"message": msg}))
 			testkit.OnlyPaletteEscapes(t, d, c.log.String())
-			if strings.Contains(stripEscapes(c.log.String()), "title") && strings.Contains(c.log.String(), "]0;") {
+			if strings.Contains(fixture.StripSGR(c.log.String()), "title") && strings.Contains(c.log.String(), "]0;") {
 				t.Fatalf("pad %d: a title sequence survived: %q", pad, c.log.String())
 			}
 		}
@@ -320,7 +321,7 @@ func TestConsoleRedactsAfterSanitising(t *testing.T) {
 				c := report.NewConsole(report.ConsoleOptions{Log: &sb, LogStream: s, Min: report.Debug, Clock: clk, Location: time.UTC, Redactor: red})
 				c.Emit(ev(typ, f))
 				out := sb.String()
-				joined := strings.ReplaceAll(stripEscapes(out), "\n", "")
+				joined := strings.ReplaceAll(fixture.StripSGR(out), "\n", "")
 				for _, piece := range append(windows, key) {
 					if strings.Contains(out, piece) || strings.Contains(joined, piece) {
 						t.Errorf("%s %+v: %q reached the log in %q", typ, s, piece, out)

@@ -7,6 +7,7 @@ import (
 
 	"github.com/rafaelh/nyx/internal/recon/run"
 	"github.com/rafaelh/nyx/internal/term/palette"
+	"github.com/rafaelh/nyx/internal/testkit/fixture"
 )
 
 // proceduresHelp is the output of nyx help procedures.
@@ -65,7 +66,7 @@ func TestHelp_Colour(t *testing.T) {
 		t.Errorf("root help lacks the coloured example %q", want)
 	}
 	// Removing styles preserves help content apart from width-dependent paragraph reflow.
-	words := func(s string) []string { return strings.Fields(sgr.ReplaceAllString(s, "")) }
+	words := func(s string) []string { return strings.Fields(fixture.StripSGR(s)) }
 	if !slices.Equal(words(coloured), strings.Fields(plain)) {
 		t.Error("coloured help differs from the plain help in more than colour and layout")
 	}
@@ -202,7 +203,7 @@ func TestHelp_ProceduresTopic(t *testing.T) {
 		t.Errorf("target contact is not coloured:\n%s", coloured)
 	}
 	for _, s := range procedures {
-		if !strings.Contains(sgr.ReplaceAllString(coloured, ""), s.Name()) {
+		if !strings.Contains(fixture.StripSGR(coloured), s.Name()) {
 			t.Errorf("%s is missing from the coloured topic", s.Name())
 		}
 	}

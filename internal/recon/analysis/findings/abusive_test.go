@@ -11,13 +11,12 @@ import (
 	"time"
 
 	"github.com/rafaelh/nyx/internal/config"
-	"github.com/rafaelh/nyx/internal/input"
 	"github.com/rafaelh/nyx/internal/knowledge/provider"
 	"github.com/rafaelh/nyx/internal/recon/analysis/findings"
 	"github.com/rafaelh/nyx/internal/recon/inventory"
 	"github.com/rafaelh/nyx/internal/recon/kinds"
 	"github.com/rafaelh/nyx/internal/recon/store"
-	"github.com/rafaelh/nyx/internal/scope"
+	fx "github.com/rafaelh/nyx/internal/testkit/fixture"
 	"github.com/rafaelh/nyx/internal/threatdata/abusive"
 	"github.com/rafaelh/nyx/internal/threatdata/spamhaus"
 	tdt "github.com/rafaelh/nyx/internal/threatdata/threatdatatest"
@@ -69,14 +68,7 @@ func (w *abusiveWorld) netblockOwner(unit string, asn int) {
 func (w *abusiveWorld) input(t *testing.T) findings.Input {
 	t.Helper()
 	inv := inventory.New(inventory.Data{Hosts: w.hosts, Resolutions: w.res, Wildcards: w.wildcards, Owners: w.owners}, provider.Default())
-	xs, err := input.ParseExclusions(w.excl)
-	if err != nil {
-		t.Fatal(err)
-	}
-	sc := scope.New(scope.Config{
-		Roots: []string{"example.com"}, Netblocks: []netip.Prefix{netip.MustParsePrefix("198.51.100.0/24")},
-		Exclusions: xs, Resolutions: inv.Addrs(), WildcardOnly: inv.WildcardOnly(),
-	})
+	sc := fx.Scope(t, "example.com").Netblocks("198.51.100.0/24").Exclude(w.excl...).Inventory(inv).Build()
 	recs := w.recs
 	return findings.Input{Scope: sc, Inv: inv, Today: "2026-11-01", Roots: []string{"example.com"},
 		Records:     func(k kinds.Named) []store.Record { return recs[k.Name()] },

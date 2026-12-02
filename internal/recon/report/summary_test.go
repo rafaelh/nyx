@@ -10,6 +10,7 @@ import (
 	"github.com/rafaelh/nyx/internal/recon/report"
 	"github.com/rafaelh/nyx/internal/term/layout"
 	"github.com/rafaelh/nyx/internal/term/palette"
+	"github.com/rafaelh/nyx/internal/testkit/fixture"
 )
 
 // writeSummary renders a non-terminal stream while varying the reported colour depth.
@@ -218,7 +219,7 @@ func TestWriteSummary_Coloured(t *testing.T) {
 			t.Errorf("depth %d: something besides headings and badges is styled: %q", d, rest)
 		}
 		// A badge pads its text, so compare the words.
-		if got, want := strings.Fields(stripEscapes(out)), strings.Fields(writeSummary(palette.None, env)); !slices.Equal(got, want) {
+		if got, want := strings.Fields(fixture.StripSGR(out)), strings.Fields(writeSummary(palette.None, env)); !slices.Equal(got, want) {
 			t.Errorf("depth %d: the coloured text differs from the plain\n got %q\nwant %q", d, got, want)
 		}
 	}
@@ -348,7 +349,7 @@ func TestWriteSummary_Sanitises(t *testing.T) {
 		Changes:    &report.Changes{Findings: []report.FindingRow{row}},
 	}}
 	for _, d := range []palette.Depth{palette.None, palette.TrueColor} {
-		rest := stripEscapes(writeSummary(d, env))
+		rest := fixture.StripSGR(writeSummary(d, env))
 		for _, bad := range []string{"\x1b", "\x07", "\u202e", "\r", "[2J", "]0;pwn"} {
 			if strings.Contains(rest, bad) {
 				t.Errorf("depth %d: %q reached the output:\n%q", d, bad, rest)

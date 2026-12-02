@@ -1,21 +1,17 @@
 package layout_test
 
 import (
-	"regexp"
 	"strings"
 	"testing"
 
 	"github.com/rafaelh/nyx/internal/term/layout"
 	"github.com/rafaelh/nyx/internal/term/palette"
+	"github.com/rafaelh/nyx/internal/testkit/fixture"
 )
 
 func stream(d palette.Depth, width int) layout.Stream {
 	return layout.Stream{Terminal: true, Depth: d, Width: func() int { return width }}
 }
-
-var sgr = regexp.MustCompile("\x1b\\[[0-9;]*m")
-
-func noEsc(s string) string { return sgr.ReplaceAllString(s, "") }
 
 func cells(texts ...string) []layout.Cell {
 	out := make([]layout.Cell, len(texts))
@@ -156,7 +152,7 @@ func TestTable_ShrinkOrder(t *testing.T) {
 	detail := "11111 22222 33333 44444 55555 666"  // 33 cells
 	id := strings.Repeat("i", 30)
 	tb := threeColumns(id, target, detail)
-	render := func(width int) []string { return lines(noEsc(tb.Render(stream(palette.None, width)))) }
+	render := func(width int) []string { return lines(fixture.StripSGR(tb.Render(stream(palette.None, width)))) }
 	gap := func(n int) string { return strings.Repeat(" ", n) }
 
 	// 30 + 34 + 33 and two gaps is 101: it fits untouched.
@@ -196,7 +192,7 @@ func TestTable_AtTheFloors(t *testing.T) {
 	target := "aaaa bbbb cccc dddd eeee ffff gggg"
 	detail := "11111 22222 33333 44444 55555 666"
 	tb := threeColumns(strings.Repeat("i", 60), target, detail)
-	got := lines(noEsc(tb.Render(stream(palette.None, 60))))
+	got := lines(fixture.StripSGR(tb.Render(stream(palette.None, 60))))
 	at := strings.Index(got[0], "DETAIL")
 	if at != 60+2+10+2 {
 		t.Fatalf("DETAIL at %d: %q", at, got)
@@ -234,7 +230,7 @@ func TestTable_FloorOfProtectedWord(t *testing.T) {
 			cells("medium", url, "another long detail with plenty of words to wrap onto lines"),
 		},
 	}
-	out := lines(noEsc(tb.Render(stream(palette.None, 80))))
+	out := lines(fixture.StripSGR(tb.Render(stream(palette.None, 80))))
 	at := strings.Index(out[0], "DETAIL")
 	if at != 26+2+40+2 {
 		t.Fatalf("TARGET is not 40 wide, DETAIL at %d:\n%s", at, strings.Join(out, "\n"))
@@ -259,7 +255,7 @@ func TestTable_FloorWiderThanTable(t *testing.T) {
 	t.Parallel()
 	url := "https://www.example.com/" + strings.Repeat("p", 70)
 	tb := threeColumns("id", url, "x y z")
-	out := lines(noEsc(tb.Render(stream(palette.None, 80))))
+	out := lines(fixture.StripSGR(tb.Render(stream(palette.None, 80))))
 	if len(out) != 2 || !strings.Contains(out[1], url+"  x y z") || strings.Index(out[0], "DETAIL") != strings.Index(out[1], "x y z") {
 		t.Errorf("got %q", out)
 	}
@@ -310,7 +306,7 @@ func TestTable_KeepBadgeColumn(t *testing.T) {
 	if !strings.Contains(out, d.Value(palette.Severity, "high")) || !strings.Contains(out, d.Value(palette.Severity, "critical")) {
 		t.Errorf("badges missing: %q", out)
 	}
-	for i, l := range lines(noEsc(out)) {
+	for i, l := range lines(fixture.StripSGR(out)) {
 		if layout.Measure(l) > 60 {
 			t.Errorf("line %d is %d wide: %q", i, layout.Measure(l), l)
 		}
@@ -329,7 +325,7 @@ func TestTable_HeaderWraps(t *testing.T) {
 	}
 	// The ID column is 61 wide, so this column shrinks to its floor of 10.
 	tb.Rows[0][0] = layout.Plain(strings.Repeat("i", 61))
-	out := lines(noEsc(tb.Render(stream(palette.None, 60))))
+	out := lines(fixture.StripSGR(tb.Render(stream(palette.None, 60))))
 	if len(out) != 4 || !strings.HasSuffix(out[0], "A VERY") || strings.TrimSpace(out[1]) != "LONG" || strings.TrimSpace(out[2]) != "HEADER" {
 		t.Errorf("header did not wrap: %q", out)
 	}
@@ -371,7 +367,7 @@ func TestHeading_Wraps(t *testing.T) {
 		t.Fatalf("lines = %q", got)
 	}
 	for _, l := range got[:2] {
-		if !strings.HasPrefix(l, "\x1b[1;38;5;111m") || !strings.HasSuffix(l, "\x1b[0m") || strings.HasPrefix(noEsc(l), " ") {
+		if !strings.HasPrefix(l, "\x1b[1;38;5;111m") || !strings.HasSuffix(l, "\x1b[0m") || strings.HasPrefix(fixture.StripSGR(l), " ") {
 			t.Errorf("heading line %q is not in the heading style at column 0", l)
 		}
 		if layout.Measure(l) > 60 {

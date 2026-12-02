@@ -6,8 +6,8 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/rafaelh/nyx/internal/atomicfile"
 	"github.com/rafaelh/nyx/internal/config"
-	"github.com/rafaelh/nyx/internal/fault"
 )
 
 // maxLinkHops bounds symlink resolution at the Linux kernel's 40-hop limit.
@@ -54,41 +54,9 @@ func Save(path string, data []byte, opts SaveOptions) (err error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
-	tmp, err := os.CreateTemp(dir, "."+filepath.Base(target)+".*.tmp") // 0600, O_EXCL
-	if err != nil {
-		return err
-	}
-	done := false
-	defer func() {
-		if !done {
-			_ = tmp.Close()
-			_ = os.Remove(tmp.Name())
-		}
-	}()
-	fault.Point("in-config-save")
-	if _, err := tmp.Write(data); err != nil {
-		return err
-	}
-	if !opts.NoFsync {
-		if err := tmp.Sync(); err != nil {
-			return err
-		}
-	}
-	if err := tmp.Close(); err != nil {
-		return err
-	}
-	rename := os.Rename
-	if opts.Rename != nil {
-		rename = opts.Rename
-	}
-	if err := rename(tmp.Name(), target); err != nil {
-		return err
-	}
-	done = true
-	if !opts.NoFsync {
-		syncDir(dir)
-	}
-	return nil
+	return atomicfile.Write(target, data, atomicfile.Options{
+		NoFsync: opts.NoFsync, Rename: opts.Rename, FaultBeforeWrite: "in-config-save",
+	})
 }
 
 // resolveLinks follows symlinks relative to each link's directory. A dangling link resolves to
@@ -114,14 +82,5 @@ func resolveLinks(path string) (string, error) {
 			dest = filepath.Join(filepath.Dir(path), dest)
 		}
 		path = dest
-	}
-}
-
-// syncDir best-effort syncs rename metadata after replacement so directory changes survive
-// power loss.
-func syncDir(dir string) {
-	if d, err := os.Open(dir); err == nil {
-		_ = d.Sync()
-		_ = d.Close()
 	}
 }

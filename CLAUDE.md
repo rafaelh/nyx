@@ -37,7 +37,7 @@ make release VERSION=vX.Y.Z     # tag, dist, verify the version stamp, push the 
 - **Only `internal/egress` does network I/O.** `internal/egress/boundary_test.go` checks the
   non-test files of every package, for all four targets, and fails if any of them imports `net`,
   `net/http`, `crypto/tls`, `syscall` or `github.com/miekg/dns`. Uses of `golang.org/x/sys/unix`
-  are limited to an allowlist: signals in `internal/cli`, flock in `internal/recon/engagement` and `internal/threatdata`. No
+  are limited to an allowlist: signals in `internal/cli` and flock in `internal/flock` (the lock that `internal/recon/engagement` and `internal/threatdata` take). No
   first-party package may import `os/exec`, except `internal/ghauth`, which runs the `gh` CLI once per
   recon run (twice for a gh too old for `--no-refresh`), and when `nyx setup` checks or tests gh's
   sign-in on a blank `github` row, only to read the token it already holds for github.com (it too may import no `net*`,
@@ -71,7 +71,9 @@ make release VERSION=vX.Y.Z     # tag, dist, verify the version stamp, push the 
 Package layout under `internal/`, grouped by who uses a package (Go package names are the last
 path element, so code says `run.Runner`, not `recon/run.Runner`):
 
-- `cli`, `clierr`, `config`, `input`, `scope`, `egress`, `ipsource`, `fault`, `testkit`, `ghauth`: the
+- `cli`, `clierr`, `config`, `input`, `scope`, `egress`, `ipsource`, `fault`, `testkit`, `ghauth`,
+  `atomicfile` (every file replaced through a temporary file and a rename), `flock` (the engagement
+  and threat-data locks) and `digest` (the short hashes in job keys): the
   composition root and packages every group uses. `ghauth` is the one package that runs another
   program (`gh auth token`); `cli` calls it, through `Deps.GHToken`, before a recon run's engagement opens and from
   setup's `Backend.GHSignIn`. `ipsource` is shared by recon procedures and
@@ -242,7 +244,8 @@ when it has rows, and is removed once it has none.
 ## Testing
 
 - Most behaviour tests live in `internal/cli/*_test.go`. They drive `cli.Execute` in-process
-  through the `harness` in `harness_test.go`, with fake procedures from `internal/testkit` or real
+  through the `harness` in `harness_test.go`, with fake procedures from `internal/testkit` (`internal/testkit/fixture` holds the
+  leaf fixtures any test may import: the scope builder and `StripSGR`) or real
   procedures pointed at loopback fakes. `egress.Options.SourceBaseURLs`, `ResolverAddrs` and
   `DialMap` redirect traffic without changing policy logic. The harness has UDP/HTTP/TCP
   "canaries" that detect any unexpected request. The clock is fixed at 2026-11-01 UTC.

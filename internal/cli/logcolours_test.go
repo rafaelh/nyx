@@ -18,6 +18,7 @@ import (
 	"github.com/rafaelh/nyx/internal/recon/run"
 	"github.com/rafaelh/nyx/internal/term/palette"
 	"github.com/rafaelh/nyx/internal/testkit"
+	"github.com/rafaelh/nyx/internal/testkit/fixture"
 )
 
 const esc = "\x1b"
@@ -806,7 +807,7 @@ func TestLog_MessageHandling(t *testing.T) {
 			all := h.stdout.String() + h.stderr.String()
 			// The only escapes are the palette's, and no control byte is left.
 			testkit.OnlyPaletteEscapes(t, c.depth, all)
-			rest := stripSGR(all)
+			rest := fixture.StripSGR(all)
 			for _, bad := range []string{esc, "\x07", "\u202e", "\r", key, "[2J", "]0;"} {
 				if strings.Contains(rest, bad) {
 					t.Errorf("%q reached the output:\n%s", bad, rest)
@@ -852,7 +853,7 @@ func assertLongWarning(t *testing.T, out, long string, indent int) {
 func assertLogLayout(t *testing.T, stderr string, indent int) {
 	t.Helper()
 	for l := range strings.SplitSeq(strings.TrimSpace(stderr), "\n") {
-		p := stripSGR(l)
+		p := fixture.StripSGR(l)
 		closing := strings.HasPrefix(p, "error:") || strings.HasPrefix(l, "hint:") || l == "retry: may succeed after a wait"
 		continued := indent > 0 && strings.HasPrefix(p, strings.Repeat(" ", indent)) && !strings.HasPrefix(p, strings.Repeat(" ", indent+1))
 		if !anyLayout.MatchString(p) && !closing && !continued {
@@ -860,12 +861,6 @@ func assertLogLayout(t *testing.T, stderr string, indent int) {
 		}
 	}
 }
-
-// sgr is one SGR escape sequence.
-var sgr = regexp.MustCompile("\x1b\\[[0-9;]*m")
-
-// stripSGR removes the SGR sequences from a line.
-func stripSGR(s string) string { return sgr.ReplaceAllString(s, "") }
 
 // --palette prints every table through the formatter and touches nothing.
 func TestLog_Palette(t *testing.T) {
@@ -917,7 +912,7 @@ func TestLog_Palette(t *testing.T) {
 	colourAt(t, h, palette.TrueColor)
 	h.exec("--palette")
 	col := h.stdout.String()
-	if !strings.Contains(col, esc) || !strings.Contains(stripSGR(col), "\n"+strings.Repeat(" ", 21)+"continued") {
+	if !strings.Contains(col, esc) || !strings.Contains(fixture.StripSGR(col), "\n"+strings.Repeat(" ", 21)+"continued") {
 		t.Errorf("coloured sheet:\n%q", col)
 	}
 	// Terminal palette previews exercise tables, badges, procedure states, findings and

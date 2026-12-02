@@ -4,20 +4,17 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
-	"io/fs"
-	"math/rand/v2"
 	"os"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 
+	"github.com/rafaelh/nyx/internal/atomicfile"
 	"github.com/rafaelh/nyx/internal/config"
 	"github.com/rafaelh/nyx/internal/input"
 	"github.com/rafaelh/nyx/internal/recon/engagement"
@@ -397,50 +394,12 @@ func cleanValue(v any, red *config.Redactor) any {
 // writeExport writes stdout or atomically replaces a file through a neighbouring temporary
 // file. Replacements keep permissions; new files use the umask. When enabled, fsync precedes
 // rename.
-func writeExport(path string, stdout io.Writer, data []byte, fsync bool) (err error) {
+func writeExport(path string, stdout io.Writer, data []byte, fsync bool) error {
 	if path == "" {
 		if _, err := stdout.Write(data); err != nil {
 			return fmt.Errorf("write export: %w", err)
 		}
 		return nil
 	}
-	tmp, err := createBeside(path)
-	if err != nil {
-		return err
-	}
-	defer func() {
-		if err != nil {
-			tmp.Close()
-			os.Remove(tmp.Name())
-		}
-	}()
-	if _, err = tmp.Write(data); err != nil {
-		return err
-	}
-	if fsync {
-		if err = tmp.Sync(); err != nil {
-			return err
-		}
-	}
-	if fi, serr := os.Stat(path); serr == nil {
-		if err = tmp.Chmod(fi.Mode().Perm()); err != nil {
-			return err
-		}
-	}
-	if err = tmp.Close(); err != nil {
-		return err
-	}
-	return os.Rename(tmp.Name(), path)
-}
-
-// createBeside uses mode 0666 plus umask for new export files; os.CreateTemp would force 0600.
-func createBeside(path string) (*os.File, error) {
-	for range 100 {
-		name := filepath.Join(filepath.Dir(path), "."+filepath.Base(path)+".tmp-"+strconv.FormatUint(rand.Uint64(), 36))
-		f, err := os.OpenFile(name, os.O_RDWR|os.O_CREATE|os.O_EXCL, 0o666)
-		if !errors.Is(err, fs.ErrExist) {
-			return f, err
-		}
-	}
-	return nil, fmt.Errorf("cannot create a temporary file beside %s", path)
+	return atomicfile.Write(path, data, atomicfile.Options{Perm: 0o666, KeepPerm: true, NoFsync: !fsync})
 }

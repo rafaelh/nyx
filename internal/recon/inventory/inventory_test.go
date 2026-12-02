@@ -10,10 +10,10 @@ import (
 	"time"
 
 	"github.com/rafaelh/nyx/internal/egress"
-	"github.com/rafaelh/nyx/internal/input"
 	"github.com/rafaelh/nyx/internal/knowledge/provider"
 	"github.com/rafaelh/nyx/internal/recon/inventory"
 	"github.com/rafaelh/nyx/internal/scope"
+	"github.com/rafaelh/nyx/internal/testkit/fixture"
 )
 
 func ip(s string) netip.Addr { return netip.MustParseAddr(s) }
@@ -39,12 +39,10 @@ func resolve(d *inventory.Data, name string, addrs ...string) {
 	d.Hosts = append(d.Hosts, inventory.Host{Name: name, Producers: []string{"crtsh"}})
 }
 
-func newScope(inv *inventory.Inventory, excl ...string) *scope.Scope {
-	xs, _ := input.ParseExclusions(excl)
-	return scope.New(scope.Config{
-		Roots: []string{"example.com"}, Netblocks: []netip.Prefix{netip.MustParsePrefix("198.51.100.0/24")},
-		Exclusions: xs, Resolutions: inv.Addrs(), WildcardOnly: inv.WildcardOnly(),
-	})
+func newScope(t *testing.T, inv *inventory.Inventory, excl ...string) *scope.Scope {
+	t.Helper()
+	return fixture.Scope(t, "example.com").Netblocks("198.51.100.0/24").Exclude(excl...).
+		Inventory(inv).Build()
 }
 
 // Wildcard-only names are computed on read, by CNAME or by overlapping addresses.
@@ -100,7 +98,7 @@ func TestProbeHostnames(t *testing.T) {
 	resolve(&d, "x.example.org", "203.0.113.60") // candidate
 	resolve(&d, "admin.example.com", "203.0.113.70")
 	inv := inventory.New(d, provider.Default())
-	sc := newScope(inv, "admin.example.com")
+	sc := newScope(t, inv, "admin.example.com")
 	got := inv.ProbeHostnames(sc)
 	if !slices.Equal(got, []string{"aa.example.com", "real.example.com"}) {
 		t.Errorf("ProbeHostnames = %v", got)
@@ -121,7 +119,7 @@ func TestRepresentativeIsProbeable(t *testing.T) {
 	d.Hosts = append(d.Hosts, inventory.Host{Name: "b.example.com", Producers: []string{"crtsh"}}) // wildcard-only, no addresses
 	resolve(&d, "shop.example.com", "203.0.113.1")
 	inv := inventory.New(d, provider.Default())
-	sc := newScope(inv, "admin.example.com")
+	sc := newScope(t, inv, "admin.example.com")
 	if got := inv.ProbeHostnames(sc); !slices.Equal(got, []string{"shop.example.com"}) {
 		t.Errorf("ProbeHostnames = %v, want the in-scope resolving representative", got)
 	}
@@ -142,7 +140,7 @@ func TestSeeds(t *testing.T) {
 	resolve(&d, "wild.example.com", "203.0.113.1")
 	resolve(&d, "real.example.com", "203.0.113.2") // exists for real, but its parent is a wildcard zone
 	inv := inventory.New(d, provider.Default())
-	got := inv.Seeds(newScope(inv), "permutations")
+	got := inv.Seeds(newScope(t, inv), "permutations")
 	if !slices.Equal(got, []string{"api.corp.example.com", "both.corp.example.com"}) {
 		t.Errorf("seeds = %v", got)
 	}
@@ -173,7 +171,7 @@ func TestProviderHosts(t *testing.T) {
 		{Prefix: netip.MustParsePrefix("203.0.113.12/32"), Provider: "aws", Service: "CLOUDFRONT"},
 	})
 	inv := inventory.New(d, provider.Default())
-	rows := inv.ProviderHosts(newScope(inv))
+	rows := inv.ProviderHosts(newScope(t, inv))
 	byHost := map[string][]inventory.ProviderHost{}
 	for _, r := range rows {
 		byHost[r.Hostname] = append(byHost[r.Hostname], r)
@@ -207,7 +205,7 @@ func TestIPRows(t *testing.T) {
 	}
 	d.IPHostnames = []inventory.IPHostname{{IP: ip("198.51.100.9"), Hostname: "ptr.other.org", Source: "rdns"}, {IP: ip("198.51.100.9"), Hostname: "shodan.other.org", Source: "shodan"}}
 	inv := inventory.New(d, provider.Default())
-	sc := newScope(inv)
+	sc := newScope(t, inv)
 
 	rows := map[string]inventory.IPRow{}
 	for _, r := range inv.IPRows(sc) {
@@ -249,7 +247,7 @@ func TestIPRowsMatchEgress(t *testing.T) {
 		ip("203.0.113.60"): {ASN: 64500, Holder: "ACME-NET", Known: true},
 	}
 	inv := inventory.New(d, provider.Default())
-	sc := newScope(inv, "admin.example.com")
+	sc := newScope(t, inv, "admin.example.com")
 
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -331,7 +329,7 @@ func TestCNAMESharedLabelIsStable(t *testing.T) {
 		inventory.Resolution{Name: "b.example.com", Type: "CNAME", Value: "y.fastly.net"})
 	for range 50 {
 		inv := inventory.New(d, provider.Default())
-		rows := inv.IPRows(newScope(inv))
+		rows := inv.IPRows(newScope(t, inv))
 		if len(rows) != 1 || rows[0].Provider != "aws" || rows[0].Service != "CloudFront" {
 			t.Fatalf("IPRows = %+v, want the label of a.example.com", rows)
 		}
@@ -353,7 +351,7 @@ func TestPortEligibleMatchesIPRows(t *testing.T) {
 		ip("203.0.113.6"): {ASN: 64500, Holder: "ACME-NET", Known: true},
 	}
 	inv := inventory.New(d, provider.Default())
-	sc := newScope(inv, "admin.example.com")
+	sc := newScope(t, inv, "admin.example.com")
 
 	want := map[string]bool{"203.0.113.5": true, "198.51.100.9": true, "104.16.0.1": false, "104.16.0.2": false, "203.0.113.6": false}
 	for _, r := range inv.IPRows(sc) {
@@ -440,9 +438,9 @@ func TestRegistrantCandidate(t *testing.T) {
 }
 
 // learnScope is a scope with the given roots and exclusions over the inventory's resolutions.
-func learnScope(inv *inventory.Inventory, roots []string, excl ...string) *scope.Scope {
-	xs, _ := input.ParseExclusions(excl)
-	return scope.New(scope.Config{Roots: roots, Exclusions: xs, Resolutions: inv.Addrs(), WildcardOnly: inv.WildcardOnly()})
+func learnScope(t *testing.T, inv *inventory.Inventory, roots []string, excl ...string) *scope.Scope {
+	t.Helper()
+	return fixture.Scope(t, roots...).Exclude(excl...).Inventory(inv).Build()
 }
 
 // hosts are hostname records with no resolutions, each observed by the producers given.
@@ -473,7 +471,7 @@ func TestParentNames(t *testing.T) {
 	hosts(&d, []string{"resolve"}, "gen.example.com")
 	hosts(&d, []string{"resolve", "crtsh"}, "both.example.com")
 	inv := inventory.New(d, provider.Default())
-	sc := learnScope(inv, []string{"example.com", "corp.example.com", "deep.example.org"}, "ex.example.com", "bad.q.example.com")
+	sc := learnScope(t, inv, []string{"example.com", "corp.example.com", "deep.example.org"}, "ex.example.com", "bad.q.example.com")
 
 	got := inv.ParentNames(sc, "resolve")
 	want := []string{
@@ -502,7 +500,7 @@ func TestLearnable(t *testing.T) {
 	d.Resolutions = append(d.Resolutions, inventory.Resolution{Name: "found.example.com", Type: "A", Value: "203.0.113.80"})
 	hosts(&d, []string{"learned-names"}, "found.example.com") // found by trying
 	inv := inventory.New(d, provider.Default())
-	sc := learnScope(inv, []string{"example.com"}, "admin.example.com")
+	sc := learnScope(t, inv, []string{"example.com"}, "admin.example.com")
 
 	got := inv.Learnable(sc)
 	want := []string{"alias.example.com", "api.example.com", "found.example.com", "real.w.example.com", "v6.example.com"}
@@ -539,14 +537,7 @@ func TestRecordNames(t *testing.T) {
 	d.Resolutions = append(d.Resolutions, inventory.Resolution{Name: "orphan.example.com", Type: "A", Value: "192.0.3.7"})
 
 	inv := inventory.New(d, provider.Default())
-	xs, err := input.ParseExclusions([]string{"admin.example.com"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	sc := scope.New(scope.Config{
-		Roots: []string{"example.com", "corp.example.com"}, Exclusions: xs,
-		Resolutions: inv.Addrs(), WildcardOnly: inv.WildcardOnly(),
-	})
+	sc := fixture.Scope(t, "example.com", "corp.example.com").Exclude("admin.example.com").Inventory(inv).Build()
 	want := []string{"app.corp.example.com", "edge.example.com", "mailonly.example.com", "new.example.com", "www.example.com"}
 	if got := inv.RecordNames(sc); !slices.Equal(got, want) {
 		t.Errorf("RecordNames = %q, want %q", got, want)

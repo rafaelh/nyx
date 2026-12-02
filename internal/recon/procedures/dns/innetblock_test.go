@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"maps"
-	"net/netip"
 	"slices"
 	"strings"
 	"testing"
@@ -17,6 +16,7 @@ import (
 	"github.com/rafaelh/nyx/internal/recon/run"
 	"github.com/rafaelh/nyx/internal/recon/store"
 	"github.com/rafaelh/nyx/internal/scope"
+	"github.com/rafaelh/nyx/internal/testkit/fixture"
 )
 
 // inNetblockClients are clients whose DNS goes to the fake server, with a short timeout so a
@@ -30,19 +30,13 @@ func inNetblockClients(t *testing.T, d *egresstest.DNS) egress.Clients {
 
 // inNetblockScope is a scope with the root example.com and the netblock 203.0.113.0/24, in which
 // the names given were looked up at the addresses given.
-func inNetblockScope(lookups map[string][]string) *scope.Scope {
-	l := map[string][]netip.Addr{}
+func inNetblockScope(t *testing.T, lookups map[string][]string) *scope.Scope {
+	t.Helper()
+	b := fixture.Scope(t, "example.com").Netblocks("203.0.113.0/24").MaxNamesPerAddress(100)
 	for name, addrs := range lookups {
-		for _, a := range addrs {
-			l[name] = append(l[name], netip.MustParseAddr(a))
-		}
+		b.Lookup(name, addrs...)
 	}
-	return scope.New(scope.Config{
-		Roots:              []string{"example.com"},
-		Netblocks:          []netip.Prefix{netip.MustParsePrefix("203.0.113.0/24")},
-		Lookups:            l,
-		MaxNamesPerAddress: 100,
-	})
+	return b.Build()
 }
 
 // canonicalObs renders observations as sorted "kind key attrs" lines, so that two sets of
@@ -124,7 +118,7 @@ func TestInNetblock_RowsJobIsResolvesObservationsPlusHostnameAndRoot(t *testing.
 	} {
 		t.Run(tc.desc, func(t *testing.T) {
 			t.Parallel()
-			sc := inNetblockScope(map[string][]string{tc.name: tc.lookup.Addrs})
+			sc := inNetblockScope(t, map[string][]string{tc.name: tc.lookup.Addrs})
 
 			d := egresstest.NewDNS(t)
 			tc.dns(d)
@@ -161,7 +155,7 @@ func TestInNetblock_RowsJobIsResolvesObservationsPlusHostnameAndRoot(t *testing.
 func TestInNetblock_RowsJobOfARegistrableDomainObservesNoRoot(t *testing.T) {
 	t.Parallel()
 	lookup := kinds.CandidateLookupAttrs{Addrs: []string{"203.0.113.5"}}
-	sc := inNetblockScope(map[string][]string{"other.net": lookup.Addrs})
+	sc := inNetblockScope(t, map[string][]string{"other.net": lookup.Addrs})
 	job := run.Job{Key: rowsKey("other.net", lookup), Input: rowsInput{lookup: lookup, sc: sc}}
 	got, err := NewInNetblock().Run(context.Background(), job, inNetblockClients(t, egresstest.NewDNS(t)))
 	if err != nil {

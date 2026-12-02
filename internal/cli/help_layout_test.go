@@ -10,6 +10,7 @@ import (
 	"github.com/rafaelh/nyx/internal/recon/analysis/findings"
 	"github.com/rafaelh/nyx/internal/term/layout"
 	"github.com/rafaelh/nyx/internal/term/palette"
+	"github.com/rafaelh/nyx/internal/testkit/fixture"
 )
 
 // helpOn renders production help as a terminal at the chosen width/depth; None represents
@@ -493,12 +494,12 @@ func TestHelp_EverySequenceIsThePalettes(t *testing.T) {
 				palettes.WriteString(d.Value(palette.Severity, sev))
 			}
 			allowed := map[string]bool{}
-			for _, s := range sgr.FindAllString(palettes.String(), -1) {
+			for _, s := range fixture.SGR.FindAllString(palettes.String(), -1) {
 				allowed[s] = true
 			}
 			for _, s := range helpScreens {
 				out := helpOn(t, d, 80, s.args...)
-				seen := sgr.FindAllString(out, -1)
+				seen := fixture.SGR.FindAllString(out, -1)
 				if len(seen) == 0 {
 					t.Errorf("%s: no colour at all", s.name)
 				}

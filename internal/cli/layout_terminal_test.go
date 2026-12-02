@@ -14,6 +14,7 @@ import (
 	"github.com/rafaelh/nyx/internal/term/layout"
 	"github.com/rafaelh/nyx/internal/term/palette"
 	"github.com/rafaelh/nyx/internal/testkit"
+	"github.com/rafaelh/nyx/internal/testkit/fixture"
 )
 
 // maxCells is the widest line of s in terminal cells, once escapes are removed.
@@ -24,7 +25,7 @@ func maxCells(s string) int { return widest(strings.Split(s, "\n")) }
 func withoutErrorLines(s string) string {
 	var out []string
 	for l := range strings.SplitSeq(s, "\n") {
-		if p := stripSGR(l); !strings.HasPrefix(p, "error:") && !strings.HasPrefix(p, "hint:") && !strings.HasPrefix(p, "retry:") && !strings.HasPrefix(p, "{") {
+		if p := fixture.StripSGR(l); !strings.HasPrefix(p, "error:") && !strings.HasPrefix(p, "hint:") && !strings.HasPrefix(p, "retry:") && !strings.HasPrefix(p, "{") {
 			out = append(out, l)
 		}
 	}
@@ -60,7 +61,7 @@ func warnProcedure(msgs ...string) *testkit.Procedure {
 // ruleLength measures the first heading's underline in cells.
 func ruleLength(t *testing.T, out string) int {
 	t.Helper()
-	lines := strings.Split(stripSGR(unmargined(t, out)), "\n")
+	lines := strings.Split(fixture.StripSGR(unmargined(t, out)), "\n")
 	if len(lines) < 2 || lines[0] != "Summary" {
 		t.Fatalf("stdout does not start with the summary heading:\n%s", out)
 	}
@@ -193,7 +194,7 @@ func checkWrapped(t *testing.T, lines []string, indent int) {
 		t.Fatalf("not wrapped: %q", lines)
 	}
 	for _, l := range lines[1:] {
-		if p := stripSGR(l); !strings.HasPrefix(p, strings.Repeat(" ", indent)) || p[indent] == ' ' {
+		if p := fixture.StripSGR(l); !strings.HasPrefix(p, strings.Repeat(" ", indent)) || p[indent] == ' ' {
 			t.Errorf("continuation not at column %d: %q", indent, l)
 		}
 	}
@@ -250,7 +251,7 @@ func TestLayout_RunFitsEightyColumns(t *testing.T) {
 		}
 		for name, out := range map[string]string{"stdout": h.stdout.String(), "stderr": withoutErrorLines(h.stderr.String())} {
 			if w := maxCells(out); w > 80 {
-				t.Errorf("depth %d %s: a line of %d cells:\n%s", d, name, w, stripSGR(out))
+				t.Errorf("depth %d %s: a line of %d cells:\n%s", d, name, w, fixture.StripSGR(out))
 			}
 		}
 	}
@@ -367,9 +368,9 @@ func TestLayout_SummaryNoteIsCleanedBeforeLayout(t *testing.T) {
 			out := h.stdout.String()
 			testkit.OnlyPaletteEscapes(t, d, out)
 			if w := maxCells(out); w > 60 {
-				t.Errorf("depth %d: a line of %d cells at width 60:\n%s", d, w, stripSGR(out))
+				t.Errorf("depth %d: a line of %d cells at width 60:\n%s", d, w, fixture.StripSGR(out))
 			}
-			plain := stripSGR(out)
+			plain := fixture.StripSGR(out)
 			assertNoKeyPieces(t, key, plain)
 			for _, bad := range []string{"title", "[2J", "[31m", "\u202e"} {
 				if strings.Contains(plain, bad) {

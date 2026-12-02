@@ -8,6 +8,7 @@ import (
 	"github.com/rafaelh/nyx/internal/knowledge/provider"
 	"github.com/rafaelh/nyx/internal/recon/inventory"
 	"github.com/rafaelh/nyx/internal/scope"
+	"github.com/rafaelh/nyx/internal/testkit/fixture"
 )
 
 // thirdPartyData is a root with names handed to a vendor no entry lists, to a listed cloud
@@ -51,8 +52,9 @@ func thirdPartyData() inventory.Data {
 	return d
 }
 
-func thirdPartyScope(inv *inventory.Inventory) *scope.Scope {
-	return scope.New(scope.Config{Roots: []string{"example.com"}, Resolutions: inv.Addrs(), WildcardOnly: inv.WildcardOnly()})
+func thirdPartyScope(t *testing.T, inv *inventory.Inventory) *scope.Scope {
+	t.Helper()
+	return fixture.Scope(t, "example.com").Inventory(inv).Build()
 }
 
 // A name under an input root whose alias leaves the roots for a target no entry lists is served
@@ -61,7 +63,7 @@ func thirdPartyScope(inv *inventory.Inventory) *scope.Scope {
 func TestThirdPartyByAlias(t *testing.T) {
 	t.Parallel()
 	inv := inventory.New(thirdPartyData(), provider.Default())
-	sc := thirdPartyScope(inv)
+	sc := thirdPartyScope(t, inv)
 	for host, want := range map[string]bool{
 		"learn.example.com": true,
 		"sso.example.com":   true, // by way of id.example.com
@@ -93,7 +95,7 @@ func TestThirdPartyByAlias_ProviderHosts(t *testing.T) {
 	t.Parallel()
 	inv := inventory.New(thirdPartyData(), provider.Default())
 	var got []string
-	for _, ph := range inv.ProviderHosts(thirdPartyScope(inv)) {
+	for _, ph := range inv.ProviderHosts(thirdPartyScope(t, inv)) {
 		if ph.Evidence == "cname" {
 			got = append(got, ph.Hostname+" "+ph.Provider+" "+ph.Entry.Class+" "+ph.CNAME)
 		}
@@ -128,7 +130,7 @@ func TestThirdPartyByAlias_NeedsRoots(t *testing.T) {
 func TestDanglingAliases(t *testing.T) {
 	t.Parallel()
 	inv := inventory.New(thirdPartyData(), provider.Default())
-	got := inv.DanglingAliases(thirdPartyScope(inv))
+	got := inv.DanglingAliases(thirdPartyScope(t, inv))
 	want := []inventory.Alias{
 		{Hostname: "moved.example.com", Target: "d111.vendor-cdn.test"},
 		{Hostname: "old.example.com", Target: "d111.vendor-cdn.test"},
@@ -147,7 +149,7 @@ func TestDanglingAliases_AnyTargetOfAHop(t *testing.T) {
 		{Name: "two.example.com", Type: "CNAME", Value: "x.vendor-two.test"},
 	}
 	inv := inventory.New(d, provider.Default())
-	got := inv.DanglingAliases(thirdPartyScope(inv))
+	got := inv.DanglingAliases(thirdPartyScope(t, inv))
 	want := []inventory.Alias{{Hostname: "two.example.com", Target: "x.vendor-two.test"}}
 	if !slices.Equal(got, want) {
 		t.Errorf("DanglingAliases = %+v, want %+v", got, want)

@@ -20,6 +20,7 @@ import (
 	"github.com/rafaelh/nyx/internal/egress"
 	"github.com/rafaelh/nyx/internal/egress/egresstest"
 	"github.com/rafaelh/nyx/internal/scope"
+	"github.com/rafaelh/nyx/internal/testkit/fixture"
 )
 
 // CNAME links keep their owner names, in answer order, and survive
@@ -59,7 +60,7 @@ func thirdPartyEgress(t *testing.T, base map[string]string, opts egress.Options)
 	}
 	eg := egress.New(opts)
 	eg.SetPolicy(&egress.Policy{
-		Scope: scope.New(scope.Config{Roots: []string{"example.com"}, Exclusions: mustExcl(t, "bad.example.net", "bad.blob.core.windows.net")}),
+		Scope: fixture.Scope(t, "example.com").Exclude("bad.example.net", "bad.blob.core.windows.net").Build(),
 	})
 	return eg
 }
@@ -254,7 +255,7 @@ func TestTCPExcludedHostOnSharedInfra(t *testing.T) {
 	env := newTCPEnv(t, scope.Config{
 		Roots:       []string{"example.com"},
 		Netblocks:   []netip.Prefix{netip.MustParsePrefix("198.51.100.0/24")},
-		Exclusions:  mustExcl(t, "admin.example.com", "198.51.100.200/32"),
+		Exclusions:  fixture.Exclusions(t, "admin.example.com", "198.51.100.200/32"),
 		Resolutions: res,
 	}, func(p *egress.Policy) { p.Shared = func(a netip.Addr) bool { return shared[a] } },
 		"198.51.100.7", "198.51.100.8", "198.51.100.200")
@@ -275,7 +276,7 @@ func TestHTTPUnknownOwnerIsNotShared(t *testing.T) {
 	t.Parallel()
 	f := newHTTPFixture(t, egress.Options{}, func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte("ok")) })
 	res := map[string][]netip.Addr{"www.example.com": {addr("127.0.0.1")}, "admin.example.com": {addr("127.0.0.1")}}
-	f.pol.Scope = scope.New(scope.Config{Roots: []string{"example.com"}, Exclusions: mustExcl(t, "admin.example.com"), Resolutions: res})
+	f.pol.Scope = fixture.Scope(t, "example.com").Exclude("admin.example.com").Resolutions(res).Build()
 	f.pol.OwnerUnknown = func(netip.Addr) bool { return true }
 	r, _ := f.client().Get(context.Background(), egress.Root("www.example.com", "http", f.port))
 	if !isRefused(r) {

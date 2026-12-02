@@ -14,7 +14,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/rafaelh/nyx/internal/fault"
+	"github.com/rafaelh/nyx/internal/atomicfile"
 	"github.com/rafaelh/nyx/internal/recon/analysis/findings"
 	"github.com/rafaelh/nyx/internal/recon/inventory"
 	"github.com/rafaelh/nyx/internal/recon/kinds"
@@ -153,7 +153,9 @@ func (w *Writer) renderFile(tmp string, f File, snap Snapshot) error {
 		}
 	}
 	delete(w.wrote, f.Name) // Discard the proposed hash after a failed write because disk content may differ.
-	if err := writeAtomic(w.dir, tmp, f.Name, buf.Bytes(), w.fsync); err != nil {
+	if err := atomicfile.Write(filepath.Join(w.dir, f.Name), buf.Bytes(), atomicfile.Options{
+		Perm: 0o666, TempDir: tmp, Pattern: f.Name + ".*", NoFsync: !w.fsync, FaultMidWrite: "render-mid-file",
+	}); err != nil {
 		return err
 	}
 	w.wrote[f.Name] = sum
@@ -189,36 +191,6 @@ func writeCSV(buf *bytes.Buffer, columns []string, rows []Row) error {
 	}
 	w.Flush()
 	return w.Error()
-}
-
-// writeAtomic writes to tmp, optionally syncs, then renames into dir so readers see a complete
-// file.
-func writeAtomic(dir, tmp, name string, data []byte, fsync bool) error {
-	tmpPath := filepath.Join(tmp, name)
-	out, err := os.Create(tmpPath)
-	if err != nil {
-		return err
-	}
-	half := len(data) / 2
-	if _, err := out.Write(data[:half]); err != nil {
-		out.Close()
-		return err
-	}
-	fault.Point("render-mid-file")
-	if _, err := out.Write(data[half:]); err != nil {
-		out.Close()
-		return err
-	}
-	if fsync {
-		if err := out.Sync(); err != nil {
-			out.Close()
-			return err
-		}
-	}
-	if err := out.Close(); err != nil {
-		return err
-	}
-	return os.Rename(tmpPath, filepath.Join(dir, name))
 }
 
 // csvSafe cleans text before neutralising spreadsheet formulas so control prefixes cannot

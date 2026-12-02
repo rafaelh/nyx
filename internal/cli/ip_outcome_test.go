@@ -19,6 +19,7 @@ import (
 	mdns "github.com/miekg/dns"
 
 	"github.com/rafaelh/nyx/internal/cli"
+	"github.com/rafaelh/nyx/internal/testkit/fixture"
 )
 
 // Outcome tests cover pacing, refusal latches, deadlines, retry hints, human layout and help
@@ -970,7 +971,7 @@ func TestIPRender_TerminalLayout(t *testing.T) {
 		t.Fatalf("exit %d", code)
 	}
 	coloured := unmargined(t, w.h.stdout.String())
-	if !strings.Contains(coloured, "\x1b[") || stripSGR(coloured) != out {
+	if !strings.Contains(coloured, "\x1b[") || fixture.StripSGR(coloured) != out {
 		t.Errorf("coloured output is not the plain layout with colour:\n%q", coloured)
 	}
 }
@@ -1009,7 +1010,7 @@ func (c ipoHostileCase) run(t *testing.T, addr string, terminal bool) {
 	if code := w.run(addr, "--active"); code != 0 && code != 7 {
 		t.Fatalf("terminal=%v: exit %d\nstderr %s", terminal, code, w.h.stderr.String())
 	}
-	out := stripSGR(w.h.stdout.String())
+	out := fixture.StripSGR(w.h.stdout.String())
 	for i, r := range out {
 		if r != '\n' && (r < 0x20 || (r >= 0x7f && r <= 0x9f)) {
 			t.Errorf("terminal=%v: control character %U at %d in the output:\n%q", terminal, r, i, out)

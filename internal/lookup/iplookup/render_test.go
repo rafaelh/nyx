@@ -12,6 +12,7 @@ import (
 	"github.com/rafaelh/nyx/internal/clierr"
 	"github.com/rafaelh/nyx/internal/term/layout"
 	"github.com/rafaelh/nyx/internal/term/palette"
+	"github.com/rafaelh/nyx/internal/testkit/fixture"
 	"github.com/rafaelh/nyx/internal/threatdata/abusive"
 	"github.com/rafaelh/nyx/internal/threatdata/spamhaus"
 )
@@ -131,10 +132,6 @@ func TestRender_AlertHeadingsAreRed(t *testing.T) {
 	}
 }
 
-var sgr = regexp.MustCompile("\x1b\\[[0-9;]*m")
-
-func strip(s string) string { return sgr.ReplaceAllString(s, "") }
-
 // With colour a terminal's layout is the uncoloured one with the palette's codes added.
 func TestRender_ColourOnlyAddsTheStyle(t *testing.T) {
 	t.Parallel()
@@ -143,8 +140,8 @@ func TestRender_ColourOnlyAddsTheStyle(t *testing.T) {
 			plain := renderTo(t, []Record{full(), private()}, "all", true, stream(terminal, palette.None, width))
 			for _, d := range []palette.Depth{palette.Color16, palette.Color256, palette.TrueColor} {
 				got := renderTo(t, []Record{full(), private()}, "all", true, stream(terminal, d, width))
-				if strip(got) != plain {
-					t.Errorf("terminal=%v depth %d: without its codes the layout differs\n got:\n%s\nwant:\n%s", terminal, d, strip(got), plain)
+				if fixture.StripSGR(got) != plain {
+					t.Errorf("terminal=%v depth %d: without its codes the layout differs\n got:\n%s\nwant:\n%s", terminal, d, fixture.StripSGR(got), plain)
 				}
 				if !strings.Contains(got, d.Bold("Owner")) && !strings.Contains(got, d.BoldText(palette.Semantic, "info", "Owner")) {
 					t.Errorf("terminal=%v depth %d: the heading is not styled: %q", terminal, d, got)
@@ -291,7 +288,7 @@ func TestRender_SanitisesEveryString(t *testing.T) {
 	for _, term := range []bool{false, true} {
 		for _, d := range []palette.Depth{palette.None, palette.TrueColor} {
 			got := renderTo(t, []Record{r}, "all", true, stream(term, d, 80))
-			plain := strip(got)
+			plain := fixture.StripSGR(got)
 			for _, bad := range []string{"\x1b", "\x07", "\t", "\r", "\u202e", "owned", "\x00"} {
 				if strings.Contains(plain, bad) {
 					t.Errorf("terminal=%v depth %d: %q reached the output:\n%q", term, d, bad, plain)

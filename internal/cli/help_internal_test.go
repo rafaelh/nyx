@@ -10,6 +10,7 @@ import (
 	"github.com/rafaelh/nyx/internal/config"
 	"github.com/rafaelh/nyx/internal/term/layout"
 	"github.com/rafaelh/nyx/internal/term/palette"
+	"github.com/rafaelh/nyx/internal/testkit/fixture"
 )
 
 // rootWith simulates registering a new command.
@@ -115,7 +116,7 @@ func TestHelp_EveryScreenFitsEighty(t *testing.T) {
 				got := layoutBlock(b, s)
 				switch b.kind {
 				case blockUsage, blockExample:
-					if want := plainHelp([]helpBlock{b}); sgrStrip(got) != want {
+					if want := plainHelp([]helpBlock{b}); fixture.StripSGR(got) != want {
 						t.Errorf("%s: a %d block was laid out as %q, want %q", name, b.kind, got, want)
 					}
 					continue
@@ -123,25 +124,11 @@ func TestHelp_EveryScreenFitsEighty(t *testing.T) {
 				}
 				for l := range strings.SplitSeq(strings.TrimSuffix(got, "\n"), "\n") {
 					if w := layout.Measure(l); w > 80 {
-						t.Errorf("%s (depth %d): a line of block kind %d is %d cells wide: %q", name, d, b.kind, w, sgrStrip(l))
+						t.Errorf("%s (depth %d): a line of block kind %d is %d cells wide: %q", name, d, b.kind, w, fixture.StripSGR(l))
 					}
 				}
 			}
 		}
-	}
-}
-
-func sgrStrip(s string) string {
-	for {
-		i := strings.Index(s, "\x1b[")
-		if i < 0 {
-			return s
-		}
-		j := strings.IndexByte(s[i:], 'm')
-		if j < 0 {
-			return s
-		}
-		s = s[:i] + s[i+j+1:]
 	}
 }
 

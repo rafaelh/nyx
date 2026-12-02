@@ -2,7 +2,6 @@ package config
 
 import (
 	"bytes"
-	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
 	"net/url"
@@ -11,6 +10,8 @@ import (
 	"sync"
 
 	"go.yaml.in/yaml/v3"
+
+	"github.com/rafaelh/nyx/internal/digest"
 )
 
 // SensitivePath pairs a requested path with response evidence of exposure. Every entry requires
@@ -26,8 +27,7 @@ type SensitivePath struct {
 
 // Hash versions response matchers so signature, magic or status changes create new jobs.
 func (p SensitivePath) Hash() string {
-	sum := sha256.Sum256([]byte(fmt.Sprintf("%s\x00%x\x00%d", p.Signature, p.Magic, p.Status)))
-	return hex.EncodeToString(sum[:4])
+	return digest.Short(fmt.Appendf(nil, "%s\x00%x\x00%d", p.Signature, p.Magic, p.Status), 4)
 }
 
 // SeverityRank requests high, medium and low entries in that order. Unknown severities sort

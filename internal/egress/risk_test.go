@@ -10,7 +10,7 @@ import (
 
 	"github.com/rafaelh/nyx/internal/egress"
 	"github.com/rafaelh/nyx/internal/egress/egresstest"
-	"github.com/rafaelh/nyx/internal/scope"
+	"github.com/rafaelh/nyx/internal/testkit/fixture"
 )
 
 // recorder is an HTTP server that logs "METHOD host path" for each request.
@@ -99,7 +99,7 @@ func TestCandidateSourceIsContacted(t *testing.T) {
 	if _, err := c.Do(context.Background(), egress.ThirdPartyRequest{Method: "GET", URL: "https://bad.blob.core.windows.net/c"}); err == nil {
 		t.Error("an excluded host is still refused")
 	}
-	eg.SetPolicy(&egress.Policy{Scope: scope.New(scope.Config{Roots: []string{"blob.core.windows.net"}})})
+	eg.SetPolicy(&egress.Policy{Scope: fixture.Scope(t, "blob.core.windows.net").Build()})
 	if _, err := c.Do(context.Background(), egress.ThirdPartyRequest{Method: "GET", URL: "https://mine.blob.core.windows.net/c"}); err == nil {
 		t.Error("an in-scope host is still refused")
 	}

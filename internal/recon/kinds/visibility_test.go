@@ -4,12 +4,12 @@ import (
 	"net/netip"
 	"testing"
 
-	"github.com/rafaelh/nyx/internal/input"
 	"github.com/rafaelh/nyx/internal/knowledge/provider"
 	"github.com/rafaelh/nyx/internal/recon/inventory"
 	"github.com/rafaelh/nyx/internal/recon/kinds"
 	"github.com/rafaelh/nyx/internal/recon/store"
 	"github.com/rafaelh/nyx/internal/scope"
+	"github.com/rafaelh/nyx/internal/testkit/fixture"
 )
 
 // world is example.com and 198.51.100.0/24, with www resolving to a dedicated
@@ -25,12 +25,7 @@ func world(t *testing.T, excl ...string) *kinds.Visibility {
 		},
 	}
 	inv := inventory.New(d, provider.Default())
-	xs, err := input.ParseExclusions(excl)
-	if err != nil {
-		t.Fatal(err)
-	}
-	sc := scope.New(scope.Config{Roots: []string{"example.com"}, Netblocks: []netip.Prefix{netip.MustParsePrefix("198.51.100.0/24")},
-		Exclusions: xs, Resolutions: inv.Addrs(), WildcardOnly: inv.WildcardOnly()})
+	sc := fixture.Scope(t, "example.com").Netblocks("198.51.100.0/24").Exclude(excl...).Inventory(inv).Build()
 	return kinds.NewVisibility(sc, inv)
 }
 

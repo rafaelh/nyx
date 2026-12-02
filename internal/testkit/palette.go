@@ -1,21 +1,18 @@
 package testkit
 
 import (
-	"regexp"
 	"strings"
 	"testing"
 
 	"github.com/rafaelh/nyx/internal/term/palette"
+	"github.com/rafaelh/nyx/internal/testkit/fixture"
 )
-
-// sgr is one SGR escape sequence.
-var sgr = regexp.MustCompile("\x1b\\[[0-9;]*m")
 
 // paletteSequences enumerates allowed SGR output across palette functions/tables at one depth.
 func paletteSequences(d palette.Depth) map[string]bool {
 	set := map[string]bool{}
 	add := func(s string) {
-		for _, m := range sgr.FindAllString(s, -1) {
+		for _, m := range fixture.SGR.FindAllString(s, -1) {
 			set[m] = true
 		}
 	}
@@ -43,7 +40,7 @@ func paletteSequences(d palette.Depth) map[string]bool {
 func OnlyPaletteEscapes(t *testing.T, d palette.Depth, out string) {
 	t.Helper()
 	allowed := paletteSequences(d)
-	found := sgr.FindAllString(out, -1)
+	found := fixture.SGR.FindAllString(out, -1)
 	for _, m := range found {
 		if !allowed[m] {
 			t.Errorf("depth %d: %q is not a sequence the palette writes", d, m)
@@ -52,7 +49,7 @@ func OnlyPaletteEscapes(t *testing.T, d palette.Depth, out string) {
 	if n := strings.Count(out, "\x1b"); n != len(found) {
 		t.Errorf("depth %d: %d escape bytes, %d of them in palette sequences", d, n, len(found))
 	}
-	for _, r := range sgr.ReplaceAllString(out, "") {
+	for _, r := range fixture.SGR.ReplaceAllString(out, "") {
 		if r != '\n' && (r < 0x20 || r == 0x7f || (r >= 0x202a && r <= 0x202e) || (r >= 0x2066 && r <= 0x2069)) {
 			t.Errorf("depth %d: control character %U in the output", d, r)
 		}

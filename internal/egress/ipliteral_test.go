@@ -5,7 +5,6 @@ import (
 	"crypto/tls"
 	"net/http"
 	"net/http/httptest"
-	"net/netip"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -13,7 +12,7 @@ import (
 	"time"
 
 	"github.com/rafaelh/nyx/internal/egress"
-	"github.com/rafaelh/nyx/internal/scope"
+	"github.com/rafaelh/nyx/internal/testkit/fixture"
 )
 
 // IP-literal HTTP needs an in-scope netblock and no exclusion, sends no SNI and brackets IPv6
@@ -67,13 +66,9 @@ func newIPFixture(t *testing.T, tlsServer bool, blocks []string, excl []string, 
 	for _, d := range dial {
 		dm[d] = "127.0.0.1:" + strconv.Itoa(f.port)
 	}
-	var prefixes []netip.Prefix
-	for _, b := range blocks {
-		prefixes = append(prefixes, netip.MustParsePrefix(b))
-	}
 	f.eg = egress.New(egress.Options{RatePerHost: 1000, HTTPTimeout: 2 * time.Second, ConnectTimeout: time.Second, DialMap: dm, PublicRanges: testPublic})
 	f.eg.SetPolicy(&egress.Policy{
-		Scope: scope.New(scope.Config{Roots: []string{"example.com"}, Netblocks: prefixes, Exclusions: mustExcl(t, excl...)}),
+		Scope: fixture.Scope(t, "example.com").Netblocks(blocks...).Exclude(excl...).Build(),
 		Ack:   true, Ports: ports,
 	})
 	return f
@@ -174,9 +169,8 @@ func TestHostnameStillSendsSNI(t *testing.T) {
 	t.Parallel()
 	f := newIPFixture(t, true, nil, nil, []int{8443}, "203.0.113.5:8443")
 	f.eg.SetPolicy(&egress.Policy{
-		Scope: scope.New(scope.Config{Roots: []string{"example.com"},
-			Resolutions: map[string][]netip.Addr{"a.example.com": {addr("203.0.113.5")}}}),
-		Ack: true, Ports: []int{8443},
+		Scope: fixture.Scope(t, "example.com").Resolve("a.example.com", "203.0.113.5").Build(),
+		Ack:   true, Ports: []int{8443},
 	})
 	if _, ok := f.get(t, egress.Root("a.example.com", "https", 8443)).(egress.Response); !ok {
 		t.Fatal("https to a hostname failed")
@@ -221,7 +215,7 @@ func TestIPLiteralGateStillApplies(t *testing.T) {
 		"port not asked": func(p *egress.Policy) { p.Ports = nil },
 	} {
 		pol := &egress.Policy{
-			Scope: scope.New(scope.Config{Netblocks: []netip.Prefix{netip.MustParsePrefix("198.51.100.0/24")}}),
+			Scope: fixture.Scope(t).Netblocks("198.51.100.0/24").Build(),
 			Ack:   true, Ports: []int{8080},
 		}
 		mod(pol)

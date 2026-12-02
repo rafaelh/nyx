@@ -12,11 +12,11 @@ import (
 	"sync"
 	"time"
 
-	"golang.org/x/sys/unix"
-
+	"github.com/rafaelh/nyx/internal/atomicfile"
 	"github.com/rafaelh/nyx/internal/clierr"
 	"github.com/rafaelh/nyx/internal/egress"
 	"github.com/rafaelh/nyx/internal/fault"
+	"github.com/rafaelh/nyx/internal/flock"
 	"github.com/rafaelh/nyx/internal/lookup/batch"
 	"github.com/rafaelh/nyx/internal/term/sanitize"
 	"github.com/rafaelh/nyx/internal/threatdata/abusive"
@@ -378,27 +378,14 @@ func cancelled() *failure { return unexpected("the update was cancelled") }
 
 // lock polls cancellably for the source lock and returns its release function.
 func (r *srcRun) lock() (func(), *failure) {
-	f, err := os.OpenFile(r.path(r.src.stem+".lock"), os.O_CREATE|os.O_RDWR, 0o600)
-	if err != nil {
-		return nil, unexpected("cannot open the lock for %s: %v", r.src.name, err)
-	}
-	for {
-		err := unix.Flock(int(f.Fd()), unix.LOCK_EX|unix.LOCK_NB)
-		if err == nil {
-			return func() { f.Close() }, nil // closing the file releases the lock
-		}
-		if !errors.Is(err, unix.EWOULDBLOCK) {
-			f.Close()
-			return nil, unexpected("cannot lock %s: %v", r.src.name, err)
-		}
-		wait := time.NewTimer(lockPoll)
-		select {
-		case <-r.ctx.Done():
-			wait.Stop()
-			f.Close()
-			return nil, unexpected("the update was cancelled while it waited for another update of %s to finish", r.src.name)
-		case <-wait.C:
-		}
+	l, err := flock.Wait(r.ctx, r.path(r.src.stem+".lock"), lockPoll)
+	switch {
+	case err == nil:
+		return func() { _ = l.Release() }, nil
+	case errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded):
+		return nil, unexpected("the update was cancelled while it waited for another update of %s to finish", r.src.name)
+	default:
+		return nil, unexpected("cannot lock %s: %v", r.src.name, err)
 	}
 }
 
@@ -429,49 +416,14 @@ func (r *srcRun) writeState() error {
 // writeFile exposes a crash checkpoint after sync and before the injectable rename.
 func (r *srcRun) writeFile(name string, b []byte) error { return r.write(name, b, true) }
 
-// write syncs a temporary file unless disabled, then renames it over the destination for atomic
-// replacement.
-func (r *srcRun) write(name string, b []byte, point bool) (err error) {
-	f, err := os.CreateTemp(r.o.Dir, "."+r.src.stem+"-*.tmp")
-	if err != nil {
-		return err
-	}
-	tmp := f.Name()
-	defer func() {
-		if err != nil {
-			_ = os.Remove(tmp)
-		}
-	}()
-	if _, err = f.Write(b); err != nil {
-		f.Close()
-		return err
-	}
-	if !r.o.NoFsync {
-		if err = f.Sync(); err != nil {
-			f.Close()
-			return err
-		}
-	}
-	if err = f.Close(); err != nil {
-		return err
-	}
-	rename := os.Rename
+// write replaces the file through a temporary file whose name removeTemporaryFiles knows. Only
+// a list file (point) has the crash point and the injected rename.
+func (r *srcRun) write(name string, b []byte, point bool) error {
+	o := atomicfile.Options{Pattern: "." + r.src.stem + "-*.tmp", NoFsync: r.o.NoFsync}
 	if point {
-		fault.Point("threat-before-rename")
-		if r.o.Rename != nil {
-			rename = r.o.Rename
-		}
+		o.FaultBeforeRename, o.Rename = "threat-before-rename", r.o.Rename
 	}
-	if err = rename(tmp, r.path(name)); err != nil {
-		return err
-	}
-	if !r.o.NoFsync {
-		if d, derr := os.Open(r.o.Dir); derr == nil {
-			_ = d.Sync()
-			d.Close()
-		}
-	}
-	return nil
+	return atomicfile.Write(r.path(name), b, o)
 }
 
 // request records any HTTP response immediately because it starts the one-hour cooldown. Only a

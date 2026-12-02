@@ -11,6 +11,7 @@ import (
 	"github.com/rafaelh/nyx/internal/recon/inventory"
 	"github.com/rafaelh/nyx/internal/recon/origin"
 	"github.com/rafaelh/nyx/internal/scope"
+	"github.com/rafaelh/nyx/internal/testkit/fixture"
 )
 
 func ip(s string) netip.Addr { return netip.MustParseAddr(s) }
@@ -323,9 +324,7 @@ func TestCandidates_ByAddressSiblingOnlyInsideTheNetblocks(t *testing.T) {
 	w.owner(64500, "203.0.113.70")
 	w.d.Ranges = provider.NewRanges([]provider.Range{{Prefix: netip.MustParsePrefix("104.16.0.0/13"), Provider: "cloudflare"}})
 	inv := inventory.New(w.d, provider.Default())
-	sc := scope.New(scope.Config{Roots: []string{"example.com"}, Netblocks: []netip.Prefix{netip.MustParsePrefix("198.51.100.0/24")},
-		Resolutions: inv.Addrs(), WildcardOnly: inv.WildcardOnly(),
-		Lookups: map[string][]netip.Addr{"acme-hosting.net": {ip("198.51.100.11"), ip("203.0.113.70")}}, MaxNamesPerAddress: 100})
+	sc := fixture.Scope(t, "example.com").Netblocks("198.51.100.0/24").Inventory(inv).Lookup("acme-hosting.net", "198.51.100.11", "203.0.113.70").MaxNamesPerAddress(100).Build()
 	if !sc.InScopeByAddress("acme-hosting.net") {
 		t.Fatal("acme-hosting.net is not in scope by address")
 	}

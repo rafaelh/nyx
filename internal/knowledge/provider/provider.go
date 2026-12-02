@@ -4,9 +4,7 @@ package provider
 
 import (
 	"cmp"
-	"crypto/sha256"
 	_ "embed"
-	"encoding/hex"
 	"fmt"
 	"maps"
 	"net/netip"
@@ -15,6 +13,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/rafaelh/nyx/internal/digest"
 	"github.com/rafaelh/nyx/internal/knowledge/dnsname"
 	"go.yaml.in/yaml/v3"
 )
@@ -130,8 +129,7 @@ func (e Entry) BodyMatches(body []byte) bool { return e.re != nil && e.re.Match(
 // Hash identifies job-relevant fingerprint data so changing one entry reruns its jobs
 // without invalidating others.
 func (e Entry) Hash() string {
-	sum := sha256.Sum256([]byte(fmt.Sprintf("%s|%s|%s|%s|%v|%s", e.Suffix, e.Provider, e.Service, e.Class, e.NXDomain, e.Body)))
-	return hex.EncodeToString(sum[:4])
+	return digest.Short(fmt.Appendf(nil, "%s|%s|%s|%s|%v|%s", e.Suffix, e.Provider, e.Service, e.Class, e.NXDomain, e.Body), 4)
 }
 
 // addrRange identifies static provider ranges, including apex-addressed SaaS.

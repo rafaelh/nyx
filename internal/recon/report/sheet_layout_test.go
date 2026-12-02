@@ -11,6 +11,7 @@ import (
 	"github.com/rafaelh/nyx/internal/term/layout"
 	"github.com/rafaelh/nyx/internal/term/palette"
 	"github.com/rafaelh/nyx/internal/testkit"
+	"github.com/rafaelh/nyx/internal/testkit/fixture"
 )
 
 func termSheet(s layout.Stream) string {
@@ -97,7 +98,7 @@ func checkSheetProcedureLines(t *testing.T, d palette.Depth, added string) {
 // checkSheetFoundLines checks a found line with a badge and one of the form category: value.
 func checkSheetFoundLines(t *testing.T, d palette.Depth, added string) {
 	t.Helper()
-	plainAdded := stripEscapes(added)
+	plainAdded := fixture.StripSGR(added)
 	if !strings.Contains(added, d.Value(palette.Severity, "high")+" ") || !strings.Contains(plainAdded, "+ ") {
 		t.Errorf("depth %d: no found line with a badge:\n%s", d, plainAdded)
 	}
@@ -114,13 +115,13 @@ func checkSheetWrapped(t *testing.T, d palette.Depth, added string) {
 		indent = 21
 	}
 	wrapped := 0
-	for l := range strings.SplitSeq(stripEscapes(added), "\n") {
+	for l := range strings.SplitSeq(fixture.StripSGR(added), "\n") {
 		if strings.HasPrefix(l, strings.Repeat(" ", indent)) && !strings.HasPrefix(l, strings.Repeat(" ", indent+1)) {
 			wrapped++
 		}
 	}
 	if wrapped < 2 {
-		t.Errorf("depth %d: the long log line did not wrap (%d continuation lines):\n%s", d, wrapped, stripEscapes(added))
+		t.Errorf("depth %d: the long log line did not wrap (%d continuation lines):\n%s", d, wrapped, fixture.StripSGR(added))
 	}
 }
 

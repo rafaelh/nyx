@@ -24,7 +24,7 @@ import (
 	"github.com/rafaelh/nyx/internal/config"
 	"github.com/rafaelh/nyx/internal/egress"
 	"github.com/rafaelh/nyx/internal/egress/egresstest"
-	"github.com/rafaelh/nyx/internal/scope"
+	"github.com/rafaelh/nyx/internal/testkit/fixture"
 )
 
 // relaySentinels are every error egress attributes to the relay.
@@ -116,12 +116,8 @@ func newRelayWorld(t *testing.T, c worldConfig) *relayWorld {
 	}
 	w.eg = egress.New(w.opts)
 	w.pol = &egress.Policy{
-		Scope: scope.New(scope.Config{
-			Roots: []string{"example.com"},
-			Netblocks: []netip.Prefix{netip.MustParsePrefix("192.0.2.0/24"), netip.MustParsePrefix("2001:db8::/32"),
-				netip.MustParsePrefix("10.0.0.0/24"), netip.MustParsePrefix("127.0.0.1/32")},
-			Resolutions: worldResolutions,
-		}),
+		Scope: fixture.Scope(t, "example.com").Netblocks("192.0.2.0/24", "2001:db8::/32", "10.0.0.0/24", "127.0.0.1/32").
+			Resolutions(worldResolutions).Build(),
 		Ack:   true,
 		Ports: []int{22, 80, 443},
 	}

@@ -10,6 +10,7 @@ import (
 	"github.com/rafaelh/nyx/internal/recon/report"
 	"github.com/rafaelh/nyx/internal/term/layout"
 	"github.com/rafaelh/nyx/internal/term/palette"
+	"github.com/rafaelh/nyx/internal/testkit/fixture"
 )
 
 var (
@@ -44,20 +45,6 @@ func plain(min report.Level) *cons { return newCons(plainStream(), min) }
 
 func ev(typ string, f map[string]any) report.Event { return report.Event{Type: typ, Fields: f} }
 
-func stripEscapes(s string) string {
-	var b strings.Builder
-	for i := 0; i < len(s); i++ {
-		if s[i] == 0x1b {
-			for i < len(s) && s[i] != 'm' {
-				i++
-			}
-			continue
-		}
-		b.WriteByte(s[i])
-	}
-	return b.String()
-}
-
 // Plain log prefixes align every message at cell 19 with five-character level padding.
 func TestLinePlain(t *testing.T) {
 	t.Parallel()
@@ -90,7 +77,7 @@ func TestLineColoured(t *testing.T) {
 	}
 	for _, d := range []palette.Depth{palette.TrueColor, palette.Color256, palette.Color16} {
 		for _, l := range []report.Level{report.Debug, report.Info, report.Warn, report.Error, report.Crit} {
-			cells := []rune(stripEscapes(report.Line(termStream(d, 100), noon, l, "msg")))
+			cells := []rune(fixture.StripSGR(report.Line(termStream(d, 100), noon, l, "msg")))
 			if string(cells[21:]) != "msg" || cells[9] != '│' {
 				t.Errorf("depth %d level %d: %q", d, l, string(cells))
 			}
@@ -261,7 +248,7 @@ func TestConsoleSanitises(t *testing.T) {
 			c.Emit(e)
 		}
 		// Drop the escapes this package writes itself, then nothing is left.
-		rest := stripEscapes(c.log.String())
+		rest := fixture.StripSGR(c.log.String())
 		for _, bad := range []string{"\x1b", "\x07", "\u202e", "\r", "[2J", "]0;pwn"} {
 			if strings.Contains(rest, bad) {
 				t.Errorf("%+v: %q reached the output:\n%q", s.Depth, bad, rest)
@@ -277,7 +264,7 @@ func TestConsoleSanitises(t *testing.T) {
 		if !s.Terminal && !strings.Contains(rest, long) {
 			t.Errorf("a line on a stream that is not a terminal was wrapped or cut")
 		}
-		if s.Terminal && strings.Count(stripEscapes(strings.ReplaceAll(c.log.String(), "\n", "")), "a") < 500 {
+		if s.Terminal && strings.Count(fixture.StripSGR(strings.ReplaceAll(c.log.String(), "\n", "")), "a") < 500 {
 			t.Errorf("wrapping lost text")
 		}
 	}
@@ -326,7 +313,7 @@ func TestSheet(t *testing.T) {
 		var buf bytes.Buffer
 		report.Sheet(&buf, layout.Stream{Depth: d}, clk().In(time.UTC))
 		out := buf.String()
-		plainOut := stripEscapes(out)
+		plainOut := fixture.StripSGR(out)
 		checkSheetEntries(t, d, plainOut)
 		checkSheetLevels(t, d, plainOut)
 		indent := map[palette.Depth]int{palette.None: 19, palette.TrueColor: 21}[d]

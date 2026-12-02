@@ -13,7 +13,7 @@ import (
 	"time"
 
 	"github.com/rafaelh/nyx/internal/egress"
-	"github.com/rafaelh/nyx/internal/scope"
+	"github.com/rafaelh/nyx/internal/testkit/fixture"
 )
 
 // originFixture routes logical candidate addresses to loopback HTTP/HTTPS without changing
@@ -76,9 +76,8 @@ func newOriginFixture(t *testing.T) *originFixture {
 		f.dial[a+":443"], f.dial[a+":80"] = secureAt, f.plainAddr
 	}
 	f.pol = &egress.Policy{
-		Scope: scope.New(scope.Config{Roots: []string{"example.com"}, Resolutions: res,
-			Netblocks:  []netip.Prefix{netip.MustParsePrefix("198.51.100.0/24")},
-			Exclusions: mustExcl(t, "198.51.100.66", "admin.example.com")}),
+		Scope: fixture.Scope(t, "example.com").Resolutions(res).Netblocks("198.51.100.0/24").
+			Exclude("198.51.100.66", "admin.example.com").Build(),
 		Ack:          true,
 		Shared:       func(a netip.Addr) bool { return a == addr(sharedAddr) },
 		OwnerUnknown: func(a netip.Addr) bool { return a == addr(unknownAddr) },

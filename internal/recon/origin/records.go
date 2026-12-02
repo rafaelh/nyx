@@ -1,11 +1,10 @@
 package origin
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"net/netip"
 	"strings"
 
+	"github.com/rafaelh/nyx/internal/digest"
 	"github.com/rafaelh/nyx/internal/knowledge/weburl"
 	"github.com/rafaelh/nyx/internal/recon/inventory"
 	"github.com/rafaelh/nyx/internal/recon/kinds"
@@ -35,8 +34,7 @@ func (p Pair) Key() string {
 // JobKey includes the pair and a hash of the probed title/certificate subject so changes
 // trigger another origin check.
 func (p Pair) JobKey() string {
-	sum := sha256.Sum256([]byte(p.Probe.Title + "\x00" + p.CertSubject))
-	return p.Key() + "|" + hex.EncodeToString(sum[:4])
+	return p.Key() + "|" + digest.Short([]byte(p.Probe.Title+"\x00"+p.CertSubject), 4)
 }
 
 // FrontedHosts returns sorted in-scope probe names on a CDN/WAF with provider labels, using one

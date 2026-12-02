@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/rafaelh/nyx/internal/atomicfile"
 	"github.com/rafaelh/nyx/internal/input"
 	"github.com/rafaelh/nyx/internal/threatdata"
 	"github.com/rafaelh/nyx/internal/threatdata/abusive"
@@ -82,32 +83,9 @@ func readFetched(o options, name string) ([]byte, error) {
 }
 
 // writeAtomic replaces path through a neighbouring temporary file so readers see complete old
-// or new data.
-func writeAtomic(path string, data []byte) (err error) {
-	f, err := os.CreateTemp(filepath.Dir(path), ".refresh-*.tmp")
-	if err != nil {
-		return err
-	}
-	defer func() {
-		if err != nil {
-			_ = os.Remove(f.Name())
-		}
-	}()
-	if _, err = f.Write(data); err != nil {
-		_ = f.Close()
-		return err
-	}
-	if err = f.Sync(); err != nil {
-		_ = f.Close()
-		return err
-	}
-	if err = f.Close(); err != nil {
-		return err
-	}
-	if err = os.Chmod(f.Name(), 0o644); err != nil { //nolint:gosec // the built-in copies are source, read by everyone
-		return err
-	}
-	return os.Rename(f.Name(), path)
+// or new data. The built-in copies are source, read by everyone.
+func writeAtomic(path string, data []byte) error {
+	return atomicfile.Write(path, data, atomicfile.Options{Perm: 0o644, KeepPerm: true, Pattern: ".refresh-*.tmp"})
 }
 
 // accept requires replacement lists to be nonempty and at least half the built-in size unless

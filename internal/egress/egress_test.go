@@ -21,8 +21,8 @@ import (
 	"github.com/rafaelh/nyx/internal/config"
 	"github.com/rafaelh/nyx/internal/egress"
 	"github.com/rafaelh/nyx/internal/egress/egresstest"
-	"github.com/rafaelh/nyx/internal/input"
 	"github.com/rafaelh/nyx/internal/scope"
+	"github.com/rafaelh/nyx/internal/testkit/fixture"
 )
 
 // testPublic is the PublicRanges of the fixtures that resolve names to loopback, where their
@@ -31,15 +31,6 @@ var testPublic = append([]netip.Prefix{netip.MustParsePrefix("127.0.0.0/8"), net
 	egresstest.DocumentationRanges...)
 
 func addr(s string) netip.Addr { return netip.MustParseAddr(s) }
-
-func mustExcl(t *testing.T, entries ...string) []input.Exclusion {
-	t.Helper()
-	out, err := input.ParseExclusions(entries)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return out
-}
 
 func portOf(t *testing.T, hostport string) int {
 	t.Helper()
@@ -229,12 +220,8 @@ func TestTCPExclusions(t *testing.T) {
 	t.Parallel()
 	var reported []string
 	p := &egress.Policy{
-		Scope: scope.New(scope.Config{
-			Roots:       []string{"example.com"},
-			Netblocks:   []netip.Prefix{netip.MustParsePrefix("127.0.0.0/8")},
-			Exclusions:  mustExcl(t, "admin.example.com", "127.0.0.9/32"),
-			Resolutions: map[string][]netip.Addr{"admin.example.com": {addr("127.0.0.5")}, "www.example.com": {addr("127.0.0.5"), addr("127.0.0.6")}},
-		}),
+		Scope: fixture.Scope(t, "example.com").Netblocks("127.0.0.0/8").Exclude("admin.example.com", "127.0.0.9/32").
+			Resolve("admin.example.com", "127.0.0.5").Resolve("www.example.com", "127.0.0.5", "127.0.0.6").Build(),
 		Ack:      true,
 		Ports:    []int{8080},
 		Excluded: func(v, why string) { reported = append(reported, v+"|"+why) },
@@ -284,7 +271,7 @@ func newHTTPFixture(t *testing.T, opts egress.Options, h http.HandlerFunc) *http
 		"b.example.com":   {addr("127.0.0.1")},
 	}
 	f.pol = &egress.Policy{
-		Scope:          scope.New(scope.Config{Roots: []string{"example.com"}, Resolutions: res}),
+		Scope:          fixture.Scope(t, "example.com").Resolutions(res).Build(),
 		Ack:            true,
 		Ports:          []int{f.port},
 		SensitivePaths: []string{"/.git/HEAD", "/server-status"},
@@ -464,7 +451,7 @@ func TestHTTPExclusionAndSharedInfra(t *testing.T) {
 	var reported []string
 	f := newHTTPFixture(t, egress.Options{}, func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte(r.Host)) })
 	res := map[string][]netip.Addr{"www.example.com": {addr("127.0.0.1")}, "admin.example.com": {addr("127.0.0.1")}}
-	f.pol.Scope = scope.New(scope.Config{Roots: []string{"example.com"}, Exclusions: mustExcl(t, "admin.example.com"), Resolutions: res})
+	f.pol.Scope = fixture.Scope(t, "example.com").Exclude("admin.example.com").Resolutions(res).Build()
 	f.pol.Excluded = func(v, why string) { reported = append(reported, v) }
 
 	if r, _ := f.client().Get(context.Background(), egress.Root("www.example.com", "http", f.port)); !isRefused(r) {
@@ -512,8 +499,7 @@ func TestHTTPNonPublicDNSAddressesAreNotDialled(t *testing.T) {
 		"mixed.example.com":   {addr("203.0.113.5"), addr("127.0.0.1")},
 		"inblock.example.com": {addr("10.0.0.1")},
 	}
-	f.pol.Scope = scope.New(scope.Config{Roots: []string{"example.com"}, Resolutions: res,
-		Netblocks: []netip.Prefix{netip.MustParsePrefix("10.0.0.0/24")}})
+	f.pol.Scope = fixture.Scope(t, "example.com").Resolutions(res).Netblocks("10.0.0.0/24").Build()
 	get := func(r egress.Request) egress.HTTPResult {
 		t.Helper()
 		res, err := f.client().Get(context.Background(), r)
@@ -555,7 +541,7 @@ func TestHTTPDialMap(t *testing.T) {
 	f := newHTTPFixture(t, egress.Options{DialMap: dial}, func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte("ok")) })
 	dial["203.0.113.5:"+strconv.Itoa(f.port)] = "127.0.0.1:" + strconv.Itoa(f.port)
 	res := map[string][]netip.Addr{"www.example.com": {addr("203.0.113.5")}}
-	f.pol.Scope = scope.New(scope.Config{Roots: []string{"example.com"}, Resolutions: res})
+	f.pol.Scope = fixture.Scope(t, "example.com").Resolutions(res).Build()
 	r, err := f.client().Get(context.Background(), egress.Root("www.example.com", "http", f.port))
 	if resp, ok := r.(egress.Response); err != nil || !ok || string(resp.Body) != "ok" {
 		t.Errorf("%#v %v", r, err)

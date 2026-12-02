@@ -8,12 +8,12 @@ import (
 	"testing"
 
 	"github.com/rafaelh/nyx/internal/egress"
-	"github.com/rafaelh/nyx/internal/input"
 	"github.com/rafaelh/nyx/internal/knowledge/addrkind"
 	"github.com/rafaelh/nyx/internal/recon/kinds"
 	"github.com/rafaelh/nyx/internal/recon/run"
 	"github.com/rafaelh/nyx/internal/recon/store"
 	"github.com/rafaelh/nyx/internal/scope"
+	"github.com/rafaelh/nyx/internal/testkit/fixture"
 )
 
 var (
@@ -24,15 +24,7 @@ var (
 // recordScope is a scope of the roots, with the names given excluded.
 func recordScope(t *testing.T, roots []string, excluded ...string) *scope.Scope {
 	t.Helper()
-	var excl []input.Exclusion
-	for _, e := range excluded {
-		x, err := input.ParseExclusion(e)
-		if err != nil {
-			t.Fatal(err)
-		}
-		excl = append(excl, x)
-	}
-	return scope.New(scope.Config{Roots: roots, Exclusions: excl})
+	return fixture.Scope(t, roots...).Exclude(excluded...).Build()
 }
 
 func noAddrShared(netip.Addr) bool { return false }

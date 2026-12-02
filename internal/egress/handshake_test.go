@@ -12,7 +12,6 @@ import (
 	"io"
 	"math/big"
 	"net"
-	"net/netip"
 	"reflect"
 	"slices"
 	"strconv"
@@ -22,7 +21,7 @@ import (
 	"time"
 
 	"github.com/rafaelh/nyx/internal/egress"
-	"github.com/rafaelh/nyx/internal/scope"
+	"github.com/rafaelh/nyx/internal/testkit/fixture"
 )
 
 var certExpiry = time.Date(2027, 3, 4, 5, 6, 7, 0, time.UTC)
@@ -269,10 +268,7 @@ func TestHandshakeExcludedAddressIsReported(t *testing.T) {
 	t.Parallel()
 	srv := startProbeTLSServer(t, &tls.Config{Certificates: []tls.Certificate{selfSignedCert(t, "srv.example.com")}})
 	p := tcpPolicy(srv.port)
-	p.Scope = scope.New(scope.Config{
-		Netblocks:  []netip.Prefix{netip.MustParsePrefix("127.0.0.0/8")},
-		Exclusions: mustExcl(t, "127.0.0.9/32"),
-	})
+	p.Scope = fixture.Scope(t).Netblocks("127.0.0.0/8").Exclude("127.0.0.9/32").Build()
 	var reported []string
 	p.Excluded = func(v, _ string) { reported = append(reported, v) }
 	res, err := handshakeClient(t, handshakeOpts(), p).Handshake(context.Background(), addr("127.0.0.9"), srv.port, "")

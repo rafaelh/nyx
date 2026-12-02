@@ -2,8 +2,6 @@ package dns
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"iter"
 	"net/netip"
@@ -11,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/rafaelh/nyx/internal/config"
+	"github.com/rafaelh/nyx/internal/digest"
 	"github.com/rafaelh/nyx/internal/egress"
 	"github.com/rafaelh/nyx/internal/input"
 	"github.com/rafaelh/nyx/internal/knowledge/dnsname"
@@ -71,8 +70,7 @@ type rowsInput struct {
 // the hash changes with the answer.
 func rowsKey(name string, a kinds.CandidateLookupAttrs) string {
 	b, _ := json.Marshal(a) // a struct of strings always marshals
-	sum := sha256.Sum256(b)
-	return rowsPrefix + name + "|" + hex.EncodeToString(sum[:6])
+	return rowsPrefix + name + "|" + digest.Short(b, 6)
 }
 
 // Jobs yields, in order, the rows jobs of the names in scope by address, sorted; the lookup jobs

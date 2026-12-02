@@ -1,8 +1,6 @@
 package configedit
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -19,6 +17,7 @@ import (
 
 	"github.com/rafaelh/nyx/internal/clierr"
 	"github.com/rafaelh/nyx/internal/config"
+	"github.com/rafaelh/nyx/internal/digest"
 	"github.com/rafaelh/nyx/internal/setup"
 )
 
@@ -266,8 +265,7 @@ const recordDay = "2006-01-02"
 // fingerprint uses the first eight SHA-256 hex digits to associate a key-test record with a key
 // without storing the key itself. Manual changes invalidate the match.
 func fingerprint(key string) string {
-	sum := sha256.Sum256([]byte(key))
-	return hex.EncodeToString(sum[:4])
+	return digest.Short([]byte(key), 4)
 }
 
 // readRecord returns a readable record only when its fingerprint matches the current key.

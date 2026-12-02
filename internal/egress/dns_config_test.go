@@ -16,7 +16,7 @@ import (
 	"github.com/rafaelh/nyx/internal/config"
 	"github.com/rafaelh/nyx/internal/egress"
 	"github.com/rafaelh/nyx/internal/egress/egresstest"
-	"github.com/rafaelh/nyx/internal/scope"
+	"github.com/rafaelh/nyx/internal/testkit/fixture"
 )
 
 // configuredResolvers starts n fake resolvers and returns them with Options whose resolvers are
@@ -332,9 +332,7 @@ func TestHTTPNonPublicRefusalUnchangedByConfiguredResolvers(t *testing.T) {
 	t.Parallel()
 	_, o := configuredOptions(t, 1, egress.Options{DNSTCPOnly: true, PublicRanges: egresstest.DocumentationRanges})
 	f := newHTTPFixture(t, o, func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok")) })
-	f.pol.Scope = scope.New(scope.Config{Roots: []string{"example.com"}, Resolutions: map[string][]netip.Addr{
-		"private.example.com": {addr("10.1.0.1")},
-	}})
+	f.pol.Scope = fixture.Scope(t, "example.com").Resolve("private.example.com", "10.1.0.1").Build()
 	res, err := f.client().Get(context.Background(), egress.Root("private.example.com", "http", f.port))
 	r, ok := res.(egress.Refused)
 	if want := "non-public address (private) from public DNS"; err != nil || !ok || !strings.Contains(r.Reason, want) {

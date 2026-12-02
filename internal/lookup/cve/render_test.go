@@ -3,7 +3,6 @@ package cve
 import (
 	"bytes"
 	"fmt"
-	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -12,6 +11,7 @@ import (
 	"github.com/rafaelh/nyx/internal/config"
 	"github.com/rafaelh/nyx/internal/term/layout"
 	"github.com/rafaelh/nyx/internal/term/palette"
+	"github.com/rafaelh/nyx/internal/testkit/fixture"
 )
 
 func log4shell() Record {
@@ -259,10 +259,6 @@ func TestRender_ColourKeysAndBadges(t *testing.T) {
 	}
 }
 
-var sgr = regexp.MustCompile("\x1b\\[[0-9;]*m")
-
-func strip(s string) string { return sgr.ReplaceAllString(s, "") }
-
 // widest is the widest line of s in cells.
 func widest(s string) int {
 	w := 0
@@ -353,7 +349,7 @@ func TestBar_Cleans(t *testing.T) {
 				t.Errorf("depth %d: %q reached the bar: %q", d, bad, got)
 			}
 		}
-		if !strings.Contains(strip(got), "CVE-1") || !strings.Contains(strip(got), "HIGH") {
+		if !strings.Contains(fixture.StripSGR(got), "CVE-1") || !strings.Contains(fixture.StripSGR(got), "HIGH") {
 			t.Errorf("depth %d: the text is lost: %q", d, got)
 		}
 		if d == palette.None && strings.Contains(got, "\x1b") {
@@ -491,8 +487,8 @@ func TestRender_TerminalColour(t *testing.T) {
 			}
 		}
 		// Stripped of colour it is the uncoloured layout, apart from the bar's own padding.
-		if want := strings.SplitN(terminalLog4shell(), "\n", 2)[1]; !strings.HasSuffix(strip(got), want) {
-			t.Errorf("depth %d: stripped of colour the body differs:\n%s", d, strip(got))
+		if want := strings.SplitN(terminalLog4shell(), "\n", 2)[1]; !strings.HasSuffix(fixture.StripSGR(got), want) {
+			t.Errorf("depth %d: stripped of colour the body differs:\n%s", d, fixture.StripSGR(got))
 		}
 	}
 }
@@ -538,7 +534,7 @@ func TestRender_TerminalHeadingsHaveNoRule(t *testing.T) {
 	t.Parallel()
 	for _, d := range []palette.Depth{palette.None, palette.TrueColor} {
 		got := renderTerm(t, []Record{log4shell()}, "all", d, 80)
-		for l := range strings.SplitSeq(strip(got), "\n") {
+		for l := range strings.SplitSeq(fixture.StripSGR(got), "\n") {
 			if l != "" && strings.Trim(l, "-─") == "" {
 				t.Errorf("depth %d: a rule: %q", d, l)
 			}
@@ -589,7 +585,7 @@ func TestRender_TerminalReferenceWraps(t *testing.T) {
 	const tags = "[Vendor Advisory, Third Party Advisory, Patch]"
 	for _, d := range []palette.Depth{palette.None, palette.TrueColor} {
 		got := renderTerm(t, []Record{r}, "references", d, 60)
-		lines := strings.Split(strings.TrimSpace(strip(got)), "\n")[3:]
+		lines := strings.Split(strings.TrimSpace(fixture.StripSGR(got)), "\n")[3:]
 		if len(lines) < 2 || lines[0] != "  "+url+" [Vendor Advisory," {
 			t.Errorf("depth %d: the URL line is %q (of %d lines)", d, lines[0], len(lines))
 		}
@@ -611,7 +607,7 @@ func TestRender_TerminalReferenceWraps(t *testing.T) {
 		}
 		// Each line's coloured runs are closed on the line they begin on.
 		for l := range strings.SplitSeq(got, "\n") {
-			if opens, closes := len(sgr.FindAllString(l, -1)), strings.Count(l, "\x1b[0m"); opens != 2*closes {
+			if opens, closes := len(fixture.SGR.FindAllString(l, -1)), strings.Count(l, "\x1b[0m"); opens != 2*closes {
 				t.Errorf("a line with %d sequences and %d resets: %q", opens, closes, l)
 			}
 		}
@@ -663,7 +659,7 @@ func TestRender_TerminalWritesOnlyPaletteSequences(t *testing.T) {
 	t.Parallel()
 	for _, d := range colourDepths {
 		allowed := map[string]bool{"\x1b[0m": true}
-		add := func(styled string) { allowed[sgr.FindString(styled)] = true }
+		add := func(styled string) { allowed[fixture.SGR.FindString(styled)] = true }
 		add(d.Bold("x"))
 		add(d.BoldText(palette.Semantic, "info", "x"))
 		add(d.Text(palette.Semantic, "info", "x"))
@@ -674,7 +670,7 @@ func TestRender_TerminalWritesOnlyPaletteSequences(t *testing.T) {
 		other := log4shell()
 		other.CVSSSeverity = new("NONE")
 		got := renderTerm(t, []Record{log4shell(), other, {ID: "CVE-2026-0002"}}, "all", d, 70)
-		seen := sgr.FindAllString(got, -1)
+		seen := fixture.SGR.FindAllString(got, -1)
 		if len(seen) == 0 {
 			t.Fatalf("depth %d: no colour at all", d)
 		}
@@ -683,7 +679,7 @@ func TestRender_TerminalWritesOnlyPaletteSequences(t *testing.T) {
 				t.Errorf("depth %d: %q is not a sequence the palette writes", d, s)
 			}
 		}
-		if n := strings.Count(strip(got), "\x1b"); n != 0 {
+		if n := strings.Count(fixture.StripSGR(got), "\x1b"); n != 0 {
 			t.Errorf("depth %d: %d escape bytes that are not colour", d, n)
 		}
 	}
@@ -709,7 +705,7 @@ func TestRender_TerminalCleansTheNVDText(t *testing.T) {
 					t.Errorf("depth %d, %d columns: %q reached the output", d, cols, bad)
 				}
 			}
-			if strings.Contains(strip(got), "\x1b") {
+			if strings.Contains(fixture.StripSGR(got), "\x1b") {
 				t.Errorf("depth %d, %d columns: an escape that is not the palette's", d, cols)
 			}
 			if d == palette.None && strings.Contains(got, "\x1b") {
@@ -789,7 +785,7 @@ func TestRender_RedactsKeys(t *testing.T) {
 // masking occurred.
 func assertNoKey(t *testing.T, name, got, key string) {
 	t.Helper()
-	plain := strip(got)
+	plain := fixture.StripSGR(got)
 	for _, p := range append(pieces(key, 8), key) {
 		if strings.Contains(plain, p) {
 			t.Errorf("%s: %q of the key reached the output", name, p)

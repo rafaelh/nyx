@@ -3,8 +3,6 @@ package web
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"iter"
@@ -12,6 +10,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/rafaelh/nyx/internal/digest"
 	"github.com/rafaelh/nyx/internal/egress"
 	"github.com/rafaelh/nyx/internal/input"
 	"github.com/rafaelh/nyx/internal/knowledge/weburl"
@@ -30,8 +29,7 @@ const (
 
 // parserHash versions job keys when extraction rules change.
 var parserHash = func() string {
-	sum := sha256.Sum256(fmt.Appendf(nil, "%d|%s|%d|%d", parserVersion, endpointPattern, maxEndpointsPerScript, egress.MaxScriptBody))
-	return hex.EncodeToString(sum[:4])
+	return digest.Short(fmt.Appendf(nil, "%d|%s|%d|%d", parserVersion, endpointPattern, maxEndpointsPerScript, egress.MaxScriptBody), 4)
 }()
 
 // JSParse fetches recorded in-scope scripts and extracts URLs/hostnames. Extracted endpoints

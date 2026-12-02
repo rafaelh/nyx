@@ -31,6 +31,7 @@ import (
 	"github.com/rafaelh/nyx/internal/recon/output"
 	"github.com/rafaelh/nyx/internal/recon/report"
 	"github.com/rafaelh/nyx/internal/recon/run"
+	"github.com/rafaelh/nyx/internal/testkit/fixture"
 	"github.com/rafaelh/nyx/internal/threatdata"
 	"github.com/rafaelh/nyx/internal/threatdata/abusive"
 	"github.com/rafaelh/nyx/internal/threatdata/spamhaus"
@@ -605,7 +606,7 @@ func (h *harness) logLines() []logLine {
 
 // continuation recognises plain/coloured message-column indentation after removing escapes.
 func continuation(l string) (string, bool) {
-	l = stripSGR(l)
+	l = fixture.StripSGR(l)
 	for _, indent := range []int{19, 21} {
 		if rest, ok := strings.CutPrefix(l, strings.Repeat(" ", indent)); ok && rest != "" && rest[0] != ' ' {
 			return rest, true

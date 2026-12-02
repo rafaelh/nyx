@@ -12,9 +12,8 @@ import (
 	"strconv"
 	"time"
 
-	"golang.org/x/sys/unix"
-
 	"github.com/rafaelh/nyx/internal/config"
+	"github.com/rafaelh/nyx/internal/flock"
 	"github.com/rafaelh/nyx/internal/input"
 	"github.com/rafaelh/nyx/internal/recon/store"
 )
@@ -42,7 +41,7 @@ type Options struct {
 // Engagement is an open, locked engagement directory.
 type Engagement struct {
 	dir   string
-	lock  *os.File
+	lock  *flock.Lock
 	st    *store.Store
 	clock func() time.Time
 }
@@ -59,20 +58,15 @@ func Open(dir string, o Options) (*Engagement, error) {
 	if err := os.MkdirAll(marker, 0o755); err != nil { // creates dir too
 		return nil, err
 	}
-	lock, err := os.OpenFile(filepath.Join(marker, "lock"), os.O_CREATE|os.O_RDWR, 0o600)
-	if err != nil {
-		return nil, err
-	}
-	if err := unix.Flock(int(lock.Fd()), unix.LOCK_EX|unix.LOCK_NB); err != nil {
-		lock.Close()
-		if errors.Is(err, unix.EWOULDBLOCK) {
-			return nil, &LockedError{Dir: dir}
-		}
+	lock, err := flock.Try(filepath.Join(marker, "lock"))
+	if errors.Is(err, flock.ErrLocked) {
+		return nil, &LockedError{Dir: dir}
+	} else if err != nil {
 		return nil, err
 	}
 	st, err := store.Open(statePath(dir), store.Options{Clock: o.Clock, Redactor: o.Redactor})
 	if err != nil {
-		lock.Close()
+		_ = lock.Release()
 		return nil, err
 	}
 	clock := o.Clock
@@ -197,7 +191,7 @@ func (e *Engagement) Store() *store.Store { return e.st }
 // Close closes the store and releases the lock.
 func (e *Engagement) Close() error {
 	err := e.st.Close()
-	if cerr := e.lock.Close(); err == nil { // closing the descriptor releases the flock
+	if cerr := e.lock.Release(); err == nil {
 		err = cerr
 	}
 	return err

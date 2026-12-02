@@ -4,9 +4,7 @@ package config
 
 import (
 	"bytes"
-	"crypto/sha256"
 	"embed"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"maps"
@@ -21,6 +19,7 @@ import (
 	"github.com/spf13/viper"
 
 	"github.com/rafaelh/nyx/internal/clierr"
+	"github.com/rafaelh/nyx/internal/digest"
 	"github.com/rafaelh/nyx/internal/input"
 )
 
@@ -290,15 +289,13 @@ func DKIMSelectors() []string { return slices.Clone(dkimSelectors) }
 
 // ListHash versions jobs when list contents change.
 func ListHash(list []string) string {
-	sum := sha256.Sum256([]byte(strings.Join(list, "\n")))
-	return hex.EncodeToString(sum[:6])
+	return digest.Short([]byte(strings.Join(list, "\n")), 6)
 }
 
 // DKIMSelectorHash versions email jobs. Its older format is preserved because existing
 // engagement keys contain it.
 func DKIMSelectorHash() string {
-	sum := sha256.Sum256([]byte(strings.Join(dkimSelectors, ",")))
-	return hex.EncodeToString(sum[:4])
+	return digest.Short([]byte(strings.Join(dkimSelectors, ",")), 4)
 }
 
 // Env supplies process-style NAME=value entries. Only HOME and XDG_CONFIG_HOME are used, for

@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/rafaelh/nyx/internal/term/palette"
+	"github.com/rafaelh/nyx/internal/testkit/fixture"
 )
 
 func env(kv map[string]string) func(string) string {
@@ -87,25 +88,11 @@ func TestBadgeWidths(t *testing.T) {
 				t.Errorf("%s %s: plain badge %q is %d wide, want %d", c, l, plain, len(plain), want[c])
 			}
 			coloured := palette.TrueColor.Badge(c, l)
-			if inner := stripEscapes(coloured); len(inner) != want[c]+2 || !strings.HasPrefix(inner, " "+l) {
+			if inner := fixture.StripSGR(coloured); len(inner) != want[c]+2 || !strings.HasPrefix(inner, " "+l) {
 				t.Errorf("%s %s: coloured badge text %q", c, l, inner)
 			}
 		}
 	}
-}
-
-func stripEscapes(s string) string {
-	var b strings.Builder
-	for i := 0; i < len(s); i++ {
-		if s[i] == 0x1b {
-			for i < len(s) && s[i] != 'm' {
-				i++
-			}
-			continue
-		}
-		b.WriteByte(s[i])
-	}
-	return b.String()
 }
 
 // Value styling preserves text/case, pads width and uses DEBUG for unknown labels.

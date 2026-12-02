@@ -3,20 +3,18 @@ package findings_test
 import (
 	"fmt"
 	"maps"
-	"net/netip"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/rafaelh/nyx/internal/config"
-	"github.com/rafaelh/nyx/internal/input"
 	"github.com/rafaelh/nyx/internal/knowledge/cloudstorage"
 	"github.com/rafaelh/nyx/internal/knowledge/provider"
 	"github.com/rafaelh/nyx/internal/recon/analysis/findings"
 	"github.com/rafaelh/nyx/internal/recon/inventory"
 	"github.com/rafaelh/nyx/internal/recon/kinds"
 	"github.com/rafaelh/nyx/internal/recon/store"
-	"github.com/rafaelh/nyx/internal/scope"
+	fx "github.com/rafaelh/nyx/internal/testkit/fixture"
 )
 
 // fixture builds a findings.Input: a scope for example.com and 198.51.100.0/24.
@@ -63,14 +61,7 @@ func (f *fixture) cname(name, target string) {
 func (f *fixture) input(t *testing.T) findings.Input {
 	t.Helper()
 	inv := inventory.New(inventory.Data{Hosts: f.hosts, Resolutions: f.res, Roots: []string{"example.com"}}, provider.Default())
-	xs, err := input.ParseExclusions(f.excl)
-	if err != nil {
-		t.Fatal(err)
-	}
-	sc := scope.New(scope.Config{
-		Roots: []string{"example.com"}, Netblocks: []netip.Prefix{netip.MustParsePrefix("198.51.100.0/24")},
-		Exclusions: xs, Resolutions: inv.Addrs(), WildcardOnly: inv.WildcardOnly(),
-	})
+	sc := fx.Scope(t, "example.com").Netblocks("198.51.100.0/24").Exclude(f.excl...).Inventory(inv).Build()
 	recs := f.recs
 	return findings.Input{Scope: sc, Inv: inv, Settings: f.set, Today: f.today, Roots: []string{"example.com"},
 		Records: func(k kinds.Named) []store.Record { return recs[k.Name()] }}
