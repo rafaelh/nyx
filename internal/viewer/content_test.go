@@ -23,13 +23,13 @@ func TestContent_HeadingsCountRows(t *testing.T) {
 	t.Parallel()
 	h := open(t, build(tabs{"Scope": {
 		scopeRows(3),
-		csvFile("candidates.csv", dated("type", "value", "sources", "evidence_count", "confidence"), current("hostname", "c.example.com", "crt", "1", "low")),
-		csvFile("excluded.csv", nil),
+		csvFile("excluded.csv", dated("value", "reason"), current("192.0.2.9", "out of scope")),
+		csvFile("notes.csv", nil),
 	}}), atSize(80, 30))
 	for _, c := range []struct{ file, want string }{
-		{"scope.csv", "▾ scope.csv  3 rows"},
-		{"candidates.csv", "▾ candidates.csv  1 row"},
-		{"excluded.csv", "▾ excluded.csv  0 rows"},
+		{"candidates.csv", "▾ candidates.csv  3 rows"},
+		{"excluded.csv", "▾ excluded.csv  1 row"},
+		{"notes.csv", "▾ notes.csv  0 rows"},
 	} {
 		l := headingLine(h, c.file)
 		if got := strings.TrimRight(from(l, 2), " "); got != c.want {
@@ -39,7 +39,7 @@ func TestContent_HeadingsCountRows(t *testing.T) {
 			t.Errorf("heading of %s starts at column %d, want 2", c.file, col)
 		}
 	}
-	if l := headingLine(h, "scope.csv"); !strings.HasPrefix(l, "> ") {
+	if l := headingLine(h, "candidates.csv"); !strings.HasPrefix(l, "> ") {
 		t.Errorf("the first heading %q is not selected at open", l)
 	}
 }
@@ -48,9 +48,9 @@ func TestContent_HeadingsCountRows(t *testing.T) {
 // current is never drawn.
 func TestContent_TableColumnsAlign(t *testing.T) {
 	t.Parallel()
-	h := open(t, build(tabs{"Scope": {csvFile("scope.csv", dated("type", "value", "source"),
-		current("hostname", "www.example.com", "input"),
-		current("cidr", "192.0.2.0/24", "input"),
+	h := open(t, build(tabs{"Scope": {csvFile("candidates.csv", dated("type", "value", "sources"),
+		current("hostname", "www.example.com", "crt"),
+		current("cidr", "192.0.2.0/24", "crt"),
 		current("asn", "AS64500", "whois"),
 	)}}))
 	body := h.body()
@@ -61,17 +61,17 @@ func TestContent_TableColumnsAlign(t *testing.T) {
 	if strings.Contains(body[head], "current") {
 		t.Errorf("the header row draws current: %q", body[head])
 	}
-	// type is 8 wide (hostname), value 15 (www.example.com), source 6, then the dates.
+	// type is 8 wide (hostname), value 15 (www.example.com), sources 7, then the dates.
 	want := []struct {
 		line  int
 		cells []string
 	}{
-		{head, []string{"type", "value", "source", "first_seen", "last_seen"}},
-		{head + 1, []string{"hostname", "www.example.com", "input", "2026-10-01", "2026-10-30"}},
-		{head + 2, []string{"cidr", "192.0.2.0/24", "input", "2026-10-01", "2026-10-30"}},
+		{head, []string{"type", "value", "sources", "first_seen", "last_seen"}},
+		{head + 1, []string{"hostname", "www.example.com", "crt", "2026-10-01", "2026-10-30"}},
+		{head + 2, []string{"cidr", "192.0.2.0/24", "crt", "2026-10-01", "2026-10-30"}},
 		{head + 3, []string{"asn", "AS64500", "whois", "2026-10-01", "2026-10-30"}},
 	}
-	cols := []int{4, 14, 31, 39, 51}
+	cols := []int{4, 14, 31, 40, 52}
 	for _, w := range want {
 		if w.line >= len(body) {
 			t.Fatalf("missing row %d", w.line)
@@ -206,7 +206,7 @@ func TestLayout_TheDatesAreHiddenFirst(t *testing.T) {
 	// name 20, type 4, value 20 and source 8 take 58 cells of 76: last_seen cannot fit too.
 	cols := []string{"name", "type", "value", "source"}
 	cells := []string{"www-01.example.co.uk", "AAAA", "2001:db8::1234:5678", "dns-hist"}
-	h := open(t, build(tabs{"Scope": {csvFile("resolutions.csv", dated(cols...), current(cells...))}}))
+	h := open(t, build(tabs{"Scope": {csvFile("ips.csv", dated(cols...), current(cells...))}}))
 	at := h.find(cells[0])
 	if at < 1 {
 		t.Fatalf("no row:\n%s", strings.Join(h.body(), "\n"))

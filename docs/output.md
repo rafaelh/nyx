@@ -160,10 +160,26 @@ nyx view ./output
   row says how many. Values are coloured by what their column holds; with `NO_COLOR` or `TERM=dumb`
   nothing is coloured, and markers show the selected line, the dimmed rows and the folds instead.
   A file that cannot be read or parsed shows why in its section, and the others still work.
+- **Groups.** These files show their rows in groups, each under a heading that gives the shared
+  value and its row count: the `risk-*.csv` files and `storage-unattributed.csv` by `severity`,
+  `resolutions.csv` by `name`, `open-ports.csv` by `ip`, `urls.csv` and `web-services.csv` by
+  `host`, `third-parties.csv` by `root`, `code-mentions.csv` by `repository`, `scope.csv` by `type`
+  and `changes.csv` by `change`. No other file is grouped, and a file whose header lacks its column
+  is shown as one table. Severity groups come in the order high, medium, low, then any other value;
+  other groups in the order their values first appear in the file. Rows with an empty value come
+  last: current ones under `(none)`, then those no longer current under `(no longer current)`. A
+  row that is no longer current loses its `host`, so in `urls.csv` and `web-services.csv` it is
+  grouped under the host of its URL instead (when that is a valid host name or address), though
+  its details still show no `host`. Old code mentions keep only their URL and are not regrouped,
+  so they all appear under `(no longer current)`. The header row is drawn once, above the first group, the columns line up
+  across the groups, and the grouping column is left out of the rows but shown in a row's details.
 - **Keys.** `←` and `→`, or `tab` and `shift+tab`, switch tabs. `↑` and `↓`, or `k` and `j`, move
   the selection by a line, `pgup` and `pgdn` by a page, and `home` and `end` to the first and last
-  line of the tab. `enter` on a file's heading folds the file to its heading, and `enter` again
-  unfolds it. `enter` on a CSV row shows every non-empty column of that row beneath it (including
+  line of the tab. `]` and `[` go to the next and previous file or group heading. `enter` on a file's
+  or group's heading folds it to its heading, and `enter` again unfolds it; folding a file and
+  unfolding it again leaves its groups as they were. `z` folds every file of the tab, `g` folds
+  every group of the tab (or unfolds them all when all are already folded), and `Z` unfolds every
+  file and group of the tab; none of the three opens or closes a row's details. `enter` on a CSV row shows every non-empty column of that row beneath it (including
   `current`, `first_seen`, `last_seen` and any column left out for width), and `enter` again folds it. `?` lists
   every key, and `?` or `esc` closes the list. `esc` otherwise returns to the chooser when the viewer
   was opened from one, and quits when it was not. `q` and `ctrl+c` always quit, with exit 0. The

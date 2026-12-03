@@ -368,7 +368,7 @@ func csvFile(name string, header []string, rows ...[]string) results.Section {
 	for _, r := range rows {
 		s.Rows = append(s.Rows, cellsOf(r))
 	}
-	return s
+	return results.GroupRows(s)
 }
 
 func txtFile(name string, lines ...string) results.Section {
@@ -400,13 +400,21 @@ func build(ts tabs) results.Results {
 	return r
 }
 
-// scopeRows is scope.csv with n current hostname rows, h1.example.com up.
+// scopeRows is candidates.csv, a file that is not grouped, with n current hostname rows,
+// h1.example.com up.
 func scopeRows(n int) results.Section {
 	var rows [][]string
 	for i := range n {
-		rows = append(rows, current("hostname", hostN(i+1), "input"))
+		rows = append(rows, current("hostname", hostN(i+1), "crt", "1", "low"))
 	}
-	return csvFile("scope.csv", dated("type", "value", "source"), rows...)
+	return csvFile("candidates.csv", dated("type", "value", "sources", "evidence_count", "confidence"), rows...)
+}
+
+// groupMarked reports whether the plain body line l is a group heading: a fold marker at
+// column 4.
+func groupMarked(l string) bool {
+	at := from(l, 4)
+	return strings.HasPrefix(at, "▾ ") || strings.HasPrefix(at, "▸ ")
 }
 
 func hostN(i int) string { return "h" + strconv.Itoa(i) + ".example.com" }

@@ -270,7 +270,26 @@ func (m *model) viewerKey(s string) tea.Cmd {
 	t, room := m.cur(), m.room()
 	if to, moved := screen.Move(s, t.at, len(t.sel)-1, screen.Page(room)); moved {
 		t.selectAt(to, room)
-	} else if s == "enter" && t.enter() {
+		return nil
+	}
+	changed := false
+	switch s {
+	case "enter":
+		changed = t.enter()
+	case "z":
+		t.foldSections()
+		changed = true
+	case "g":
+		changed = t.foldGroups()
+	case "Z":
+		t.unfoldAll()
+		changed = true
+	case "]":
+		t.toHeading(1, room)
+	case "[":
+		t.toHeading(-1, room)
+	}
+	if changed {
 		t.flatten()
 		t.scroll(room)
 	}

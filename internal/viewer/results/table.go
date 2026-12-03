@@ -66,6 +66,49 @@ func isRiskFile(name string) bool {
 	return strings.HasPrefix(name, "risk-") && strings.HasSuffix(name, ".csv")
 }
 
+// groupRule is how a file's rows are grouped: by column, and, when fromURL names a column, with
+// an empty value taken from the host of that column's URL (a row no longer current loses its
+// host but keeps its URL).
+type groupRule struct{ column, fromURL string }
+
+// groupTable is how each grouped file's rows are grouped. Every risk file is grouped by severity
+// besides; no other file is grouped.
+var groupTable = map[string]groupRule{
+	"storage-unattributed.csv": {column: "severity"},
+	"resolutions.csv":          {column: "name"},
+	"open-ports.csv":           {column: "ip"},
+	"urls.csv":                 {column: "host", fromURL: "url"},
+	"web-services.csv":         {column: "host", fromURL: "url"},
+	"third-parties.csv":        {column: "root"},
+	"code-mentions.csv":        {column: "repository"},
+	"scope.csv":                {column: "type"},
+	"changes.csv":              {column: "change"},
+}
+
+// groupRuleOf is how file's rows are grouped; its column is "" when they are not.
+func groupRuleOf(file string) groupRule {
+	if r, ok := groupTable[file]; ok {
+		return r
+	}
+	if isRiskFile(file) {
+		return groupRule{column: "severity"}
+	}
+	return groupRule{}
+}
+
+// SeverityRank orders a severity: high before medium before low before anything else.
+func SeverityRank(severity string) int {
+	switch severity {
+	case "high":
+		return 0
+	case "medium":
+		return 1
+	case "low":
+		return 2
+	}
+	return 3
+}
+
 // listTable are the columns nyx joins as lists, by file, and the separator of each. Every
 // other column is shown whole, including free text that may hold a separator.
 var listTable = []struct {

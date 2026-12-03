@@ -1,6 +1,9 @@
 package viewer
 
 import (
+	"iter"
+	"strconv"
+
 	"github.com/rafaelh/nyx/internal/term/screen"
 	"github.com/rafaelh/nyx/internal/viewer/results"
 )
@@ -10,6 +13,7 @@ type lineKind uint8
 
 const (
 	kindHeading lineKind = iota // a file section's heading; selectable
+	kindGroup                   // a group's heading in a grouped section; selectable
 	kindHeader                  // a CSV's column header row
 	kindRow                     // a CSV row; selectable
 	kindText                    // a TXT line; selectable
@@ -20,14 +24,18 @@ const (
 )
 
 func (k lineKind) selectable() bool {
-	return k == kindHeading || k == kindRow || k == kindText || k == kindDetail
+	return k == kindHeading || k == kindGroup || k == kindRow || k == kindText || k == kindDetail
 }
+
+// isHeading reports whether k is a section's or a group's heading, which ] and [ go to.
+func (k lineKind) isHeading() bool { return k == kindHeading || k == kindGroup }
 
 // ref names one drawn line of a tab without holding its text, which is made only when the line is
 // in view.
 type ref struct {
 	kind    lineKind
 	section int32
+	group   int32 // the group of a group heading, and of a row or detail line
 	row     int32
 	detail  int32 // for kindDetail, the line's place in its row's detail
 }
@@ -35,11 +43,23 @@ type ref struct {
 // rowKey names a CSV row of a tab.
 type rowKey struct{ section, row int }
 
+// groupKey names a group of a tab by its file and value, not by index, so that it holds while
+// sections and groups come and go. The kind tells (none) and (no longer current) apart, as
+// neither has a value.
+type groupKey struct {
+	file  string
+	kind  results.GroupKind
+	value string
+}
+
 // ident is what a selection is: it is found again after the lines are rebuilt.
 type ident struct {
-	kind     lineKind
-	section  int
-	row      int
+	kind    lineKind
+	section int
+	row     int
+	// group is the index of the group of a group heading, or of a row or detail line, in its
+	// section's Groups.
+	group    int
 	col, sub int // for kindDetail, the column and the line within it
 }
 
@@ -49,12 +69,14 @@ type tabView struct {
 	sections []results.Section
 	empty    bool // the tab holds no files, and was read
 
-	shapes  []secShape  // per section, made when the tab is; empty for a TXT file or a problem
-	layouts []secLayout // per section, at width
-	width   int         // the width layouts and lines were made for; 0 when stale
-	folded  map[int]bool
-	open    map[rowKey]bool
-	details map[rowKey][]detailLine
+	shapes      []secShape        // per section, made when the tab is; empty for a TXT file or a problem
+	layouts     []secLayout       // per section, at width
+	width       int               // the width layouts and lines were made for; 0 when stale
+	folded      map[string]bool   // the folded sections, by foldName
+	groupFolded map[groupKey]bool // the folded groups; an unfolded one has no entry
+	nGroups     int               // the distinct keys of the groups that have a heading
+	open        map[rowKey]bool
+	details     map[rowKey][]detailLine
 
 	lines []ref
 	sel   []int32 // the selectable lines, as indexes into lines
@@ -67,14 +89,81 @@ func newTabView(t results.Tab, read bool) *tabView {
 	tv := &tabView{
 		name: t.Name, sections: t.Sections, empty: read && len(t.Sections) == 0, at: -1,
 		shapes: make([]secShape, len(t.Sections)),
-		folded: map[int]bool{}, open: map[rowKey]bool{}, details: map[rowKey][]detailLine{},
+		folded: map[string]bool{}, groupFolded: map[groupKey]bool{},
+		open: map[rowKey]bool{}, details: map[rowKey][]detailLine{},
 	}
 	for i, sec := range t.Sections {
 		if sec.Format == results.CSV && sec.Problem == "" {
 			tv.shapes[i] = shapeOf(sec)
 		}
 	}
+	keys := map[groupKey]bool{}
+	for k := range tv.groupKeys() {
+		keys[k] = true
+	}
+	tv.nGroups = len(keys)
 	return tv
+}
+
+// foldName is the name section si's folds are kept by: its file name, followed by how many
+// earlier sections share it when any do, as two files whose names sanitise alike are drawn alike.
+func (t *tabView) foldName(si int) string {
+	file, n := t.sections[si].File, 0
+	for _, s := range t.sections[:si] {
+		if s.File == file {
+			n++
+		}
+	}
+	if n == 0 {
+		return file
+	}
+	return file + "\x00" + strconv.Itoa(n)
+}
+
+// keyOf is the fold key of group g of section si.
+func (t *tabView) keyOf(si, g int) groupKey {
+	sec := &t.sections[si]
+	return groupKey{file: t.foldName(si), kind: sec.Groups[g].Kind, value: sec.Groups[g].Value.Text}
+}
+
+// groupKeys are the fold keys of every group of the tab that has a heading, folded sections
+// included.
+func (t *tabView) groupKeys() iter.Seq[groupKey] {
+	return func(yield func(groupKey) bool) {
+		for si, sec := range t.sections {
+			if !sec.Grouped {
+				continue
+			}
+			for g := range sec.Groups {
+				if !yield(t.keyOf(si, g)) {
+					return
+				}
+			}
+		}
+	}
+}
+
+// isFolded reports whether the section or group heading r is folded.
+func (t *tabView) isFolded(r ref) bool {
+	if r.kind == kindGroup {
+		return t.groupFolded[t.keyOf(int(r.section), int(r.group))]
+	}
+	return t.folded[t.foldName(int(r.section))]
+}
+
+// toggleFold folds the section or group heading r, or unfolds it.
+func (t *tabView) toggleFold(r ref) {
+	if r.kind != kindGroup {
+		name := t.foldName(int(r.section))
+		t.folded[name] = !t.folded[name]
+		return
+	}
+	k := t.keyOf(int(r.section), int(r.group))
+	if t.groupFolded[k] {
+		delete(t.groupFolded, k)
+	} else {
+		t.groupFolded[k] = true
+	}
 }
 
 // rebuild lays the tab out for a body of width columns, then flattens it.
@@ -86,11 +175,11 @@ func (t *tabView) rebuild(width int) {
 // relayout lays every CSV section's columns out for a body of width columns.
 func (t *tabView) relayout(width int) {
 	t.width = width
-	rowW := max(width-rowCol, 1)
 	t.layouts = make([]secLayout, len(t.sections))
 	for si, sec := range t.sections {
 		if sec.Format == results.CSV && sec.Problem == "" {
-			t.layouts[si] = t.shapes[si].layout(rowW)
+			sh := t.shapes[si]
+			t.layouts[si] = sh.layout(max(width-sh.indent, 1))
 		}
 	}
 }
@@ -115,8 +204,9 @@ func (t *tabView) flatten() {
 		if si > 0 {
 			add(ref{kind: kindBlank})
 		}
-		add(ref{kind: kindHeading, section: s})
-		if t.folded[si] {
+		heading := ref{kind: kindHeading, section: s}
+		add(heading)
+		if t.isFolded(heading) {
 			continue
 		}
 		if sec.Problem != "" {
@@ -132,25 +222,41 @@ func (t *tabView) flatten() {
 		if sec.Header != nil {
 			add(ref{kind: kindHeader, section: s})
 		}
-		for ri := range sec.Rows {
-			add(ref{kind: kindRow, section: s, row: int32(ri)})
-			key := rowKey{si, ri}
-			if !t.open[key] {
-				continue
+		for gi := range sec.Groups {
+			if sec.Grouped {
+				gh := ref{kind: kindGroup, section: s, group: int32(gi)}
+				add(gh)
+				if t.isFolded(gh) {
+					continue
+				}
 			}
-			dl := detailLines(sec, t.layouts[si], sec.Rows[ri], t.width)
-			t.details[key] = dl
-			for di := range dl {
-				add(ref{kind: kindDetail, section: s, row: int32(ri), detail: int32(di)})
-			}
+			t.addRows(add, si, gi)
 		}
 	}
 	t.at = t.locate(t.id)
 }
 
+// addRows adds the rows of group gi of section si, each followed by its detail when it is open.
+func (t *tabView) addRows(add func(ref), si, gi int) {
+	sec, ly := t.sections[si], t.layouts[si]
+	s, gs := int32(si), int32(gi)
+	for _, ri := range sec.Groups[gi].Rows {
+		add(ref{kind: kindRow, section: s, group: gs, row: int32(ri)})
+		key := rowKey{si, ri}
+		if !t.open[key] {
+			continue
+		}
+		dl := detailLines(sec, ly, sec.Rows[ri], t.width)
+		t.details[key] = dl
+		for di := range dl {
+			add(ref{kind: kindDetail, section: s, group: gs, row: int32(ri), detail: int32(di)})
+		}
+	}
+}
+
 // identOf is the identity of the selectable line r.
 func (t *tabView) identOf(r ref) ident {
-	id := ident{kind: r.kind, section: int(r.section), row: int(r.row)}
+	id := ident{kind: r.kind, section: int(r.section), group: int(r.group), row: int(r.row)}
 	if r.kind == kindDetail {
 		dl := t.details[rowKey{id.section, id.row}][r.detail]
 		id.col, id.sub = dl.col, dl.sub
@@ -159,18 +265,31 @@ func (t *tabView) identOf(r ref) ident {
 }
 
 // fallbacks are the selectable lines an identity can fall back to, as indexes into sel; -1 is none.
-type fallbacks struct{ exact, sameCol, row, heading int }
+type fallbacks struct{ exact, sameCol, row, group, heading int }
 
 // consider notes line i, of r, as a candidate for id.
 func (t *tabView) consider(f *fallbacks, i int, r ref, id ident) {
+	// Only a row, a TXT line or a detail line falls back to its row or its group's heading, so
+	// that a heading not shown never lands on a row.
+	ofRow := id.kind == kindRow || id.kind == kindText || id.kind == kindDetail
 	switch r.kind {
 	case kindHeading:
 		f.heading = i
 		if id.kind == kindHeading {
 			f.exact = i
 		}
+	case kindGroup:
+		if int(r.group) != id.group {
+			return
+		}
+		if ofRow {
+			f.group = i
+		}
+		if id.kind == kindGroup {
+			f.exact = i
+		}
 	case kindRow, kindText:
-		if int(r.row) != id.row {
+		if !ofRow || int(r.row) != id.row {
 			return
 		}
 		f.row = i
@@ -192,13 +311,13 @@ func (t *tabView) consider(f *fallbacks, i int, r ref, id ident) {
 }
 
 // locate finds id among the selectable lines. A line no longer shown falls back to the nearest
-// one that is: a detail line to the same column's last line that remains, or else its row, and a
-// row to its section's heading. -1 is no selection.
+// one that is: a detail line to the same column's last line that remains, or else its row; a row
+// to its group's heading; and anything else to its section's heading. -1 is no selection.
 func (t *tabView) locate(id ident) int {
 	if len(t.sel) == 0 {
 		return -1
 	}
-	f := fallbacks{exact: -1, sameCol: -1, row: -1, heading: -1}
+	f := fallbacks{exact: -1, sameCol: -1, row: -1, group: -1, heading: -1}
 	for i, li := range t.sel {
 		if r := t.lines[li]; int(r.section) == id.section {
 			if t.consider(&f, i, r, id); f.exact >= 0 {
@@ -206,7 +325,7 @@ func (t *tabView) locate(id ident) int {
 			}
 		}
 	}
-	for _, i := range []int{f.sameCol, f.row, f.heading} {
+	for _, i := range []int{f.sameCol, f.row, f.group, f.heading} {
 		if i >= 0 {
 			return i
 		}
@@ -243,26 +362,76 @@ func (t *tabView) scroll(room int) {
 	t.top = screen.Scroll(t.top, at, len(t.lines), room)
 }
 
-// enter folds or unfolds the selected heading, shows or hides the selected row's detail, and
-// hides the detail of the selected detail line, selecting its row. It reports whether the
-// lines changed.
+// enter folds or unfolds the selected section or group heading, shows or hides the selected
+// row's detail, and hides the detail of the selected detail line, selecting its row. It reports
+// whether the lines changed.
 func (t *tabView) enter() bool {
 	r, ok := t.selected()
 	if !ok {
 		return false
 	}
-	s := int(r.section)
 	switch r.kind {
-	case kindHeading:
-		t.folded[s] = !t.folded[s]
+	case kindHeading, kindGroup:
+		t.toggleFold(r)
 	case kindRow:
-		key := rowKey{s, int(r.row)}
+		key := rowKey{int(r.section), int(r.row)}
 		t.open[key] = !t.open[key]
 	case kindDetail:
-		delete(t.open, rowKey{s, int(r.row)})
-		t.id = ident{kind: kindRow, section: s, row: int(r.row)}
+		delete(t.open, rowKey{int(r.section), int(r.row)})
+		t.id = t.identOf(ref{kind: kindRow, section: r.section, group: r.group, row: r.row})
 	default:
 		return false
 	}
 	return true
+}
+
+// hasGroups reports whether any section of the tab has a group with a heading.
+func (t *tabView) hasGroups() bool { return t.nGroups > 0 }
+
+// allGroupsFolded reports whether every group of the tab that has a heading is folded; a tab with
+// none has none folded. Only a folded group has an entry in groupFolded.
+func (t *tabView) allGroupsFolded() bool {
+	return t.nGroups > 0 && len(t.groupFolded) == t.nGroups
+}
+
+// foldSections folds every section of the tab.
+func (t *tabView) foldSections() {
+	for si := range t.sections {
+		t.folded[t.foldName(si)] = true
+	}
+}
+
+// foldGroups folds every group of the tab, those of folded sections too, or unfolds them all
+// when all are folded already. It reports false, changing nothing, when the tab has no groups.
+func (t *tabView) foldGroups() bool {
+	switch {
+	case !t.hasGroups():
+		return false
+	case t.allGroupsFolded():
+		clear(t.groupFolded)
+	default:
+		for k := range t.groupKeys() {
+			t.groupFolded[k] = true
+		}
+	}
+	return true
+}
+
+// unfoldAll unfolds every section and group of the tab.
+func (t *tabView) unfoldAll() {
+	clear(t.folded)
+	clear(t.groupFolded)
+}
+
+// toHeading selects the next (step 1) or previous (step -1) section or group heading from the
+// selection, if there is one, and scrolls the body of room lines so that it is the top line,
+// unless that would leave blank lines below the last line.
+func (t *tabView) toHeading(step, room int) {
+	for i := t.at + step; i >= 0 && i < len(t.sel); i += step {
+		if t.lines[t.sel[i]].kind.isHeading() {
+			t.top = int(t.sel[i])
+			t.selectAt(i, room)
+			return
+		}
+	}
 }

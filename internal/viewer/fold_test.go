@@ -14,49 +14,72 @@ import (
 
 func TestFold_EnterFoldsAndUnfoldsAHeading(t *testing.T) {
 	t.Parallel()
-	cands := csvFile("candidates.csv", dated("type", "value", "sources", "evidence_count", "confidence"), current("hostname", "c.example.net", "crt", "1", "low"))
+	excluded := csvFile("excluded.csv", dated("value", "reason"), current("c.example.net", "out of scope"))
 	for _, d := range []palette.Depth{palette.None, palette.Color16} {
-		h := open(t, build(tabs{"Scope": {scopeRows(3), cands}}), atDepth(d))
+		h := open(t, build(tabs{"Scope": {scopeRows(3), excluded}}), atDepth(d))
 		body := strings.Join(h.body(), "\n")
-		mustHave(t, body, "▾ scope.csv  3 rows", "▾ candidates.csv  1 row", hostN(1), hostN(3), "c.example.net")
+		mustHave(t, body, "▾ candidates.csv  3 rows", "▾ excluded.csv  1 row", hostN(1), hostN(3), "c.example.net")
 		mustNotHave(t, body, "▸")
 		h.press("enter")
 		body = strings.Join(h.body(), "\n")
-		if _, l := h.selected(); !strings.Contains(l, "▸ scope.csv  3 rows") {
-			t.Errorf("depth %d: the folded heading is %q, want ▸ scope.csv  3 rows selected", d, l)
+		if _, l := h.selected(); !strings.Contains(l, "▸ candidates.csv  3 rows") {
+			t.Errorf("depth %d: the folded heading is %q, want ▸ candidates.csv  3 rows selected", d, l)
 		}
-		mustNotHave(t, body, hostN(1), hostN(2), hostN(3), "▾ scope.csv")
-		mustHave(t, body, "▾ candidates.csv", "c.example.net")
+		mustNotHave(t, body, hostN(1), hostN(2), hostN(3), "▾ candidates.csv")
+		mustHave(t, body, "▾ excluded.csv", "c.example.net")
 		h.press("enter")
 		body = strings.Join(h.body(), "\n")
-		mustHave(t, body, "▾ scope.csv  3 rows", hostN(1), hostN(3))
+		mustHave(t, body, "▾ candidates.csv  3 rows", hostN(1), hostN(3))
 		mustNotHave(t, body, "▸")
 	}
 }
 
 var detailName = regexp.MustCompile(`^(\w+): +(.*?) *$`)
 
-// detail is the lines of the detail beneath body line row, from column 6 on.
-func detail(h *vt, row int) []string {
+// The column a row's detail starts at: 6 in a file that is not grouped, 8 in a grouped one
+// (web-services.csv, urls.csv).
+const (
+	detailAt        = 6
+	groupedDetailAt = 8
+)
+
+// indentOf is the column body line l's text starts at, after the pointer; -1 for a blank line.
+func indentOf(l string) int {
+	lead := strings.TrimLeft(strings.TrimPrefix(l, ">"), " ")
+	if lead == "" {
+		return -1
+	}
+	return layout.Measure(l) - layout.Measure(lead)
+}
+
+// detail is the lines of the detail beneath body line row, from column col on.
+func detail(h *vt, row, col int) []string {
 	var out []string
 	for _, l := range h.body()[row+1:] {
-		lead := strings.TrimLeft(strings.TrimPrefix(l, ">"), " ")
-		if lead == "" || layout.Measure(l)-layout.Measure(lead) < 6 {
+		if indentOf(l) < col {
 			break
 		}
-		out = append(out, from(l, 6))
+		out = append(out, from(l, col))
 	}
 	return out
 }
 
-// openDetail selects the row holding first in tab and opens its detail.
-func openDetail(t *testing.T, h *vt, tab, first string) int {
+// openDetail selects the row holding first in tab, opens its detail and checks that the
+// detail's first line starts at column col.
+func openDetail(t *testing.T, h *vt, tab, first string, col int) int {
 	t.Helper()
 	h.toTab(tab)
 	for range 40 {
-		if _, l := h.selected(); strings.Contains(l, first) {
+		if _, l := h.selected(); strings.Contains(l, first) && !groupMarked(l) {
 			h.press("enter")
 			i, _ := h.selected()
+			next := ""
+			if body := h.body(); i >= 0 && i+1 < len(body) {
+				next = body[i+1]
+			}
+			if indentOf(next) != col || !detailName.MatchString(from(next, col)) {
+				t.Errorf("the detail of the row holding %s does not start at column %d: %q", first, col, next)
+			}
 			return i
 		}
 		h.press("down")
@@ -91,13 +114,14 @@ func fullWebRow() map[string]string {
 	}
 }
 
-// The detail lists every non-empty column, those hidden for width and the last three included,
-// in file order at column 6, and leaves out the empty ones.
+// The detail lists every non-empty column, those hidden for width, the grouping column and the
+// last three included, in file order at column 8 (web-services.csv is grouped), and leaves out
+// the empty ones.
 func TestDetail_ListsEveryNonEmptyColumn(t *testing.T) {
 	t.Parallel()
 	set := fullWebRow()
 	h := open(t, build(tabs{"Web": {webRow(set)}}), atSize(80, 40))
-	row := openDetail(t, h, "Web", "https://www.example.com/")
+	row := openDetail(t, h, "Web", "https://www.example.com/", groupedDetailAt)
 	if row < 0 {
 		t.Fatal("no row selected")
 	}
@@ -108,7 +132,7 @@ func TestDetail_ListsEveryNonEmptyColumn(t *testing.T) {
 		}
 	}
 	var got []string
-	for _, l := range detail(h, row) {
+	for _, l := range detail(h, row, groupedDetailAt) {
 		m := detailName.FindStringSubmatch(l)
 		if m == nil {
 			t.Errorf("detail line %q is not name: value", l)
@@ -120,14 +144,16 @@ func TestDetail_ListsEveryNonEmptyColumn(t *testing.T) {
 		t.Errorf("detail =\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
 	for i, l := range h.body()[row+1 : row+1+len(got)] {
-		if name, _, _ := strings.Cut(got[i], ":"); colOf(l, name+":") != 6 {
-			t.Errorf("detail line %q does not start at column 6", l)
+		if name, _, _ := strings.Cut(got[i], ":"); colOf(l, name+":") != groupedDetailAt {
+			t.Errorf("detail line %q does not start at column %d", l, groupedDetailAt)
 		}
 	}
 }
 
-// itemsAfter returns the detail line holding name and the lines after it up to the next name.
-func itemsAfter(lines []string, name string) []string {
+// itemsAfter returns, from the detail beneath body line row read from column col, the line
+// holding name and the lines after it up to the next name.
+func itemsAfter(h *vt, row, col int, name string) []string {
+	lines := detail(h, row, col)
 	for i, l := range lines {
 		if !strings.HasPrefix(l, name+":") {
 			continue
@@ -157,17 +183,18 @@ func TestDetail_ListColumnsAreOneItemPerLine(t *testing.T) {
 	res := build(tabs{"Hosts": {ips}, "Web": {urls, web}, "Services": {email}})
 	for _, c := range []struct {
 		tab, first, name string
+		at               int // the detail's column: urls.csv and web-services.csv are grouped
 		items            []string
 	}{
-		{"Hosts", "192.0.2.5", "hostnames", []string{"a.example.com", "b.example.com", "c.example.com"}},
-		{"Web", "https://u.example.com/", "found_by", []string{"crawl", "archive"}},
-		{"Services", "example.com", "dmarc", []string{"v=DMARC1; p=reject; pct=100"}},
-		{"Services", "example.com", "spf", []string{"v=spf1 include:_spf.example.com ~all"}},
-		{"Web", "https://w.example.com/", "title", []string{"Home, sweet home"}},
+		{"Hosts", "192.0.2.5", "hostnames", detailAt, []string{"a.example.com", "b.example.com", "c.example.com"}},
+		{"Web", "https://u.example.com/", "found_by", groupedDetailAt, []string{"crawl", "archive"}},
+		{"Services", "example.com", "dmarc", detailAt, []string{"v=DMARC1; p=reject; pct=100"}},
+		{"Services", "example.com", "spf", detailAt, []string{"v=spf1 include:_spf.example.com ~all"}},
+		{"Web", "https://w.example.com/", "title", groupedDetailAt, []string{"Home, sweet home"}},
 	} {
 		h := open(t, res, atSize(80, 40))
-		row := openDetail(t, h, c.tab, c.first)
-		lines := itemsAfter(detail(h, row), c.name)
+		row := openDetail(t, h, c.tab, c.first, c.at)
+		lines := itemsAfter(h, row, c.at, c.name)
 		if len(lines) != len(c.items) {
 			t.Errorf("%s: %d lines %q, want %d items %q", c.name, len(lines), lines, len(c.items), c.items)
 			continue
@@ -178,7 +205,7 @@ func TestDetail_ListColumnsAreOneItemPerLine(t *testing.T) {
 		}
 		for i, l := range lines[1:] {
 			if colOf(l, c.items[i+1]) != col || strings.TrimSpace(l) != c.items[i+1] {
-				t.Errorf("%s: line %q, want %q aligned at column %d", c.name, l, c.items[i+1], col+6)
+				t.Errorf("%s: line %q, want %q aligned at column %d", c.name, l, c.items[i+1], col+c.at)
 			}
 		}
 	}
@@ -197,19 +224,19 @@ func TestDetail_LongValuesWrap(t *testing.T) {
 	t.Parallel()
 	title := longTitle()
 	h := open(t, build(tabs{"Web": {webRow(map[string]string{"url": "https://w.example.com/", "title": title, "current": "true"})}}), atSize(80, 40))
-	row := openDetail(t, h, "Web", "https://w.example.com/")
-	lines := itemsAfter(detail(h, row), "title")
+	row := openDetail(t, h, "Web", "https://w.example.com/", groupedDetailAt)
+	lines := itemsAfter(h, row, groupedDetailAt, "title")
 	if len(lines) < 3 {
 		t.Fatalf("a %d-cell title is drawn on %d lines at 80 columns: %q", len(title), len(lines), lines)
 	}
 	start := colOf(lines[0], "lorem00")
 	var words []string
 	for i, l := range lines {
-		if w := layout.Measure(l) + 6; w > 80 {
+		if w := layout.Measure(l) + groupedDetailAt; w > 80 {
 			t.Errorf("wrapped line %q is %d cells", l, w)
 		}
 		if i > 0 && len(l)-len(strings.TrimLeft(l, " ")) != start {
-			t.Errorf("wrapped line %q does not hang under column %d", l, start+6)
+			t.Errorf("wrapped line %q does not hang under column %d", l, start+groupedDetailAt)
 		}
 		if i == 0 {
 			l = from(l, start)
@@ -229,14 +256,14 @@ func TestDetail_TheSelectionMovesThroughTheDetail(t *testing.T) {
 	if _, l := h.selected(); !strings.Contains(l, hostN(1)) {
 		t.Errorf("after enter on a row the selection is %q, want the row", l)
 	}
-	for _, want := range []string{"type:", "value:", "source:", "current:", "first_seen:", "last_seen:", hostN(2)} {
+	for _, want := range []string{"type:", "value:", "sources:", "evidence_count:", "confidence:", "current:", "first_seen:", "last_seen:", hostN(2)} {
 		h.press("down")
 		i, l := h.selected()
 		if !strings.Contains(l, want) {
 			t.Errorf("selected %q, want the line with %s", l, want)
 		}
-		if strings.HasSuffix(want, ":") && colOf(l, want) != 6 {
-			t.Errorf("detail line %q (line %d) does not start at column 6", l, i)
+		if strings.HasSuffix(want, ":") && colOf(l, want) != detailAt {
+			t.Errorf("detail line %q (line %d) does not start at column %d", l, i, detailAt)
 		}
 	}
 }
@@ -245,7 +272,7 @@ func TestDetail_TheSelectionMovesThroughTheDetail(t *testing.T) {
 func TestDetail_ALongDetailScrollsToItsEnd(t *testing.T) {
 	t.Parallel()
 	h := open(t, build(tabs{"Web": {webRow(fullWebRow())}}))
-	openDetail(t, h, "Web", "https://www.example.com/")
+	openDetail(t, h, "Web", "https://www.example.com/", groupedDetailAt)
 	n := 0
 	for _, v := range fullWebRow() {
 		if v != "" {
@@ -253,7 +280,7 @@ func TestDetail_ALongDetailScrollsToItsEnd(t *testing.T) {
 		}
 	}
 	h.repeat("down", n)
-	if _, l := h.selected(); colOf(l, "last_seen: ") != 6 || !strings.Contains(l, "2026-10-30") {
+	if _, l := h.selected(); colOf(l, "last_seen: ") != groupedDetailAt || !strings.Contains(l, "2026-10-30") {
 		t.Errorf("after %d downs the selection is %q, want the detail's last line", n, l)
 	}
 }
@@ -262,7 +289,7 @@ func TestDetail_EnterOnADetailLineFoldsItAndSelectsTheRow(t *testing.T) {
 	t.Parallel()
 	h := open(t, build(tabs{"Scope": {scopeRows(3)}}), atSize(80, 30))
 	h.press("down", "enter", "down", "down")
-	if _, l := h.selected(); colOf(l, "value:") != 6 {
+	if _, l := h.selected(); colOf(l, "value:") != detailAt {
 		t.Fatalf("selected %q, want the value detail line", l)
 	}
 	h.press("enter")
@@ -299,8 +326,8 @@ func TestDetail_ResizeKeepsTheSelectionOnAWrappedLine(t *testing.T) {
 	t.Parallel()
 	title := longTitle()
 	h := open(t, build(tabs{"Web": {webRow(map[string]string{"url": "https://w.example.com/", "title": title, "current": "true"})}}), atSize(80, 30))
-	row := openDetail(t, h, "Web", "https://w.example.com/")
-	lines := itemsAfter(detail(h, row), "title")
+	row := openDetail(t, h, "Web", "https://w.example.com/", groupedDetailAt)
+	lines := itemsAfter(h, row, groupedDetailAt, "title")
 	if len(lines) < 4 {
 		t.Fatalf("the title is drawn on %d lines at 80 columns, want 4: %q", len(lines), lines)
 	}

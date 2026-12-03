@@ -54,7 +54,7 @@ func TestFrame_SixChromeLinesAroundTheBody(t *testing.T) {
 	if len(body) != 10 {
 		t.Errorf("body has %d lines at 80×16, want 10", len(body))
 	}
-	mustHave(t, strings.Join(body, "\n"), "▾ scope.csv  3 rows", hostN(1), hostN(3))
+	mustHave(t, strings.Join(body, "\n"), "▾ candidates.csv  3 rows", hostN(1), hostN(3))
 	if n := strings.TrimSpace(h.notice()); n != "" {
 		t.Errorf("notice row = %q, want blank once read", n)
 	}
@@ -94,7 +94,7 @@ func TestFrame_TooSmallShowsOnlyTheMessage(t *testing.T) {
 			}
 			h.resize(80, 16)
 			checkChrome(t, h)
-			mustHave(t, strings.Join(h.body(), "\n"), "scope.csv")
+			mustHave(t, strings.Join(h.body(), "\n"), "candidates.csv")
 		})
 	}
 	t.Run("shrinking", func(t *testing.T) {
@@ -210,7 +210,7 @@ func TestTabs_EmptyTabsAreMarked(t *testing.T) {
 	if !strings.Contains(strings.ToLower(body), "no files") {
 		t.Errorf("the empty tab's body does not say no files were written for it:\n%s", body)
 	}
-	mustNotHave(t, body, "▾", "▸", "scope.csv")
+	mustNotHave(t, body, "▾", "▸", "candidates.csv")
 	if _, l2 := h.footer(); strings.TrimSpace(l2) != "" {
 		t.Errorf("footer line 2 on an empty tab = %q, want blank", l2)
 	}

@@ -1,7 +1,9 @@
 package results
 
 import (
+	"fmt"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/rafaelh/nyx/internal/recon/output"
@@ -131,6 +133,110 @@ func TestListSeparator_TablesMatchTheOutputFiles(t *testing.T) {
 			if got, w := ListSeparator(file, c), want[[2]string{file, c}]; got != w {
 				t.Errorf("ListSeparator(%q, %q) = %q, want %q", file, c, got, w)
 			}
+		}
+	}
+}
+
+// groupColumns are the files nyx view groups and the column of each; every risk-*.csv is grouped
+// by severity besides.
+var groupColumns = map[string]string{
+	"storage-unattributed.csv": "severity",
+	"resolutions.csv":          "name",
+	"open-ports.csv":           "ip",
+	"urls.csv":                 "host",
+	"web-services.csv":         "host",
+	"third-parties.csv":        "root",
+	"code-mentions.csv":        "repository",
+	"scope.csv":                "type",
+	"changes.csv":              "change",
+}
+
+// The grouped files and their columns are ones nyx recon writes, every risk file it writes is
+// grouped by severity, and no other file it writes is grouped.
+func TestGroupRows_TableMatchesTheOutputFiles(t *testing.T) {
+	t.Parallel()
+	columns := map[string][]string{}
+	for _, f := range output.Default() {
+		if f.Format == output.CSV {
+			columns[f.Name] = append(slices.Clone(f.Columns), "current", "first_seen", "last_seen")
+		}
+	}
+	for file, column := range groupColumns {
+		cols, ok := columns[file]
+		switch {
+		case !ok:
+			t.Errorf("%s is not a CSV file output.Default() writes", file)
+		case !slices.Contains(cols, column):
+			t.Errorf("%s has no column %q; its columns are %q", file, column, cols)
+		}
+	}
+
+	risks := 0
+	for file, cols := range columns {
+		want := groupColumns[file]
+		if strings.HasPrefix(file, "risk-") {
+			risks++
+			want = "severity"
+			if !slices.Contains(cols, want) {
+				t.Errorf("%s has no column %q; its columns are %q", file, want, cols)
+			}
+		}
+		checkGroupedBy(t, file, cols, want)
+	}
+	if risks == 0 {
+		t.Errorf("output.Default() writes no risk-*.csv, want some to check")
+	}
+}
+
+// checkGroupedBy checks that GroupRows groups two rows of file, with header cols and different
+// in every cell, by the column want, or leaves them ungrouped when want is empty.
+func checkGroupedBy(t *testing.T, file string, cols []string, want string) {
+	t.Helper()
+	sec := Section{File: file, Format: CSV}
+	for _, c := range cols {
+		sec.Header = append(sec.Header, cell(c))
+	}
+	for r := range 2 {
+		var row []Cell
+		for _, c := range cols {
+			v := fmt.Sprintf("%s-%d", c, r)
+			if c == "current" {
+				v = "true"
+			}
+			row = append(row, cell(v))
+		}
+		sec.Rows = append(sec.Rows, row)
+	}
+	got := GroupRows(sec)
+	by := ""
+	if got.GroupBy >= 0 && got.GroupBy < len(got.Header) {
+		by = got.Header[got.GroupBy].Text
+	}
+	switch {
+	case want == "" && got.Grouped:
+		t.Errorf("%s is grouped by column %d %q, want it ungrouped", file, got.GroupBy, by)
+	case want == "" && (len(got.Groups) != 1 || got.Groups[0].Kind != GroupWhole || !slices.Equal(got.Groups[0].Rows, []int{0, 1})):
+		t.Errorf("%s: %d groups, want one GroupWhole holding rows [0 1]", file, len(got.Groups))
+	case want != "" && !got.Grouped:
+		t.Errorf("%s is ungrouped, want it grouped by %q", file, want)
+	case want != "" && by != want:
+		t.Errorf("%s is grouped by column %d %q, want %q", file, got.GroupBy, by, want)
+	}
+}
+
+// Severities rank high, medium, low, then anything else.
+func TestSeverityRank_HighMediumLowThenAnythingElse(t *testing.T) {
+	t.Parallel()
+	order := []string{"high", "medium", "low"}
+	for i := 1; i < len(order); i++ {
+		if a, b := SeverityRank(order[i-1]), SeverityRank(order[i]); a >= b {
+			t.Errorf("SeverityRank(%q) = %d, SeverityRank(%q) = %d, want the first lower", order[i-1], a, order[i], b)
+		}
+	}
+	low := SeverityRank("low")
+	for _, other := range []string{"", "other", "critical", "info"} {
+		if r := SeverityRank(other); r <= low {
+			t.Errorf("SeverityRank(%q) = %d, want more than low's %d", other, r, low)
 		}
 	}
 }

@@ -73,7 +73,7 @@ func TestWorking_TabsSwitchWhileReading(t *testing.T) {
 	if got := strings.TrimSpace(h.notice()); got != "" {
 		t.Errorf("notice row = %q once read, want blank", got)
 	}
-	mustHave(t, strings.Join(h.body(), "\n"), "scope.csv", hostN(2))
+	mustHave(t, strings.Join(h.body(), "\n"), "candidates.csv", hostN(2))
 }
 
 // blockedRead reads every directory at once, except alpha, which waits for release.
@@ -91,8 +91,11 @@ func blockedRead(release <-chan struct{}, byName map[string]results.Results) vtO
 	})
 }
 
+// namedScope is results whose Scope tab holds candidates.csv, a file that is not grouped, with
+// one row for host.
 func namedScope(host string) results.Results {
-	return build(tabs{"Scope": {csvFile("scope.csv", dated("type", "value", "source"), current("hostname", host, "input"))}})
+	return build(tabs{"Scope": {csvFile("candidates.csv", dated("type", "value", "sources", "evidence_count", "confidence"),
+		current("hostname", host, "crt", "1", "low"))}})
 }
 
 // A read that returns after esc went back to the chooser is dropped: the viewer then open

@@ -62,6 +62,34 @@ type Section struct {
 	// Problem replaces the rows when the file could not be read or parsed:
 	// "cannot read: <reason>" or "cannot parse: <reason>".
 	Problem string
+
+	// Grouped reports whether the rows are grouped by a column; GroupBy is that column's index
+	// in Header, and means something only when Grouped is true.
+	Grouped bool
+	GroupBy int
+	// Groups are the section's rows in groups. An ungrouped CSV section with a header and no
+	// problem has a single GroupWhole group, and a grouped one a group for each value, then
+	// GroupNone and GroupOld when they have rows (none when it has no rows). A TXT file, a
+	// problem section and a CSV with no header have none.
+	Groups []Group
+}
+
+// GroupKind is what a group of a section's rows is.
+type GroupKind uint8
+
+// The kinds of group.
+const (
+	GroupWhole GroupKind = iota // every row of an ungrouped section; it has no heading
+	GroupValue                  // the rows that share a value in the grouping column
+	GroupNone                   // the current rows whose grouping value is empty
+	GroupOld                    // the rows no longer current whose grouping value is empty
+)
+
+// Group is some of a section's rows.
+type Group struct {
+	Kind  GroupKind
+	Value Cell  // the grouping value of a GroupValue group
+	Rows  []int // indexes into Section.Rows, in file order
 }
 
 // Tab is one tab and the sections of the files it shows that exist.

@@ -133,7 +133,7 @@ func (m *model) hintLine(hs []screen.Hint) string {
 }
 
 // selectionHints are the keys for the selected line: enter, on a heading, a CSV row or a detail
-// line.
+// line, and on a section or group heading the heading and fold keys too.
 func (m *model) selectionHints() []screen.Hint {
 	t := m.cur()
 	if t == nil {
@@ -143,19 +143,26 @@ func (m *model) selectionHints() []screen.Hint {
 	if !ok {
 		return nil
 	}
-	s := int(r.section)
 	var does string
 	switch r.kind {
-	case kindHeading:
-		does = screen.Pick(t.folded[s], "Unfold", "Fold")
+	case kindHeading, kindGroup:
+		does = screen.Pick(t.isFolded(r), "Unfold", "Fold")
 	case kindRow:
-		does = screen.Pick(t.open[rowKey{s, int(r.row)}], "Hide details", "Details")
+		does = screen.Pick(t.open[rowKey{int(r.section), int(r.row)}], "Hide details", "Details")
 	case kindDetail:
 		does = "Hide details"
 	case kindHeader, kindText, kindProblem, kindBlank, kindEmpty:
 		return nil
 	}
-	return []screen.Hint{{Keys: "enter", Does: does}}
+	hints := []screen.Hint{{Keys: "enter", Does: does}}
+	if !r.kind.isHeading() {
+		return hints
+	}
+	hints = append(hints, screen.Hint{Keys: "[/]", Does: "Heading"}, screen.Hint{Keys: "z", Does: "Fold files"})
+	if t.hasGroups() {
+		hints = append(hints, screen.Hint{Keys: "g", Does: screen.Pick(t.allGroupsFolded(), "Unfold groups", "Fold groups")})
+	}
+	return append(hints, screen.Hint{Keys: "Z", Does: "Unfold all"})
 }
 
 // line draws line i of t, with its gutter: the pointer, then the mark of a dimmed row.
@@ -177,7 +184,7 @@ func (m *model) line(t *tabView, i int) string {
 	case kindEmpty:
 		return screen.Fit(screen.Line{screen.Plain(pad(headingCol)), m.chrome(screen.RoleHelp, "No files were written for "+t.name+".")}, m.width)
 	case kindHeading:
-		marker := screen.Pick(t.folded[int(r.section)], "▸", "▾")
+		marker := screen.Pick(t.isFolded(r), "▸", "▾")
 		l := screen.Line{pointer, screen.Plain(" "), m.bold("heading", marker+" "+sec.File)}
 		if sec.Problem == "" {
 			count := layout.Count(len(sec.Rows), "row", "rows")
@@ -187,6 +194,8 @@ func (m *model) line(t *tabView, i int) string {
 			l = append(l, screen.Plain("  "), m.paint(screen.RoleFaint, count))
 		}
 		return screen.Fit(l, m.width)
+	case kindGroup:
+		return m.groupHeading(t, sec, r, pointer)
 	case kindProblem:
 		return screen.Fit(screen.Line{screen.Plain(pad(rowCol)), m.chrome(screen.RoleBad, sec.Problem)}, m.width)
 	case kindHeader:
@@ -203,18 +212,40 @@ func (m *model) line(t *tabView, i int) string {
 	return ""
 }
 
+// groupHeading draws a group's heading: its fold marker and value in the grouping column's
+// colour, never bold, and its row count, faint.
+func (m *model) groupHeading(t *tabView, sec results.Section, r ref, pointer layout.Span) string {
+	g := sec.Groups[r.group]
+	marker := screen.Pick(t.isFolded(r), "▸", "▾")
+	var label layout.Span
+	switch g.Kind {
+	case results.GroupNone:
+		label = screen.Plain(marker + " (none)")
+	case results.GroupOld:
+		label = m.paint(screen.RoleFaint, marker+" (no longer current)")
+	default:
+		// A value group holds at least one row, whose cells a rule by type reads.
+		role := t.layouts[r.section].styles[sec.GroupBy].role(g.Value.Text, sec.Rows[g.Rows[0]])
+		label = m.paint(role, marker+" "+g.Value.Text)
+	}
+	return screen.Fit(screen.Line{
+		pointer, screen.Plain(pad(groupHeadingCol - 1)), label,
+		screen.Plain("  "), m.paint(screen.RoleFaint, layout.Count(len(g.Rows), "row", "rows")),
+	}, m.width)
+}
+
 // rowLine draws a CSV row. A row no longer current is drawn all in faint, with a mark, except in
 // changes.csv.
 func (m *model) rowLine(t *tabView, sec results.Section, r ref, pointer layout.Span) string {
 	ly, row := t.layouts[r.section], sec.Rows[r.row]
-	dim := sec.File != "changes.csv" && ly.current >= 0 && cell(row, ly.current).Text == "false"
+	dim := sec.File != "changes.csv" && ly.current >= 0 && results.CellAt(row, ly.current).Text == "false"
 	mark := screen.Plain(" ")
 	if dim {
 		mark = m.paint(screen.RoleFaint, "·")
 	}
-	l := screen.Line{pointer, mark, screen.Plain(pad(rowCol - gutterWidth))}
+	l := screen.Line{pointer, mark, screen.Plain(pad(ly.indent - gutterWidth))}
 	for j, ci := range ly.cols {
-		c, w := cell(row, ci), ly.widths[j]
+		c, w := results.CellAt(row, ci), ly.widths[j]
 		text, tw := cut(c.Text, c.Width, w)
 		role := ""
 		if dim {
@@ -234,10 +265,10 @@ func (m *model) rowLine(t *tabView, sec results.Section, r ref, pointer layout.S
 // names are one bold span with the blanks between them.
 func (m *model) headerRow(sec results.Section, ly secLayout) screen.Line {
 	var names strings.Builder
-	names.WriteString(pad(rowCol - gutterWidth))
+	names.WriteString(pad(ly.indent - gutterWidth))
 	used := 0
 	for j, ci := range ly.cols {
-		c, w := cell(sec.Header, ci), ly.widths[j]
+		c, w := results.CellAt(sec.Header, ci), ly.widths[j]
 		text, tw := cut(c.Text, c.Width, w)
 		names.WriteString(text)
 		used += w
@@ -251,7 +282,7 @@ func (m *model) headerRow(sec results.Section, ly secLayout) screen.Line {
 	}
 	l := screen.Line{screen.Plain(pad(gutterWidth)), m.bold("header", names.String())}
 	if ly.label != "" {
-		l = append(l, screen.Plain(pad(m.width-rowCol-used-layout.Measure(ly.label))), m.paint(screen.RoleFaint, ly.label))
+		l = append(l, screen.Plain(pad(m.width-ly.indent-used-layout.Measure(ly.label))), m.paint(screen.RoleFaint, ly.label))
 	}
 	return l
 }
@@ -259,7 +290,7 @@ func (m *model) headerRow(sec results.Section, ly secLayout) screen.Line {
 // detailRow is a line of a row's detail: name: value, the value in its column's colour.
 func (m *model) detailRow(t *tabView, r ref, pointer layout.Span) screen.Line {
 	dl := t.details[rowKey{int(r.section), int(r.row)}][r.detail]
-	l := screen.Line{pointer, screen.Plain(pad(detailCol - 1))}
+	l := screen.Line{pointer, screen.Plain(pad(t.layouts[r.section].detailAt() - 1))}
 	if dl.name != "" {
 		l = append(l, m.bold("header", dl.name+":"), screen.Plain(" "))
 	} else {

@@ -640,8 +640,9 @@ func TestView_ChangesNothingAndContactsNothing(t *testing.T) {
 	dir := t.TempDir()
 	everyOutputFile(t, dir)
 	before, db := listing(t, dir), readBytes(t, filepath.Join(dir, ".nyx", "state.db"))
-	// Down to scope.csv's row, its detail, every tab and back to Scope, then the key list.
-	keys := []string{keyDown, keyEnter}
+	// Down past scope.csv's group heading to its row, its detail, every tab and back to Scope,
+	// then the key list.
+	keys := []string{keyDown, keyDown, keyEnter}
 	keys = append(keys, slices.Repeat([]string{keyRight}, 8)...)
 	keys = append(keys, "?", "?", "q")
 	v := newViewSession(h)

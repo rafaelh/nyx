@@ -9,13 +9,17 @@ import (
 )
 
 // The columns of the body: the gutter holds the pointer and then the dim mark, headings start at
-// headingCol, and table rows and TXT lines at rowCol. Detail lines start at detailCol.
+// headingCol, and table rows and TXT lines at rowCol. In a grouped section group headings start
+// at groupHeadingCol, and the header row and the rows at groupRowCol. A row's detail lines start
+// detailIndent further in than the row.
 const (
-	gutterWidth = 2
-	headingCol  = 2
-	rowCol      = 4
-	detailCol   = 6
-	columnGap   = 2
+	gutterWidth     = 2
+	headingCol      = 2
+	rowCol          = 4
+	groupHeadingCol = 4
+	groupRowCol     = 6
+	detailIndent    = 2
+	columnGap       = 2
 )
 
 // secShape is what a CSV section's columns are whatever the width: their colour rules, how wide
@@ -24,21 +28,29 @@ const (
 type secShape struct {
 	styles  []colStyle // the colour rule of each header column
 	natural []int      // the width of each header column's widest cell
-	cand    []int      // the columns that can be drawn: every one but current
+	cand    []int      // the columns that can be drawn: every one but current and the grouping column
 	// current is the index of the current column, or -1 when the file has none.
 	current int
+	indent  int // the column the header row and the rows start at
 }
 
 // shapeOf is the shape of sec's columns.
 func shapeOf(sec results.Section) secShape {
 	sh := secShape{
 		styles: make([]colStyle, len(sec.Header)), natural: make([]int, len(sec.Header)), current: -1,
+		indent: rowCol,
+	}
+	if sec.Grouped {
+		sh.indent = groupRowCol
 	}
 	for i, h := range sec.Header {
 		sh.styles[i] = styleOf(sec.File, h.Text, sec.Header)
 		sh.natural[i] = h.Width
 		if h.Text == "current" {
 			sh.current = i
+			continue
+		}
+		if sec.Grouped && i == sec.GroupBy {
 			continue
 		}
 		sh.cand = append(sh.cand, i)
@@ -55,21 +67,25 @@ func shapeOf(sec results.Section) secShape {
 type secLayout struct {
 	cols   []int      // the drawn columns, as indexes into the header
 	widths []int      // the width of each drawn column
-	hidden int        // the columns left out for width, not counting current
+	hidden int        // the columns left out for width, not counting current or the grouping column
 	label  string     // "+N columns", or "" when none are hidden
 	styles []colStyle // the colour rule of each header column
 	// current is the index of the current column, or -1 when the file has none.
 	current int
+	indent  int // the column the header row and the rows start at
 }
 
+// detailAt is the column the section's detail lines start at.
+func (l secLayout) detailAt() int { return l.indent + detailIndent }
+
 // layout decides which columns are drawn, and how wide, in a body width that leaves w cells
-// after the row indent. The current column is never drawn. A column is as wide as its widest
-// cell, up to a third of w; the only column drawn may take all of w. Columns are added from the
+// after the row indent. Neither the current column nor the grouping column is drawn. A column is
+// as wide as its widest cell, up to a third of w; the only column drawn may take all of w. Columns are added from the
 // left while each fits, and once one is left out, room is kept at the right end for "+N
 // columns".
 func (sh secShape) layout(w int) secLayout {
 	w = max(w, 1)
-	l := secLayout{styles: sh.styles, current: sh.current}
+	l := secLayout{styles: sh.styles, current: sh.current, indent: sh.indent}
 	cand, natural := sh.cand, sh.natural
 	if len(cand) == 0 {
 		return l
@@ -106,14 +122,6 @@ func (sh secShape) layout(w int) secLayout {
 		l.widths[0] = min(natural[l.cols[0]], max(w-columnGap-layout.Measure(l.label), 1))
 	}
 	return l
-}
-
-// cell is row's cell i, or an empty one when the row is short.
-func cell(row []results.Cell, i int) results.Cell {
-	if i < len(row) {
-		return row[i]
-	}
-	return results.Cell{}
 }
 
 // cut is s cut to w cells, ending a cut value with "…", and the width of what it returned. width

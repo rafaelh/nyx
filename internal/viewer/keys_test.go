@@ -28,7 +28,7 @@ func TestKeyList_ListsEveryKey(t *testing.T) {
 	h := open(t, build(tabs{"Scope": {scopeRows(3)}}))
 	h.press("?")
 	text := strings.Join(keyListText(h), "\n")
-	mustNotHave(t, text, "▾ scope.csv")
+	mustNotHave(t, text, "▾ candidates.csv")
 	mustHave(t, text, "←", "→", "↑", "↓", "shift+tab", "ctrl+c", "?")
 	for _, word := range []string{"tab", "k", "j", "pgup", "pg(dn|down)", "home", "end", "enter", "esc", "q"} {
 		if !regexp.MustCompile(`(^|[^a-z+])` + word + `($|[^a-z])`).MatchString(text) {
@@ -56,7 +56,7 @@ func TestKeyList_OpensAndCloses(t *testing.T) {
 			if got := strings.TrimSpace(l1 + " " + l2); got != "↑/↓ Scroll  ?/esc Close" {
 				t.Errorf("the key list's footer is %q / %q", l1, l2)
 			}
-			mustNotHave(t, strings.Join(h.body(), "\n"), "scope.csv")
+			mustNotHave(t, strings.Join(h.body(), "\n"), "candidates.csv")
 			if quits(h.press(closer)) {
 				t.Errorf("%s in the key list quit", closer)
 			}
@@ -89,7 +89,8 @@ func TestKeyList_Scrolls(t *testing.T) {
 	mustHave(t, strings.Join(h.body(), "\n"), full[len(full)-1])
 }
 
-// Footer line 1 always holds ? Keys; line 2 follows the kind of line selected.
+// Footer line 1 always holds ? Keys; line 2 follows the kind of line selected. On a heading it
+// starts with enter's hint, and the keys that act on headings may follow it.
 func TestFooter_FollowsTheSelectedLine(t *testing.T) {
 	t.Parallel()
 	h := open(t, build(tabs{
@@ -97,22 +98,24 @@ func TestFooter_FollowsTheSelectedLine(t *testing.T) {
 		"Hosts": {txtFile("subdomains.txt", "a.example.com", "b.example.com")},
 	}))
 	for _, step := range []struct {
-		keys []string
-		want string
+		keys    []string
+		want    string
+		heading bool
 	}{
-		{nil, "enter Fold"},
-		{[]string{"enter"}, "enter Unfold"},
-		{[]string{"enter"}, "enter Fold"},
-		{[]string{"down"}, "enter Details"},
-		{[]string{"enter"}, "enter Hide details"},
-		{[]string{"down"}, "enter Hide details"}, // a detail line
-		{[]string{"right"}, "enter Fold"},
-		{[]string{"down"}, ""},  // a TXT line
-		{[]string{"right"}, ""}, // an empty tab
+		{nil, "enter Fold", true},
+		{[]string{"enter"}, "enter Unfold", true},
+		{[]string{"enter"}, "enter Fold", true},
+		{[]string{"down"}, "enter Details", false},
+		{[]string{"enter"}, "enter Hide details", false},
+		{[]string{"down"}, "enter Hide details", false}, // a detail line
+		{[]string{"right"}, "enter Fold", true},
+		{[]string{"down"}, "", false},  // a TXT line
+		{[]string{"right"}, "", false}, // an empty tab
 	} {
 		h.press(step.keys...)
 		l1, l2 := h.footer()
-		if got := strings.TrimSpace(l2); got != step.want {
+		got := strings.TrimSpace(l2)
+		if got != step.want && (!step.heading || !strings.HasPrefix(got, step.want+"  ")) {
 			t.Errorf("after %v footer line 2 = %q, want %q", step.keys, got, step.want)
 		}
 		if !strings.HasPrefix(l1, "↑/↓ Move  ←/→ Switch tab  ? Keys") || !strings.HasSuffix(strings.TrimRight(l1, " "), "q Quit") {

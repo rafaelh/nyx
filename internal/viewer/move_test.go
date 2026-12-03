@@ -28,14 +28,14 @@ func posN(t *testing.T, h *vt) int {
 	return i
 }
 
-// A scope.csv of 40 rows gives 41 selectable lines: its heading and its rows.
+// A candidates.csv of 40 rows gives 41 selectable lines: its heading and its rows.
 func TestMove_EachMovementKey(t *testing.T) {
 	t.Parallel()
 	h := open(t, build(tabs{"Scope": {scopeRows(40)}}))
 	if got := h.pos(); got != "1/41" {
 		t.Errorf("position at open = %q, want 1/41", got)
 	}
-	if _, l := h.selected(); !strings.Contains(l, "▾ scope.csv") {
+	if _, l := h.selected(); !strings.Contains(l, "▾ candidates.csv") {
 		t.Errorf("selection at open is %q, want the heading", l)
 	}
 	for _, step := range []struct{ key, want string }{
@@ -140,22 +140,23 @@ func TestMove_PositionIndicator(t *testing.T) {
 	if r := strings.TrimRight(h.rule(), " "); !strings.HasSuffix(r, "1/10") || !strings.HasPrefix(r, "──") {
 		t.Errorf("rule %q does not end with the position", r)
 	}
-	h.press("down", "enter") // the first row's detail: six columns, one line each
-	if got := h.pos(); got != "2/16" {
-		t.Errorf("with a row's detail open the position is %q, want 2/16", got)
+	h.press("down", "enter") // the first row's detail: eight columns, one line each
+	if got := h.pos(); got != "2/18" {
+		t.Errorf("with a row's detail open the position is %q, want 2/18", got)
 	}
 
-	other := csvFile("candidates.csv", dated("type", "value", "sources", "evidence_count", "confidence"))
+	var rows [][]string
 	for i := range 12 {
-		other.Rows = append(other.Rows, cellsOf(current("hostname", fmt.Sprintf("c%d.example.com", i), "crt", "1", "low")))
+		rows = append(rows, current(fmt.Sprintf("c%d.example.com", i), "out of scope"))
 	}
+	other := csvFile("excluded.csv", dated("value", "reason"), rows...)
 	h = open(t, build(tabs{"Scope": {scopeRows(9), other}}))
 	if got := h.pos(); got != "1/23" {
 		t.Errorf("position = %q, want 1/23", got)
 	}
-	h.press("enter") // fold scope.csv
+	h.press("enter") // fold candidates.csv
 	if got := h.pos(); got != "1/14" {
-		t.Errorf("with scope.csv folded the position is %q, want 1/14", got)
+		t.Errorf("with candidates.csv folded the position is %q, want 1/14", got)
 	}
 }
 
@@ -201,7 +202,7 @@ func TestEsc_ClosesTheKeyListThenQuits(t *testing.T) {
 	if quits(h.press("esc")) {
 		t.Error("esc in the key list quit")
 	}
-	mustHave(t, strings.Join(h.body(), "\n"), "▾ scope.csv")
+	mustHave(t, strings.Join(h.body(), "\n"), "▾ candidates.csv")
 	if !quits(h.press("esc")) {
 		t.Error("esc did not quit")
 	}
@@ -221,7 +222,7 @@ func TestEsc_NeverFolds(t *testing.T) {
 	}
 	h = open(t, res)
 	h.press("enter")
-	if !strings.Contains(strings.Join(h.body(), "\n"), "▸ scope.csv") {
+	if !strings.Contains(strings.Join(h.body(), "\n"), "▸ candidates.csv") {
 		t.Fatalf("enter on the heading did not fold it:\n%s", strings.Join(h.body(), "\n"))
 	}
 	if !quits(h.press("esc")) {

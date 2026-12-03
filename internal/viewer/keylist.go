@@ -18,14 +18,18 @@ var keyGroups = []struct {
 		{"↑/↓  k/j", "Move the selection one line"},
 		{"pgup/pgdn", "Move the selection one page"},
 		{"home/end", "Go to the first or last line of the tab"},
+		{"[/]", "Go to the previous or next heading"},
 	}},
 	{"Tabs", []keyRow{
 		{"←/→  tab/shift+tab", "Switch tab, wrapping round"},
 	}},
 	{"Fold and details", []keyRow{
-		{"enter", "On a heading: fold or unfold the file"},
+		{"enter", "On a file or group heading: fold or unfold it"},
 		{"", "On a row: show or hide its details"},
 		{"", "On a detail line: hide the details"},
+		{"z", "Fold every file of the tab"},
+		{"g", "Fold every group, or unfold all when all are folded"},
+		{"Z", "Unfold every file and group of the tab"},
 	}},
 	{"Other", []keyRow{
 		{"?", "Open or close this list"},

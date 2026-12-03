@@ -105,7 +105,7 @@ func styleOf(file, name string, header []results.Cell) colStyle {
 	}
 	cs := colStyle{spec: s, byIdx: -1}
 	if s.rule == ruleByType {
-		cs.byIdx = slices.IndexFunc(header, func(c results.Cell) bool { return c.Text == s.by })
+		cs.byIdx = results.ColumnIndex(header, s.by)
 	}
 	return cs
 }

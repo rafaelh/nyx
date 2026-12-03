@@ -20,11 +20,11 @@ type detailLine struct {
 }
 
 // detailLines gives every non-empty column of row as "name: value", in file order, whole and
-// wrapped to width. A list column has one item per line.
+// wrapped to a body of width columns. A list column has one item per line.
 func detailLines(sec results.Section, ly secLayout, row []results.Cell, width int) []detailLine {
 	var out []detailLine
 	for i, h := range sec.Header {
-		c := cell(row, i)
+		c := results.CellAt(row, i)
 		if c.Text == "" {
 			continue
 		}
@@ -38,7 +38,7 @@ func detailLines(sec results.Section, ly secLayout, row []results.Cell, width in
 			}
 		}
 		prefix := h.Width + 2
-		avail := max(width-detailCol-prefix, 1)
+		avail := max(width-ly.detailAt()-prefix, 1)
 		sub := 0
 		for _, it := range items {
 			role := ly.styles[i].role(it, row)

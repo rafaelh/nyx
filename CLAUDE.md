@@ -88,7 +88,8 @@ path element, so code says `run.Runner`, not `recon/run.Runner`):
   tool beneath it.
 - `knowledge/`: pure knowledge packages with no I/O.
 - `viewer/`: `nyx view`'s model (`viewer`: frame, tabs, lines, keys, the chooser) and, beneath it, `results`
-  (finds the results directory, reads and parses the output files into sections; file I/O, no terminal work).
+  (finds the results directory, reads and parses the output files into sections and groups their rows;
+  file I/O, no terminal work).
 - `term/`: terminal presentation and display safety, including `screen`, the frame helpers (the root
   model, panic recovery and safe commands) that setup and the viewer share.
 
@@ -116,7 +117,7 @@ through `egress`'s third-party client with no `Policy`). The Threat data tab use
 through two more `setup.Backend` methods.
 `nyx view` skips the runner and the config too: `internal/cli/view.go` (the checks, then the wiring) →
 `internal/viewer` (the Bubble Tea model; it does no I/O beyond the `Read` it is given) →
-`internal/viewer/results` (find, read, parse). It reads only the output files and never opens the state
+`internal/viewer/results` (find, read, parse, group). It reads only the output files and never opens the state
 database, takes a lock or reaches the network.
 `nyx ip` skips it too: `internal/cli/ip.go` (flags, stdin and the writing) → `internal/lookup/iplookup`
 (the inputs, the sources, active probing, the record and its field table, the outcome and the

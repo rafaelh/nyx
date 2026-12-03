@@ -124,14 +124,14 @@ func TestChooser_EachOpenStartsFresh(t *testing.T) {
 	h := choose(t, abc, byNameOf(abc...))
 	h.run(h.press("enter"))
 	h.press("enter") // fold
-	mustHave(t, strings.Join(h.body(), "\n"), "▸ scope.csv")
+	mustHave(t, strings.Join(h.body(), "\n"), "▸ candidates.csv")
 	h.press("esc")
 	h.run(h.press("enter"))
 	if got := len(h.readDirs()); got != 2 {
 		t.Errorf("two opens read %d times, want 2", got)
 	}
-	mustHave(t, strings.Join(h.body(), "\n"), "▾ scope.csv", "alpha.example.com")
-	if _, l := h.selected(); !strings.Contains(l, "▾ scope.csv") {
+	mustHave(t, strings.Join(h.body(), "\n"), "▾ candidates.csv", "alpha.example.com")
+	if _, l := h.selected(); !strings.Contains(l, "▾ candidates.csv") {
 		t.Errorf("selected %q, want the first heading", l)
 	}
 }

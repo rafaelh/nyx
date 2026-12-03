@@ -211,21 +211,85 @@ func cmpRole(role string) string {
 	return role
 }
 
+// findRow finds file's section in the body and gives the body lines of its heading, of the
+// group heading the row whose plain text holds first is under (-1 when there is none), and of
+// that row; row is -1 when no row holds first. The header row, the line after the heading, and
+// group headings are never taken for the row.
+func findRow(h *vt, file, first string) (head, group, row int) {
+	head, group = -1, -1
+	for i, l := range h.body() {
+		switch {
+		case head < 0:
+			if strings.Contains(l, " "+file+"  ") {
+				head = i
+			}
+		case i == head+1:
+		case groupMarked(l):
+			group = i
+		case len(stylesAt(l, first)) > 0:
+			return head, group, i
+		}
+	}
+	return head, -1, -1
+}
+
 // rowAt finds file's section in the body and returns the raw lines of its header row and of
 // the row whose plain text holds first.
 func rowAt(h *vt, file, first string) (header, row string, ok bool) {
-	body, raw := h.body(), h.rawBody()
-	head := -1
-	for i, l := range body {
-		if head < 0 && strings.Contains(l, " "+file+"  ") {
-			head = i
-			continue
-		}
-		if head >= 0 && len(stylesAt(l, first)) > 0 {
-			return raw[i-1], raw[i], true
-		}
+	head, _, i := findRow(h, file, first)
+	if i < 0 {
+		return "", "", false
 	}
-	return "", "", false
+	raw := h.rawBody()
+	return raw[head+1], raw[i], true
+}
+
+// groupHeadingOf returns the plain and raw lines of the group heading that file's row holding
+// first is under.
+func groupHeadingOf(h *vt, file, first string) (plain, raw string, ok bool) {
+	_, g, i := findRow(h, file, first)
+	if i < 0 || g < 0 {
+		return "", "", false
+	}
+	return h.body()[g], h.rawBody()[g], true
+}
+
+// groupCol is the column a file nyx recon writes is grouped by; "" when it is not grouped.
+func groupCol(file string) string {
+	if strings.HasPrefix(file, "risk-") && strings.HasSuffix(file, ".csv") || file == "storage-unattributed.csv" {
+		return "severity"
+	}
+	return map[string]string{
+		"resolutions.csv": "name", "open-ports.csv": "ip", "urls.csv": "host", "web-services.csv": "host",
+		"third-parties.csv": "root", "code-mentions.csv": "repository", "scope.csv": "type", "changes.csv": "change",
+	}[file]
+}
+
+// groupPrefix is the escape sequence that starts a group heading's marker and value in role at
+// depth d: the role's colour, never bold; "" when role is "".
+func groupPrefix(d palette.Depth, role string) string {
+	if role == "" {
+		return ""
+	}
+	p, _, _ := strings.Cut(d.Text(palette.Viewer, role, "\x00"), "\x00")
+	return p
+}
+
+// checkGroupHeading checks that a group heading reads "▾ value  1 row" from column 4, with its
+// marker and value one span in role, or plain when role is "".
+func checkGroupHeading(t *testing.T, d palette.Depth, plain, raw, value, role, what string) {
+	t.Helper()
+	if got, want := strings.TrimRight(from(plain, 4), " "), "▾ "+value+"  1 row"; got != want || colOf(plain, "▾") != 4 {
+		t.Errorf("%s: the group heading is %q, want %q from column 4", what, plain, want)
+	}
+	want := groupPrefix(d, role)
+	if role != "" && want == "" {
+		t.Errorf("%s: the palette has no %s role", what, role)
+		return
+	}
+	if styles := stylesAt(raw, "▾ "+value); !slices.Contains(styles, want) {
+		t.Errorf("%s: the marker and value are drawn with %q in %q, want %q (%s, not bold)", what, styles, raw, want, cmpRole(role))
+	}
 }
 
 // sampleRow is a row of file whose every column holds a value its role recognises, each one
@@ -322,8 +386,19 @@ func everyFile() (results.Results, []sample) {
 
 var colourDepths = []palette.Depth{palette.Color16, palette.Color256, palette.TrueColor}
 
+// firstDrawn is the first column of s drawn in its rows: neither current nor the grouping column.
+func firstDrawn(s sample) string {
+	for _, col := range s.cols {
+		if col != "current" && col != groupCol(s.file) {
+			return col
+		}
+	}
+	return ""
+}
+
 // Every column of every file is drawn in its role, or plain, at each depth; headings and
-// header rows are drawn in their own.
+// header rows are drawn in their own. A grouped file's grouping column is drawn in its group
+// heading instead of its rows and header row.
 func TestColour_EveryColumnOfEveryFileTakesItsRole(t *testing.T) {
 	t.Parallel()
 	for _, d := range colourDepths {
@@ -333,24 +408,35 @@ func TestColour_EveryColumnOfEveryFileTakesItsRole(t *testing.T) {
 			h := open(t, res, atSize(600, 80), atDepth(d))
 			for _, s := range samples {
 				h.toTab(fileTab(s.file))
-				header, row, ok := rowAt(h, s.file, s.row[s.cols[0]])
+				first, by := s.row[firstDrawn(s)], groupCol(s.file)
+				header, row, ok := rowAt(h, s.file, first)
 				if !ok {
 					t.Errorf("%s: no sample row in\n%s", s.file, strings.Join(h.body(), "\n"))
 					continue
 				}
 				for _, col := range s.cols {
-					if col == "current" {
+					if col == "current" || col == by {
 						continue
 					}
 					checkCell(t, d, row, s.row[col], wantRole(s.file, col, s.row), s.file+" "+col)
 				}
 				checkHeadings(t, h, d, s, header)
+				if by == "" {
+					continue
+				}
+				plain, raw, ok := groupHeadingOf(h, s.file, first)
+				if !ok {
+					t.Errorf("%s: the sample row is under no group heading of %s", s.file, by)
+					continue
+				}
+				checkGroupHeading(t, d, plain, raw, s.row[by], wantRole(s.file, by, s.row), s.file+" "+by)
 			}
 		})
 	}
 }
 
-// checkHeadings checks that the section's heading and every header name are in their roles.
+// checkHeadings checks that the section's heading and every header name, but the grouping
+// column's, are in their roles.
 func checkHeadings(t *testing.T, h *vt, d palette.Depth, s sample, header string) {
 	t.Helper()
 	heading := prefix(d, "heading")
@@ -369,7 +455,7 @@ func checkHeadings(t *testing.T, h *vt, d palette.Depth, s sample, header string
 		t.Errorf("%s: the heading is not drawn in the heading role", s.file)
 	}
 	for _, col := range s.cols {
-		if col == "current" {
+		if col == "current" || col == groupCol(s.file) {
 			continue
 		}
 		if !regexp.MustCompile(regexp.QuoteMeta(head) + `[^\x1b]*\b` + regexp.QuoteMeta(col) + `\b`).MatchString(header) {
@@ -427,7 +513,8 @@ func TestColour_MixedColumnsFollowTheirRow(t *testing.T) {
 	}
 }
 
-// HTTP status is coloured by its class.
+// HTTP status is coloured by its class. urls.csv is grouped by host, so each row is under its
+// host's group heading, in host blue.
 func TestColour_StatusByClass(t *testing.T) {
 	t.Parallel()
 	urls := csvFile("urls.csv", dated("url", "host", "status", "found_by"),
@@ -439,18 +526,26 @@ func TestColour_StatusByClass(t *testing.T) {
 		h := open(t, build(tabs{"Web": {urls}}), atDepth(d))
 		h.toTab("Web")
 		for _, c := range []struct{ host, status string }{{"a", "200"}, {"b", "301"}, {"c", "404"}, {"d", "503"}} {
-			_, row, ok := rowAt(h, "urls.csv", c.host+".example.com")
+			url := "https://" + c.host + ".example.com/"
+			_, row, ok := rowAt(h, "urls.csv", url)
 			if !ok {
 				t.Errorf("no row for %s", c.host)
 				continue
 			}
 			checkCell(t, d, row, c.status, "status-"+c.status[:1]+"xx", fmt.Sprint("depth ", int(d), " status"))
+			plain, raw, ok := groupHeadingOf(h, "urls.csv", url)
+			if !ok {
+				t.Errorf("depth %d: the row for %s is under no group heading", d, c.host)
+				continue
+			}
+			checkGroupHeading(t, d, plain, raw, c.host+".example.com", "host", fmt.Sprint("depth ", int(d), " host"))
 		}
 	}
 }
 
 // At 16 colours high, medium and low severity differ, high is bold, and the confidence levels
-// use none of their colours.
+// use none of their colours. risk-email.csv is grouped by severity: each group heading is in its
+// severity's colour and never bold, and high is bold in the row's detail, at column 8.
 func TestColour_SeverityAndConfidenceAtSixteenColours(t *testing.T) {
 	t.Parallel()
 	email := csvFile("risk-email.csv", dated("severity", "root", "type", "detail"),
@@ -468,12 +563,16 @@ func TestColour_SeverityAndConfidenceAtSixteenColours(t *testing.T) {
 	}
 	h.toTab("Findings")
 	for _, c := range []struct{ first, value, want string }{
-		{"t1", "high", "\x1b[1;91m"}, {"t2", "medium", "\x1b[33m"}, {"t3", "low", "\x1b[36m"},
+		{"t1", "high", "\x1b[91m"}, {"t2", "medium", "\x1b[33m"}, {"t3", "low", "\x1b[36m"},
 	} {
-		_, row, ok := rowAt(h, "risk-email.csv", c.first)
-		if !ok || !slices.Contains(stylesAt(row, c.value), c.want) {
-			t.Errorf("severity %s is drawn %q, want %q", c.value, stylesAt(row, c.value), c.want)
+		plain, raw, ok := groupHeadingOf(h, "risk-email.csv", c.first)
+		if !ok || !strings.HasPrefix(from(plain, 4), "▾ "+c.value+"  ") || !slices.Contains(stylesAt(raw, "▾ "+c.value), c.want) {
+			t.Errorf("the severity %s group heading is %q, drawn %q, want ▾ %s at column 4 drawn %q", c.value, plain, stylesAt(raw, "▾ "+c.value), c.value, c.want)
 		}
+	}
+	row := openDetail(t, h, "Findings", "t1", groupedDetailAt)
+	if body := h.rawBody(); row < 0 || row+1 >= len(body) || !slices.Contains(stylesAt(body[row+1], "high"), "\x1b[1;91m") {
+		t.Errorf("severity high in the detail is not drawn %q: %q", "\x1b[1;91m", h.body()[row+1:])
 	}
 }
 
