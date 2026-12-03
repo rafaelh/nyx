@@ -29,9 +29,7 @@ them as pure refactors.
 
 Confirm each with `/code-review` before fixing.
 
-- **A gh timeout under load.** `TestChildProcesses/GHTokenCrashInJobTx` can fail in a full
-  `make test` when the fake gh does not answer within the 15 s token timeout; it passes alone
-  (0/10 with `-race`, before and after nyx view was added).
+
 
 ## Design changes
 

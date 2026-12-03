@@ -3,6 +3,7 @@ package egress_test
 import (
 	"context"
 	"crypto/tls"
+	"errors"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -14,6 +15,7 @@ import (
 	"time"
 
 	mdns "github.com/miekg/dns"
+	"golang.org/x/sys/unix"
 
 	"github.com/rafaelh/nyx/internal/egress"
 	"github.com/rafaelh/nyx/internal/egress/egresstest"
@@ -120,18 +122,21 @@ func TestSourceHostnameIsResolvedThroughNyxsResolver(t *testing.T) {
 	}
 }
 
-// listenBothFamilies listens on 127.0.0.1 and [::1] at one port. It skips the test when this
-// machine has no IPv6 loopback.
-func listenBothFamilies(t *testing.T) (v4, v6 net.Listener) {
+// listenBothFamilies reserves the same port on IPv4 and IPv6 loopback.
+// When refuseIPv4 is set the IPv4 socket stays bound without listening.
+func listenBothFamilies(t *testing.T, refuseIPv4 bool) (v4, v6 net.Listener) {
 	t.Helper()
 	for range 20 {
-		l6, err := net.Listen("tcp", "[::1]:0")
+		l6, err := net.ListenTCP("tcp6", &net.TCPAddr{IP: net.IPv6loopback})
 		if err != nil {
 			t.Skipf("no IPv6 loopback: %v", err)
 		}
-		_, port, _ := net.SplitHostPort(l6.Addr().String())
-		l4, err := net.Listen("tcp", "127.0.0.1:"+port)
-		if err == nil {
+		port := l6.Addr().(*net.TCPAddr).Port
+		if refuseIPv4 {
+			if reserveRefusedPort(t, port) {
+				return nil, l6
+			}
+		} else if l4, err := net.ListenTCP("tcp4", &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1), Port: port}); err == nil {
 			return l4, l6
 		}
 		_ = l6.Close()
@@ -140,10 +145,28 @@ func listenBothFamilies(t *testing.T) (v4, v6 net.Listener) {
 	return nil, nil
 }
 
+func reserveRefusedPort(t *testing.T, port int) bool {
+	t.Helper()
+	fd, err := unix.Socket(unix.AF_INET, unix.SOCK_STREAM, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	unix.CloseOnExec(fd)
+	if err := unix.Bind(fd, &unix.SockaddrInet4{Port: port, Addr: [4]byte{127, 0, 0, 1}}); err != nil {
+		_ = unix.Close(fd)
+		if errors.Is(err, unix.EADDRINUSE) {
+			return false
+		}
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = unix.Close(fd) })
+	return true
+}
+
 // A hostname with IPv4 and IPv6 addresses is dialled at its IPv4 address first.
 func TestSourceHostnameTriesIPv4First(t *testing.T) {
 	t.Parallel()
-	l4, l6 := listenBothFamilies(t)
+	l4, l6 := listenBothFamilies(t, false)
 	v4, v6 := serveOn(t, l4), serveOn(t, l6)
 	d := egresstest.NewDNS(t)
 	d.A(sourceHost, "::1", "127.0.0.1")
@@ -162,8 +185,7 @@ func TestSourceHostnameTriesIPv4First(t *testing.T) {
 // refuses and the IPv6 one answers.
 func TestSourceHostnameMovesOnPastARefusedAddress(t *testing.T) {
 	t.Parallel()
-	l4, l6 := listenBothFamilies(t)
-	_ = l4.Close() // nothing listens on 127.0.0.1 at this port: a dial is refused
+	_, l6 := listenBothFamilies(t, true)
 	v6 := serveOn(t, l6)
 	d := egresstest.NewDNS(t)
 	d.A(sourceHost, "127.0.0.1", "::1")

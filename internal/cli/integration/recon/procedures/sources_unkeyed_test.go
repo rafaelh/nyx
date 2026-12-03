@@ -1,0 +1,717 @@
+package procedures_test
+
+import (
+	"fmt"
+	"net/http"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/rafaelh/nyx/internal/cli/clitest"
+)
+
+// unkeyedSource pairs source responses with expected discovered names.
+type unkeyedSource struct {
+	procedure, host string
+	// ok holds the names in names plus noise that must not be recorded: a name
+	// outside the root, an address and a URL.
+	ok    string
+	names []string
+	// empty is a well-formed answer with no names; bad is an answer of the wrong shape.
+	empty, bad string
+	// jobKey is the key of the one job a run for example.com completes.
+	jobKey string
+}
+
+var unkeyedSources = []unkeyedSource{
+	{
+		procedure: "hackertarget", host: "api.hackertarget.com", jobKey: "example.com",
+		ok: "ht.example.com,198.51.100.7\noff.example.org,198.51.100.8\n198.51.100.9,198.51.100.9\n" +
+			"https://url.example.com/x,198.51.100.10\n",
+		names: []string{"ht.example.com"},
+		empty: "No records found",
+		bad:   "<html>oops</html>",
+	},
+	{
+		procedure: "urlscan", host: "urlscan.io", jobKey: "example.com",
+		ok: `{"results":[
+			{"page":{"domain":"us.example.com","url":"https://url.example.com/login","ip":"198.51.100.7"},"task":{"domain":"us2.example.com"}},
+			{"page":{"domain":"off.example.org"},"task":{"domain":"198.51.100.9"}}]}`,
+		names: []string{"us.example.com", "us2.example.com"},
+		empty: `{"results":[],"total":0}`,
+		bad:   `{"message":"nope"}`,
+	},
+	{
+		procedure: "certspotter", host: "api.certspotter.com", jobKey: "example.com|pages=10",
+		ok:    `[{"id":"1","dns_names":["cs.example.com","*.wild.example.com","off.example.org","198.51.100.9","https://url.example.com/x"]}]`,
+		names: []string{"cs.example.com", "wild.example.com"},
+		empty: `[]`,
+		bad:   `{"error":"nope"}`,
+	},
+}
+
+// serve answers with body. Cert Spotter is paged by after=<id>, so every page
+// after the first is empty.
+func (s unkeyedSource) serve(w *world, body string) {
+	s.handle(w, func(rw http.ResponseWriter, r *http.Request) {
+		if s.procedure == "certspotter" && r.URL.Query().Get("after") != "" {
+			_, _ = rw.Write([]byte("[]"))
+			return
+		}
+		_, _ = rw.Write([]byte(body))
+	})
+}
+
+// handle supplies empty reverse-IP results to isolate subdomain tests sharing HackerTarget's
+// host.
+func (s unkeyedSource) handle(w *world, h http.HandlerFunc) {
+	w.handle(s.host, func(rw http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/reverseiplookup") {
+			_, _ = rw.Write([]byte("No records found"))
+			return
+		}
+		h(rw, r)
+	})
+}
+
+// hackerTargetHosts answers HackerTarget's host search with body and its reverse lookups with
+// nothing found.
+func hackerTargetHosts(w *world, body string) {
+	unkeyedSources[0].handle(w, jsonBody(body))
+}
+
+// forEachUnkeyed runs fn as a subtest with a fresh world for each source.
+func forEachUnkeyed(t *testing.T, fn func(t *testing.T, w *world, s unkeyedSource)) {
+	t.Helper()
+	for _, s := range unkeyedSources {
+		t.Run(s.procedure, func(t *testing.T) {
+			t.Parallel()
+			fn(t, newWorld(t), s)
+		})
+	}
+}
+
+func TestUnkeyed_NamesAreRecorded(t *testing.T) {
+	t.Parallel()
+	forEachUnkeyed(t, func(t *testing.T, w *world, s unkeyedSource) {
+		s.serve(w, s.ok)
+		for _, n := range s.names {
+			w.dns.A(n, "203.0.113.5")
+		}
+		if code := w.run("--passive", "example.com"); code != 0 {
+			t.Fatalf("exit %d\n%s", code, w.h.Stderr.String())
+		}
+		got := w.lines(clitest.Engagement, "subdomains.txt")
+		for _, n := range s.names {
+			if !slices.Contains(got, n) {
+				t.Errorf("subdomains.txt missing %s: %v", n, got)
+			}
+		}
+		recorded := w.obsAttrs(clitest.Engagement, "hostname")
+		for _, noise := range []string{"off.example.org", "198.51.100.9", "url.example.com", "https://url.example.com/x", "198.51.100.7"} {
+			if _, ok := recorded[noise]; ok {
+				t.Errorf("%q must not be recorded as a hostname", noise)
+			}
+		}
+		if st, _ := stateOf(w, s.procedure); st != "done" {
+			t.Errorf("%s state = %s, want done", s.procedure, st)
+		}
+		if done := w.h.Completed(clitest.Engagement, s.procedure); !slices.Equal(done, []string{s.jobKey}) {
+			t.Errorf("completed jobs = %v, want the root's job %q", done, s.jobKey)
+		}
+		if reqs := w.requests(s.host); len(reqs) == 0 || reqs[0].Method != http.MethodGet || !strings.Contains(reqs[0].URI, "example.com") {
+			t.Errorf("requests = %+v, want a GET naming the root", reqs)
+		}
+	})
+}
+
+// A root that is not in scope is not queried, for the new sources and the old.
+func TestUnkeyed_ExcludedRootIsNotQueried(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	for _, s := range unkeyedSources {
+		s.serve(w, s.ok)
+	}
+	w.crtsh(map[string][]string{"example.com": {"a.example.com"}, "example.org": {"b.example.org"}}, nil)
+	if code := w.run("--passive", "-x", "example.org", "example.com", "example.org"); code != 0 {
+		t.Fatalf("exit %d\n%s", code, w.h.Stderr.String())
+	}
+	for _, host := range []string{"api.hackertarget.com", "urlscan.io", "api.certspotter.com", "crt.sh"} {
+		for _, r := range w.requests(host) {
+			if strings.Contains(r.URI, "example.org") {
+				t.Errorf("%s was asked about the excluded root: %s", host, r.URI)
+			}
+		}
+		if len(w.requests(host)) == 0 {
+			t.Errorf("%s was never queried for the in-scope root", host)
+		}
+	}
+}
+
+// Scope decides which file a returned name appears in.
+func TestUnkeyed_ScopeDecidesTheFile(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	hackerTargetHosts(w, "junk1.example.com,203.0.113.1\njunk2.example.com,203.0.113.2\n"+
+		"real.example.com,203.0.113.50\nex.example.com,203.0.113.51\n")
+	w.dns.Wildcard("example.com", "203.0.113.1", "203.0.113.2")
+	w.dns.A("real.example.com", "203.0.113.50")
+	w.dns.A("ex.example.com", "203.0.113.51")
+	for _, a := range []string{"203.0.113.1", "203.0.113.2", "203.0.113.50", "203.0.113.51"} {
+		w.owner(a, 64500, "ACME-NET")
+	}
+	if code := w.run("--passive", "--no-permutations", "-x", "ex.example.com", "example.com"); code != 0 {
+		t.Fatalf("exit %d\n%s", code, w.h.Stderr.String())
+	}
+	if got := w.lines(clitest.Engagement, "subdomains.txt"); !slices.Contains(got, "real.example.com") || slices.Contains(got, "ex.example.com") || slices.Contains(got, "junk1.example.com") {
+		t.Errorf("subdomains.txt = %v", got)
+	}
+	if got := w.lines(clitest.Engagement, "wildcard-excluded.txt"); !slices.Equal(got, []string{"junk1.example.com", "junk2.example.com"}) {
+		t.Errorf("wildcard-excluded.txt = %v", got)
+	}
+	if clitest.Find(w.table(clitest.Engagement, "excluded.csv"), "value", "ex.example.com") == nil {
+		t.Errorf("excluded.csv = %s", w.file(clitest.Engagement, "excluded.csv"))
+	}
+}
+
+func TestUnkeyed_NamesAreNormalised(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	// Cover wildcard, case, trailing-dot, Unicode and invalid-name normalisation across old
+	// and new sources.
+	w.crtsh(map[string][]string{"example.com": {"*.dev.example.com"}}, nil)
+	hackerTargetHosts(w, "*.stage.example.com,198.51.100.1\nUP.Example.com.,198.51.100.2\nBücher.example.com,198.51.100.3\n"+
+		"under_score.example.com,198.51.100.4\nsp ace.example.com,198.51.100.5\n")
+	resolveAll(w, "dev", "stage", "up", "xn--bcher-kva")
+	if code := w.run("--passive", "example.com"); code != 0 {
+		t.Fatalf("exit %d\n%s", code, w.h.Stderr.String())
+	}
+	got := w.lines(clitest.Engagement, "subdomains.txt")
+	for _, want := range []string{"dev.example.com", "stage.example.com", "up.example.com", "xn--bcher-kva.example.com"} {
+		if !slices.Contains(got, want) {
+			t.Errorf("subdomains.txt missing %s: %v", want, got)
+		}
+	}
+	for k := range w.obsAttrs(clitest.Engagement, "hostname") {
+		if strings.ContainsAny(k, "*_ üA") || strings.HasSuffix(k, ".") {
+			t.Errorf("hostname %q was not normalised or should have been dropped", k)
+		}
+	}
+}
+
+// HackerTarget's two "nothing found" answers, and an empty body (no lines),
+// complete the job without retry.
+func TestUnkeyed_HackerTargetEmptyBodies(t *testing.T) {
+	t.Parallel()
+	for _, body := range []string{"No records found", "error check your search parameter", ""} {
+		t.Run(body, func(t *testing.T) {
+			t.Parallel()
+			w := newWorld(t)
+			w.handle("api.hackertarget.com", jsonBody(body))
+			if code := w.run("--passive", "example.com"); code != 0 {
+				t.Fatalf("exit %d\n%s", code, w.h.Stderr.String())
+			}
+			if st, _ := stateOf(w, "hackertarget"); st != "done" {
+				t.Errorf("state = %s, want done", st)
+			}
+			if done := w.h.Completed(clitest.Engagement, "hackertarget"); !slices.Equal(done, []string{"example.com"}) {
+				t.Errorf("completed = %v", done)
+			}
+			before := len(w.requests("api.hackertarget.com"))
+			w.run("--passive", "example.com")
+			if after := len(w.requests("api.hackertarget.com")); after != before {
+				t.Errorf("an empty answer must not be retried: %d requests, then %d", before, after)
+			}
+		})
+	}
+}
+
+// A spent quota stops that procedure alone: one warning, the jobs fail and are retried.
+func TestUnkeyed_QuotaSpentAbortsOnlyThatProcedure(t *testing.T) {
+	t.Parallel()
+	type variant struct {
+		name  string
+		serve func(w *world, s unkeyedSource)
+		only  string // restrict to one procedure
+	}
+	variants := []variant{
+		{name: "HTTP 429", serve: func(w *world, s unkeyedSource) { s.handle(w, status(429)) }},
+		{name: "API count exceeded", only: "hackertarget", serve: func(w *world, s unkeyedSource) {
+			s.handle(w, jsonBody("API count exceeded - Increase Quota with Membership"))
+		}},
+	}
+	for _, v := range variants {
+		for _, s := range unkeyedSources {
+			if v.only != "" && v.only != s.procedure {
+				continue
+			}
+			t.Run(v.name+"/"+s.procedure, func(t *testing.T) {
+				t.Parallel()
+				w := newWorld(t)
+				v.serve(w, s)
+				w.crtsh(map[string][]string{"example.com": {"c.example.com"}}, nil)
+				w.dns.A("c.example.com", "203.0.113.5")
+				// reverseip also asks HackerTarget, and has its own quota test.
+				f := w.h.Partial(w.run("--passive", "--concurrency", "1", "--skip", "reverseip", "example.com", "example.org"), true)
+				if !f.Transient || f.Message != "2 jobs failed: "+s.procedure+" 2" {
+					t.Errorf("a spent quota is transient and fails both jobs: %+v", f)
+				}
+				checkQuotaSpentProcedure(t, w, s)
+
+				// The warning needs no flag: a repeat run warns again.
+				w.run("--passive", "--concurrency", "1", "--redo", s.procedure, "example.com", "example.org")
+				if warns := w.h.Messages("warning", s.procedure); len(warns) != 1 {
+					t.Errorf("want the quota warning again on a repeat run, got %q", warns)
+				}
+
+				// The next run retries every job.
+				checkQuotaRetried(t, w, s)
+			})
+		}
+	}
+}
+
+// checkQuotaRetried checks that once the source answers again, the next run
+// retries and completes both jobs and records the source's names.
+func checkQuotaRetried(t *testing.T, w *world, s unkeyedSource) {
+	t.Helper()
+	s.serve(w, s.ok)
+	if code := w.run("--passive", "example.com", "example.org"); code != 0 {
+		t.Fatalf("exit %d\n%s", code, w.h.Stderr.String())
+	}
+	if done := w.h.Completed(clitest.Engagement, s.procedure); len(done) != 2 {
+		t.Errorf("both roots should complete on the next run: %v", done)
+	}
+	if got := w.lines(clitest.Engagement, "subdomains.txt"); !slices.Contains(got, s.names[0]) {
+		t.Errorf("subdomains.txt missing %s after the retry: %v", s.names[0], got)
+	}
+}
+
+// checkQuotaSpentProcedure verifies one request/warning and no completions without affecting other
+// procedures.
+func checkQuotaSpentProcedure(t *testing.T, w *world, s unkeyedSource) {
+	t.Helper()
+	if st, _ := stateOf(w, s.procedure); st != "failed" {
+		t.Errorf("state = %s, want failed", st)
+	}
+	if done := w.h.Completed(clitest.Engagement, s.procedure); len(done) != 0 {
+		t.Errorf("a spent quota must not be recorded as done: %v", done)
+	}
+	if n := len(w.requests(s.host)); n != 1 {
+		t.Errorf("the procedure should stop after the first answer, saw %d requests", n)
+	}
+	warns := w.h.Messages("warning", s.procedure)
+	if len(warns) != 1 || !strings.Contains(warns[0], "quota") || !strings.Contains(warns[0], "retried next run") {
+		t.Errorf("want one quota warning naming %s, got %q", s.procedure, warns)
+	}
+	if st, _ := stateOf(w, "crtsh"); st != "done" {
+		t.Errorf("other procedures must be unaffected: crtsh = %s", st)
+	}
+	if !slices.Contains(w.lines(clitest.Engagement, "subdomains.txt"), "c.example.com") {
+		t.Errorf("other sources' names must still be recorded: %v", w.lines(clitest.Engagement, "subdomains.txt"))
+	}
+}
+
+func TestUnkeyed_NotFoundIsEmpty(t *testing.T) {
+	t.Parallel()
+	forEachUnkeyed(t, func(t *testing.T, w *world, s unkeyedSource) {
+		w.handle(s.host, status(404))
+		if code := w.run("--passive", "example.com"); code != 0 {
+			t.Fatalf("exit %d\n%s", code, w.h.Stderr.String())
+		}
+		if st, _ := stateOf(w, s.procedure); st != "done" {
+			t.Errorf("state = %s, want done", st)
+		}
+		if done := w.h.Completed(clitest.Engagement, s.procedure); !slices.Equal(done, []string{s.jobKey}) {
+			t.Errorf("a 404 completes the job: %v", done)
+		}
+		s.serve(w, s.empty)
+		w.run("--passive", "--redo", s.procedure, "example.com")
+		if st, _ := stateOf(w, s.procedure); st != "done" {
+			t.Errorf("a well-formed empty answer: state = %s, want done", st)
+		}
+	})
+}
+
+// A wrong-shaped body, a server error and an oversized body are transient: the
+// job is not recorded, and the next run retries it.
+func TestUnkeyed_TransientFailuresAreRetried(t *testing.T) {
+	t.Parallel()
+	oversize := func(s unkeyedSource) http.HandlerFunc {
+		return func(rw http.ResponseWriter, r *http.Request) {
+			_, _ = rw.Write([]byte(s.ok))
+			_, _ = rw.Write([]byte(strings.Repeat(" ", 10<<20+1000)))
+		}
+	}
+	for _, s := range unkeyedSources {
+		for _, v := range []struct {
+			name  string
+			serve func(w *world)
+		}{
+			{"wrong shape", func(w *world) { s.serve(w, s.bad) }},
+			{"HTTP 500", func(w *world) { s.handle(w, status(500)) }},
+			{"oversized", func(w *world) { s.handle(w, oversize(s)) }},
+		} {
+			t.Run(s.procedure+"/"+v.name, func(t *testing.T) {
+				t.Parallel()
+				w := newWorld(t)
+				v.serve(w)
+				for _, n := range s.names {
+					w.dns.A(n, "203.0.113.5")
+				}
+				if f := w.h.Partial(w.run("--passive", "example.com"), true); !f.Transient || f.Message != "1 jobs failed: "+s.procedure+" 1" {
+					t.Errorf("%+v", f)
+				}
+				if st, _ := stateOf(w, s.procedure); st != "failed" {
+					t.Errorf("state = %s, want failed", st)
+				}
+				if done := w.h.Completed(clitest.Engagement, s.procedure); len(done) != 0 {
+					t.Errorf("must not be recorded as done: %v", done)
+				}
+				s.serve(w, s.ok)
+				w.run("--passive", "example.com")
+				if done := w.h.Completed(clitest.Engagement, s.procedure); !slices.Equal(done, []string{s.jobKey}) {
+					t.Errorf("retry should complete: %v", done)
+				}
+				if got := w.lines(clitest.Engagement, "subdomains.txt"); !slices.Contains(got, s.names[0]) {
+					t.Errorf("subdomains.txt missing %s after the retry: %v", s.names[0], got)
+				}
+			})
+		}
+	}
+}
+
+// Get is unchanged: a 429 from one range publisher fails that list's job and
+// does not abort providerranges.
+func TestGet_RangePublisher429StaysAFailedJob(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.handle("ip-ranges.amazonaws.com", status(429))
+	w.handle("www.gstatic.com", jsonBody(`{"prefixes":[{"ipv4Prefix":"100.64.0.0/16","service":"Google Cloud","scope":"europe-west1"}]}`))
+	serveNewRanges(w)
+	if f := w.h.Partial(w.run("--passive", "--concurrency", "1", "example.com"), true); !f.Transient || f.Message != "1 jobs failed: providerranges 1" {
+		t.Errorf("%+v", f)
+	}
+	if got, want := w.h.Completed(clitest.Engagement, "providerranges"), allRangeJobsBut("aws"); !slices.Equal(got, want) {
+		t.Errorf("completed = %v, want every list but the one that answered 429", got)
+	}
+	if n := len(w.requests("www.gstatic.com")); n != 1 {
+		t.Errorf("the other publisher must still be asked: %d requests", n)
+	}
+	if s := clitest.LastState(w.h.Events(), "providerranges"); s.StringValue("state") != "done" || s.Num("failed") != 1 {
+		t.Errorf("state = %v", s)
+	}
+}
+
+// New procedures add discoveries without repeating jobs from existing procedures.
+func TestUnkeyed_RerunResolvesOnlyAddedNames(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.crtsh(map[string][]string{"example.com": {"old.example.com"}}, nil)
+	w.dns.A("old.example.com", "203.0.113.5")
+	w.dns.A("new.example.com", "203.0.113.6")
+	hackerTargetHosts(w, "new.example.com,203.0.113.6\nold.example.com,203.0.113.5\n")
+	// hostsearch counts the requests of the hackertarget procedure alone: the
+	// reverseip procedure asks the same host for reverse lookups.
+	hostsearch := func() int { return w.src["api.hackertarget.com"].count("GET", "/hostsearch/") }
+	var skipNew []string
+	for _, s := range unkeyedSources {
+		skipNew = append(skipNew, "--skip", s.procedure)
+	}
+	if code := w.run(append([]string{"--passive", "--no-permutations"}, append(skipNew, "example.com")...)...); code != 0 {
+		t.Fatalf("exit %d\n%s", code, w.h.Stderr.String())
+	}
+	crtBefore := len(w.requests("crt.sh"))
+	oldBefore, rootBefore := w.dns.Count("old.example.com", "A"), w.dns.Count("example.com", "A")
+	if crtBefore == 0 || oldBefore == 0 {
+		t.Fatalf("first run did nothing: %d crt.sh requests, %d lookups", crtBefore, oldBefore)
+	}
+	if n := hostsearch(); n != 0 {
+		t.Fatalf("skipped procedure made %d requests", n)
+	}
+
+	if code := w.run("--passive", "--no-permutations", "-e", clitest.Engagement); code != 0 {
+		t.Fatalf("exit %d\n%s", code, w.h.Stderr.String())
+	}
+	if n := len(w.requests("crt.sh")); n != crtBefore {
+		t.Errorf("crtsh repeated its job: %d requests, then %d", crtBefore, n)
+	}
+	if n := hostsearch(); n != 1 {
+		t.Errorf("hackertarget should run once: %d requests", n)
+	}
+	if w.dns.Count("new.example.com", "A") == 0 {
+		t.Error("the name the new procedure added was not resolved")
+	}
+	if got := w.dns.Count("old.example.com", "A"); got != oldBefore {
+		t.Errorf("an existing name was resolved again: %d lookups, then %d", oldBefore, got)
+	}
+	if got := w.dns.Count("example.com", "A"); got != rootBefore {
+		t.Errorf("the root was resolved again: %d lookups, then %d", rootBefore, got)
+	}
+	if !slices.Contains(w.lines(clitest.Engagement, "subdomains.txt"), "new.example.com") {
+		t.Errorf("subdomains.txt = %v", w.lines(clitest.Engagement, "subdomains.txt"))
+	}
+}
+
+func TestUnkeyed_HelpAndRedo(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.h.Recon("--help")
+	help := w.h.Stdout.String()
+	topic := w.h.ProceduresHelp()
+	for _, s := range unkeyedSources {
+		if clitest.ProcedureRow(topic, s.procedure) == "" {
+			t.Errorf("help procedures does not list %s", s.procedure)
+		}
+	}
+	if !strings.Contains(help, "--skip") {
+		t.Error("--help does not describe --skip")
+	}
+
+	w.crtsh(map[string][]string{"example.com": {}}, nil) // the default 404 would fail, and so repeat, crtsh
+	if code := w.run("--passive", "example.com"); code != 0 {
+		t.Fatalf("exit %d\n%s", code, w.h.Stderr.String())
+	}
+	hackertarget, crt := len(w.requests("api.hackertarget.com")), len(w.requests("crt.sh"))
+	if code := w.run("--passive", "--redo", "hackertarget", "-e", clitest.Engagement); code != 0 {
+		t.Fatalf("--redo hackertarget exited %d", code)
+	}
+	if n := len(w.requests("api.hackertarget.com")); n != hackertarget+1 {
+		t.Errorf("--redo hackertarget should repeat the job: %d requests, then %d", hackertarget, n)
+	}
+	if n := len(w.requests("crt.sh")); n != crt {
+		t.Errorf("--redo hackertarget repeated crtsh: %d requests, then %d", crt, n)
+	}
+}
+
+// --- Cert Spotter ---
+
+const certspotterKey = "cs-SECRET-key"
+
+// certspotterPages serves three pages of issuances, paged by after=<last id>.
+func certspotterPages(w *world, ok func(r *http.Request) bool) {
+	pages := map[string]string{
+		"":  `[{"id":"1","dns_names":["p1.example.com"]},{"id":"2","dns_names":["p1b.example.com"]}]`,
+		"2": `[{"id":"3","dns_names":["p2.example.com"]}]`,
+		"3": `[{"id":"4","dns_names":["p3.example.com"]}]`,
+	}
+	w.handle("api.certspotter.com", func(rw http.ResponseWriter, r *http.Request) {
+		if !ok(r) {
+			http.Error(rw, "no", http.StatusInternalServerError)
+			return
+		}
+		body, found := pages[r.URL.Query().Get("after")]
+		if !found {
+			body = "[]"
+		}
+		_, _ = rw.Write([]byte(body))
+	})
+}
+
+func always(*http.Request) bool { return true }
+
+func resolveAll(w *world, names ...string) {
+	for _, n := range names {
+		w.dns.A(n+".example.com", "203.0.113.5")
+	}
+}
+
+func TestCertSpotter_UnkeyedSendsNoCredentials(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	certspotterPages(w, always)
+	resolveAll(w, "p1", "p1b", "p2", "p3")
+	if code := w.run("--passive", "example.com"); code != 0 {
+		t.Fatalf("exit %d\n%s", code, w.h.Stderr.String())
+	}
+	if st, reason := stateOf(w, "certspotter"); st != "done" {
+		t.Errorf("certspotter = %s (%s): it runs without a key", st, reason)
+	}
+	reqs := w.requests("api.certspotter.com")
+	if len(reqs) != 4 {
+		t.Errorf("want 3 pages and the empty page that ends them, got %d requests", len(reqs))
+	}
+	for _, r := range reqs {
+		if r.Header.Get("Authorization") != "" {
+			t.Errorf("unkeyed request sent Authorization: %q", r.Header.Get("Authorization"))
+		}
+		if !strings.Contains(r.URI, "domain=example.com") {
+			t.Errorf("request does not name the root: %s", r.URI)
+		}
+	}
+	for _, n := range []string{"p1", "p1b", "p2", "p3"} {
+		if !slices.Contains(w.lines(clitest.Engagement, "subdomains.txt"), n+".example.com") {
+			t.Errorf("subdomains.txt missing %s: %v", n, w.lines(clitest.Engagement, "subdomains.txt"))
+		}
+	}
+}
+
+func TestCertSpotter_KeySentAndNeverShown(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.h.SetKey("certspotter", certspotterKey)
+	certspotterPages(w, func(r *http.Request) bool { return r.Header.Get("Authorization") == "Bearer "+certspotterKey })
+	resolveAll(w, "p1")
+	if code := w.run("--passive", "example.com"); code != 0 {
+		t.Fatalf("exit %d\n%s", code, w.h.Stderr.String())
+	}
+	if st, _ := stateOf(w, "certspotter"); st != "done" {
+		t.Errorf("state = %s, want done", st)
+	}
+	if !slices.Contains(w.lines(clitest.Engagement, "subdomains.txt"), "p1.example.com") {
+		t.Errorf("subdomains.txt = %v", w.lines(clitest.Engagement, "subdomains.txt"))
+	}
+	if hits := w.anywhere(clitest.Engagement, certspotterKey); len(hits) > 0 {
+		t.Errorf("key leaked into %v", hits)
+	}
+}
+
+// A rejected key stops the procedure like a spent quota, and is not retried within
+// the run.
+func TestCertSpotter_RejectedKeyAborts(t *testing.T) {
+	t.Parallel()
+	for _, code := range []int{401, 403} {
+		t.Run(fmt.Sprint(code), func(t *testing.T) {
+			t.Parallel()
+			w := newWorld(t)
+			w.h.SetKey("certspotter", certspotterKey)
+			w.handle("api.certspotter.com", status(code))
+			if f := w.h.Partial(w.run("--passive", "--concurrency", "1", "example.com", "example.org"), true); f.Transient || f.Message != "2 jobs failed: certspotter 2" {
+				t.Errorf("a refused key is not transient: %+v", f)
+			}
+			if st, _ := stateOf(w, "certspotter"); st != "failed" {
+				t.Errorf("state = %s, want failed", st)
+			}
+			if n := len(w.requests("api.certspotter.com")); n != 1 {
+				t.Errorf("the procedure should stop after the rejection, saw %d requests", n)
+			}
+			if warns := w.h.Messages("warning", "certspotter"); len(warns) != 1 {
+				t.Errorf("want one warning, got %q", warns)
+			}
+			if hits := w.anywhere(clitest.Engagement, certspotterKey); len(hits) > 0 {
+				t.Errorf("key leaked into %v", hits)
+			}
+		})
+	}
+}
+
+// Adding a key retries pending jobs; completed jobs need redo because credentials are not
+// keyed.
+func TestCertSpotter_KeyAddedLaterAppliesToPendingJobs(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	certspotterPages(w, func(r *http.Request) bool { return r.Header.Get("Authorization") == "Bearer "+certspotterKey })
+	resolveAll(w, "p1")
+	if f := w.h.Partial(w.run("--passive", "example.com"), true); !f.Transient {
+		t.Errorf("a refusal without the key is a server error here: %+v", f)
+	}
+	if st, _ := stateOf(w, "certspotter"); st != "failed" {
+		t.Fatalf("without the key the server refuses: state = %s", st)
+	}
+	w.h.SetKey("certspotter", certspotterKey)
+	if code := w.run("--passive", "example.com"); code != 0 {
+		t.Fatalf("exit %d\n%s", code, w.h.Stderr.String())
+	}
+	if done := w.h.Completed(clitest.Engagement, "certspotter"); !slices.Equal(done, []string{"example.com|pages=10"}) {
+		t.Errorf("completed = %v: the key must not change the job's key", done)
+	}
+	if !slices.Contains(w.lines(clitest.Engagement, "subdomains.txt"), "p1.example.com") {
+		t.Errorf("subdomains.txt = %v", w.lines(clitest.Engagement, "subdomains.txt"))
+	}
+	before := len(w.requests("api.certspotter.com"))
+	w.run("--passive", "example.com")
+	if n := len(w.requests("api.certspotter.com")); n != before {
+		t.Errorf("a finished job was repeated: %d requests, then %d", before, n)
+	}
+	w.run("--passive", "--redo", "certspotter", "-e", clitest.Engagement)
+	if n := len(w.requests("api.certspotter.com")); n <= before {
+		t.Errorf("--redo certspotter did not repeat the job: %d requests, then %d", before, n)
+	}
+	if hits := w.anywhere(clitest.Engagement, certspotterKey); len(hits) > 0 {
+		t.Errorf("key leaked into %v", hits)
+	}
+}
+
+// Paging stops at certspotter.max_pages with a warning; the cap is part of the
+// job, so raising it repeats the job.
+func TestCertSpotter_PageCap(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	certspotterPages(w, always)
+	resolveAll(w, "p1", "p1b", "p2", "p3")
+	if code := w.run("--passive", "--no-permutations", "--certspotter-max-pages", "2", "example.com"); code != 0 {
+		t.Fatalf("exit %d\n%s", code, w.h.Stderr.String())
+	}
+	if st, _ := stateOf(w, "certspotter"); st != "done" {
+		t.Errorf("reaching the cap completes the job: state = %s", st)
+	}
+	if done := w.h.Completed(clitest.Engagement, "certspotter"); !slices.Equal(done, []string{"example.com|pages=2"}) {
+		t.Errorf("completed = %v", done)
+	}
+	if n := len(w.requests("api.certspotter.com")); n != 2 {
+		t.Errorf("want exactly 2 pages requested, got %d", n)
+	}
+	got := w.lines(clitest.Engagement, "subdomains.txt")
+	if !slices.Contains(got, "p2.example.com") || slices.Contains(got, "p3.example.com") {
+		t.Errorf("subdomains.txt = %v, want the first two pages only", got)
+	}
+	if warns := w.h.Messages("warning", "certspotter"); len(warns) != 1 || !strings.Contains(warns[0], "truncated") {
+		t.Errorf("want one truncation warning, got %q", warns)
+	}
+
+	// Raising the cap makes a new job, and the longer result is not truncated.
+	if code := w.run("--passive", "--no-permutations", "-e", clitest.Engagement); code != 0 {
+		t.Fatalf("exit %d\n%s", code, w.h.Stderr.String())
+	}
+	if done := w.h.Completed(clitest.Engagement, "certspotter"); !slices.Equal(done, []string{"example.com|pages=10", "example.com|pages=2"}) {
+		t.Errorf("completed = %v, want a new job for the new cap", done)
+	}
+	if !slices.Contains(w.lines(clitest.Engagement, "subdomains.txt"), "p3.example.com") {
+		t.Errorf("subdomains.txt = %v", w.lines(clitest.Engagement, "subdomains.txt"))
+	}
+	if warns := w.h.Messages("warning", "truncated"); len(warns) != 0 {
+		t.Errorf("an untruncated result must not warn: %q", warns)
+	}
+}
+
+func TestCertSpotter_MaxPagesMustBePositive(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	if code := w.run("--passive", "--certspotter-max-pages", "0", "example.com"); code != 2 {
+		t.Errorf("exit %d, want 2", code)
+	}
+	if n := len(w.requests("api.certspotter.com")); n != 0 {
+		t.Errorf("an invalid setting must not reach the network: %d requests", n)
+	}
+}
+
+// urlscan detects more results from total even when has_more is incorrectly false.
+func TestUrlscan_WarnsWhenResultsAreCutShort(t *testing.T) {
+	t.Parallel()
+	const one = `"results":[{"page":{"domain":"us.example.com"},"task":{}}]`
+	cases := []struct {
+		name, body string
+		warns      bool
+	}{
+		{"has_more", `{` + one + `,"has_more":true}`, true},
+		{"total beyond the page", `{` + one + `,"total":7957,"has_more":false}`, true},
+		{"complete", `{` + one + `,"total":1,"has_more":false}`, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			w := newWorld(t)
+			w.handle("urlscan.io", jsonBody(c.body))
+			w.dns.A("us.example.com", "203.0.113.5")
+			if code := w.run("--passive", "example.com"); code != 0 {
+				t.Fatalf("exit %d\n%s", code, w.h.Stderr.String())
+			}
+			if st, _ := stateOf(w, "urlscan"); st != "done" {
+				t.Errorf("state = %s, want done", st)
+			}
+			if warns := w.h.Messages("warning", "urlscan"); (len(warns) == 1) != c.warns || len(warns) > 1 {
+				t.Errorf("warnings = %q, want warning: %v", warns, c.warns)
+			}
+		})
+	}
+}

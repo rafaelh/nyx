@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/rafaelh/nyx/internal/cli/clitest"
 	"github.com/rafaelh/nyx/internal/recon/analysis/findings"
-	"github.com/rafaelh/nyx/internal/term/layout"
 	"github.com/rafaelh/nyx/internal/term/palette"
 	"github.com/rafaelh/nyx/internal/testkit/fixture"
 )
@@ -17,22 +17,22 @@ import (
 // NO_COLOR.
 func helpOn(t *testing.T, d palette.Depth, cols int, args ...string) string {
 	t.Helper()
-	h := newHarness(t, defaultProcedureList()...)
+	h := clitest.New(t, clitest.DefaultProcedureList()...)
 	setTerminal(h, d, cols)
-	if code := h.execRoot(args...); code != 0 {
-		t.Fatalf("%v: exit %d, stderr %q", args, code, h.stderr.String())
+	if code := h.Run(args...); code != 0 {
+		t.Fatalf("%v: exit %d, stderr %q", args, code, h.Stderr.String())
 	}
-	return h.stdout.String()
+	return h.Stdout.String()
 }
 
 // setTerminal makes h's streams terminals of depth d, cols wide.
-func setTerminal(h *harness, d palette.Depth, cols int) {
-	colourAt(h.t, h, d)
+func setTerminal(h *clitest.Harness, d palette.Depth, cols int) {
+	clitest.ColourAt(h.T, h, d)
 	if d == palette.None {
-		h.setenv("NO_COLOR", "1")
+		h.SetEnv("NO_COLOR", "1")
 	}
 	if cols > 0 {
-		h.setenv("COLUMNS", strconv.Itoa(cols))
+		h.SetEnv("COLUMNS", strconv.Itoa(cols))
 	}
 }
 
@@ -70,14 +70,6 @@ func joinedWords(lines []string) string {
 	return strings.Join(strings.Fields(strings.Join(lines, " ")), " ")
 }
 
-func widest(lines []string) int {
-	w := 0
-	for _, l := range lines {
-		w = max(w, layout.Measure(l))
-	}
-	return w
-}
-
 func leadingSpaces(l string) int { return len(l) - len(strings.TrimLeft(l, " ")) }
 
 var (
@@ -113,7 +105,7 @@ func TestHelp_FlagDescriptionsWrap(t *testing.T) {
 	// The shared flags wrap too, on a command's own help and in the root's.
 	for _, args := range [][]string{{"cve", "--help"}, {"--help"}} {
 		got := helpOn(t, palette.None, 80, args...)
-		if w := widest(hangFrom(t, textLines(got), "      --debug", 16)); w > 80 {
+		if w := clitest.Widest(hangFrom(t, textLines(got), "      --debug", 16)); w > 80 {
 			t.Errorf("%v: the --debug row is %d cells wide", args, w)
 		}
 	}
@@ -125,7 +117,7 @@ func TestHelp_ParagraphsReflow(t *testing.T) {
 	t.Parallel()
 	const rootLong = "nyx is passive-first reconnaissance for authorised engagements. Every command takes the shared flags, and each command's own flags follow its name."
 	root := blockFrom(t, textLines(helpOn(t, palette.None, 80, "--help")), "nyx is passive-first")
-	if joinedWords(root) != rootLong || len(root) < 2 || widest(root) > 80 {
+	if joinedWords(root) != rootLong || len(root) < 2 || clitest.Widest(root) > 80 {
 		t.Errorf("root description: %q", root)
 	}
 	if slices.Contains(root, "flags, and each command's own flags follow its name.") {
@@ -137,7 +129,7 @@ func TestHelp_ParagraphsReflow(t *testing.T) {
 		"No setting is read from the environment. API keys are never flags: set keys.<source> in the config file. " +
 		"The github procedure uses gh's sign-in when keys.github is empty."
 	recon := blockFrom(t, textLines(helpOn(t, palette.None, 80, "recon", "--help")), "Configuration:")
-	if recon[0] != "Configuration:" || joinedWords(recon[1:]) != configuration || widest(recon) > 80 {
+	if recon[0] != "Configuration:" || joinedWords(recon[1:]) != configuration || clitest.Widest(recon) > 80 {
 		t.Errorf("recon's Configuration footer: %q", recon)
 	}
 	for _, l := range recon[1:] {
@@ -154,7 +146,7 @@ func TestHelp_ParagraphsReflow(t *testing.T) {
 		"A procedure with a KEY needs keys.<KEY>: without it the procedure is not-configured, or left out of the run's output when its source has no free plan. A key in brackets is optional. With keys.github empty, the github procedure uses the sign-in of the gh CLI instead. " +
 		"--redo <procedure> performs every job of one procedure again, and --skip <procedure> turns one off, except the procedures marked *, which other procedures' safety depends on."
 	procedures := blockFrom(t, textLines(helpOn(t, palette.None, 80, "help", "procedures")), "Third-party procedures")
-	if joinedWords(procedures) != proceduresFooter || widest(procedures) > 80 {
+	if joinedWords(procedures) != proceduresFooter || clitest.Widest(procedures) > 80 {
 		t.Errorf("procedures footer: %q", procedures)
 	}
 }
@@ -164,13 +156,13 @@ func TestHelp_ParagraphsReflow(t *testing.T) {
 func TestHelp_ValueListsWrapAfterCommas(t *testing.T) {
 	t.Parallel()
 	var names []string
-	for _, s := range defaultProcedureList() {
+	for _, s := range clitest.DefaultProcedureList() {
 		names = append(names, s.Name())
 	}
 	check := func(screen []string, label, items string) {
 		t.Helper()
 		block := hangFrom(t, screen, label, 1)
-		if !strings.HasPrefix(block[0], label+" ") || widest(block) > 80 || len(block) < 2 {
+		if !strings.HasPrefix(block[0], label+" ") || clitest.Widest(block) > 80 || len(block) < 2 {
 			t.Errorf("%s: %q", label, block)
 			return
 		}
@@ -234,7 +226,7 @@ func TestHelp_CommandRowsWrap(t *testing.T) {
 	t.Parallel()
 	root := textLines(helpOn(t, palette.None, 80, "--help"))
 	rows := blockFrom(t, root, "  nyx help findings")
-	if len(rows) < 4 || widest(rows) > 80 {
+	if len(rows) < 4 || clitest.Widest(rows) > 80 {
 		t.Fatalf("the help commands do not fit:\n%s", strings.Join(rows, "\n"))
 	}
 	col := strings.Index(rows[0], "Finding types")
@@ -250,7 +242,7 @@ func TestHelp_CommandRowsWrap(t *testing.T) {
 		t.Errorf("the help summary was cut: %q", joined)
 	}
 	at := slices.IndexFunc(root, func(l string) bool { return strings.HasPrefix(l, "  Passive-first reconnaissance") })
-	if at < 0 || root[at+1] != "  netblocks" || widest(root[at:at+2]) > 80 {
+	if at < 0 || root[at+1] != "  netblocks" || clitest.Widest(root[at:at+2]) > 80 {
 		t.Errorf("recon's summary does not wrap under its indent:\n%s", strings.Join(root, "\n"))
 	}
 
@@ -299,7 +291,7 @@ func TestHelp_HeadingsStyled(t *testing.T) {
 	open := strings.TrimSuffix(head(""), "\x1b[0m")
 	var words []string
 	for _, l := range lines[i : i+2] {
-		if !strings.HasPrefix(l, open) || !strings.HasSuffix(l, "\x1b[0m") || widest([]string{l}) > 80 {
+		if !strings.HasPrefix(l, open) || !strings.HasSuffix(l, "\x1b[0m") || clitest.Widest([]string{l}) > 80 {
 			t.Errorf("heading line %q is not one styled line within 80 cells", l)
 		}
 		words = append(words, strings.TrimSuffix(strings.TrimPrefix(l, open), "\x1b[0m"))
@@ -347,8 +339,8 @@ func tableOf(t *testing.T, lines []string) []string {
 func TestHelp_FindingsTopicTable(t *testing.T) {
 	t.Parallel()
 	lines := textLines(helpOn(t, palette.None, 80, "help", "findings"))
-	if widest(lines) > 80 {
-		t.Errorf("a line is %d cells wide", widest(lines))
+	if clitest.Widest(lines) > 80 {
+		t.Errorf("a line is %d cells wide", clitest.Widest(lines))
 	}
 	table := tableOf(t, lines)
 	if !strings.HasPrefix(table[len(table)-1], "  +-") || !strings.HasPrefix(table[2], "  +-") {
@@ -394,7 +386,7 @@ func TestHelp_FindingsTopicTable(t *testing.T) {
 			t.Errorf("the coloured findings topic lacks %q", want)
 		}
 	}
-	if widest(textLines(coloured)) > 80 {
+	if clitest.Widest(textLines(coloured)) > 80 {
 		t.Error("the coloured findings topic is wider than 80 cells")
 	}
 }
@@ -418,8 +410,8 @@ func TestHelp_ProceduresTopicTable(t *testing.T) {
 	}
 
 	plain := textLines(helpOn(t, palette.None, 80, "help", "procedures"))
-	if widest(plain) > 80 {
-		t.Errorf("a line is %d cells wide", widest(plain))
+	if clitest.Widest(plain) > 80 {
+		t.Errorf("a line is %d cells wide", clitest.Widest(plain))
 	}
 	table := tableOf(t, plain)
 	if c := tableCells(table[1]); !slices.Equal(c, []string{"PROCEDURE", "CONTACT", "KEY", "WHAT IT DOES"}) {
@@ -438,8 +430,8 @@ func TestHelp_ProceduresTopicTable(t *testing.T) {
 			origin = append(origin, c[3])
 		}
 	}
-	if rows != len(defaultProcedureList()) {
-		t.Errorf("%d procedure rows, want %d", rows, len(defaultProcedureList()))
+	if rows != len(clitest.DefaultProcedureList()) {
+		t.Errorf("%d procedure rows, want %d", rows, len(clitest.DefaultProcedureList()))
 	}
 	if len(origin) < 2 || strings.Join(origin, " ") != "One GET of / to each candidate origin of a CDN- or WAF-fronted hostname, to see whether it serves the site, and the hostnames its answer names" {
 		t.Errorf("origincheck does not wrap within WHAT IT DOES: %q", origin)
@@ -456,16 +448,16 @@ func TestHelp_UncolouredTerminalsHaveNoEscapes(t *testing.T) {
 		for _, s := range helpScreens {
 			t.Run(mode.name+"/"+s.name, func(t *testing.T) {
 				t.Parallel()
-				h := newHarness(t, helpProcedures()...)
-				h.stdoutTTY, h.stderrTTY = true, true
-				h.setenv("COLUMNS", "80")
+				h := clitest.New(t, clitest.HelpProcedures()...)
+				h.StdoutTTY, h.StderrTTY = true, true
+				h.SetEnv("COLUMNS", "80")
 				for k, v := range mode.env {
-					h.setenv(k, v)
+					h.SetEnv(k, v)
 				}
-				if code := h.execRoot(s.args...); code != 0 {
-					t.Fatalf("exit %d, stderr %q", code, h.stderr.String())
+				if code := h.Run(s.args...); code != 0 {
+					t.Fatalf("exit %d, stderr %q", code, h.Stderr.String())
 				}
-				out := h.stdout.String()
+				out := h.Stdout.String()
 				if strings.Contains(out, "\x1b") || out == "" {
 					t.Errorf("an uncoloured terminal got %q", out)
 				}
@@ -516,19 +508,19 @@ func TestHelp_EverySequenceIsThePalettes(t *testing.T) {
 // Help follows the stream's own width when COLUMNS says nothing.
 func TestHelp_FollowsTheTerminalWidth(t *testing.T) {
 	t.Parallel()
-	h := newHarness(t, defaultProcedureList()...)
-	h.stdoutTTY, h.stdoutWidth = true, 70
-	h.setenv("NO_COLOR", "1")
-	if code := h.execRoot("help", "findings"); code != 0 {
-		t.Fatal(h.stderr.String())
+	h := clitest.New(t, clitest.DefaultProcedureList()...)
+	h.StdoutTTY, h.StdoutWidth = true, 70
+	h.SetEnv("NO_COLOR", "1")
+	if code := h.Run("help", "findings"); code != 0 {
+		t.Fatal(h.Stderr.String())
 	}
 	// The table cannot shrink to 70 cells, and runs past; the heading above it wraps.
-	lines := textLines(h.stdout.String())
+	lines := textLines(h.Stdout.String())
 	heading := 0
 	for _, l := range lines {
 		if !strings.HasPrefix(l, "  ") {
 			heading++
-			if w := widest([]string{l}); w > 70 {
+			if w := clitest.Widest([]string{l}); w > 70 {
 				t.Errorf("a heading line is %d cells wide at a width of 70: %q", w, l)
 			}
 		}

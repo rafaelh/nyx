@@ -27,7 +27,7 @@ gets built, so they must pin what each behaviour says: no less, and nothing it d
 - To find that test, or the helpers and fakes it uses, ask the language server (the LSP tool):
   `findReferences` on the function or type the behaviour goes through lists the tests that use it,
   and `goToImplementation` lists the fakes behind an interface. `documentSymbol` on
-  `internal/cli/harness_test.go` (or any large test helper file) lists every helper with its
+  `internal/cli/clitest/harness.go` (or any large test helper file) lists every helper with its
   signature, so use the harness's own helpers before inventing one. `hover` confirms a signature
   where it is used. Grep is still for strings, flags and docs.
 
@@ -41,7 +41,7 @@ gets built, so they must pin what each behaviour says: no less, and nothing it d
   Fix a diagnostic in a line you added or changed; leave the rest alone and out of your report.
 - **Test the behaviour, not a design of the code.** Assert what a user or caller would see. Where a
   behaviour is observable through the project's behaviour harness (here, `cli.Execute` through the
-  harness in `internal/cli/harness_test.go`), test it there. Unit-test an internal API only where
+  harness in `internal/cli/clitest/harness.go`), test it there. Unit-test an internal API only where
   `## Tests` asks for it, or where the behaviour can't be reached through the harness.
 - **Use the signatures `# Design` names.** A test that needs a function, type or field that
   `# Design` doesn't name gets the smallest signature that serves the test. List each one in your

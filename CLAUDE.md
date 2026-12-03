@@ -13,7 +13,8 @@ of the packages that own each term: `internal/recon/run`'s package doc defines p
 make build                      # ./nyx (CGO_ENABLED=0, -trimpath)
 make test                       # go vet for all 4 GOOS/GOARCH targets, then go test -race ./...
 make dist                       # dist/nyx-{darwin,linux}-{amd64,arm64}
-go test ./internal/cli/ -run 'TestPorts_' -count=1   # one package, tests matching a regex
+go test ./internal/cli/...       # all CLI contracts and integration suites
+go test ./internal/cli/integration/lookup -run 'TestCVE_' -count=1
 make lint                       # golangci-lint pinned in tools/go.mod; config in .golangci.yml
 make vuln                       # govulncheck pinned in tools/go.mod (contacts vuln.go.dev)
 make eol-data                   # refresh internal/knowledge/eol/data from endoflife.date (needs curl, jq); review the diff
@@ -249,7 +250,7 @@ override it, and unknown keys are rejected. No setting or key is read from the e
 `NYX_*` variable, no `NVD_API_KEY`, no `.env`), except that when `keys.github` is blank the `github`
 procedure (a `run.GHSignIn`) uses the token `gh` hands over, which is redacted like a key. `config` reads only `HOME` and `XDG_CONFIG_HOME`, from the `config.Env` passed in
 (`Deps.Env`), never with `os.Getenv` or viper's `AutomaticEnv`. API keys come only from
-`keys.<source>`; tests set one with the harness's `h.setKey` (and any setting with `h.set`). They are
+`keys.<source>`; tests set one with the harness's `h.SetKey` (and any setting with `h.Set`). They are
 `config.Secret` values and get redacted from all output, so never add a key flag or log a key.
 A setting is a field in `Settings` and a row in `table` (`internal/config/settings.go`), whose order
 is the flags' help order; the row registers the flag and holds the default, the checks and the text.
@@ -259,30 +260,25 @@ when it has rows, and is removed once it has none.
 
 ## Testing
 
-- Most behaviour tests live in `internal/cli/*_test.go`. They drive `cli.Execute` in-process
-  through the `harness` in `harness_test.go`, with fake procedures from `internal/testkit` (`internal/testkit/fixture` holds the
-  leaf fixtures any test may import: the scope builder and `StripSGR`) or real
-  procedures pointed at loopback fakes. `egress.Options.SourceBaseURLs`, `ResolverAddrs` and
-  `DialMap` redirect traffic without changing policy logic. The harness has UDP/HTTP/TCP
-  "canaries" that detect any unexpected request. The clock is fixed at 2026-11-01 UTC.
-- `--json` writes one envelope and no event lines, so the harness reads the events through
-  `cli.Deps.Events` (a recorder that round-trips each event through JSON): `h.events()` returns them,
-  plus a `summary` event made from the envelope on stdout. `h.envelope()` parses stdout as the real
-  envelope, and `h.partial` asserts an exit 7.
-- Doc tests check the user guide's wording: `docsText` and `docsSection` (`internal/cli/helpers_test.go`)
-  read `README.md` and `docs/*.md` as one text, and `docPage` (`internal/cli/threat_docs_test.go`) reads
-  one page. Moving a sentence between
-  pages is fine; moving it out of the `## ` section a test names is not.
-- Every test calls `t.Parallel()` first. A run sees only the harness's environment: set a variable
-  with `h.setenv`, never `t.Setenv` or `os.Setenv` (Go forbids `t.Setenv` in a parallel test). The
-  harness also sets `Deps.NoFsync`, as an fsync on macOS flushes the whole drive cache and
-  serialises the suite. A test that changes the working directory (`emptyDir`, `t.Chdir`) cannot
-  be parallel. One that uses `emptyDir` says so with a `//nolint:paralleltest` and its reason; one
-  that calls `t.Chdir` says why in a comment instead, as the linter already exempts it and
-  `nolintlint` rejects the unused directive (lint enforces the rest, and forbids `os.Getenv`,
-  `t.Setenv` and `os.Setenv`). A test that starts a child process (`startChild`) is a subtest of the
-  non-parallel `TestChildProcesses`, because a fork can briefly hold another test's engagement lock. Give a slow table test's subtests `t.Parallel()` when each builds its own world.
-- `nyx setup` tests send keys as scripted stdin (`harness.setup`: one chunk per key press, paced so each
+- `internal/cli` owns the command tree, shared flag and error contracts, and tests of private
+  implementation details. Behaviour tests under `internal/cli/integration` drive `cli.Execute`.
+  Choose `lookup` for IP and CVE, `setup` for the editor and threat-data updates, and `view` for
+  the results viewer. `recon` covers engagement lifecycle, budgets, summaries and export.
+  `recon/procedures` runs discovery and analysis scenarios against a simulated network.
+  `docs` checks the user guide. `process` owns the child binary, signals, crashes and PTYs.
+- Start an in-process test with `clitest.New(t)`. Call `h.Run(args...)` for a full command line or
+  `h.Recon(args...)` to use the test's temporary output directory. The harness supplies a private
+  config, environment and clock fixed at 2026-11-01 UTC. Fake procedures live in `internal/testkit`.
+  Real procedures use loopback fakes through `egress.Options.SourceBaseURLs`, `ResolverAddrs` and
+  `DialMap`. UDP, HTTP and TCP canaries detect unexpected requests.
+- `h.Events()` reads redacted events through `cli.Deps.Events` and synthesises the summary from
+  the JSON envelope. `h.Envelope()` parses stdout and `h.Partial` checks an exit of 7.
+  Doc tests read the README and guide pages through the helpers in `integration/docs/guide_test.go`.
+- Use `t.Parallel()` for independent tests and `h.SetEnv` to change a run's environment.
+  `Deps.NoFsync` skips the drive-cache flush on macOS. Tests that change the working directory
+  use `t.Chdir` or `clitest.EmptyDir` and run serially in their package. Keep child-process tests in
+  `integration/process` so a fork cannot inherit an in-process engagement test's lock descriptor.
+- `nyx setup` tests send keys as scripted stdin (`h.Setup`: one chunk per key press, paced so each
   gets its own frame, because the Program draws about every 17 ms) with `StdinIsTTY` and the window size
   faked. `pty_linux_test.go` runs the real child on a pseudo-terminal and checks termios, the alt screen
   and the error order; it is Linux-only, as macOS opens a pty with different ioctls. The harness gives

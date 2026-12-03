@@ -3,12 +3,12 @@ package cli_test
 import (
 	"context"
 	"errors"
-	"regexp"
 	"strings"
 	"testing"
 	"unicode/utf8"
 
 	"github.com/rafaelh/nyx/internal/cli"
+	"github.com/rafaelh/nyx/internal/cli/clitest"
 	"github.com/rafaelh/nyx/internal/egress"
 	"github.com/rafaelh/nyx/internal/recon/run"
 	"github.com/rafaelh/nyx/internal/term/layout"
@@ -16,9 +16,6 @@ import (
 	"github.com/rafaelh/nyx/internal/testkit"
 	"github.com/rafaelh/nyx/internal/testkit/fixture"
 )
-
-// maxCells is the widest line of s in terminal cells, once escapes are removed.
-func maxCells(s string) int { return widest(strings.Split(s, "\n")) }
 
 // withoutErrorLines strips closing errors/hints, which bypass terminal layout, from log
 // assertions.
@@ -30,21 +27,6 @@ func withoutErrorLines(s string) string {
 		}
 	}
 	return strings.Join(out, "\n")
-}
-
-// assertNoKeyPieces detects keys and eight-character fragments even across wrapped/indented
-// lines.
-func assertNoKeyPieces(t *testing.T, key, out string) {
-	t.Helper()
-	joined := regexp.MustCompile(`\n +`).ReplaceAllString(out, "")
-	spaced := regexp.MustCompile(`\n +`).ReplaceAllString(out, " ")
-	for i := 0; i+8 <= len(key); i++ {
-		for name, text := range map[string]string{"raw": out, "joined": joined, "spaced": spaced} {
-			if strings.Contains(text, key[i:i+8]) {
-				t.Errorf("%s: the piece %q of the key reached the output:\n%s", name, key[i:i+8], out)
-			}
-		}
-	}
 }
 
 // warnProcedure emits supplied warning messages.
@@ -61,7 +43,7 @@ func warnProcedure(msgs ...string) *testkit.Procedure {
 // ruleLength measures the first heading's underline in cells.
 func ruleLength(t *testing.T, out string) int {
 	t.Helper()
-	lines := strings.Split(fixture.StripSGR(unmargined(t, out)), "\n")
+	lines := strings.Split(fixture.StripSGR(clitest.Unmargined(t, out)), "\n")
 	if len(lines) < 2 || lines[0] != "Summary" {
 		t.Fatalf("stdout does not start with the summary heading:\n%s", out)
 	}
@@ -86,17 +68,17 @@ func TestLayout_SummaryWidth(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
-			h := newHarness(t, someFindings())
-			h.stdoutTTY = true
-			h.setenv("NO_COLOR", "1")
-			h.stdoutWidth = c.term
+			h := clitest.New(t, someFindings())
+			h.StdoutTTY = true
+			h.SetEnv("NO_COLOR", "1")
+			h.StdoutWidth = c.term
 			if c.columns != "" {
-				h.setenv("COLUMNS", c.columns)
+				h.SetEnv("COLUMNS", c.columns)
 			}
-			if code := h.exec("a.com"); code != 0 {
-				t.Fatalf("exit %d\n%s", code, h.stderr.String())
+			if code := h.Recon("a.com"); code != 0 {
+				t.Fatalf("exit %d\n%s", code, h.Stderr.String())
 			}
-			if got := ruleLength(t, h.stdout.String()); got != c.want {
+			if got := ruleLength(t, h.Stdout.String()); got != c.want {
 				t.Errorf("the rule is %d cells wide, want %d", got, c.want)
 			}
 		})
@@ -109,40 +91,40 @@ func TestLayout_StderrWidth(t *testing.T) {
 	words := strings.TrimSpace(strings.Repeat("alpha beta gamma delta ", 12)) // 275 cells
 	run1 := func(t *testing.T, width func() int, set bool) string {
 		t.Helper()
-		h := newHarness(t, warnProcedure(words))
-		h.stderrTTY = true
-		h.setenv("NO_COLOR", "1")
-		d := h.deps()
+		h := clitest.New(t, warnProcedure(words))
+		h.StderrTTY = true
+		h.SetEnv("NO_COLOR", "1")
+		d := h.Deps()
 		if set {
 			d.StderrWidth = width
 		}
-		args := []string{"recon", "--output-dir", h.out, "a.com", "--quiet"}
+		args := []string{"recon", "--output-dir", h.OutputDir, "a.com", "--quiet"}
 		if code := cli.Execute(context.Background(), args, d); code != 0 {
-			t.Fatalf("exit %d\n%s", code, h.stderr.String())
+			t.Fatalf("exit %d\n%s", code, h.Stderr.String())
 		}
-		return h.stderr.String()
+		return h.Stderr.String()
 	}
 	for name, out := range map[string]string{
 		"nil":  run1(t, nil, false),
 		"zero": run1(t, func() int { return 0 }, true),
 	} {
-		if w := maxCells(out); w > 100 || w < 90 {
+		if w := clitest.MaxCells(out); w > 100 || w < 90 {
 			t.Errorf("%s: widest line is %d cells, want a wrap at 100:\n%s", name, w, out)
 		}
 		if strings.Count(out, "\n") < 3 {
 			t.Errorf("%s: not wrapped:\n%s", name, out)
 		}
 	}
-	if out := run1(t, func() int { return 70 }, true); maxCells(out) > 70 || maxCells(out) < 60 {
-		t.Errorf("a terminal of 70: widest line %d:\n%s", maxCells(out), out)
+	if out := run1(t, func() int { return 70 }, true); clitest.MaxCells(out) > 70 || clitest.MaxCells(out) < 60 {
+		t.Errorf("a terminal of 70: widest line %d:\n%s", clitest.MaxCells(out), out)
 	}
 	// stdout's width does not move stderr's.
-	h := newHarness(t, warnProcedure(words))
-	h.stderrTTY = true
-	h.setenv("NO_COLOR", "1")
-	h.stdoutWidth = 70
-	h.exec("a.com", "--quiet")
-	if w := maxCells(h.stderr.String()); w > 100 || w < 90 {
+	h := clitest.New(t, warnProcedure(words))
+	h.StderrTTY = true
+	h.SetEnv("NO_COLOR", "1")
+	h.StdoutWidth = 70
+	h.Recon("a.com", "--quiet")
+	if w := clitest.MaxCells(h.Stderr.String()); w > 100 || w < 90 {
 		t.Errorf("stdout's width changed stderr's: widest line %d", w)
 	}
 }
@@ -154,25 +136,25 @@ func TestLayout_LongWarningWraps(t *testing.T) {
 	msg := strings.TrimSpace(strings.Repeat("the quick brown fox jumps over the lazy dog ", 8))
 	for _, c := range []struct {
 		name   string
-		setup  func(*harness)
+		setup  func(*clitest.Harness)
 		indent int // 0 means one line
 	}{
-		{"plain terminal", func(h *harness) { h.stderrTTY = true; h.setenv("NO_COLOR", "1") }, 19},
-		{"coloured terminal", func(h *harness) { colourAt(t, h, palette.TrueColor) }, 21},
-		{"not a terminal", func(h *harness) {}, 0},
+		{"plain terminal", func(h *clitest.Harness) { h.StderrTTY = true; h.SetEnv("NO_COLOR", "1") }, 19},
+		{"coloured terminal", func(h *clitest.Harness) { clitest.ColourAt(t, h, palette.TrueColor) }, 21},
+		{"not a terminal", func(h *clitest.Harness) {}, 0},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
-			h := newHarness(t, warnProcedure(msg))
+			h := clitest.New(t, warnProcedure(msg))
 			c.setup(h)
-			h.setenv("COLUMNS", "80")
-			if code := h.exec("a.com", "--quiet"); code != 0 {
-				t.Fatalf("exit %d\n%s", code, h.stderr.String())
+			h.SetEnv("COLUMNS", "80")
+			if code := h.Recon("a.com", "--quiet"); code != 0 {
+				t.Fatalf("exit %d\n%s", code, h.Stderr.String())
 			}
-			lines := strings.Split(strings.TrimSpace(h.stderr.String()), "\n")
+			lines := strings.Split(strings.TrimSpace(h.Stderr.String()), "\n")
 			checkWrapped(t, lines, c.indent)
 			if c.name != "coloured terminal" { // logLines reads the plain layout
-				if got := h.logMsgs("WARN"); len(got) != 1 || got[0] != msg {
+				if got := h.LogMsgs("WARN"); len(got) != 1 || got[0] != msg {
 					t.Errorf("the folded message = %q, want %q", got, msg)
 				}
 			}
@@ -216,17 +198,17 @@ func TestLayout_JSONDebugLinesWrap(t *testing.T) {
 		}}
 	var envelopes [2]string
 	for i, tty := range []bool{false, true} {
-		h := newHarness(t, failing)
-		h.stdoutTTY, h.stderrTTY = tty, tty
-		h.setenv("COLUMNS", "80")
-		h.setenv("NO_COLOR", "1")
-		if code := h.exec("a.com", "--json", "--debug"); code != 7 {
-			t.Fatalf("exit %d\n%s", code, h.stderr.String())
+		h := clitest.New(t, failing)
+		h.StdoutTTY, h.StderrTTY = tty, tty
+		h.SetEnv("COLUMNS", "80")
+		h.SetEnv("NO_COLOR", "1")
+		if code := h.Recon("a.com", "--json", "--debug"); code != 7 {
+			t.Fatalf("exit %d\n%s", code, h.Stderr.String())
 		}
-		envelopes[i] = strings.ReplaceAll(h.stdout.String(), h.out, "OUT")
-		wrapped := maxCells(withoutErrorLines(h.stderr.String())) <= 80 && strings.Contains(h.stderr.String(), "\n"+strings.Repeat(" ", 19))
+		envelopes[i] = strings.ReplaceAll(h.Stdout.String(), h.OutputDir, "OUT")
+		wrapped := clitest.MaxCells(withoutErrorLines(h.Stderr.String())) <= 80 && strings.Contains(h.Stderr.String(), "\n"+strings.Repeat(" ", 19))
 		if wrapped != tty {
-			t.Errorf("terminal=%v: wrapped debug line = %v:\n%s", tty, wrapped, h.stderr.String())
+			t.Errorf("terminal=%v: wrapped debug line = %v:\n%s", tty, wrapped, h.Stderr.String())
 		}
 	}
 	if envelopes[0] != envelopes[1] {
@@ -238,19 +220,19 @@ func TestLayout_JSONDebugLinesWrap(t *testing.T) {
 func TestLayout_RunFitsEightyColumns(t *testing.T) {
 	t.Parallel()
 	for _, d := range []palette.Depth{palette.None, palette.TrueColor, palette.Color16} {
-		h := newHarness(t, someFindings(), failingJob("boom"))
+		h := clitest.New(t, someFindings(), testkit.FailingJob("boom"))
 		if d == palette.None {
-			h.stdoutTTY, h.stderrTTY = true, true
-			h.setenv("NO_COLOR", "1")
+			h.StdoutTTY, h.StderrTTY = true, true
+			h.SetEnv("NO_COLOR", "1")
 		} else {
-			colourAt(t, h, d)
+			clitest.ColourAt(t, h, d)
 		}
-		h.setenv("COLUMNS", "80")
-		if code := h.exec("a.com"); code != 7 {
-			t.Fatalf("exit %d\n%s", code, h.stderr.String())
+		h.SetEnv("COLUMNS", "80")
+		if code := h.Recon("a.com"); code != 7 {
+			t.Fatalf("exit %d\n%s", code, h.Stderr.String())
 		}
-		for name, out := range map[string]string{"stdout": h.stdout.String(), "stderr": withoutErrorLines(h.stderr.String())} {
-			if w := maxCells(out); w > 80 {
+		for name, out := range map[string]string{"stdout": h.Stdout.String(), "stderr": withoutErrorLines(h.Stderr.String())} {
+			if w := clitest.MaxCells(out); w > 80 {
 				t.Errorf("depth %d %s: a line of %d cells:\n%s", d, name, w, fixture.StripSGR(out))
 			}
 		}
@@ -261,14 +243,14 @@ func TestLayout_RunFitsEightyColumns(t *testing.T) {
 func TestLayout_RunWritesOnlyPaletteSequences(t *testing.T) {
 	t.Parallel()
 	for _, d := range []palette.Depth{palette.TrueColor, palette.Color256, palette.Color16} {
-		h := newHarness(t, someFindings(), failingJob("boom"))
-		colourAt(t, h, d)
-		h.setenv("COLUMNS", "80")
-		if code := h.exec("a.com", "--debug"); code != 7 {
-			t.Fatalf("exit %d\n%s", code, h.stderr.String())
+		h := clitest.New(t, someFindings(), testkit.FailingJob("boom"))
+		clitest.ColourAt(t, h, d)
+		h.SetEnv("COLUMNS", "80")
+		if code := h.Recon("a.com", "--debug"); code != 7 {
+			t.Fatalf("exit %d\n%s", code, h.Stderr.String())
 		}
-		testkit.OnlyPaletteEscapes(t, d, h.stdout.String())
-		testkit.OnlyPaletteEscapes(t, d, h.stderr.String())
+		testkit.OnlyPaletteEscapes(t, d, h.Stdout.String())
+		testkit.OnlyPaletteEscapes(t, d, h.Stderr.String())
 	}
 }
 
@@ -276,24 +258,24 @@ func TestLayout_RunWritesOnlyPaletteSequences(t *testing.T) {
 func TestLayout_UncolouredTerminalsHaveNoEscape(t *testing.T) {
 	t.Parallel()
 	for name, env := range map[string]map[string]string{"NO_COLOR": {"NO_COLOR": "1"}, "dumb": {"TERM": "dumb"}} {
-		h := newHarness(t, someFindings(), failingJob("boom"))
-		h.stdoutTTY, h.stderrTTY = true, true
-		h.setenv("COLORTERM", "truecolor")
+		h := clitest.New(t, someFindings(), testkit.FailingJob("boom"))
+		h.StdoutTTY, h.StderrTTY = true, true
+		h.SetEnv("COLORTERM", "truecolor")
 		for k, v := range env {
-			h.setenv(k, v)
+			h.SetEnv(k, v)
 		}
-		if code := h.exec("a.com", "--debug"); code != 7 {
-			t.Fatalf("%s: exit %d\n%s", name, code, h.stderr.String())
+		if code := h.Recon("a.com", "--debug"); code != 7 {
+			t.Fatalf("%s: exit %d\n%s", name, code, h.Stderr.String())
 		}
-		if !strings.Contains(h.stdout.String(), "SEVERITY  CATEGORY") || !strings.Contains(h.stdout.String(), "----") {
-			t.Errorf("%s: the layout does not apply:\n%s", name, h.stdout.String())
+		if !strings.Contains(h.Stdout.String(), "SEVERITY  CATEGORY") || !strings.Contains(h.Stdout.String(), "----") {
+			t.Errorf("%s: the layout does not apply:\n%s", name, h.Stdout.String())
 		}
-		h.exec("--palette")
-		if !strings.Contains(h.stdout.String(), "layout") {
+		h.Recon("--palette")
+		if !strings.Contains(h.Stdout.String(), "layout") {
 			t.Errorf("%s: no layout part in the sheet", name)
 		}
-		if strings.Contains(h.stdout.String()+h.stderr.String(), esc) {
-			t.Errorf("%s: an escape byte:\n%q", name, h.stdout.String())
+		if strings.Contains(h.Stdout.String()+h.Stderr.String(), esc) {
+			t.Errorf("%s: an escape byte:\n%q", name, h.Stdout.String())
 		}
 	}
 }
@@ -302,16 +284,16 @@ func TestLayout_UncolouredTerminalsHaveNoEscape(t *testing.T) {
 // is off a terminal.
 func TestLayout_PaletteSheetOnATerminal(t *testing.T) {
 	t.Parallel()
-	h := newHarness(t, noop())
-	h.setenv("COLUMNS", "80")
-	if code := h.exec("--palette"); code != 0 {
-		t.Fatal(h.stderr.String())
+	h := clitest.New(t, testkit.Noop())
+	h.SetEnv("COLUMNS", "80")
+	if code := h.Recon("--palette"); code != 0 {
+		t.Fatal(h.Stderr.String())
 	}
-	plainSheet := h.stdout.String()
-	h.stdoutTTY = true
-	h.setenv("NO_COLOR", "1")
-	h.exec("--palette")
-	got := unmargined(t, h.stdout.String())
+	plainSheet := h.Stdout.String()
+	h.StdoutTTY = true
+	h.SetEnv("NO_COLOR", "1")
+	h.Recon("--palette")
+	got := clitest.Unmargined(t, h.Stdout.String())
 	for _, want := range []string{"\nlayout\n", "SEVERITY  CATEGORY", "[HIGH]", "[UNKNOWN]", "[NONE]", "running", "done-previously", "not-configured", "+ host: "} {
 		if !strings.Contains(got, want) {
 			t.Errorf("uncoloured terminal sheet lacks %q", want)
@@ -322,61 +304,20 @@ func TestLayout_PaletteSheetOnATerminal(t *testing.T) {
 		t.Error("the sheet no longer starts with today's entries")
 	}
 	d := palette.TrueColor
-	colourAt(t, h, d)
-	h.setenv("NO_COLOR", "")
-	h.exec("--palette")
-	col := h.stdout.String()
+	clitest.ColourAt(t, h, d)
+	h.SetEnv("NO_COLOR", "")
+	h.Recon("--palette")
+	col := h.Stdout.String()
 	if !strings.Contains(col, "\n"+d.BoldText(palette.Semantic, "info", "layout")+"\n") {
 		t.Errorf("the layout heading is not in the heading style:\n%q", col)
 	}
 	testkit.OnlyPaletteEscapes(t, d, col)
 	// Under --json, on a terminal, it is today's sheet, byte for byte.
-	h.exec("--palette", "--json")
-	h2 := newHarness(t, noop())
-	h2.setenv("COLUMNS", "80")
-	h2.exec("--palette", "--json")
-	if h.stdout.String() != h2.stdout.String() {
+	h.Recon("--palette", "--json")
+	h2 := clitest.New(t, testkit.Noop())
+	h2.SetEnv("COLUMNS", "80")
+	h2.Recon("--palette", "--json")
+	if h.Stdout.String() != h2.Stdout.String() {
 		t.Errorf("the sheet under --json differs on a terminal")
-	}
-}
-
-// Procedure notes are cleaned/redacted before wrapping so controls or split keys cannot survive
-// layout.
-func TestLayout_SummaryNoteIsCleanedBeforeLayout(t *testing.T) {
-	t.Parallel()
-	const key = "sekret-key-4242"
-	notes := []string{
-		strings.Repeat("ab ", 22) + "\x1b[31mred\x1b[0m \x1b]0;title\x07 \u202eflip " + strings.Repeat("cd ", 10),
-		strings.Repeat("n", 30) + " sekret-\x1b[2Jkey-4242 " + strings.Repeat("n", 30),
-		strings.Repeat("h", 50) + key + strings.Repeat("j", 50),
-		strings.Repeat("q", 40) + "sekret-\x07key-4242" + strings.Repeat("q", 40),
-	}
-	for _, d := range []palette.Depth{palette.None, palette.TrueColor} {
-		for _, note := range notes {
-			h := newHarness(t, noteProcedure{&testkit.Procedure{ProcedureName: "noter", Kind: run.ThirdParty}, note})
-			h.setKey("fake", key)
-			h.setenv("COLUMNS", "60")
-			if d == palette.None {
-				h.stdoutTTY = true
-				h.setenv("NO_COLOR", "1")
-			} else {
-				colourAt(t, h, d)
-			}
-			if code := h.exec("a.com"); code != 0 {
-				t.Fatalf("exit %d\n%s", code, h.stderr.String())
-			}
-			out := h.stdout.String()
-			testkit.OnlyPaletteEscapes(t, d, out)
-			if w := maxCells(out); w > 60 {
-				t.Errorf("depth %d: a line of %d cells at width 60:\n%s", d, w, fixture.StripSGR(out))
-			}
-			plain := fixture.StripSGR(out)
-			assertNoKeyPieces(t, key, plain)
-			for _, bad := range []string{"title", "[2J", "[31m", "\u202e"} {
-				if strings.Contains(plain, bad) {
-					t.Errorf("depth %d: %q from the note is in the summary:\n%s", d, bad, plain)
-				}
-			}
-		}
 	}
 }

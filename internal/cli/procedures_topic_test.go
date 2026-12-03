@@ -6,6 +6,9 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/rafaelh/nyx/internal/cli/clitest"
+	"github.com/rafaelh/nyx/internal/testkit"
 )
 
 // The topic's old name is unknown: it exits 2 as any unknown help topic does, and the commands
@@ -15,20 +18,20 @@ func TestProceduresTopic_OldNameIsUnknown(t *testing.T) {
 	for _, jsonMode := range []bool{false, true} {
 		t.Run(fmt.Sprintf("json=%v", jsonMode), func(t *testing.T) {
 			t.Parallel()
-			h := newHarness(t, helpProcedures()...)
-			f := h.failed(h.execRoot(jsonArgs(jsonMode, "help", "stages")...), 2, jsonMode)
-			if f.code != "INVALID_INPUT" {
-				t.Errorf("code = %s, want INVALID_INPUT: %+v", f.code, f)
+			h := clitest.New(t, clitest.HelpProcedures()...)
+			f := h.Failed(h.Run(clitest.JSONArgs(jsonMode, "help", "stages")...), 2, jsonMode)
+			if f.Code != "INVALID_INPUT" {
+				t.Errorf("code = %s, want INVALID_INPUT: %+v", f.Code, f)
 			}
-			_, list, ok := strings.Cut(f.msg, "the commands are ")
-			if !ok || !strings.HasPrefix(f.msg, `unknown command "stages"`) {
-				t.Fatalf("message = %q, want the unknown command and the list of commands", f.msg)
+			_, list, ok := strings.Cut(f.Message, "the commands are ")
+			if !ok || !strings.HasPrefix(f.Message, `unknown command "stages"`) {
+				t.Fatalf("message = %q, want the unknown command and the list of commands", f.Message)
 			}
 			commands := strings.Split(list, ", ")
 			if !slices.Contains(commands, "procedures") || slices.Contains(commands, "stages") {
 				t.Errorf("commands = %q, want procedures and not the old name", commands)
 			}
-			h.untouched()
+			h.Untouched()
 		})
 	}
 }
@@ -36,11 +39,11 @@ func TestProceduresTopic_OldNameIsUnknown(t *testing.T) {
 // recon's flags describe their values in the new words.
 func TestProceduresTopic_FlagDescriptions(t *testing.T) {
 	t.Parallel()
-	h := newHarness(t, helpProcedures()...)
-	if code := h.execRoot("recon", "--help"); code != 0 {
-		t.Fatalf("exit %d, stderr %q", code, h.stderr.String())
+	h := clitest.New(t, clitest.HelpProcedures()...)
+	if code := h.Run("recon", "--help"); code != 0 {
+		t.Fatalf("exit %d, stderr %q", code, h.Stderr.String())
 	}
-	help := strings.Join(strings.Fields(h.stdout.String()), " ")
+	help := strings.Join(strings.Fields(h.Stdout.String()), " ")
 	for _, want := range []string{
 		"--redo string Re-perform every job of one procedure (see nyx help procedures)",
 		"Procedure to turn off for this run (",
@@ -49,7 +52,7 @@ func TestProceduresTopic_FlagDescriptions(t *testing.T) {
 		"each failed job (recon)",
 	} {
 		if !strings.Contains(help, want) {
-			t.Errorf("recon --help lacks %q:\n%s", want, h.stdout.String())
+			t.Errorf("recon --help lacks %q:\n%s", want, h.Stdout.String())
 		}
 	}
 }
@@ -58,20 +61,20 @@ func TestProceduresTopic_FlagDescriptions(t *testing.T) {
 // "procedure" and "job".
 func TestProceduresTopic_FailedJobsInTheNewWords(t *testing.T) {
 	t.Parallel()
-	h := newHarness(t, erring("alpha", 2, errors.New("boom")), erring("beta", 1, errors.New("boom")), finder("gamma"))
-	f := h.partial(h.exec("a.com"), false)
-	if f.msg != "3 jobs failed: alpha 2, beta 1" {
-		t.Errorf("message = %q, want %q", f.msg, "3 jobs failed: alpha 2, beta 1")
+	h := clitest.New(t, testkit.Erring("alpha", 2, errors.New("boom")), testkit.Erring("beta", 1, errors.New("boom")), testkit.Finder("gamma"))
+	f := h.Partial(h.Recon("a.com"), false)
+	if f.Message != "3 jobs failed: alpha 2, beta 1" {
+		t.Errorf("message = %q, want %q", f.Message, "3 jobs failed: alpha 2, beta 1")
 	}
 	var lines []string
-	for _, m := range h.logMsgs("INFO") {
+	for _, m := range h.LogMsgs("INFO") {
 		lines = append(lines, strings.Join(strings.Fields(m), " "))
 	}
 	if !slices.Contains(lines, "gamma done (1 jobs, 0 failed)") {
 		t.Errorf("INFO lines = %q, want gamma done (1 jobs, 0 failed)", lines)
 	}
-	if !strings.Contains(h.stdout.String(), "Failed jobs (retried on the next run; --debug shows each failure)") {
-		t.Errorf("summary:\n%s", h.stdout.String())
+	if !strings.Contains(h.Stdout.String(), "Failed jobs (retried on the next run; --debug shows each failure)") {
+		t.Errorf("summary:\n%s", h.Stdout.String())
 	}
 }
 
@@ -79,17 +82,17 @@ func TestProceduresTopic_FailedJobsInTheNewWords(t *testing.T) {
 // name an unknown or required procedure in the new words.
 func TestProceduresTopic_SetupSkipTabListsProcedures(t *testing.T) {
 	t.Parallel()
-	h := newHarness(t, helpProcedures()...)
-	h.stdinTTY, h.stdoutTTY, h.winW, h.winH = true, true, 120, 30
-	h.cwd = t.TempDir()
-	path := writeFile(t, t.TempDir(), "nyx.yaml", "skip: [crtsh, nosuchproc, resolve]\n")
-	if code := h.setup([]string{"--config", path}, keyTab, keyTab, "q", "d"); code != 0 {
-		t.Fatalf("exit %d, stderr %q", code, h.stderr.String())
+	h := clitest.New(t, clitest.HelpProcedures()...)
+	h.StdinTTY, h.StdoutTTY, h.Width, h.Height = true, true, 120, 30
+	h.CWD = t.TempDir()
+	path := clitest.WriteFile(t, t.TempDir(), "nyx.yaml", "skip: [crtsh, nosuchproc, resolve]\n")
+	if code := h.Setup([]string{"--config", path}, clitest.KeyTab, clitest.KeyTab, "q", "d"); code != 0 {
+		t.Fatalf("exit %d, stderr %q", code, h.Stderr.String())
 	}
-	if got := readFileOrEmpty(t, path); got != "skip: [crtsh, nosuchproc, resolve]\n" {
+	if got := clitest.ReadFileOrEmpty(t, path); got != "skip: [crtsh, nosuchproc, resolve]\n" {
 		t.Errorf("the file changed: %q", got)
 	}
-	out := h.stdout.String()
+	out := h.Stdout.String()
 	for _, want := range []string{
 		"crtsh", "Subdomains from certificate transparency logs (crt.sh)",
 		"httpprobe", "ports",

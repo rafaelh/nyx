@@ -1,0 +1,690 @@
+package procedures_test
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net"
+	"net/netip"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	mdns "github.com/miekg/dns"
+
+	"github.com/rafaelh/nyx/internal/cli/clitest"
+	"github.com/rafaelh/nyx/internal/egress"
+	"github.com/rafaelh/nyx/internal/knowledge/dnsname"
+	"github.com/rafaelh/nyx/internal/recon/kinds"
+	"github.com/rafaelh/nyx/internal/recon/run"
+	"github.com/rafaelh/nyx/internal/testkit"
+)
+
+// Port tests map every sweep destination to a counting loopback listener so all contact is
+// observable.
+
+// portSrv is a loopback TCP server standing in for one or more address:port pairs.
+type portSrv struct {
+	ln    net.Listener
+	conns atomic.Int32
+	bytes atomic.Int64 // bytes the clients sent
+}
+
+func (s *portSrv) Close() { s.ln.Close() }
+
+// pworld is the web world with the real ports procedure in place of fakeports.
+type pworld struct {
+	*web
+	mu        sync.Mutex
+	seq       []string // accepted connections in order, "ip:port"
+	cur, peak int
+}
+
+func newPorts(t *testing.T) *pworld {
+	t.Helper()
+	x := newWeb(t)
+	var ports run.Procedure
+	for _, s := range clitest.DefaultProcedureList() {
+		if s.Name() == "ports" {
+			ports = s
+		}
+	}
+	if ports == nil {
+		t.Fatal("the ports procedure is not in the default registry")
+	}
+	procedures := slices.DeleteFunc(slices.Clone(x.h.Procedures), func(s run.Procedure) bool { return s.Name() == "fakeports" })
+	i := slices.IndexFunc(procedures, func(s run.Procedure) bool { return s.Name() == "crawl" })
+	if i < 0 {
+		t.Fatal("no crawl procedure")
+	}
+	x.h.Procedures = slices.Insert(procedures, i+1, ports)
+	// Connect and banner timeouts are short in the harness; a banner that arrives
+	// late in a test is still inside the wait.
+	x.h.Egress.BannerWait = 300 * time.Millisecond
+	return &pworld{web: x}
+}
+
+// listen sends an optional delayed banner; otherwise it closes as an open but silent service.
+func (p *pworld) listen(key, banner string, delay time.Duration) *portSrv {
+	return p.listenOn("127.0.0.1:0", key, banner, delay)
+}
+
+func (p *pworld) listenOn(bind, key, banner string, delay time.Duration) *portSrv {
+	p.t.Helper()
+	ln, err := net.Listen("tcp", bind)
+	if err != nil {
+		p.t.Fatal(err)
+	}
+	p.t.Cleanup(func() { ln.Close() })
+	s := &portSrv{ln: ln}
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			go func() {
+				defer c.Close()
+				p.mu.Lock()
+				p.seq = append(p.seq, key)
+				p.cur++
+				p.peak = max(p.peak, p.cur)
+				p.mu.Unlock()
+				s.conns.Add(1)
+				// Stop counting in-flight work just before the banner is sent: the
+				// client can end the job and open its next connection as soon as the
+				// banner arrives, before this goroutine runs again, and observing the
+				// client's close lags further still.
+				var once sync.Once
+				settle := func() { once.Do(func() { p.mu.Lock(); p.cur--; p.mu.Unlock() }) }
+				defer settle()
+				if banner == "" {
+					return
+				}
+				time.Sleep(delay)
+				settle()
+				_, _ = c.Write([]byte(banner))
+				n, _ := io.Copy(io.Discard, c) // until the client hangs up
+				s.bytes.Add(n)
+			}()
+		}
+	}()
+	return s
+}
+
+// serve answers on ip:port with banner (or silently, hanging up, if it is empty).
+func (p *pworld) serve(ip string, port int, banner string) *portSrv {
+	return p.serveSlow(ip, port, banner, 0)
+}
+
+func (p *pworld) serveSlow(ip string, port int, banner string, delay time.Duration) *portSrv {
+	s := p.listen(hostPort(ip, port), banner, delay)
+	p.mapTo(ip, port, s.ln.Addr().String())
+	p.ports[port] = true
+	return s
+}
+
+// canary maps ip on every port to one server that must never be contacted.
+func (p *pworld) canary(ip string, ports []int) *portSrv {
+	s := p.listen(ip, "CANARY\r\n", 0)
+	for _, port := range ports {
+		p.mapTo(ip, port, s.ln.Addr().String())
+		p.ports[port] = true
+	}
+	return s
+}
+
+// filter makes ip:port unanswered: the dial fails without being refused.
+func (p *pworld) filter(ip string, port int) {
+	p.mapTo(ip, port, "127.0.0.1:99999")
+	p.ports[port] = true
+}
+
+func (p *pworld) addrs(ips ...string) {
+	for _, ip := range ips {
+		p.ips[ip] = true
+	}
+}
+
+func (p *pworld) peakConns() int {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.peak
+}
+
+func (p *pworld) sequence() []string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return slices.Clone(p.seq)
+}
+
+// sweep runs nyx with the given port list and requires success.
+func (p *pworld) sweep(ports []int, args ...string) {
+	p.t.Helper()
+	p.mustRun(p.sweepArgs(ports, args)...)
+}
+
+// sweepPartial is sweep for a run in which n jobs of one procedure are meant to fail (see
+// partialRun).
+func (p *pworld) sweepPartial(procedure string, n int, ports []int, args ...string) clitest.Failure {
+	p.t.Helper()
+	return p.partialRun(procedure, n, p.sweepArgs(ports, args)...)
+}
+
+// sweepArgs marks the ports open-able and puts them in a --ports list before args.
+func (p *pworld) sweepArgs(ports []int, args []string) []string {
+	var list []string
+	for _, port := range ports {
+		p.ports[port] = true
+		list = append(list, strconv.Itoa(port))
+	}
+	return append([]string{"--ports", strings.Join(list, ",")}, args...)
+}
+
+// keys are the job keys (and open_port keys) for each address on each port.
+func portKeys(ips []string, ports []int) []string {
+	var out []string
+	for _, ip := range ips {
+		for _, port := range ports {
+			out = append(out, netip.AddrPortFrom(netip.MustParseAddr(ip), uint16(port)).String())
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+func (p *pworld) checked() []string { return p.completedKeys("ports") }
+
+func (p *pworld) openPortRows() []map[string]string {
+	return p.table(clitest.Engagement, "open-ports.csv")
+}
+
+// openPortKeys are the current open-ports.csv rows as "ip:port".
+func (p *pworld) openPortKeys() []string {
+	var out []string
+	for _, r := range p.openPortRows() {
+		if r["current"] == "true" {
+			port, _ := strconv.Atoi(r["port"])
+			out = append(out, netip.AddrPortFrom(netip.MustParseAddr(r["ip"]), uint16(port)).String())
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+const hello = "HELLO\r\n"
+
+// --- Which addresses and ports ---
+
+// The addresses checked are the eligible ones, no more and no fewer.
+func TestPorts_AddressSet(t *testing.T) {
+	t.Parallel()
+	p := newPorts(t)
+	ports := []int{8080, 9999}
+	p.names("app.example.com", "cdn.example.com", "ex.example.com", "wild1.w.example.com", "v6.example.com")
+	p.host("app.example.com", "203.0.113.7") // hostname-resolved
+	p.owner("203.0.113.7", 64500, "ACME-NET")
+	p.host("cdn.example.com", "104.16.0.5") // shared provider infrastructure
+	p.owner("104.16.0.5", 13335, "CLOUDFLARENET")
+	p.host("ex.example.com", "203.0.113.70") // inside an excluded CIDR
+	p.owner("203.0.113.70", 64500, "ACME-NET")
+	p.dns.Wildcard("w.example.com", "203.0.113.99") // only a wildcard-only name resolves here
+	p.owner("203.0.113.99", 64500, "ACME-NET")
+	p.addrs("203.0.113.99")
+	p.host("v6.example.com", "2001:db8:1::5") // IPv6, inside an in-scope netblock
+	p.addrs("198.51.100.0", "198.51.100.1", "198.51.100.2")
+
+	var never []*portSrv
+	for _, ip := range []string{"198.51.100.3", "104.16.0.5", "203.0.113.70", "203.0.113.99"} {
+		never = append(never, p.canary(ip, ports))
+	}
+	p.sweep(ports, "--cidr", "198.51.100.0/30", "--cidr", "2001:db8:1::/64", "-x", "198.51.100.3/32", "-x", "203.0.113.64/28")
+
+	netblock := []string{"198.51.100.0", "198.51.100.1", "198.51.100.2"}
+	eligible := []string{"203.0.113.7", "203.0.113.250", "2001:db8:1::5"}
+	if got, want := p.checked(), portKeys(append(slices.Clone(netblock), eligible...), ports); !slices.Equal(got, want) {
+		t.Errorf("checked = %v\nwant     %v", got, want)
+	}
+	for i, s := range never {
+		if s.conns.Load() != 0 {
+			t.Errorf("canary %d (an excluded, shared or wildcard-only address) was contacted", i)
+		}
+	}
+	// ips.csv and the sweep cannot disagree.
+	checked := map[string]bool{}
+	for _, k := range p.checked() {
+		ap, _ := netip.ParseAddrPort(k)
+		checked[ap.Addr().String()] = true
+	}
+	for _, r := range p.table(clitest.Engagement, "ips.csv") {
+		if want := r["port_eligible"] == "true"; checked[r["ip"]] != want {
+			t.Errorf("ips.csv %s port_eligible=%s but checked=%v", r["ip"], r["port_eligible"], checked[r["ip"]])
+		}
+	}
+}
+
+// Exercise IPv6 through a real ::1 socket discovered via AAAA within ::1/128.
+func TestPorts_IPv6(t *testing.T) {
+	t.Parallel()
+	p := newPorts(t)
+	if ln, err := net.Listen("tcp", "[::1]:0"); err != nil {
+		t.Skipf("no IPv6 loopback: %v", err)
+	} else {
+		ln.Close()
+	}
+	p.names("v6.example.com")
+	p.host("v6.example.com", "::1")
+	srv := p.listenOn("[::1]:0", "[::1]:8080", "SSH-2.0-v6\r\n", 0)
+	p.mapTo("::1", 8080, srv.ln.Addr().String())
+	p.sweep([]int{8080}, "--cidr", "::1/128")
+	if got := p.openPortKeys(); !slices.Contains(got, "[::1]:8080") {
+		t.Errorf("open ports = %v, want [::1]:8080 among them", got)
+	}
+	if srv.conns.Load() != 1 || !slices.Contains(p.checked(), "[::1]:8080") {
+		t.Errorf("IPv6 address not checked: conns=%d checked=%v", srv.conns.Load(), p.checked())
+	}
+}
+
+// An address whose owner is not known is skipped with a warning, then checked once it is.
+func TestPorts_UnknownOwnerSkippedThenChecked(t *testing.T) {
+	t.Parallel()
+	p := newPorts(t)
+	p.names("u.example.com")
+	p.host("u.example.com", "192.0.2.77")
+	origin := dnsname.CymruOrigin(mustAddr("192.0.2.77"))
+	p.dns.Rcode(origin, int(mdns.RcodeServerFailure)) // the owner source is down
+	srv := p.serve("192.0.2.77", 8080, hello)
+
+	// The failed owner lookup is the run's one failed job; the held-back address is not.
+	p.sweepPartial("ipowner", 1, []int{8080})
+	if srv.conns.Load() != 0 {
+		t.Fatal("an address of unknown owner was contacted")
+	}
+	if slices.Contains(p.checked(), "192.0.2.77:8080") {
+		t.Error("an address of unknown owner must not be completed as checked")
+	}
+	warned := slices.ContainsFunc(p.h.Messages("warning", "owner is unknown"), func(m string) bool {
+		return strings.HasPrefix(m, "ports: 1 address")
+	})
+	if s := clitest.LastState(p.h.Events(), "ports"); s != nil && s.Num("failed") != 0 {
+		t.Errorf("a held-back address is not a failed job: %v", s)
+	}
+	if !warned {
+		t.Errorf("no warning that 1 address was skipped for its unknown owner: %v", clitest.OfType(p.h.Events(), "warning"))
+	}
+
+	p.dns.ClearRcode(origin)
+	p.owner("192.0.2.77", 64500, "ACME-NET")
+	p.sweep([]int{8080})
+	if srv.conns.Load() != 1 || !slices.Contains(p.checked(), "192.0.2.77:8080") {
+		t.Errorf("once its owner is known the address is checked: conns=%d checked=%v", srv.conns.Load(), p.checked())
+	}
+}
+
+// Every listed port is checked, port by port (not host by host).
+func TestPorts_PortMajorOrder(t *testing.T) {
+	t.Parallel()
+	p := newPorts(t)
+	p.names("app.example.com")
+	p.host("app.example.com", "203.0.113.7")
+	p.owner("203.0.113.7", 64500, "ACME-NET")
+	for _, port := range []int{8080, 9999} {
+		for _, ip := range []string{"203.0.113.250", "203.0.113.7"} {
+			p.serve(ip, port, hello)
+		}
+	}
+	p.sweep([]int{9999, 8080}, "--port-concurrency", "1")
+
+	seq := p.sequence()
+	if len(seq) != 4 {
+		t.Fatalf("connections = %v, want 4", seq)
+	}
+	portOf := func(s string) string { return s[strings.LastIndex(s, ":")+1:] }
+	addrOf := func(s string) string { return s[:strings.LastIndex(s, ":")] }
+	if portOf(seq[0]) != "8080" || portOf(seq[1]) != "8080" || portOf(seq[2]) != "9999" || portOf(seq[3]) != "9999" {
+		t.Errorf("order = %v, want every address on 8080, then every address on 9999", seq)
+	}
+	if addrOf(seq[0]) != addrOf(seq[2]) || addrOf(seq[1]) != addrOf(seq[3]) || addrOf(seq[0]) == addrOf(seq[1]) {
+		t.Errorf("addresses are not in the same order for each port: %v", seq)
+	}
+}
+
+// Adding a port creates only the new jobs.
+func TestPorts_AddedPortChecksOnlyTheNewPort(t *testing.T) {
+	t.Parallel()
+	p := newPorts(t)
+	s8080 := p.serve("203.0.113.250", 8080, hello)
+	s9999 := p.serve("203.0.113.250", 9999, hello)
+	p.sweep([]int{8080})
+	p.sweep([]int{8080, 9999})
+	if s8080.conns.Load() != 1 || s9999.conns.Load() != 1 {
+		t.Errorf("connections: 8080=%d 9999=%d, want 1 and 1", s8080.conns.Load(), s9999.conns.Load())
+	}
+	if s := clitest.LastState(p.h.Events(), "ports"); s == nil || s.Num("jobs") != 1 {
+		t.Errorf("second run ports state = %v, want one new job", s)
+	}
+	if got, want := p.checked(), portKeys([]string{"203.0.113.250"}, []int{8080, 9999}); !slices.Equal(got, want) {
+		t.Errorf("checked = %v, want %v", got, want)
+	}
+}
+
+// --port-concurrency bounds the connects in flight; --concurrency still bounds other procedures.
+func TestPorts_WorkerBounds(t *testing.T) {
+	t.Parallel()
+	p := newPorts(t)
+	p.h.Egress.BannerWait = 500 * time.Millisecond
+	var ports []int
+	for port := 8001; port <= 8012; port++ {
+		ports = append(ports, port)
+		p.serveSlow("203.0.113.250", port, hello, 120*time.Millisecond)
+	}
+	other := &testkit.Procedure{ProcedureName: "other", Kind: run.ThirdParty,
+		JobsFn: func(run.View) []run.Job { return testkit.Keys("o", 8) },
+		RunFn: func(context.Context, run.Job, egress.Clients) ([]run.Observation, error) {
+			time.Sleep(60 * time.Millisecond)
+			return nil, nil
+		}}
+	p.h.Procedures = append(p.h.Procedures, other)
+	p.sweep(ports, "--concurrency", "2", "--port-concurrency", "4")
+
+	if got := p.peakConns(); got < 3 || got > 4 {
+		t.Errorf("connects in flight peaked at %d, want 4 (--port-concurrency) and never more", got)
+	}
+	if got := other.MaxActive(); got != 2 {
+		t.Errorf("another procedure ran %d at once, want --concurrency (2)", got)
+	}
+}
+
+// Not run in passive mode, and not with an empty port list.
+func TestPorts_Gates(t *testing.T) {
+	t.Parallel()
+	p := newPorts(t)
+	srv := p.serve("203.0.113.250", 8080, hello)
+
+	p.mustRun("--ports", "8080", "--passive")
+	if st, why := p.procedureState("ports"); st != "not-configured" || why != "passive-only" {
+		t.Errorf("passive: ports = %s (%s)", st, why)
+	}
+	p.mustRun("--ports", "")
+	if st, why := p.procedureState("ports"); st != "not-configured" || why != "no ports" {
+		t.Errorf("no ports: ports = %s (%s)", st, why)
+	}
+	if srv.conns.Load() != 0 {
+		t.Error("the port sweep contacted a target when it was not configured")
+	}
+}
+
+// --- Banners and completed jobs ---
+
+func TestPorts_Banners(t *testing.T) {
+	t.Parallel()
+	p := newPorts(t)
+	sent := map[int]string{
+		7001: "SSH-2.0-OpenSSH_9.6\r\n",
+		7002: "\x00\n\x00\x00\n5.7.1-binary\xff\x00", // a MySQL-style greeting
+		7003: "caf\xe9 \xc3(",                        // invalid UTF-8
+		7004: "",                                     // open, says nothing
+	}
+	for port, banner := range sent {
+		p.serve("203.0.113.250", port, banner)
+	}
+	// 7005 refuses (closed); 7006 never answers (filtered).
+	p.ports[7005] = true
+	p.filter("203.0.113.250", 7006)
+	p.sweep([]int{7001, 7002, 7003, 7004, 7005, 7006})
+
+	attrs := p.obsAttrs(clitest.Engagement, "open_port")
+	if len(attrs) != 4 {
+		t.Fatalf("open_port records = %v, want only the 4 open ports", attrs)
+	}
+	for port, banner := range sent {
+		key := "203.0.113.250:" + strconv.Itoa(port)
+		var a struct {
+			IP     string `json:"ip"`
+			Port   int    `json:"port"`
+			Banner string `json:"banner"`
+		}
+		if err := json.Unmarshal([]byte(attrs[key]), &a); err != nil {
+			t.Fatalf("%s: %v (%q)", key, err, attrs[key])
+		}
+		if a.IP != "203.0.113.250" || a.Port != port {
+			t.Errorf("%s attrs = %+v", key, a)
+		}
+		back, err := strconv.Unquote(`"` + a.Banner + `"`)
+		if err != nil || back != banner {
+			t.Errorf("%s: banner %q does not reverse to %q (%v)", key, a.Banner, banner, err)
+		}
+		if banner == "" && a.Banner != "" {
+			t.Errorf("%s: a silent port has banner %q", key, a.Banner)
+		}
+	}
+	if !strings.Contains(attrs["203.0.113.250:7001"], `"banner":"SSH-2.0-OpenSSH_9.6\\r\\n"`) {
+		t.Errorf("printable text must stay readable: %s", attrs["203.0.113.250:7001"])
+	}
+	if got, want := p.checked(), portKeys([]string{"203.0.113.250"}, []int{7001, 7002, 7003, 7004, 7005, 7006}); !slices.Equal(got, want) {
+		t.Errorf("closed and filtered ports must complete too: %v, want %v", got, want)
+	}
+}
+
+// Closed/filtered outcomes complete jobs and prevent retries.
+func TestPorts_CompletedJobsAreNotRetried(t *testing.T) {
+	t.Parallel()
+	p := newPorts(t)
+	open := p.serve("203.0.113.250", 7001, hello)
+	p.ports[7005] = true // closed
+	p.filter("203.0.113.250", 7006)
+	p.sweep([]int{7001, 7005, 7006})
+	if s := clitest.LastState(p.h.Events(), "ports"); s == nil || s.StringValue("state") != "done" || s.Num("jobs") != 3 || s.Num("failed") != 0 {
+		t.Errorf("first run: %v", s)
+	}
+	if got := p.openPortKeys(); !slices.Equal(got, []string{"203.0.113.250:7001"}) {
+		t.Errorf("open ports = %v", got)
+	}
+	p.sweep([]int{7001, 7005, 7006})
+	if s := clitest.LastState(p.h.Events(), "ports"); s == nil || s.StringValue("state") != "done-previously" {
+		t.Errorf("second run: %v, want every job skipped (done-previously)", s)
+	}
+	if open.conns.Load() != 1 {
+		t.Errorf("open port contacted %d times, want 1", open.conns.Load())
+	}
+}
+
+// --redo ports re-checks, and a port that has since closed is no longer current.
+func TestPorts_RedoMarksClosedPortNotCurrent(t *testing.T) {
+	t.Parallel()
+	p := newPorts(t)
+	srv := p.serve("203.0.113.250", 7001, hello)
+	p.sweep([]int{7001})
+	if got := p.openPortKeys(); !slices.Equal(got, []string{"203.0.113.250:7001"}) {
+		t.Fatalf("open ports = %v", got)
+	}
+	// The port closes. Its listener's freed port could be given to another test's
+	// server, so it is pointed at an address that refuses.
+	srv.Close()
+	p.mapTo("203.0.113.250", 7001, refusedAddr)
+	p.sweep([]int{7001}, "--redo", "ports")
+	if got := p.openPortKeys(); len(got) != 0 {
+		t.Errorf("a port that has closed is still current: %v", got)
+	}
+	rows := p.openPortRows()
+	if len(rows) != 1 || rows[0]["current"] != "false" {
+		t.Errorf("the closed port must stay in the file as not current: %v", rows)
+	}
+}
+
+// refusingPorts hands the ports procedure a TCP client that refuses while refuse is set.
+type refusingPorts struct {
+	run.Procedure
+	refuse *atomic.Bool
+}
+
+func (r refusingPorts) Run(ctx context.Context, c run.Job, e egress.Clients) ([]run.Observation, error) {
+	if r.refuse.Load() {
+		e.TCP = refusedTCP{}
+	}
+	return r.Procedure.Run(ctx, c, e)
+}
+
+// Jobs are filtered by the same policy, so Refused is unexpected: a failure, retried next run.
+func TestPorts_RefusedIsAFailedJobRetried(t *testing.T) {
+	t.Parallel()
+	p := newPorts(t)
+	srv := p.serve("203.0.113.250", 7001, hello)
+	var refuse atomic.Bool
+	refuse.Store(true)
+	for i, s := range p.h.Procedures {
+		if s.Name() == "ports" {
+			p.h.Procedures[i] = refusingPorts{s, &refuse}
+		}
+	}
+	p.sweepPartial("ports", 1, []int{7001})
+	if s := clitest.LastState(p.h.Events(), "ports"); s == nil || s.StringValue("state") != "failed" || s.Num("jobs") != 1 || s.Num("failed") != 1 {
+		t.Errorf("refused run: %v, want a failed job", s)
+	}
+	if got := p.checked(); len(got) != 0 {
+		t.Errorf("a refused job must not be completed: %v", got)
+	}
+	refuse.Store(false)
+	p.sweep([]int{7001})
+	if srv.conns.Load() != 1 || !slices.Equal(p.checked(), []string{"203.0.113.250:7001"}) {
+		t.Errorf("the failed job was not retried: conns=%d checked=%v", srv.conns.Load(), p.checked())
+	}
+}
+
+// --- Hand-off to web probing ---
+
+func TestPorts_HTTPOnANonStandardPortIsProbed(t *testing.T) {
+	t.Parallel()
+	p := newPorts(t)
+	p.names("app.example.com")
+	p.host("app.example.com", "203.0.113.5")
+	p.owner("203.0.113.5", 64500, "ACME-NET")
+	web := p.plain("203.0.113.5", 8080, page("<title>app</title>"))
+	ssh := p.serve("203.0.113.5", 9999, "SSH-2.0-OpenSSH_9.6\r\n")
+	p.ports[8080] = true
+	p.sweep([]int{8080, 9999}, "--crawl-pages", "0")
+
+	if got := p.openPortKeys(); !slices.Equal(got, []string{"203.0.113.5:8080", "203.0.113.5:9999"}) {
+		t.Errorf("open ports = %v", got)
+	}
+	p.wantServices("http://app.example.com:8080")
+	if web.hits() == 0 {
+		t.Error("the HTTP server on the open port was never probed")
+	}
+	if ssh.conns.Load() != 1 || ssh.bytes.Load() != 0 {
+		t.Errorf("a port that sends a banner: %d connections, %d bytes sent to it; want the handshake only", ssh.conns.Load(), ssh.bytes.Load())
+	}
+}
+
+// --- Visibility on read and plumbing ---
+
+func TestPorts_ExclusionHidesAnOpenPortButNotTheView(t *testing.T) {
+	t.Parallel()
+	p := newPorts(t)
+	p.names("app.example.com")
+	p.host("app.example.com", "203.0.113.7")
+	p.owner("203.0.113.7", 64500, "ACME-NET")
+	p.serve("203.0.113.7", 7001, hello)
+	p.serve("203.0.113.250", 7001, hello)
+	var seen atomic.Value
+	p.h.Procedures = append(p.h.Procedures, &testkit.Procedure{ProcedureName: "peek", Kind: run.ThirdParty,
+		JobsFn: func(v run.View) []run.Job {
+			var got []string
+			for _, rec := range v.Records(kinds.OpenPort) {
+				got = append(got, rec.Key)
+			}
+			slices.Sort(got)
+			seen.Store(got)
+			return nil
+		}})
+
+	p.sweep([]int{7001})
+	if got := p.openPortKeys(); !slices.Equal(got, []string{"203.0.113.250:7001", "203.0.113.7:7001"}) || p.h.Total("open ports (confirmed)") != 2 {
+		t.Fatalf("before the exclusion: rows=%v summary=%d", got, p.h.Total("open ports (confirmed)"))
+	}
+	p.sweep([]int{7001}, "-x", "203.0.113.7/32")
+	if got := p.openPortKeys(); !slices.Equal(got, []string{"203.0.113.250:7001"}) {
+		t.Errorf("open-ports.csv after the exclusion = %v", got)
+	}
+	if len(p.openPortRows()) != 1 {
+		t.Errorf("an excluded address's port must be gone from the file, not just not current: %v", p.openPortRows())
+	}
+	if n := p.h.Total("open ports (confirmed)"); n != 1 {
+		t.Errorf("summary open ports = %d, want 1", n)
+	}
+	if got, _ := seen.Load().([]string); !slices.Equal(got, []string{"203.0.113.250:7001", "203.0.113.7:7001"}) {
+		t.Errorf("View.Records(kinds.OpenPort) = %v, want it unfiltered", got)
+	}
+}
+
+func TestPortsPlumbing_OpenPortsCSV(t *testing.T) {
+	t.Parallel()
+	p := newPorts(t)
+	p.names("app.example.com")
+	p.host("app.example.com", "203.0.113.7")
+	p.owner("203.0.113.7", 64500, "ACME-NET")
+	p.serve("203.0.113.250", 7001, "+OK ready\r\n")
+	p.serve("203.0.113.250", 10001, hello)
+	p.serve("203.0.113.7", 7001, hello)
+	p.sweep([]int{7001, 10001})
+
+	raw := p.file(clitest.Engagement, "open-ports.csv")
+	if hdr, _, _ := strings.Cut(raw, "\n"); hdr != "ip,port,banner,hostnames,source,confirmed,shodan_last_seen,product,version,current,first_seen,last_seen" {
+		t.Errorf("header = %q", hdr)
+	}
+	// Sorted as strings, like every other CSV: "10001" sorts before "7001".
+	var order []string
+	for _, r := range p.openPortRows() {
+		order = append(order, r["ip"]+"|"+r["port"])
+		if r["first_seen"] != "2026-11-01" || r["last_seen"] != "2026-11-01" || r["current"] != "true" {
+			t.Errorf("dates: %v", r)
+		}
+	}
+	if want := []string{"203.0.113.250|10001", "203.0.113.250|7001", "203.0.113.7|7001"}; !slices.Equal(order, want) {
+		t.Errorf("rows = %v, want %v", order, want)
+	}
+	if !strings.Contains(raw, `'+OK ready\r\n`) || strings.Contains(raw, ",+OK") {
+		t.Errorf("a banner starting with + must be neutralised:\n%s", raw)
+	}
+	ips := p.table(clitest.Engagement, "ips.csv")
+	for _, r := range p.openPortRows() {
+		if want := clitest.Find(ips, "ip", r["ip"]); want == nil || r["hostnames"] != want["hostnames"] {
+			t.Errorf("hostnames of %s = %q, ips.csv has %v", r["ip"], r["hostnames"], want)
+		}
+	}
+	if n, rows := p.h.Total("open ports (confirmed)"), len(p.openPortKeys()); n != rows || n != 3 {
+		t.Errorf("summary open ports = %d, rows = %d, want 3 and 3", n, rows)
+	}
+	p.sweep([]int{7001, 10001}, "--redo", "ports") // nothing new: no found lines
+	if got := clitest.OfType(p.h.Events(), "found"); len(got) != 0 {
+		t.Errorf("known ports printed again: %v", got)
+	}
+}
+
+func TestPorts_FoundLine(t *testing.T) {
+	t.Parallel()
+	p := newPorts(t)
+	p.serve("203.0.113.250", 7001, hello)
+	p.sweep([]int{7001})
+	var found []string
+	for _, e := range clitest.OfType(p.h.Events(), "found") {
+		if e.StringValue("category") == "open port" {
+			found = append(found, e.StringValue("value"))
+		}
+	}
+	if !slices.Equal(found, []string{"203.0.113.250:7001"}) {
+		t.Errorf("open port found lines = %v (events: %s)", found, fmt.Sprint(clitest.OfType(p.h.Events(), "found")))
+	}
+}
+
+// refusedTCP is a TargetTCP whose policy refuses everything.
+type refusedTCP struct{}
+
+func (refusedTCP) Connect(context.Context, netip.Addr, int) (egress.TCPResult, error) {
+	return egress.Refused{Reason: "test"}, nil
+}

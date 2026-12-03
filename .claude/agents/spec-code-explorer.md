@@ -50,7 +50,7 @@ matters.
   something, search by more than one spelling (the symbol, the string it prints, the flag or
   config key, the record kind) and say how you searched, so the orchestrator can judge coverage.
   Strings, flags, config keys and docs aren't symbols, so the language server won't find them.
-- **Tests show behaviour.** For "what does it do today", the tests in `internal/cli/*_test.go`
+- **Tests show behaviour.** For "what does it do today", the tests under `internal/cli/`
   and the user guide in `docs/*.md` are evidence too; cite them alongside the code.
 - **Answer the question asked.** Describe what is there. Don't propose a design, judge the code or
   suggest a refactor unless the brief asks; the orchestrator makes those decisions with the user.

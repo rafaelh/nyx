@@ -14,6 +14,8 @@ func WheelDelta(msg tea.MouseMsg) int {
 			return -3
 		case tea.MouseWheelDown:
 			return 3
+		default:
+			return 0
 		}
 	}
 	return 0

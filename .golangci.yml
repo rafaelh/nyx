@@ -44,7 +44,7 @@ linters:
         - pattern: ^os\.(Getenv|LookupEnv|Environ)$
           msg: read the environment through config.Env (cli.Deps.Env), so each test can give a run its own
         - pattern: ^(os\.(Setenv|Unsetenv)|\(\*testing\.T\)\.Setenv)$
-          msg: set a variable with the harness's h.setenv; Go forbids t.Setenv in a parallel test
+          msg: set a variable with the harness's h.SetEnv; Go forbids t.Setenv in a parallel test
         - pattern: ^(viper\.AutomaticEnv|\(\*github\.com/spf13/viper\.Viper\)\.AutomaticEnv)$
           msg: no setting is read from the environment; the config file is the only source
         - pattern: ^fmt\.Print(f|ln)?$
@@ -68,7 +68,7 @@ linters:
       - std-error-handling
     rules:
       # Subprocess tests need the real process environment when launching children.
-      - path: internal/(cli/(crash_test|setup_child_test|pty_linux_test)|egress/boundary_test)\.go
+      - path: internal/(cli/integration/process/(crash_test|setup_child_test|pty_linux_test)|egress/boundary_test)\.go
         linters: [forbidigo]
       # Test callbacks are assertions' origin; marking them helpers would blame the calling loop.
       - linters: [thelper]

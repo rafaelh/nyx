@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net/http"
 	"regexp"
 	"slices"
 	"strconv"
@@ -13,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/rafaelh/nyx/internal/cli"
+	"github.com/rafaelh/nyx/internal/cli/clitest"
 	"github.com/rafaelh/nyx/internal/egress"
 	"github.com/rafaelh/nyx/internal/recon/run"
 	"github.com/rafaelh/nyx/internal/term/palette"
@@ -26,47 +25,12 @@ const esc = "\x1b"
 // anyLayout is a log line of either layout, once its escapes are removed.
 var anyLayout = regexp.MustCompile(`^\d\d:\d\d:\d\d [|│] {1,2}(DEBUG|INFO|WARN|ERROR|CRIT) {1,3}[|│] `)
 
-// colourAt makes the terminal the given depth for the harness's streams.
-func colourAt(t *testing.T, h *harness, d palette.Depth) {
-	t.Helper()
-	h.stdoutTTY, h.stderrTTY = true, true
-	switch d {
-	case palette.TrueColor:
-		h.setenv("COLORTERM", "truecolor")
-	case palette.Color256:
-		h.setenv("TERM", "xterm-256color")
-	case palette.Color16, palette.None:
-		// A terminal with neither variable set gets 16 colours.
-	}
-}
-
-// finder is a procedure that records the observations once.
-func finder(name string, observations ...run.Observation) *testkit.Procedure {
-	return &testkit.Procedure{ProcedureName: name, Kind: run.ThirdParty,
-		JobsFn: func(run.View) []run.Job { return testkit.Keys("c", 1) },
-		RunFn: func(context.Context, run.Job, egress.Clients) ([]run.Observation, error) {
-			return observations, nil
-		}}
-}
-
 func findingObs(key, severity string) run.Observation {
-	return obs("finding", key, "category", "exposed", "severity", severity, "target", "https://a.com/"+key, "detail", "d"+key)
+	return testkit.Obs("finding", key, "category", "exposed", "severity", severity, "target", "https://a.com/"+key, "detail", "d"+key)
 }
 
 func someFindings() *testkit.Procedure {
-	return finder("s", obs("hostname", "www.a.com"), findingObs("h", "high"), findingObs("m", "medium"), findingObs("l", "low"))
-}
-
-// failingJob is a procedure with three jobs, the second of which fails.
-func failingJob(msg string) *testkit.Procedure {
-	return &testkit.Procedure{ProcedureName: "mixed", Kind: run.ThirdParty,
-		JobsFn: func(run.View) []run.Job { return testkit.Keys("m", 3) },
-		RunFn: func(_ context.Context, c run.Job, _ egress.Clients) ([]run.Observation, error) {
-			if c.Key == "m001" {
-				return nil, errors.New(msg)
-			}
-			return []run.Observation{obs("hostname", c.Key+".a.com")}, nil
-		}}
+	return testkit.Finder("s", testkit.Obs("hostname", "www.a.com"), findingObs("h", "high"), findingObs("m", "medium"), findingObs("l", "low"))
 }
 
 func targetProcedure(name string) *testkit.Procedure {
@@ -74,14 +38,14 @@ func targetProcedure(name string) *testkit.Procedure {
 }
 
 // summaryOnly says stdout holds the summary and nothing else.
-func summaryOnly(t *testing.T, h *harness) {
+func summaryOnly(t *testing.T, h *clitest.Harness) {
 	t.Helper()
-	out := h.stdout.String()
+	out := h.Stdout.String()
 	if !strings.HasPrefix(out, "Summary\n") {
 		t.Fatalf("stdout does not start with the summary:\n%s", out)
 	}
 	for l := range strings.SplitSeq(out, "\n") {
-		if logLayout.MatchString(l) || strings.HasPrefix(l, "nyx ") || strings.HasPrefix(l, "+ ") || strings.HasPrefix(l, "error:") {
+		if clitest.LogLayout.MatchString(l) || strings.HasPrefix(l, "nyx ") || strings.HasPrefix(l, "+ ") || strings.HasPrefix(l, "error:") {
 			t.Errorf("a log line on stdout: %q", l)
 		}
 	}
@@ -90,12 +54,12 @@ func summaryOnly(t *testing.T, h *harness) {
 // With a completed run stdout is the summary; the log is on stderr.
 func TestLog_StreamsOfACompletedRun(t *testing.T) {
 	t.Parallel()
-	h := newHarness(t, someFindings())
-	if code := h.exec("a.com"); code != 0 {
-		t.Fatalf("exit %d\n%s", code, h.stderr.String())
+	h := clitest.New(t, someFindings())
+	if code := h.Recon("a.com"); code != 0 {
+		t.Fatalf("exit %d\n%s", code, h.Stderr.String())
 	}
 	summaryOnly(t, h)
-	err := h.stderr.String()
+	err := h.Stderr.String()
 	for _, want := range []string{"| INFO  | nyx a.com  ", "| INFO  | s              running", "| INFO  | s              done (1 jobs, 0 failed)",
 		"| INFO  | + host: www.a.com", "| INFO  |   hosts: 1"} {
 		if !strings.Contains(err, want) {
@@ -111,21 +75,21 @@ func TestLog_StreamsOfACompletedRun(t *testing.T) {
 func TestLog_RunsWithoutASummaryWriteNothingToStdout(t *testing.T) {
 	t.Parallel()
 	t.Run("error", func(t *testing.T) {
-		h := newHarness(t, noop())
-		if code := h.exec(); code != 2 {
+		h := clitest.New(t, testkit.Noop())
+		if code := h.Recon(); code != 2 {
 			t.Fatalf("exit %d", code)
 		}
-		if h.stdout.Len() != 0 || !strings.HasPrefix(h.stderr.String(), "error: no inputs") {
-			t.Errorf("stdout %q, stderr %q", h.stdout.String(), h.stderr.String())
+		if h.Stdout.Len() != 0 || !strings.HasPrefix(h.Stderr.String(), "error: no inputs") {
+			t.Errorf("stdout %q, stderr %q", h.Stdout.String(), h.Stderr.String())
 		}
 	})
 	t.Run("netblock limit", func(t *testing.T) {
-		h := newHarness(t, noop())
-		if code := h.exec("--cidr", "10.0.0.0/16", "--netblock-limit", "1000"); code != 2 {
-			t.Fatalf("exit %d\n%s", code, h.stderr.String())
+		h := clitest.New(t, testkit.Noop())
+		if code := h.Recon("--cidr", "10.0.0.0/16", "--netblock-limit", "1000"); code != 2 {
+			t.Fatalf("exit %d\n%s", code, h.Stderr.String())
 		}
-		if h.stdout.Len() != 0 || !strings.Contains(h.stderr.String(), "error: in-scope IPv4 netblocks cover 65536 addresses") {
-			t.Errorf("stdout %q, stderr %q", h.stdout.String(), h.stderr.String())
+		if h.Stdout.Len() != 0 || !strings.Contains(h.Stderr.String(), "error: in-scope IPv4 netblocks cover 65536 addresses") {
+			t.Errorf("stdout %q, stderr %q", h.Stdout.String(), h.Stderr.String())
 		}
 	})
 	t.Run("interrupted", func(t *testing.T) {
@@ -137,14 +101,14 @@ func TestLog_RunsWithoutASummaryWriteNothingToStdout(t *testing.T) {
 				<-ctx.Done()
 				return nil, ctx.Err()
 			}}
-		h := newHarness(t, st)
-		if code := h.execCtx(ctx, "a.com", "--concurrency", "1"); code != 130 {
+		h := clitest.New(t, st)
+		if code := h.ReconContext(ctx, "a.com", "--concurrency", "1"); code != 130 {
 			t.Fatalf("exit %d", code)
 		}
-		if h.stdout.Len() != 0 {
-			t.Errorf("stdout %q", h.stdout.String())
+		if h.Stdout.Len() != 0 {
+			t.Errorf("stdout %q", h.Stdout.String())
 		}
-		if f := h.theError(false); f.code != "INTERRUPTED" || !strings.Contains(f.hint, "completed work is saved") {
+		if f := h.TheError(false); f.Code != "INTERRUPTED" || !strings.Contains(f.Hint, "completed work is saved") {
 			t.Errorf("error = %+v", f)
 		}
 	})
@@ -153,20 +117,20 @@ func TestLog_RunsWithoutASummaryWriteNothingToStdout(t *testing.T) {
 // On a coloured stderr only the error: prefix of the closing line is styled.
 func TestLog_ErrorLineColour(t *testing.T) {
 	t.Parallel()
-	h := newHarness(t, noop())
-	colourAt(t, h, palette.TrueColor)
-	h.exec()
+	h := clitest.New(t, testkit.Noop())
+	clitest.ColourAt(t, h, palette.TrueColor)
+	h.Recon()
 	want := "\x1b[38;2;240;138;146merror:\x1b[0m no inputs"
-	got := unmargined(t, h.stderr.String())
+	got := clitest.Unmargined(t, h.Stderr.String())
 	if !strings.HasPrefix(got, want) || strings.Contains(got[len(want):], esc) {
 		t.Errorf("stderr = %q, want a line starting %q and no other escape", got, want)
 	}
 	// Plain on a terminal that is not coloured: no escape at all.
-	h = newHarness(t, noop())
-	h.stderrTTY = true
-	h.setenv("NO_COLOR", "1")
-	h.exec()
-	if got := unmargined(t, h.stderr.String()); strings.Contains(got, esc) || !strings.HasPrefix(got, "error: no inputs") {
+	h = clitest.New(t, testkit.Noop())
+	h.StderrTTY = true
+	h.SetEnv("NO_COLOR", "1")
+	h.Recon()
+	if got := clitest.Unmargined(t, h.Stderr.String()); strings.Contains(got, esc) || !strings.HasPrefix(got, "error: no inputs") {
 		t.Errorf("stderr = %q", got)
 	}
 }
@@ -174,17 +138,17 @@ func TestLog_ErrorLineColour(t *testing.T) {
 // Every log line has the layout, in the local time zone.
 func TestLog_LineLayoutAndTimeZone(t *testing.T) {
 	t.Parallel()
-	h := newHarness(t, someFindings())
-	h.loc = time.FixedZone("AEDT", 11*3600)
-	if code := h.exec("a.com"); code != 0 {
-		t.Fatal(h.stderr.String())
+	h := clitest.New(t, someFindings())
+	h.Loc = time.FixedZone("AEDT", 11*3600)
+	if code := h.Recon("a.com"); code != 0 {
+		t.Fatal(h.Stderr.String())
 	}
-	lines := strings.Split(strings.TrimSpace(h.stderr.String()), "\n")
+	lines := strings.Split(strings.TrimSpace(h.Stderr.String()), "\n")
 	if len(lines) < 5 {
 		t.Fatalf("stderr = %q", lines)
 	}
 	for _, l := range lines {
-		if !logLayout.MatchString(l) {
+		if !clitest.LogLayout.MatchString(l) {
 			t.Errorf("not a log line: %q", l)
 		}
 		if !strings.HasPrefix(l, "20:00:00 | ") { // 09:00 UTC
@@ -218,14 +182,14 @@ func TestLog_Levels(t *testing.T) {
 		RunFn: func(context.Context, run.Job, egress.Clients) ([]run.Observation, error) {
 			return nil, errors.New("source unavailable")
 		}}
-	h := newHarness(t, warner, quota, failing)
-	if code := h.exec("a.com", "--concurrency", "1"); code != 7 {
-		t.Fatalf("exit %d\n%s", code, h.stderr.String())
+	h := clitest.New(t, warner, quota, failing)
+	if code := h.Recon("a.com", "--concurrency", "1"); code != 7 {
+		t.Fatalf("exit %d\n%s", code, h.Stderr.String())
 	}
 	if calls.Load() < 2 {
 		t.Fatalf("Jobs ran %d times; the test needs a repeated pass", calls.Load())
 	}
-	warns := h.logMsgs("WARN")
+	warns := h.LogMsgs("WARN")
 	count := func(sub string) (n int) {
 		for _, w := range warns {
 			if strings.Contains(w, sub) {
@@ -244,7 +208,7 @@ func TestLog_Levels(t *testing.T) {
 		t.Errorf("Warnf and quota warnings: %q", warns)
 	}
 	// A completely failed procedure uses ERROR severity.
-	if msgs := h.logMsgs("ERROR"); len(msgs) != 2 || !strings.HasPrefix(msgs[0], "quota          failed") || !strings.HasPrefix(msgs[1], "failing        failed") {
+	if msgs := h.LogMsgs("ERROR"); len(msgs) != 2 || !strings.HasPrefix(msgs[0], "quota          failed") || !strings.HasPrefix(msgs[1], "failing        failed") {
 		t.Errorf("ERROR lines = %q", msgs)
 	}
 	for _, w := range warns {
@@ -252,12 +216,12 @@ func TestLog_Levels(t *testing.T) {
 			t.Errorf("a job failure is a WARN line: %q", w)
 		}
 	}
-	if len(h.debugLines()) != 0 {
-		t.Errorf("DEBUG lines without --debug: %q", h.debugLines())
+	if len(h.DebugLines()) != 0 {
+		t.Errorf("DEBUG lines without --debug: %q", h.DebugLines())
 	}
-	for _, l := range h.logLines() {
-		if strings.HasPrefix(l.msg, "+ ") && l.level != "INFO" {
-			t.Errorf("found line at %s", l.level)
+	for _, l := range h.LogLines() {
+		if strings.HasPrefix(l.Message, "+ ") && l.Level != "INFO" {
+			t.Errorf("found line at %s", l.Level)
 		}
 	}
 }
@@ -266,38 +230,38 @@ func TestLog_Levels(t *testing.T) {
 // output.
 func TestLog_FailedJobIsDebugOnly(t *testing.T) {
 	t.Parallel()
-	h := newHarness(t, failingJob("boom"))
-	if code := h.exec("a.com"); code != 7 {
-		t.Fatal(h.stderr.String())
+	h := clitest.New(t, testkit.FailingJob("boom"))
+	if code := h.Recon("a.com"); code != 7 {
+		t.Fatal(h.Stderr.String())
 	}
-	if strings.Contains(h.stderr.String(), "m001") || strings.Contains(h.stdout.String(), "m001") {
-		t.Errorf("the failure is shown without --debug:\n%s", h.stderr.String())
+	if strings.Contains(h.Stderr.String(), "m001") || strings.Contains(h.Stdout.String(), "m001") {
+		t.Errorf("the failure is shown without --debug:\n%s", h.Stderr.String())
 	}
-	if !strings.Contains(h.stderr.String(), "| mixed          done (3 jobs, 1 failed)") {
-		t.Errorf("procedure line:\n%s", h.stderr.String())
+	if !strings.Contains(h.Stderr.String(), "| mixed          done (3 jobs, 1 failed)") {
+		t.Errorf("procedure line:\n%s", h.Stderr.String())
 	}
-	if !strings.Contains(h.stdout.String(), "Failed jobs (retried on the next run; --debug shows each failure)\n  mixed            1") {
-		t.Errorf("summary:\n%s", h.stdout.String())
+	if !strings.Contains(h.Stdout.String(), "Failed jobs (retried on the next run; --debug shows each failure)\n  mixed            1") {
+		t.Errorf("summary:\n%s", h.Stdout.String())
 	}
-	if got := h.readOut("a.com", "subdomains.txt"); !strings.Contains(got, "m000.a.com") || !strings.Contains(got, "m002.a.com") {
+	if got := h.ReadOut("a.com", "subdomains.txt"); !strings.Contains(got, "m000.a.com") || !strings.Contains(got, "m002.a.com") {
 		t.Errorf("the other jobs completed: %q", got)
 	}
 
-	if code := h.exec("-e", "a.com", "--debug"); code != 7 {
-		t.Fatal(h.stderr.String())
+	if code := h.Recon("-e", "a.com", "--debug"); code != 7 {
+		t.Fatal(h.Stderr.String())
 	}
-	if d := h.debugLines(); len(d) != 1 || d[0] != "mixed job m001 failed: boom" {
+	if d := h.DebugLines(); len(d) != 1 || d[0] != "mixed job m001 failed: boom" {
 		t.Errorf("DEBUG lines = %q", d)
 	}
-	for _, w := range h.logMsgs("WARN") {
+	for _, w := range h.LogMsgs("WARN") {
 		t.Errorf("WARN line %q", w)
 	}
 }
 
 // notAuthorisedWarnings are the WARN lines of the authorisation warning.
-func notAuthorisedWarnings(h *harness) []string {
+func notAuthorisedWarnings(h *clitest.Harness) []string {
 	var out []string
-	for _, w := range h.logMsgs("WARN") {
+	for _, w := range h.LogMsgs("WARN") {
 		if strings.HasPrefix(w, "not authorised") {
 			out = append(out, w)
 		}
@@ -310,30 +274,30 @@ func TestLog_AuthorisationWarning(t *testing.T) {
 	t.Parallel()
 	const tail = "; --authorised confirms authorisation"
 	mk := func() []run.Procedure {
-		return []run.Procedure{finder("src"), targetProcedure("probe"), targetProcedure("crawl2")}
+		return []run.Procedure{testkit.Finder("src"), targetProcedure("probe"), targetProcedure("crawl2")}
 	}
 
 	t.Run("names the procedures, after the header and before any procedure line", func(t *testing.T) {
-		h := newHarness(t, mk()...)
-		if code := h.exec("a.com"); code != 0 {
-			t.Fatal(h.stderr.String())
+		h := clitest.New(t, mk()...)
+		if code := h.Recon("a.com"); code != 0 {
+			t.Fatal(h.Stderr.String())
 		}
 		if got := notAuthorisedWarnings(h); len(got) != 1 || got[0] != "not authorised, so these procedures are left out: probe, crawl2"+tail {
 			t.Fatalf("warnings = %q", got)
 		}
-		lines := h.logLines()
-		if !strings.HasPrefix(lines[0].msg, "nyx a.com") || lines[1].level != "WARN" || !strings.HasPrefix(lines[2].msg, "src ") {
+		lines := h.LogLines()
+		if !strings.HasPrefix(lines[0].Message, "nyx a.com") || lines[1].Level != "WARN" || !strings.HasPrefix(lines[2].Message, "src ") {
 			t.Errorf("order: %v", lines[:3])
 		}
 	})
 	t.Run("a procedure left out by --skip is not named", func(t *testing.T) {
-		h := newHarness(t, mk()...)
-		h.exec("a.com", "--skip", "crawl2")
+		h := clitest.New(t, mk()...)
+		h.Recon("a.com", "--skip", "crawl2")
 		if got := notAuthorisedWarnings(h); len(got) != 1 || got[0] != "not authorised, so these procedures are left out: probe"+tail {
 			t.Errorf("warnings = %q", got)
 		}
-		if !strings.Contains(h.stderr.String(), "crawl2         not-configured (skipped)") {
-			t.Errorf("the skipped procedure's line:\n%s", h.stderr.String())
+		if !strings.Contains(h.Stderr.String(), "crawl2         not-configured (skipped)") {
+			t.Errorf("the skipped procedure's line:\n%s", h.Stderr.String())
 		}
 	})
 	t.Run("no line when nothing is left out for lack of authorisation", func(t *testing.T) {
@@ -342,8 +306,8 @@ func TestLog_AuthorisationWarning(t *testing.T) {
 			"authorised": {"a.com", "--authorised"},
 			"all skip":   {"a.com", "--skip", "probe", "--skip", "crawl2"},
 		} {
-			h := newHarness(t, mk()...)
-			h.exec(args...)
+			h := clitest.New(t, mk()...)
+			h.Recon(args...)
 			if got := notAuthorisedWarnings(h); len(got) != 0 {
 				t.Errorf("%s: warnings = %q", name, got)
 			}
@@ -351,21 +315,21 @@ func TestLog_AuthorisationWarning(t *testing.T) {
 	})
 	t.Run("an interrupted run still shows it", checkInterruptedRunWarns)
 	t.Run("every unauthorised run shows it; --authorised removes it", func(t *testing.T) {
-		h := newHarness(t, mk()...)
-		h.exec("a.com")
-		h.exec("-e", "a.com")
+		h := clitest.New(t, mk()...)
+		h.Recon("a.com")
+		h.Recon("-e", "a.com")
 		if got := notAuthorisedWarnings(h); len(got) != 1 {
 			t.Errorf("second run: warnings = %q", got)
 		}
-		h.exec("-e", "a.com", "--authorised")
+		h.Recon("-e", "a.com", "--authorised")
 		if got := notAuthorisedWarnings(h); len(got) != 0 {
 			t.Errorf("after --authorised: warnings = %q", got)
 		}
 	})
 	t.Run("a warning event under --json", func(t *testing.T) {
-		h := newHarness(t, mk()...)
-		h.exec("a.com", "--json")
-		got := h.messages("warning", "")
+		h := clitest.New(t, mk()...)
+		h.Recon("a.com", "--json")
+		got := h.Messages("warning", "")
 		if len(got) != 1 || got[0] != "not authorised, so these procedures are left out: probe, crawl2"+tail {
 			t.Errorf("warning events = %q", got)
 		}
@@ -383,35 +347,12 @@ func checkInterruptedRunWarns(t *testing.T) {
 			<-ctx.Done()
 			return nil, ctx.Err()
 		}}
-	h := newHarness(t, first, targetProcedure("probe"))
-	if code := h.execCtx(ctx, "a.com"); code != 130 {
+	h := clitest.New(t, first, targetProcedure("probe"))
+	if code := h.ReconContext(ctx, "a.com"); code != 130 {
 		t.Fatalf("exit %d", code)
 	}
 	if got := notAuthorisedWarnings(h); len(got) != 1 {
 		t.Errorf("warnings = %q", got)
-	}
-}
-
-// With the default registry the warning names exactly the procedures whose line
-// reads not-configured (no authorisation).
-func TestLog_AuthorisationWarningMatchesTheProcedureLines(t *testing.T) {
-	t.Parallel()
-	w := newWorldWith(t, "takeover", "sensitive-paths")
-	if code := w.run("example.com"); code != 0 {
-		t.Fatalf("exit %d", code)
-	}
-	var want []string
-	for _, e := range ofType(w.h.events(), "procedure") {
-		if e.str("state") == "not-configured" && e.str("reason") == "no authorisation" && !slices.Contains(want, e.str("name")) {
-			want = append(want, e.str("name"))
-		}
-	}
-	if len(want) < 3 {
-		t.Fatalf("procedures left out = %v", want)
-	}
-	msgs := w.h.messages("warning", "not authorised")
-	if len(msgs) != 1 || msgs[0] != "not authorised, so these procedures are left out: "+strings.Join(want, ", ")+"; --authorised confirms authorisation" {
-		t.Errorf("warning = %q for procedures %v", msgs, want)
 	}
 }
 
@@ -421,13 +362,13 @@ func TestLog_Flags(t *testing.T) {
 	procedures := func() []run.Procedure {
 		return []run.Procedure{
 			&testkit.Procedure{ProcedureName: "warns", Kind: run.ThirdParty, JobsFn: func(v run.View) []run.Job { v.Warn("careful"); return testkit.Keys("w", 1) }},
-			failingJob("boom"),
+			testkit.FailingJob("boom"),
 		}
 	}
-	levels := func(h *harness) string {
+	levels := func(h *clitest.Harness) string {
 		seen := map[string]bool{}
-		for _, l := range h.logLines() {
-			seen[l.level] = true
+		for _, l := range h.LogLines() {
+			seen[l.Level] = true
 		}
 		var out []string
 		for _, l := range []string{"DEBUG", "INFO", "WARN", "ERROR"} {
@@ -446,39 +387,39 @@ func TestLog_Flags(t *testing.T) {
 		{[]string{"-q"}, "WARN"},
 		{[]string{"--debug"}, "DEBUG,INFO,WARN"},
 	} {
-		h := newHarness(t, procedures()...)
-		if code := h.exec(append([]string{"a.com"}, c.args...)...); code != 7 {
-			t.Fatalf("%v: exit %d\n%s", c.args, code, h.stderr.String())
+		h := clitest.New(t, procedures()...)
+		if code := h.Recon(append([]string{"a.com"}, c.args...)...); code != 7 {
+			t.Fatalf("%v: exit %d\n%s", c.args, code, h.Stderr.String())
 		}
 		if got := levels(h); got != c.want {
-			t.Errorf("%v: levels %s, want %s\n%s", c.args, got, c.want, h.stderr.String())
+			t.Errorf("%v: levels %s, want %s\n%s", c.args, got, c.want, h.Stderr.String())
 		}
 		summaryOnly(t, h) // the summary is printed whatever the level
 	}
 
-	h := newHarness(t, procedures()...)
-	if code := h.exec("a.com", "--quiet", "--debug"); code != 2 || h.stdout.Len() != 0 || !strings.HasPrefix(h.stderr.String(), "error: ") {
-		t.Errorf("--quiet --debug: exit %d, stdout %q, stderr %q", code, h.stdout.String(), h.stderr.String())
+	h := clitest.New(t, procedures()...)
+	if code := h.Recon("a.com", "--quiet", "--debug"); code != 2 || h.Stdout.Len() != 0 || !strings.HasPrefix(h.Stderr.String(), "error: ") {
+		t.Errorf("--quiet --debug: exit %d, stdout %q, stderr %q", code, h.Stdout.String(), h.Stderr.String())
 	}
-	if code := h.exec("a.com", "--verbose"); code != 2 || !strings.Contains(h.stderr.String(), "unknown flag: --verbose") {
-		t.Errorf("--verbose: exit %d, stderr %q", code, h.stderr.String())
+	if code := h.Recon("a.com", "--verbose"); code != 2 || !strings.Contains(h.Stderr.String(), "unknown flag: --verbose") {
+		t.Errorf("--verbose: exit %d, stderr %q", code, h.Stderr.String())
 	}
 
 	// Neither is a setting.
-	h = newHarness(t, procedures()...)
-	h.setenv("NYX_QUIET", "1")
-	h.setenv("NYX_DEBUG", "1")
-	if code := h.exec("a.com"); code != 7 {
-		t.Fatal(h.stderr.String())
+	h = clitest.New(t, procedures()...)
+	h.SetEnv("NYX_QUIET", "1")
+	h.SetEnv("NYX_DEBUG", "1")
+	if code := h.Recon("a.com"); code != 7 {
+		t.Fatal(h.Stderr.String())
 	}
 	if got := levels(h); got != "INFO,WARN" {
 		t.Errorf("NYX_QUIET and NYX_DEBUG changed the levels: %s", got)
 	}
 	for _, key := range []string{"quiet", "debug"} {
-		cfg := writeFile(t, t.TempDir(), "config.yaml", key+": true\n")
-		h := newHarness(t, procedures()...)
-		if code := h.exec("a.com", "--config", cfg); code != 2 || !strings.Contains(h.stderr.String(), key) {
-			t.Errorf("%s in a config file: exit %d, stderr %q", key, code, h.stderr.String())
+		cfg := clitest.WriteFile(t, t.TempDir(), "config.yaml", key+": true\n")
+		h := clitest.New(t, procedures()...)
+		if code := h.Recon("a.com", "--config", cfg); code != 2 || !strings.Contains(h.Stderr.String(), key) {
+			t.Errorf("%s in a config file: exit %d, stderr %q", key, code, h.Stderr.String())
 		}
 	}
 }
@@ -486,14 +427,14 @@ func TestLog_Flags(t *testing.T) {
 // Header, procedure and count messages keep their text; found lines carry the severity badge.
 func TestLog_FoundLinesPlain(t *testing.T) {
 	t.Parallel()
-	h := newHarness(t, someFindings())
-	if code := h.exec("a.com"); code != 0 {
-		t.Fatal(h.stderr.String())
+	h := clitest.New(t, someFindings())
+	if code := h.Recon("a.com"); code != 0 {
+		t.Fatal(h.Stderr.String())
 	}
 	var found []string
-	for _, l := range h.logLines() {
-		if strings.HasPrefix(l.msg, "+ ") {
-			found = append(found, l.msg)
+	for _, l := range h.LogLines() {
+		if strings.HasPrefix(l.Message, "+ ") {
+			found = append(found, l.Message)
 		}
 	}
 	for _, want := range []string{
@@ -506,25 +447,25 @@ func TestLog_FoundLinesPlain(t *testing.T) {
 			t.Errorf("missing %q in %q", want, found)
 		}
 	}
-	if strings.Contains(h.stderr.String(), "[high]") || strings.Contains(h.stdout.String(), "[high]") {
+	if strings.Contains(h.Stderr.String(), "[high]") || strings.Contains(h.Stdout.String(), "[high]") {
 		t.Error("the [severity] suffix is back")
 	}
-	if want := "nyx a.com  1 roots, 0 orgs, 0 asns, 0 cidrs, 0 exclusions"; h.logLines()[0].msg != want {
-		t.Errorf("header = %q, want %q", h.logLines()[0].msg, want)
+	if want := "nyx a.com  1 roots, 0 orgs, 0 asns, 0 cidrs, 0 exclusions"; h.LogLines()[0].Message != want {
+		t.Errorf("header = %q, want %q", h.LogLines()[0].Message, want)
 	}
 }
 
 // Found-event styles use palette-only escapes with DEBUG fallback for unknown severity.
 func TestLog_FoundLinesColoured(t *testing.T) {
 	t.Parallel()
-	st := finder("s", obs("hostname", "www.a.com"), findingObs("h", "high"), findingObs("m", "medium"), findingObs("l", "low"), findingObs("w", "weird"))
+	st := testkit.Finder("s", testkit.Obs("hostname", "www.a.com"), findingObs("h", "high"), findingObs("m", "medium"), findingObs("l", "low"), findingObs("w", "weird"))
 	for _, d := range []palette.Depth{palette.TrueColor, palette.Color256, palette.Color16} {
-		h := newHarness(t, st)
-		colourAt(t, h, d)
-		if code := h.exec("a.com"); code != 0 {
-			t.Fatal(h.stderr.String())
+		h := clitest.New(t, st)
+		clitest.ColourAt(t, h, d)
+		if code := h.Recon("a.com"); code != 0 {
+			t.Fatal(h.Stderr.String())
 		}
-		out := h.stderr.String()
+		out := h.Stderr.String()
 		plus := d.Text(palette.Semantic, "success", "+")
 		category := d.Text(palette.Semantic, "info", "finding exposed")
 		for _, sev := range []string{"high", "medium", "low", "weird"} {
@@ -542,23 +483,23 @@ func TestLog_FoundLinesColoured(t *testing.T) {
 		testkit.OnlyPaletteEscapes(t, d, out)
 	}
 	// Unknown severity uses the DEBUG style.
-	h := newHarness(t, st)
-	colourAt(t, h, palette.TrueColor)
-	h.exec("a.com")
-	if !strings.Contains(h.stderr.String(), "\x1b[38;2;169;177;198;48;2;42;47;58m weird    \x1b[0m") {
-		t.Errorf("unknown severity is not in the DEBUG style:\n%q", h.stderr.String())
+	h := clitest.New(t, st)
+	clitest.ColourAt(t, h, palette.TrueColor)
+	h.Recon("a.com")
+	if !strings.Contains(h.Stderr.String(), "\x1b[38;2;169;177;198;48;2;42;47;58m weird    \x1b[0m") {
+		t.Errorf("unknown severity is not in the DEBUG style:\n%q", h.Stderr.String())
 	}
 	// A finding line with text of its own, and a procedure line, colour only what the layout names.
-	h = newHarness(t, st)
-	colourAt(t, h, palette.TrueColor)
-	h.exec("a.com")
+	h = clitest.New(t, st)
+	clitest.ColourAt(t, h, palette.TrueColor)
+	h.Recon("a.com")
 	d := palette.TrueColor
 	for _, want := range []string{
 		" " + d.Text(palette.Semantic, "info", "running"),
 		" " + d.Text(palette.Semantic, "success", "done") + " (1 jobs, 0 failed)",
 	} {
-		if !strings.Contains(h.stderr.String(), want) {
-			t.Errorf("procedure line lacks %q:\n%q", want, h.stderr.String())
+		if !strings.Contains(h.Stderr.String(), want) {
+			t.Errorf("procedure line lacks %q:\n%q", want, h.Stderr.String())
 		}
 	}
 }
@@ -567,12 +508,12 @@ func TestLog_FoundLinesColoured(t *testing.T) {
 // are bold on a coloured stdout and nothing else is styled.
 func TestLog_Summary(t *testing.T) {
 	t.Parallel()
-	h := newHarness(t, someFindings(), failingJob("boom"))
-	if code := h.exec("a.com", "--quiet"); code != 7 {
-		t.Fatal(h.stderr.String())
+	h := clitest.New(t, someFindings(), testkit.FailingJob("boom"))
+	if code := h.Recon("a.com", "--quiet"); code != 7 {
+		t.Fatal(h.Stderr.String())
 	}
 	summaryOnly(t, h)
-	out := h.stdout.String()
+	out := h.Stdout.String()
 	for _, want := range []string{"Findings (high and medium)\n  high     exposed https://a.com/h - dh\n  medium   exposed https://a.com/m - dm\n",
 		"Failed jobs (retried on the next run; --debug shows each failure)\n"} {
 		if !strings.Contains(out, want) {
@@ -585,12 +526,12 @@ func TestLog_Summary(t *testing.T) {
 
 	// Terminal summary headings/tables use semantic palette roles plus finding badges.
 	d := palette.TrueColor
-	h = newHarness(t, someFindings(), failingJob("boom"))
-	colourAt(t, h, d)
-	h.stderrTTY = false
-	h.setenv("COLUMNS", "80")
-	h.exec("a.com")
-	out = h.stdout.String()
+	h = clitest.New(t, someFindings(), testkit.FailingJob("boom"))
+	clitest.ColourAt(t, h, d)
+	h.StderrTTY = false
+	h.SetEnv("COLUMNS", "80")
+	h.Recon("a.com")
+	out = h.Stdout.String()
 	rule := d.Text(palette.Chrome, "SEPARATOR", strings.Repeat("─", 80))
 	for _, heading := range []string{"Summary", "Failed jobs (retried on the next run; --debug shows each failure)", "Findings (high and medium)"} {
 		if !strings.Contains(out, d.BoldText(palette.Semantic, "info", heading)+"\n"+rule+"\n") {
@@ -608,16 +549,16 @@ func TestLog_Summary(t *testing.T) {
 		}
 	}
 	testkit.OnlyPaletteEscapes(t, d, out)
-	if strings.Contains(h.stderr.String(), esc) {
-		t.Errorf("stderr is not a terminal here, yet it has an escape:\n%q", h.stderr.String())
+	if strings.Contains(h.Stderr.String(), esc) {
+		t.Errorf("stderr is not a terminal here, yet it has an escape:\n%q", h.Stderr.String())
 	}
 	// Uncoloured, the rule is - and the table has no escape.
-	h = newHarness(t, someFindings(), failingJob("boom"))
-	h.stdoutTTY = true
-	h.setenv("NO_COLOR", "1")
-	h.setenv("COLUMNS", "80")
-	h.exec("a.com")
-	if got := unmargined(t, h.stdout.String()); !strings.HasPrefix(got, "Summary\n"+strings.Repeat("-", 80)+"\n") || strings.Contains(got, esc) {
+	h = clitest.New(t, someFindings(), testkit.FailingJob("boom"))
+	h.StdoutTTY = true
+	h.SetEnv("NO_COLOR", "1")
+	h.SetEnv("COLUMNS", "80")
+	h.Recon("a.com")
+	if got := clitest.Unmargined(t, h.Stdout.String()); !strings.HasPrefix(got, "Summary\n"+strings.Repeat("-", 80)+"\n") || strings.Contains(got, esc) {
 		t.Errorf("uncoloured terminal summary:\n%q", got)
 	}
 }
@@ -625,26 +566,26 @@ func TestLog_Summary(t *testing.T) {
 // stdout and stderr are coloured separately, and only on a terminal.
 func TestLog_ColourDecision(t *testing.T) {
 	t.Parallel()
-	run1 := func(t *testing.T, stdout, stderr bool, env map[string]string) *harness {
+	run1 := func(t *testing.T, stdout, stderr bool, env map[string]string) *clitest.Harness {
 		t.Helper()
-		h := newHarness(t, someFindings())
-		h.setenv("COLORTERM", "truecolor")
+		h := clitest.New(t, someFindings())
+		h.SetEnv("COLORTERM", "truecolor")
 		for k, v := range env {
-			h.setenv(k, v)
+			h.SetEnv(k, v)
 		}
-		h.stdoutTTY, h.stderrTTY = stdout, stderr
-		if code := h.exec("a.com"); code != 0 {
-			t.Fatal(h.stderr.String())
+		h.StdoutTTY, h.StderrTTY = stdout, stderr
+		if code := h.Recon("a.com"); code != 0 {
+			t.Fatal(h.Stderr.String())
 		}
 		return h
 	}
 	h := run1(t, true, false, nil) // nyx example.com 2> run.log
-	if strings.Contains(h.stderr.String(), esc) || !strings.Contains(h.stdout.String(), palette.TrueColor.BoldText(palette.Semantic, "info", "Summary")) {
-		t.Errorf("redirected log: stderr %q, stdout %q", h.stderr.String(), h.stdout.String())
+	if strings.Contains(h.Stderr.String(), esc) || !strings.Contains(h.Stdout.String(), palette.TrueColor.BoldText(palette.Semantic, "info", "Summary")) {
+		t.Errorf("redirected log: stderr %q, stdout %q", h.Stderr.String(), h.Stdout.String())
 	}
 	h = run1(t, false, true, nil) // nyx example.com > summary.txt
-	if !strings.Contains(h.stderr.String(), "\x1b[38;2;124;129;145m") || strings.Contains(h.stdout.String(), esc) {
-		t.Errorf("redirected summary: stderr %q, stdout %q", h.stderr.String(), h.stdout.String())
+	if !strings.Contains(h.Stderr.String(), "\x1b[38;2;124;129;145m") || strings.Contains(h.Stdout.String(), esc) {
+		t.Errorf("redirected summary: stderr %q, stdout %q", h.Stderr.String(), h.Stdout.String())
 	}
 	for name, env := range map[string]map[string]string{
 		"NO_COLOR":    {"NO_COLOR": "1"},
@@ -653,8 +594,8 @@ func TestLog_ColourDecision(t *testing.T) {
 	} {
 		tty := name != "FORCE_COLOR" // the forcing variables are tried on a pipe
 		h := run1(t, tty, tty, env)
-		if strings.Contains(h.stdout.String()+h.stderr.String(), esc) {
-			t.Errorf("%s: an escape byte\n%q", name, h.stdout.String()+h.stderr.String())
+		if strings.Contains(h.Stdout.String()+h.Stderr.String(), esc) {
+			t.Errorf("%s: an escape byte\n%q", name, h.Stdout.String()+h.Stderr.String())
 		}
 	}
 }
@@ -671,21 +612,21 @@ func TestLog_ColourDepth(t *testing.T) {
 		{palette.Color256, map[string]string{"TERM": "xterm-256color"}, "\x1b[38;5;111;48;5;236m INFO  "},
 		{palette.Color16, map[string]string{"TERM": "xterm"}, "\x1b[94;40m INFO  "},
 	} {
-		h := newHarness(t, noop())
+		h := clitest.New(t, testkit.Noop())
 		for k, v := range c.env {
-			h.setenv(k, v)
+			h.SetEnv(k, v)
 		}
-		h.stderrTTY = true
-		h.exec("a.com")
-		if !strings.Contains(h.stderr.String(), c.want) {
-			t.Errorf("depth %d: stderr %q lacks %q", c.d, h.stderr.String(), c.want)
+		h.StderrTTY = true
+		h.Recon("a.com")
+		if !strings.Contains(h.Stderr.String(), c.want) {
+			t.Errorf("depth %d: stderr %q lacks %q", c.d, h.Stderr.String(), c.want)
 		}
 	}
-	h := newHarness(t, noop())
-	h.setenv("COLORTERM", "truecolor")
-	h.setenv("TERM", "xterm-256color")
-	h.exec("a.com") // not a terminal
-	if strings.Contains(h.stdout.String()+h.stderr.String(), esc) {
+	h := clitest.New(t, testkit.Noop())
+	h.SetEnv("COLORTERM", "truecolor")
+	h.SetEnv("TERM", "xterm-256color")
+	h.Recon("a.com") // not a terminal
+	if strings.Contains(h.Stdout.String()+h.Stderr.String(), esc) {
 		t.Error("the depth variables turned colour on")
 	}
 }
@@ -706,14 +647,14 @@ func TestLog_JSON(t *testing.T) {
 	}
 	var base string
 	for i, args := range [][]string{{}, {"--debug"}, {"--quiet"}} {
-		h := newHarness(t, mk()...)
-		h.setKey("fake", key)
-		f := h.partial(h.exec(append([]string{"a.com", "--json"}, args...)...), true)
-		if f.msg != "1 jobs failed: bad 1" {
+		h := clitest.New(t, mk()...)
+		h.SetKey("fake", key)
+		f := h.Partial(h.Recon(append([]string{"a.com", "--json"}, args...)...), true)
+		if f.Message != "1 jobs failed: bad 1" {
 			t.Errorf("%v: error = %+v", args, f)
 		}
-		env := h.envelope()
-		got := strings.ReplaceAll(h.stdout.String(), h.out, "OUT")
+		env := h.Envelope()
+		got := strings.ReplaceAll(h.Stdout.String(), h.OutputDir, "OUT")
 		if i == 0 {
 			base = got
 			if len(env.Meta.Warnings) != 1 || env.Meta.Warnings[0] != "careful" {
@@ -723,31 +664,31 @@ func TestLog_JSON(t *testing.T) {
 			t.Errorf("%v: stdout differs from the default run:\n got %q\nwant %q", args, got, base)
 		}
 		if slices.Contains(args, "--debug") {
-			if d := h.debugLines(); len(d) != 1 || d[0] != "bad job b000 failed: GET /x?key=**** failed" {
+			if d := h.DebugLines(); len(d) != 1 || d[0] != "bad job b000 failed: GET /x?key=**** failed" {
 				t.Errorf("DEBUG lines = %q", d)
 			}
-		} else if len(h.debugLines()) != 0 {
-			t.Errorf("%v: DEBUG lines without --debug: %q", args, h.debugLines())
+		} else if len(h.DebugLines()) != 0 {
+			t.Errorf("%v: DEBUG lines without --debug: %q", args, h.DebugLines())
 		}
-		for _, l := range h.logLines() {
-			if l.level != "DEBUG" {
-				t.Errorf("%v: a %s line on stderr under --json: %q", args, l.level, l.msg)
+		for _, l := range h.LogLines() {
+			if l.Level != "DEBUG" {
+				t.Errorf("%v: a %s line on stderr under --json: %q", args, l.Level, l.Message)
 			}
 		}
-		if strings.Contains(h.stdout.String()+h.stderr.String(), key) {
+		if strings.Contains(h.Stdout.String()+h.Stderr.String(), key) {
 			t.Errorf("%v: the key leaked", args)
 		}
 	}
 	// JSON debug stderr follows ordinary stream colour detection.
-	h := newHarness(t, mk()...)
-	colourAt(t, h, palette.TrueColor)
-	h.exec("a.com", "--json", "--debug")
-	if !strings.Contains(h.stderr.String(), "\x1b[38;2;169;177;198;48;2;42;47;58m DEBUG ") || strings.Contains(h.stdout.String(), esc) {
-		t.Errorf("stderr %q", h.stderr.String())
+	h := clitest.New(t, mk()...)
+	clitest.ColourAt(t, h, palette.TrueColor)
+	h.Recon("a.com", "--json", "--debug")
+	if !strings.Contains(h.Stderr.String(), "\x1b[38;2;169;177;198;48;2;42;47;58m DEBUG ") || strings.Contains(h.Stdout.String(), esc) {
+		t.Errorf("stderr %q", h.Stderr.String())
 	}
 	// An error is the one JSON error on stderr, and stdout is empty.
-	h = newHarness(t, mk()...)
-	if f := h.failed(h.exec("--json", "--debug"), 2, true); !strings.HasPrefix(f.msg, "no inputs") {
+	h = clitest.New(t, mk()...)
+	if f := h.Failed(h.Recon("--json", "--debug"), 2, true); !strings.HasPrefix(f.Message, "no inputs") {
 		t.Errorf("error = %+v", f)
 	}
 }
@@ -778,33 +719,36 @@ func TestLog_MessageHandling(t *testing.T) {
 				return nil, errors.New("failed " + evil + " " + key + " " + splitByBell)
 			}
 			run.Warnf(ctx, "inside %s", evil)
-			return []run.Observation{obs("hostname", "x.a.com"), findingObs("h", "high"),
-				obs("finding", "e", "category", "exposed", "severity", "high", "target", evil+" "+atBreaks, "detail", evil+" "+splitByCSI)}, nil
+			return []run.Observation{testkit.Obs("hostname", "x.a.com"), findingObs("h", "high"),
+				testkit.Obs("finding", "e", "category", "exposed", "severity", "high", "target", evil+" "+atBreaks, "detail", evil+" "+splitByCSI)}, nil
 		}}
 	for _, c := range []struct {
 		name   string
-		tune   func(*testing.T, *harness)
+		tune   func(*testing.T, *clitest.Harness)
 		depth  palette.Depth
 		indent int // the message column of a wrapped line, or 0 when a line is never wrapped
 		width  int
 	}{
-		{"not a terminal", func(*testing.T, *harness) {}, palette.None, 0, 0},
-		{"plain terminal", func(_ *testing.T, h *harness) { h.stdoutTTY, h.stderrTTY = true, true; h.setenv("NO_COLOR", "1") }, palette.None, 19, 80},
-		{"truecolor terminal", func(t *testing.T, h *harness) { colourAt(t, h, palette.TrueColor) }, palette.TrueColor, 21, 80},
-		{"16-colour terminal, narrow", func(t *testing.T, h *harness) { colourAt(t, h, palette.Color16) }, palette.Color16, 21, 60},
+		{"not a terminal", func(*testing.T, *clitest.Harness) {}, palette.None, 0, 0},
+		{"plain terminal", func(_ *testing.T, h *clitest.Harness) {
+			h.StdoutTTY, h.StderrTTY = true, true
+			h.SetEnv("NO_COLOR", "1")
+		}, palette.None, 19, 80},
+		{"truecolor terminal", func(t *testing.T, h *clitest.Harness) { clitest.ColourAt(t, h, palette.TrueColor) }, palette.TrueColor, 21, 80},
+		{"16-colour terminal, narrow", func(t *testing.T, h *clitest.Harness) { clitest.ColourAt(t, h, palette.Color16) }, palette.Color16, 21, 60},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
-			h := newHarness(t, st)
-			h.setKey("fake", key)
+			h := clitest.New(t, st)
+			h.SetKey("fake", key)
 			c.tune(t, h)
 			if c.width > 0 {
-				h.setenv("COLUMNS", strconv.Itoa(c.width))
+				h.SetEnv("COLUMNS", strconv.Itoa(c.width))
 			}
-			if code := h.exec("a.com", "--debug", "--concurrency", "1"); code != 7 {
-				t.Fatal(h.stderr.String())
+			if code := h.Recon("a.com", "--debug", "--concurrency", "1"); code != 7 {
+				t.Fatal(h.Stderr.String())
 			}
-			all := h.stdout.String() + h.stderr.String()
+			all := h.Stdout.String() + h.Stderr.String()
 			// The only escapes are the palette's, and no control byte is left.
 			testkit.OnlyPaletteEscapes(t, c.depth, all)
 			rest := fixture.StripSGR(all)
@@ -813,16 +757,16 @@ func TestLog_MessageHandling(t *testing.T) {
 					t.Errorf("%q reached the output:\n%s", bad, rest)
 				}
 			}
-			assertNoKeyPieces(t, key, rest)
+			clitest.AssertNoKeyPieces(t, key, rest)
 			if !strings.Contains(rest, "****") {
 				t.Error("the key was not masked")
 			}
 			assertLongWarning(t, rest, long, c.indent)
-			log := withoutErrorLines(h.stderr.String())
-			if c.indent > 0 && maxCells(log) > c.width {
-				t.Errorf("a line of %d cells at width %d:\n%s", maxCells(log), c.width, rest)
+			log := withoutErrorLines(h.Stderr.String())
+			if c.indent > 0 && clitest.MaxCells(log) > c.width {
+				t.Errorf("a line of %d cells at width %d:\n%s", clitest.MaxCells(log), c.width, rest)
 			}
-			assertLogLayout(t, h.stderr.String(), c.indent)
+			assertLogLayout(t, h.Stderr.String(), c.indent)
 		})
 	}
 }
@@ -865,11 +809,11 @@ func assertLogLayout(t *testing.T, stderr string, indent int) {
 // --palette prints every table through the formatter and touches nothing.
 func TestLog_Palette(t *testing.T) {
 	t.Parallel()
-	h := newHarness(t, noop())
-	if code := h.exec("--palette"); code != 0 {
-		t.Fatalf("exit %d\n%s", code, h.stderr.String())
+	h := clitest.New(t, testkit.Noop())
+	if code := h.Recon("--palette"); code != 0 {
+		t.Fatalf("exit %d\n%s", code, h.Stderr.String())
 	}
-	out := h.stdout.String()
+	out := h.Stdout.String()
 	for _, c := range palette.Categories() {
 		for _, l := range palette.Labels(c) {
 			if !strings.Contains(out, l) {
@@ -886,7 +830,7 @@ func TestLog_Palette(t *testing.T) {
 	}
 	levels := 0
 	for l := range strings.SplitSeq(out, "\n") {
-		if logLayout.MatchString(l) {
+		if clitest.LogLayout.MatchString(l) {
 			levels++
 		}
 	}
@@ -896,22 +840,22 @@ func TestLog_Palette(t *testing.T) {
 	if !strings.Contains(out, "\n"+strings.Repeat(" ", 19)+"continued") || strings.Contains(out, esc) {
 		t.Errorf("plain sheet:\n%q", out)
 	}
-	if h.stderr.Len() != 0 {
-		t.Errorf("stderr %q", h.stderr.String())
+	if h.Stderr.Len() != 0 {
+		t.Errorf("stderr %q", h.Stderr.String())
 	}
-	h.untouched()
+	h.Untouched()
 
 	// Inputs, a missing scope and a broken config are ignored.
-	bad := writeFile(t, t.TempDir(), "config.yaml", "not: [valid\n")
-	if code := h.exec("--palette", "a.com", "--org", "Acme", "--config", bad); code != 0 || h.stdout.String() != out {
-		t.Errorf("with inputs: exit %d, same sheet = %v", code, h.stdout.String() == out)
+	bad := clitest.WriteFile(t, t.TempDir(), "config.yaml", "not: [valid\n")
+	if code := h.Recon("--palette", "a.com", "--org", "Acme", "--config", bad); code != 0 || h.Stdout.String() != out {
+		t.Errorf("with inputs: exit %d, same sheet = %v", code, h.Stdout.String() == out)
 	}
-	h.untouched()
+	h.Untouched()
 
 	// Coloured it follows the colour rule, and the continuation is at 21.
-	colourAt(t, h, palette.TrueColor)
-	h.exec("--palette")
-	col := h.stdout.String()
+	clitest.ColourAt(t, h, palette.TrueColor)
+	h.Recon("--palette")
+	col := h.Stdout.String()
 	if !strings.Contains(col, esc) || !strings.Contains(fixture.StripSGR(col), "\n"+strings.Repeat(" ", 21)+"continued") {
 		t.Errorf("coloured sheet:\n%q", col)
 	}
@@ -934,14 +878,14 @@ func TestLog_Palette(t *testing.T) {
 		}
 	}
 	testkit.OnlyPaletteEscapes(t, d, col)
-	h.exec("--palette", "--json")
-	if strings.Contains(h.stdout.String(), esc) || strings.Contains(h.stdout.String(), "\nlayout\n") {
+	h.Recon("--palette", "--json")
+	if strings.Contains(h.Stdout.String(), esc) || strings.Contains(h.Stdout.String(), "\nlayout\n") {
 		t.Error("under --json the sheet is today's sheet: uncoloured and without the layout part")
 	}
 
 	// It is not in --help.
-	h.exec("--help")
-	if strings.Contains(h.stdout.String(), "palette") {
+	h.Recon("--help")
+	if strings.Contains(h.Stdout.String(), "palette") {
 		t.Error("--palette is listed in --help")
 	}
 }
@@ -949,11 +893,11 @@ func TestLog_Palette(t *testing.T) {
 // Help exposes current flags and their streams; full console behaviour belongs in the guide.
 func TestLog_Help(t *testing.T) {
 	t.Parallel()
-	h := newHarness(t, noop())
-	if code := h.exec("--help"); code != 0 {
-		t.Fatal(h.stderr.String())
+	h := clitest.New(t, testkit.Noop())
+	if code := h.Recon("--help"); code != 0 {
+		t.Fatal(h.Stderr.String())
 	}
-	help := h.stdout.String()
+	help := h.Stdout.String()
 	for _, want := range []string{"--quiet", "-q", "--debug", "stderr", "stdout"} {
 		if !strings.Contains(help, want) {
 			t.Errorf("--help lacks %q", want)
@@ -963,45 +907,5 @@ func TestLog_Help(t *testing.T) {
 		if strings.Contains(help, bad) {
 			t.Errorf("--help names %q", bad)
 		}
-	}
-}
-
-// The otx and anubis procedures are gone; what they found stays.
-func TestLog_OTXAndAnubisAreRemoved(t *testing.T) {
-	t.Parallel()
-	for _, name := range []string{"otx", "anubis"} {
-		for _, flag := range []string{"--redo", "--skip"} {
-			h := newHarness(t, cli.DefaultDeps().Procedures...)
-			if code := h.exec("--passive", flag, name, "example.com"); code != 2 || !strings.Contains(h.stderr.String(), fmt.Sprintf("unknown procedure %q for %s", name, flag)) {
-				t.Errorf("%s %s: exit %d, stderr %q", flag, name, code, h.stderr.String())
-			}
-		}
-	}
-	h := newHarness(t, cli.DefaultDeps().Procedures...)
-	if topic := h.proceduresHelp(); procedureRow(topic, "otx") != "" || procedureRow(topic, "anubis") != "" {
-		t.Errorf("help procedures lists them:\n%s", topic)
-	}
-
-	w := newWorld(t)
-	otx := w.serve("otx.alienvault.com", func(rw http.ResponseWriter, _ *http.Request) { http.NotFound(rw, nil) })
-	anubis := w.serve("jldc.me", func(rw http.ResponseWriter, _ *http.Request) { http.NotFound(rw, nil) })
-	if code := w.run("--passive", "example.com"); code != 0 {
-		t.Fatalf("exit %d", code)
-	}
-	if n := len(otx.requestLog()) + len(anubis.requestLog()); n != 0 {
-		t.Errorf("%d requests to the removed sources", n)
-	}
-
-	// An engagement that holds their results keeps them.
-	h = newHarness(t, finder("otx", obs("hostname", "old.a.com")))
-	if code := h.exec("a.com"); code != 0 {
-		t.Fatal(h.stderr.String())
-	}
-	h.procedures = []run.Procedure{noop()}
-	if code := h.exec("-e", "a.com"); code != 0 {
-		t.Fatal(h.stderr.String())
-	}
-	if got := h.lines("a.com", "subdomains.txt"); !slices.Contains(got, "old.a.com") {
-		t.Errorf("subdomains.txt = %v", got)
 	}
 }

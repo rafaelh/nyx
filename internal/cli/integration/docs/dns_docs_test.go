@@ -1,0 +1,289 @@
+package docs_test
+
+import (
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/rafaelh/nyx/internal/cli/clitest"
+	"github.com/rafaelh/nyx/internal/testkit"
+)
+
+// dnsDocsSubsection is the level-three section of a lower-cased section under heading (without
+// "### "), up to the next heading of level three or above.
+func dnsDocsSubsection(t *testing.T, section, heading string) string {
+	t.Helper()
+	start := strings.Index(section, "\n### "+strings.ToLower(heading)+"\n")
+	if start < 0 {
+		t.Fatalf("the section has no %q subsection", "### "+heading)
+	}
+	rest := section[start+1:]
+	if i := strings.Index(rest, "\n#"); i >= 0 {
+		rest = rest[:i]
+	}
+	return rest
+}
+
+// dnsDocsConfigured matches a unit that says lookups go to the configured resolvers, the public
+// ones by default (B10).
+func dnsDocsConfigured(u string) bool {
+	return unitHas(u, "configured", "resolver", "public", "default")
+}
+
+// dnsDocsStale are the phrases that say lookups go to the public resolvers. A unit holding one
+// says so only alongside the configured resolvers.
+var dnsDocsStale = []string{
+	"through the public resolvers",
+	"to the public resolvers",
+	"public dns resolvers",
+	"public resolvers gave",
+	"public resolvers do not know",
+	"same public resolvers",
+	"from public resolvers",
+	"rather than the public ones",
+	"across public resolvers",
+	"public sources and resolvers",
+}
+
+// dnsDocsFlagStart starts a help line that describes a flag.
+var dnsDocsFlagStart = regexp.MustCompile(`\n\s*-`)
+
+// dnsDocsHelpUnits are the units of a help screen (see ghUnits), each flag's line a unit of its own
+// though its description has no full stop.
+func dnsDocsHelpUnits(help string) []string {
+	var units []string
+	for _, part := range dnsDocsFlagStart.Split(help, -1) {
+		units = append(units, ghUnits(part)...)
+	}
+	return units
+}
+
+// dnsDocsStaleUnits are the units that still say lookups go to the public resolvers and do not
+// name the configured ones.
+func dnsDocsStaleUnits(units []string) []string {
+	var stale []string
+	for _, u := range units {
+		if strings.Contains(u, "configured") {
+			continue
+		}
+		for _, p := range dnsDocsStale {
+			if strings.Contains(u, p) {
+				stale = append(stale, u)
+				break
+			}
+		}
+	}
+	return stale
+}
+
+// dnsDocsRelayOnly are the phrases that say the config file is read for the relay alone. A unit
+// holding one names the dns settings too (B10).
+var dnsDocsRelayOnly = []string{"only for the socks5 relay", "only for the relay", "the socks5 relay from, and nothing else"}
+
+// dnsDocsRelayOnlyUnits are the units that say the config file is read only for the relay and do
+// not name the dns settings.
+func dnsDocsRelayOnlyUnits(units []string) []string {
+	var stale []string
+	for _, u := range units {
+		if strings.Contains(u, "dns") {
+			continue
+		}
+		for _, p := range dnsDocsRelayOnly {
+			if strings.Contains(u, p) {
+				stale = append(stale, u)
+				break
+			}
+		}
+	}
+	return stale
+}
+
+// dnsDocsYAMLBlock is a fenced YAML block.
+var dnsDocsYAMLBlock = regexp.MustCompile("(?s)```ya?ml\n(.*?)```")
+
+// The user guide shows IPv6 resolvers quoted only (D15): a YAML example's IPv6 address is in
+// quotes, as an unquoted [::1]:53 does not parse.
+func TestDNSDocs_IPv6ResolversAreQuotedInExamples(t *testing.T) {
+	t.Parallel()
+	for _, m := range dnsDocsYAMLBlock.FindAllStringSubmatch(docsText(t), -1) {
+		for line := range strings.SplitSeq(m[1], "\n") {
+			_, value, ok := strings.Cut(line, ":")
+			if !ok || !strings.Contains(value, "::") {
+				continue
+			}
+			if !strings.ContainsAny(value, `"'`) {
+				t.Errorf("a YAML example gives an IPv6 address unquoted: %q", line)
+			}
+		}
+	}
+}
+
+// Wherever the user guide said lookups go to the public resolvers, it says they go to the
+// configured resolvers, the public ones by default.
+func TestDNSDocs_GuideSaysTheConfiguredResolvers(t *testing.T) {
+	t.Parallel()
+	for _, u := range dnsDocsStaleUnits(ghUnits(docsText(t))) {
+		t.Errorf("the user guide still says lookups go to the public resolvers without naming the configured ones: %q", u)
+	}
+
+	boundary := dnsDocsSection(t, "passive-boundary.md", "Passive boundary")
+	checkUnits(t, "Passive boundary", boundary, []relayCheck{
+		{What: "that candidates are looked up through the configured resolvers (the public ones by default)",
+			Match: func(u string) bool { return unitHas(u, "candidate", "looked up") && dnsDocsConfigured(u) }},
+		{What: "that Team Cymru is asked through the configured resolvers (the public ones by default)",
+			Match: func(u string) bool { return unitHas(u, "cymru") && dnsDocsConfigured(u) }},
+	})
+
+	for _, s := range []struct{ page, heading string }{
+		{"sources.md", "Reverse IP"},
+		{"sources.md", "Name guessing"},
+		{"sources.md", "Names on in-scope addresses"},
+		{"sources.md", "Records of every name"},
+		{"abusive-networks.md", "Findings"},
+	} {
+		checkUnits(t, s.page+"'s "+s.heading, dnsDocsSection(t, s.page, s.heading), []relayCheck{
+			{What: "that its lookups go to the configured resolvers (the public ones by default)", Match: dnsDocsConfigured},
+		})
+	}
+	checkUnits(t, "candidates.md", strings.ToLower(docPage(t, "candidates.md")), []relayCheck{
+		{What: "that each candidate is looked up through the configured resolvers (the public ones by default)",
+			Match: func(u string) bool { return unitHas(u, "candidate", "looked up") && dnsDocsConfigured(u) }},
+	})
+}
+
+// The guide says that nyx ip's local lookups go to dns.local_resolver when it is set, and that
+// when dns.local_resolver is also in dns.resolvers, that server receives the PTR queries for
+// private addresses (D13).
+func TestDNSDocs_LocalLookupsGoToTheLocalResolver(t *testing.T) {
+	t.Parallel()
+	// docs/nyx-changes.md proposes the setting, and does not count as the guide saying it.
+	guideText := strings.Replace(docsText(t), docPage(t, "nyx-changes.md"), "", 1)
+	checkUnits(t, "user guide", guideText, []relayCheck{
+		{What: "that nyx ip's local lookups go to dns.local_resolver when it is set",
+			Match: relayWords("local_resolver", "single-label|single label|ptr|this machine|local lookup")},
+	})
+	checkUnits(t, "passive-boundary.md", docPage(t, "passive-boundary.md"), []relayCheck{
+		{What: "that when dns.local_resolver is also in dns.resolvers, that server receives the PTR queries for private addresses",
+			Match: relayWords("local_resolver", "dns.resolvers", "ptr", "private|non-public")},
+	})
+}
+
+// "What the relay must allow" names TCP port 53 to the configured resolvers, 1.1.1.1, 8.8.8.8 and
+// 9.9.9.9 by default (B7).
+func TestDNSDocs_RelayMustAllowTheConfiguredResolvers(t *testing.T) {
+	t.Parallel()
+	section, _ := docsSection(t, relaySectionHeading)
+	checkUnits(t, "What the relay must allow", dnsDocsSubsection(t, section, "What the relay must allow"), []relayCheck{
+		{What: "that the relay must allow TCP port 53 to the configured resolvers (1.1.1.1, 8.8.8.8 and 9.9.9.9 by default)",
+			Match: relayWords("tcp", "53", "configured", "resolver", "1.1.1.1", "8.8.8.8", "9.9.9.9", "default")},
+	})
+}
+
+// The threat-data update's page says that the update reads the relay and the dns settings from the
+// config file, and no page says the file is read only for the relay.
+func TestDNSDocs_UpdateReadsTheDNSSettings(t *testing.T) {
+	t.Parallel()
+	checkUnits(t, "Updating the threat data", dnsDocsSection(t, "abusive-networks.md", "Updating the threat data"), []relayCheck{
+		{What: "that the update reads the relay and the dns settings from the config file", Match: relayWords("config", "relay", "dns")},
+	})
+	for _, u := range dnsDocsRelayOnlyUnits(ghUnits(docsText(t))) {
+		t.Errorf("the user guide still says the config file is read only for the relay: %q", u)
+	}
+}
+
+// The help says the configured resolvers, the public ones by default: the resolve procedure's
+// row and the footer of nyx help procedures, and recon's --rate-dns.
+func TestDNSDocs_HelpSaysTheConfiguredResolvers(t *testing.T) {
+	t.Parallel()
+	topic := clitest.New(t, clitest.DefaultProcedureList()...).ProceduresHelp()
+	if row := flatWords(clitest.ProcedureRow(topic, "resolve")); !dnsDocsConfigured(row) {
+		t.Errorf("the resolve row = %q, want the configured resolvers (the public ones by default)", row)
+	}
+	if !slices.ContainsFunc(ghUnits(topic), func(u string) bool {
+		return unitHas(u, "third-party procedures|third party procedures") && dnsDocsConfigured(u)
+	}) {
+		t.Errorf("the procedures topic's footer does not say third-party procedures ask the configured resolvers (the public ones by default):\n%s", topic)
+	}
+
+	recon := flatWords(clitest.HelpOff(t, "recon", "--help"))
+	const rateDNS = "across the configured resolvers (the public ones by default)"
+	if !strings.Contains(recon, rateDNS) {
+		t.Errorf("recon --help's --rate-dns lacks %q:\n%s", rateDNS, recon)
+	}
+
+	for _, args := range [][]string{{"--help"}, {"recon", "--help"}, {"help", "procedures"}, {"ip", "--help"}, {"setup", "--help"}} {
+		for _, u := range dnsDocsStaleUnits(dnsDocsHelpUnits(clitest.HelpOff(t, args...))) {
+			t.Errorf("nyx %v still says lookups go to the public resolvers without naming the configured ones: %q", args, u)
+		}
+	}
+}
+
+// dnsDocsFlagLine is the help line that describes flag, flattened, or "".
+func dnsDocsFlagLine(help, flag string) string {
+	for line := range strings.SplitSeq(help, "\n") {
+		if f := strings.Fields(line); len(f) > 0 && (f[0] == flag || strings.HasPrefix(f[0], flag+",")) {
+			return flatWords(line)
+		}
+		if f := strings.Fields(line); len(f) > 1 && strings.HasPrefix(f[0], "-") && f[1] == flag {
+			return flatWords(line)
+		}
+	}
+	return ""
+}
+
+// The help says that nyx ip and the threat-data update read the relay and the dns settings from
+// the config file: ip's --config, setup's description of the update, and --update-threat-data.
+func TestDNSDocs_HelpSaysIPAndTheUpdateReadTheDNSSettings(t *testing.T) {
+	t.Parallel()
+	ip := clitest.HelpOff(t, "ip", "--help")
+	if line := dnsDocsFlagLine(ip, "--config"); line == "" || !unitHas(line, "relay", "dns") {
+		t.Errorf("nyx ip's --config = %q, want the relay and the dns settings", line)
+	}
+
+	setup := clitest.HelpOff(t, "setup", "--help")
+	if !slices.ContainsFunc(ghUnits(setup), func(u string) bool { return unitHas(u, "config file", "relay", "dns") }) {
+		t.Errorf("setup --help does not say the update reads the relay and the dns settings from the config file:\n%s", setup)
+	}
+	for _, args := range [][]string{{"setup", "--help"}, {"--help"}} {
+		if line := dnsDocsFlagLine(clitest.HelpOff(t, args...), "--update-threat-data"); line == "" || !unitHas(line, "relay", "dns") {
+			t.Errorf("nyx %v: --update-threat-data = %q, want the relay and the dns settings", args, line)
+		}
+	}
+	for _, args := range [][]string{{"--help"}, {"ip", "--help"}, {"setup", "--help"}, {"help", "setup"}} {
+		for _, u := range dnsDocsRelayOnlyUnits(dnsDocsHelpUnits(clitest.HelpOff(t, args...))) {
+			t.Errorf("nyx %v still says the config file is read only for the relay: %q", args, u)
+		}
+	}
+}
+
+// No command-line flag sets the dns settings (B8): no command offers one, and each spelling is an
+// unknown flag on every command, refused before anything is sent.
+func TestDNSDocs_NoDNSFlag(t *testing.T) {
+	t.Parallel()
+	commands := [][]string{{}, {"recon"}, {"recon", "export"}, {"cve"}, {"ip"}, {"setup"}, {"completion"}, {"help"}}
+	dnsFlag := regexp.MustCompile(`^--(dns([-_.]|$)|.*resolver|.*tcp.only)`)
+	h := clitest.New(t, clitest.HelpProcedures()...)
+	for _, c := range commands {
+		cands, _ := clitest.Completions(t, h, append(slices.Clone(c), "--")...)
+		for _, f := range cands {
+			if dnsFlag.MatchString(f) {
+				t.Errorf("nyx %v offers the flag %s", c, f)
+			}
+		}
+	}
+	for _, c := range commands[1:6] {
+		for _, flag := range []string{
+			"--dns", "--dns-resolvers", "--dns-resolver", "--resolvers", "--resolver",
+			"--dns-tcp-only", "--tcp-only", "--dns-local-resolver", "--local-resolver",
+		} {
+			h := clitest.New(t, testkit.Noop())
+			args := append(slices.Clone(c), flag+"=127.0.0.1", "example.com")
+			f := h.Failed(h.Run(args...), 2, false)
+			if f.Code != "INVALID_INPUT" || !strings.Contains(f.Message, "unknown flag") {
+				t.Errorf("nyx %v: %+v, want an unknown flag", args, f)
+			}
+			h.Untouched()
+		}
+	}
+}

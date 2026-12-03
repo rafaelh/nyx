@@ -1,19 +1,11 @@
 package cli_test
 
 import (
-	"slices"
 	"testing"
 
-	"github.com/rafaelh/nyx/internal/recon/run"
+	"github.com/rafaelh/nyx/internal/cli/clitest"
 	"github.com/rafaelh/nyx/internal/term/palette"
 )
-
-// helpProcedures picks representative real procedures, in registry order, so golden help does not
-// change with every registry addition: unkeyed and keyed third parties, required ones and targets.
-func helpProcedures() []run.Procedure {
-	keep := []string{"crtsh", "shodan", "providerranges", "resolve", "wildcard", "httpprobe", "ports"}
-	return slices.DeleteFunc(defaultProcedureList(), func(s run.Procedure) bool { return !slices.Contains(keep, s.Name()) })
-}
 
 // helpScreens are every help screen: the root help, each command's own help, help's own and the
 // two topics.
@@ -38,13 +30,13 @@ func TestHelp_PlainJoin(t *testing.T) {
 	for _, s := range helpScreens {
 		t.Run(s.name, func(t *testing.T) {
 			t.Parallel()
-			goldenPlain(t, "help-"+s.name, func(tune func(*harness)) (*harness, string) {
-				h := newHarness(t, helpProcedures()...)
+			clitest.GoldenPlain(t, "help-"+s.name, func(tune func(*clitest.Harness)) (*clitest.Harness, string) {
+				h := clitest.New(t, clitest.HelpProcedures()...)
 				tune(h)
-				if code := h.execRoot(s.args...); code != 0 {
-					t.Fatalf("%v: exit %d, stderr %q", s.args, code, h.stderr.String())
+				if code := h.Run(s.args...); code != 0 {
+					t.Fatalf("%v: exit %d, stderr %q", s.args, code, h.Stderr.String())
 				}
-				return h, h.stdout.String()
+				return h, h.Stdout.String()
 			})
 		})
 	}
@@ -56,17 +48,17 @@ func TestHelp_JSONOnTerminalIsPlain(t *testing.T) {
 	for _, s := range helpScreens {
 		t.Run(s.name, func(t *testing.T) {
 			t.Parallel()
-			plain := newHarness(t, helpProcedures()...)
-			if code := plain.execRoot(s.args...); code != 0 {
-				t.Fatal(plain.stderr.String())
+			plain := clitest.New(t, clitest.HelpProcedures()...)
+			if code := plain.Run(s.args...); code != 0 {
+				t.Fatal(plain.Stderr.String())
 			}
-			h := newHarness(t, helpProcedures()...)
-			colourAt(t, h, palette.TrueColor)
-			h.setenv("COLUMNS", "70")
-			if code := h.execRoot(append([]string{"--json"}, s.args...)...); code != 0 {
-				t.Fatalf("exit %d, stderr %q", code, h.stderr.String())
+			h := clitest.New(t, clitest.HelpProcedures()...)
+			clitest.ColourAt(t, h, palette.TrueColor)
+			h.SetEnv("COLUMNS", "70")
+			if code := h.Run(append([]string{"--json"}, s.args...)...); code != 0 {
+				t.Fatalf("exit %d, stderr %q", code, h.Stderr.String())
 			}
-			if got, want := h.stdout.String(), plain.stdout.String(); got != want {
+			if got, want := h.Stdout.String(), plain.Stdout.String(); got != want {
 				t.Errorf("help under --json on a terminal differs from the plain help\n got: %q\nwant: %q", got, want)
 			}
 		})

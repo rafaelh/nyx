@@ -4,22 +4,10 @@ import (
 	"slices"
 	"strings"
 	"testing"
-)
 
-// completions asks nyx for the completions of args, as a completion script does, and returns
-// the candidates and the directive line.
-func completions(t *testing.T, h *harness, args ...string) (cands []string, directive string) {
-	t.Helper()
-	if code := h.execRoot(append([]string{"__complete"}, args...)...); code != 0 {
-		t.Fatalf("__complete %q: exit %d, stderr %q", args, code, h.stderr.String())
-	}
-	lines := strings.Split(strings.TrimRight(h.stdout.String(), "\n"), "\n")
-	for _, l := range lines[:len(lines)-1] {
-		name, _, _ := strings.Cut(l, "\t") // drop the description
-		cands = append(cands, name)
-	}
-	return cands, lines[len(lines)-1]
-}
+	"github.com/rafaelh/nyx/internal/cli/clitest"
+	"github.com/rafaelh/nyx/internal/testkit"
+)
 
 // nyx completion prints the script for bash or zsh on stdout, without a terminal's margin and
 // whatever the output mode, and writes and contacts nothing.
@@ -27,19 +15,19 @@ func TestCompletion_PrintsTheScript(t *testing.T) {
 	t.Parallel()
 	for shell, head := range map[string]string{"bash": "# bash completion V2 for nyx", "zsh": "#compdef nyx"} {
 		for _, extra := range [][]string{nil, {"--json"}, {"-q"}} {
-			h := newHarness(t, noop())
-			h.stdoutTTY = true
+			h := clitest.New(t, testkit.Noop())
+			h.StdoutTTY = true
 			args := append([]string{"completion", shell}, extra...)
-			if code := h.execRoot(args...); code != 0 || h.stderr.Len() != 0 {
-				t.Fatalf("nyx %v: exit %d, stderr %q", args, code, h.stderr.String())
+			if code := h.Run(args...); code != 0 || h.Stderr.Len() != 0 {
+				t.Fatalf("nyx %v: exit %d, stderr %q", args, code, h.Stderr.String())
 			}
-			if !strings.HasPrefix(h.stdout.String(), head) {
-				t.Errorf("nyx %v does not start with %q:\n%.200s", args, head, h.stdout.String())
+			if !strings.HasPrefix(h.Stdout.String(), head) {
+				t.Errorf("nyx %v does not start with %q:\n%.200s", args, head, h.Stdout.String())
 			}
-			if !strings.Contains(h.stdout.String(), "__complete") {
+			if !strings.Contains(h.Stdout.String(), "__complete") {
 				t.Errorf("nyx %v: the script does not ask nyx for completions", args)
 			}
-			h.untouched()
+			h.Untouched()
 		}
 	}
 }
@@ -49,21 +37,21 @@ func TestCompletion_NeedsOneSupportedShell(t *testing.T) {
 	t.Parallel()
 	for _, args := range [][]string{{}, {"fish"}, {"powershell"}, {"bash", "zsh"}} {
 		for _, jsonMode := range []bool{false, true} {
-			h := newHarness(t, noop())
+			h := clitest.New(t, testkit.Noop())
 			call := append([]string{"completion"}, args...)
 			if jsonMode {
 				call = append(call, "--json")
 			}
-			f := h.failed(h.execRoot(call...), 2, jsonMode)
-			if f.code != "INVALID_INPUT" || f.hint != "nyx completion --help" || !strings.Contains(f.msg, "bash") || !strings.Contains(f.msg, "zsh") {
+			f := h.Failed(h.Run(call...), 2, jsonMode)
+			if f.Code != "INVALID_INPUT" || f.Hint != "nyx completion --help" || !strings.Contains(f.Message, "bash") || !strings.Contains(f.Message, "zsh") {
 				t.Errorf("nyx %v: %+v", call, f)
 			}
 			if jsonMode && len(args) > 0 {
-				if got := f.inputOf("argument"); !slices.Equal(got, args) {
-					t.Errorf("nyx %v: input %v", call, f.input)
+				if got := f.InputOf("argument"); !slices.Equal(got, args) {
+					t.Errorf("nyx %v: input %v", call, f.Input)
 				}
 			}
-			h.untouched()
+			h.Untouched()
 		}
 	}
 }
@@ -72,7 +60,7 @@ func TestCompletion_NeedsOneSupportedShell(t *testing.T) {
 // commands, the shared flags and every value a flag takes from a fixed list.
 func TestCompletion_OffersCommandsFlagsAndValues(t *testing.T) {
 	t.Parallel()
-	h := newHarness(t, helpProcedures()...)
+	h := clitest.New(t, clitest.HelpProcedures()...)
 	for _, c := range []struct {
 		args          []string
 		want, without []string
@@ -96,7 +84,7 @@ func TestCompletion_OffersCommandsFlagsAndValues(t *testing.T) {
 		{[]string{"help", "recon", ""}, []string{"export"}, nil, ":4"},
 		{[]string{"completion", ""}, []string{"bash", "zsh"}, []string{"fish", "powershell"}, ":4"},
 	} {
-		got, directive := completions(t, h, c.args...)
+		got, directive := clitest.Completions(t, h, c.args...)
 		for _, w := range c.want {
 			if !slices.ContainsFunc(got, func(g string) bool { return g == w || strings.HasPrefix(w, "--") && strings.HasPrefix(g, w) }) {
 				t.Errorf("%q: %q is not offered: %q", c.args, w, got)
@@ -110,23 +98,23 @@ func TestCompletion_OffersCommandsFlagsAndValues(t *testing.T) {
 		if directive != c.directive {
 			t.Errorf("%q: directive %s, want %s", c.args, directive, c.directive)
 		}
-		if h.stderr.Len() != 0 {
-			t.Errorf("%q: stderr %q", c.args, h.stderr.String())
+		if h.Stderr.Len() != 0 {
+			t.Errorf("%q: stderr %q", c.args, h.Stderr.String())
 		}
 	}
-	h.untouched()
+	h.Untouched()
 }
 
 // The root help leaves completion out: setup's help points to it, and it has its own.
 func TestCompletion_OnlySetupsHelpPointsToIt(t *testing.T) {
 	t.Parallel()
-	h := newHarness(t, noop())
+	h := clitest.New(t, testkit.Noop())
 	help := func(args ...string) string {
 		t.Helper()
-		if code := h.execRoot(args...); code != 0 {
-			t.Fatalf("nyx %v: exit %d, stderr %q", args, code, h.stderr.String())
+		if code := h.Run(args...); code != 0 {
+			t.Fatalf("nyx %v: exit %d, stderr %q", args, code, h.Stderr.String())
 		}
-		return h.stdout.String()
+		return h.Stdout.String()
 	}
 	if root := help("--help"); strings.Contains(root, "completion") {
 		t.Errorf("the root help mentions completion:\n%s", root)
@@ -142,11 +130,11 @@ func TestCompletion_OnlySetupsHelpPointsToIt(t *testing.T) {
 // A completion request reads no config file: a broken one changes nothing and prints no hint.
 func TestCompletion_ReadsNoConfig(t *testing.T) {
 	t.Parallel()
-	h := newHarness(t, helpProcedures()...)
-	cfg := writeFile(t, t.TempDir(), "config.yaml", "not: [valid\n")
-	got, _ := completions(t, h, "recon", "--config", cfg, "--redo", "")
-	if !slices.Contains(got, "crtsh") || h.stderr.Len() != 0 {
-		t.Errorf("with a broken config: %q, stderr %q", got, h.stderr.String())
+	h := clitest.New(t, clitest.HelpProcedures()...)
+	cfg := clitest.WriteFile(t, t.TempDir(), "config.yaml", "not: [valid\n")
+	got, _ := clitest.Completions(t, h, "recon", "--config", cfg, "--redo", "")
+	if !slices.Contains(got, "crtsh") || h.Stderr.Len() != 0 {
+		t.Errorf("with a broken config: %q, stderr %q", got, h.Stderr.String())
 	}
-	h.untouched()
+	h.Untouched()
 }

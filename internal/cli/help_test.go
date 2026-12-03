@@ -5,29 +5,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/rafaelh/nyx/internal/cli/clitest"
 	"github.com/rafaelh/nyx/internal/recon/run"
 	"github.com/rafaelh/nyx/internal/term/palette"
+	"github.com/rafaelh/nyx/internal/testkit"
 	"github.com/rafaelh/nyx/internal/testkit/fixture"
 )
-
-// proceduresHelp is the output of nyx help procedures.
-func (h *harness) proceduresHelp() string {
-	h.t.Helper()
-	if code := h.execRoot("help", "procedures"); code != 0 {
-		h.t.Fatalf("help procedures: exit %d, stderr %q", code, h.stderr.String())
-	}
-	return h.stdout.String()
-}
-
-// procedureRow is the row of the procedures topic for procedure, or "" when it has none.
-func procedureRow(topic, procedure string) string {
-	for line := range strings.SplitSeq(topic, "\n") {
-		if f := strings.Fields(line); len(f) > 0 && strings.TrimSuffix(f[0], "*") == procedure {
-			return line
-		}
-	}
-	return ""
-}
 
 // Help uses terminal colour/layout only when appropriate. NO_COLOR keeps layout; JSON uses
 // plain output. Separate goldens pin non-terminal text.
@@ -38,13 +21,13 @@ func TestHelp_Colour(t *testing.T) {
 	muted := func(s string) string { return d.Text(palette.Semantic, "muted", s) }
 
 	// The root help is coloured by the same rules.
-	rootPlain, rootColoured := helpOff(t, "--help"), helpOn(t, d, 300, "--help")
+	rootPlain, rootColoured := clitest.HelpOff(t, "--help"), helpOn(t, d, 300, "--help")
 	if strings.Contains(rootPlain, "\x1b") || !strings.Contains(rootColoured, heading("Examples:")+"\n") ||
 		!strings.Contains(rootColoured, d.Text(palette.Semantic, "info", "--passive")) {
 		t.Errorf("root help colour:\n%s", rootColoured)
 	}
 
-	plain, coloured := helpOff(t, "recon", "--help"), helpOn(t, d, 300, "recon", "--help")
+	plain, coloured := clitest.HelpOff(t, "recon", "--help"), helpOn(t, d, 300, "recon", "--help")
 	if strings.Contains(plain, "\x1b") {
 		t.Error("help to a pipe is coloured")
 	}
@@ -75,7 +58,7 @@ func TestHelp_Colour(t *testing.T) {
 	if got := helpOn(t, d, 80, "help", "findings"); !strings.Contains(got, d.Value(palette.Severity, "high")) {
 		t.Errorf("findings topic severities are not badges:\n%s", got)
 	}
-	if got := helpOff(t, "help", "findings"); strings.Contains(got, "\x1b") {
+	if got := clitest.HelpOff(t, "help", "findings"); strings.Contains(got, "\x1b") {
 		t.Error("findings topic to a pipe is coloured")
 	}
 	if got := helpOn(t, d, 80, "--help", "--json"); strings.Contains(got, "\x1b") {
@@ -102,26 +85,16 @@ func TestHelp_HelpWord(t *testing.T) {
 		{[]string{"ip", "--json", "help"}, []string{"help", "ip"}},
 		{[]string{"help", "help"}, []string{"help"}},
 	} {
-		if got, want := helpOff(t, tc.args...), helpOff(t, tc.same...); got != want {
+		if got, want := clitest.HelpOff(t, tc.args...), clitest.HelpOff(t, tc.same...); got != want {
 			t.Errorf("%v is not the help of %v:\n%s", tc.args, tc.same, got)
 		}
 	}
 	for _, args := range [][]string{{"recon", "--", "help"}, {"ip", "--", "help"}, {"recon", "example.com", "help"}} {
-		h := newHarness(t, noop())
-		if code := h.execRoot(args...); code != 2 || strings.Contains(h.stdout.String(), "Usage:") {
-			t.Errorf("%v: exit %d, stdout %q, want a usage error", args, code, h.stdout.String())
+		h := clitest.New(t, testkit.Noop())
+		if code := h.Run(args...); code != 2 || strings.Contains(h.Stdout.String(), "Usage:") {
+			t.Errorf("%v: exit %d, stdout %q, want a usage error", args, code, h.Stdout.String())
 		}
 	}
-}
-
-// helpOff is a help screen written to a stream that is not a terminal.
-func helpOff(t *testing.T, args ...string) string {
-	t.Helper()
-	h := newHarness(t, noop())
-	if code := h.execRoot(args...); code != 0 {
-		t.Fatalf("%v: exit %d, stderr %q", args, code, h.stderr.String())
-	}
-	return h.stdout.String()
 }
 
 // The procedures topic follows registry order and marks required procedures; recon help omits the
@@ -130,29 +103,29 @@ func helpOff(t *testing.T, args ...string) string {
 // names are learned and before the PTR lookups; the roots' procedure asks MX too.
 func TestHelp_ProceduresTopicRecords(t *testing.T) {
 	t.Parallel()
-	topic := newHarness(t, defaultProcedureList()...).proceduresHelp()
-	recs := procedureRow(topic, "dnsrecords")
+	topic := clitest.New(t, clitest.DefaultProcedureList()...).ProceduresHelp()
+	recs := clitest.ProcedureRow(topic, "dnsrecords")
 	const recsDoes = "NS, MX and TXT records of each name below the roots, and the names and third parties they show"
 	if !strings.Contains(recs, "  third party  ") || !strings.HasSuffix(strings.TrimSpace(recs), recsDoes) {
 		t.Errorf("dnsrecords row = %q, want a third-party procedure that does %q", recs, recsDoes)
 	}
-	if at := strings.Index(topic, recs); recs == "" || at < strings.Index(topic, procedureRow(topic, "learned-names")) ||
-		at > strings.Index(topic, procedureRow(topic, "rdns")) {
+	if at := strings.Index(topic, recs); recs == "" || at < strings.Index(topic, clitest.ProcedureRow(topic, "learned-names")) ||
+		at > strings.Index(topic, clitest.ProcedureRow(topic, "rdns")) {
 		t.Errorf("dnsrecords is not listed between learned-names and rdns:\n%s", topic)
 	}
-	if root := procedureRow(topic, "dnsroot"); !strings.Contains(root, "MX") || !strings.Contains(root, "records of each root, and the third parties they show") {
+	if root := clitest.ProcedureRow(topic, "dnsroot"); !strings.Contains(root, "MX") || !strings.Contains(root, "records of each root, and the third parties they show") {
 		t.Errorf("dnsroot row = %q, want MX among the records of each root", root)
 	}
 }
 
 func TestHelp_ProceduresTopic(t *testing.T) {
 	t.Parallel()
-	procedures := defaultProcedureList()
-	h := newHarness(t, procedures...)
-	topic := h.proceduresHelp()
+	procedures := clitest.DefaultProcedureList()
+	h := clitest.New(t, procedures...)
+	topic := h.ProceduresHelp()
 	last := -1
 	for _, s := range procedures {
-		row := procedureRow(topic, s.Name())
+		row := clitest.ProcedureRow(topic, s.Name())
 		if row == "" {
 			t.Errorf("%s is not listed", s.Name())
 			continue
@@ -184,24 +157,24 @@ func TestHelp_ProceduresTopic(t *testing.T) {
 		}
 	}
 
-	if code := h.exec("--help"); code != 0 {
-		t.Fatal(h.stderr.String())
+	if code := h.Recon("--help"); code != 0 {
+		t.Fatal(h.Stderr.String())
 	}
-	help := h.stdout.String()
+	help := h.Stdout.String()
 	if strings.Contains(help, "Procedures accepted by --redo") || strings.Contains(help, "sensitive-paths, ports") {
 		t.Error("--help still lists the procedures")
 	}
 	if !strings.Contains(help, "see nyx help procedures") {
 		t.Error("recon --help does not point to nyx help procedures")
 	}
-	if code := h.execRoot("--help"); code != 0 || !strings.Contains(h.stdout.String(), "nyx help procedures") {
+	if code := h.Run("--help"); code != 0 || !strings.Contains(h.Stdout.String(), "nyx help procedures") {
 		t.Error("the root help does not list nyx help procedures")
 	}
 
 	// Terminal procedures tables warn-colour target contact; detailed layout is tested
 	// separately.
-	colourAt(t, h, palette.TrueColor)
-	coloured := h.proceduresHelp()
+	clitest.ColourAt(t, h, palette.TrueColor)
+	coloured := h.ProceduresHelp()
 	if !strings.Contains(coloured, palette.TrueColor.Text(palette.Semantic, "warning", "target")) {
 		t.Errorf("target contact is not coloured:\n%s", coloured)
 	}
