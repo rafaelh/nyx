@@ -57,6 +57,10 @@ func (m *model) tabRow() string {
 	if !m.inViewer {
 		return ""
 	}
+	return screen.Fit(screen.TabRow(m.o.Depth, m.screenTabs(), m.tab), m.width)
+}
+
+func (m *model) screenTabs() []screen.Tab {
 	tabs := make([]screen.Tab, len(m.tabs))
 	for i, t := range m.tabs {
 		name := m.chrome(screen.RoleNameDim, t.name)
@@ -69,7 +73,7 @@ func (m *model) tabRow() string {
 			tabs[i].Mark = &mark
 		}
 	}
-	return screen.Fit(screen.TabRow(m.o.Depth, tabs, m.tab), m.width)
+	return tabs
 }
 
 // position is "n/N" when the tab draws more lines than the body holds: the selected line's place

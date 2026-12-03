@@ -53,7 +53,7 @@ func (m *model) header() string {
 	return screen.Fit(line{m.strong(screen.RoleName, title), plain(gap), m.paint(screen.RoleHelp, screen.FitTail(m.info.Path, room)), plain(gap), m.paint(role, count)}, m.width)
 }
 
-func (m *model) tabLine() string {
+func (m *model) screenTabs() []screen.Tab {
 	names := [tabCount]string{"Keys", "Settings", "Skip", "Threat data"}
 	tabs := make([]screen.Tab, tabCount)
 	for t := range tabCount {
@@ -70,7 +70,11 @@ func (m *model) tabLine() string {
 		}
 		tabs[t].Label = l
 	}
-	l := screen.TabRow(m.o.Depth, tabs, int(m.tab))
+	return tabs
+}
+
+func (m *model) tabLine() string {
+	l := screen.TabRow(m.o.Depth, m.screenTabs(), int(m.tab))
 	if pos := m.position(); pos != "" {
 		if gap := m.width - l.Width() - layout.Measure(pos); gap > 0 {
 			l = append(l, plain(strings.Repeat(" ", gap)), m.paint(screen.RoleHelp, pos))

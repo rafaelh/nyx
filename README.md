@@ -36,6 +36,11 @@ Results are written to `./<engagement>/` (this is configurable). `nyx --help` pr
 sub-commands and flags to modify them. `nyx` is agent friendly, but you probably don't want your
 agent running full recon passes that take 35 mins or more.
 
+In `nyx setup` and `nyx view`, click a tab to switch to it and use the mouse wheel over the
+body to scroll. In setup, click a row to select it or click a Skip checkbox to toggle it.
+Press **F2** in either command to select text by dragging, use your terminal’s usual Copy
+shortcut, then press **F2** again to resume mouse controls.
+
 ## Documentation
 
 - [Passive boundary and authorisation](docs/passive-boundary.md): what targets and third parties

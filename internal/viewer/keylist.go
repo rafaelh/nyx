@@ -42,6 +42,11 @@ var keyGroups = []struct {
 		{"esc", "Close a field, list or filter; go back; or quit"},
 		{"q  ctrl+c", "Quit"},
 	}},
+	{"Mouse", []keyRow{
+		{"wheel", "Scroll the list or results"},
+		{"click", "Choose a tab or entry, fold a heading, or toggle details"},
+		{"F2", "Toggle terminal text selection, then drag and copy"},
+	}},
 }
 
 // keyColumn is the width of the keys column of the key list.

@@ -174,6 +174,10 @@ nyx view ./output
   its details still show no `host`. Old code mentions keep only their URL and are not regrouped,
   so they all appear under `(no longer current)`. The header row is drawn once, above the first group, the columns line up
   across the groups, and the grouping column is left out of the rows but shown in a row's details.
+- **Mouse.** Scroll the body with the wheel. Click a tab to switch to it, a file or group heading
+  to fold or unfold it, or a CSV row to show or hide its details. Click an entry in the directory
+  chooser to open it or in the sort list to apply it. To copy visible text, press `F2`, drag over
+  the text and use your terminal’s Copy shortcut. Press `F2` again to resume mouse controls.
 - **Keys.** `←` and `→`, or `tab` and `shift+tab`, switch tabs. `↑` and `↓`, or `k` and `j`, move
   the selection by a line, `pgup` and `pgdn` by a page, and `home` and `end` to the first and last
   line of the tab. `]` and `[` go to the next and previous file or group heading. `enter` on a file's

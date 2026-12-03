@@ -68,3 +68,18 @@ func testViewOnAPty(t *testing.T) {
 		})
 	}
 }
+
+func TestViewMouseOnPTY(t *testing.T) {
+	t.Parallel()
+	s := startView(t, resultsDir(t, "mouse.example.com"), "mouse.example.com")
+	// SGR mouse coordinates are one-based. The first heading is on line four.
+	s.pty.send("\x1b[<0;3;4M", "\x1b[<0;3;4m")
+	waitFor(t, "mouse to fold scope.csv", func() bool { return strings.Contains(s.pty.output(), "▸") })
+	s.pty.send("\x1bOQ") // xterm F2
+	waitFor(t, "terminal selection mode", func() bool { return strings.Contains(screenText(s.pty.output()), "F2 resumes") })
+	s.pty.send("\x1bOQ", "q")
+	if code := s.exit(); code != 0 {
+		t.Fatalf("exit %d", code)
+	}
+	s.restored()
+}

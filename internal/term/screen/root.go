@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"runtime/debug"
+	"strings"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -58,8 +59,10 @@ type guard struct {
 // Root runs a Model so that a panic in it, or in a command it returns, stops the Program,
 // restores the terminal and is returned through Run.
 type Root struct {
-	m Model
-	g *guard
+	nativeSelection bool
+	width           int
+	m               Model
+	g               *guard
 }
 
 // NewRoot is a Root that runs m.
@@ -114,6 +117,19 @@ func (r *Root) Update(msg tea.Msg) (next tea.Model, cmd tea.Cmd) {
 	if pm, ok := msg.(panicMsg); ok {
 		panic(pm)
 	}
+	switch event := msg.(type) {
+	case tea.WindowSizeMsg:
+		r.width = event.Width
+	case tea.KeyPressMsg:
+		if event.Code == tea.KeyF2 && event.Mod == 0 {
+			r.nativeSelection = !r.nativeSelection
+			return r, nil
+		}
+	case tea.MouseMsg:
+		if r.nativeSelection {
+			return r, nil
+		}
+	}
 	return r, Safe(r.m.Update(msg))
 }
 
@@ -130,6 +146,14 @@ func (r *Root) View() (v tea.View) {
 	v = tea.NewView(content)
 	v.AltScreen = true
 	v.Cursor = cursor
+	if r.nativeSelection {
+		const hint = "Drag to select text. F2 resumes mouse controls."
+		if i := strings.LastIndexByte(content, '\n'); i >= 0 && r.width >= len(hint) {
+			v.Content = content[:i+1] + hint
+		}
+	} else {
+		v.MouseMode = tea.MouseModeCellMotion
+	}
 	return v
 }
 

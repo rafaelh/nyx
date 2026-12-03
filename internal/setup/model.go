@@ -534,6 +534,8 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 		m.width, m.height = msg.Width, msg.Height
 	case tea.KeyPressMsg:
 		return m.onKey(msg)
+	case tea.MouseMsg:
+		m.onMouse(msg)
 	case tea.PasteMsg:
 		m.onPaste(msg.Content)
 	case testDone:

@@ -71,9 +71,10 @@ func Fit(l Line, w int) string {
 
 // Take returns the longest prefix of s that fits room cells, and its width.
 func Take(s string, room int) (string, int) {
+	var c layout.Counter
 	used := 0
 	for i, r := range s {
-		rw := layout.Measure(string(r))
+		rw := c.Next(r)
 		if used+rw > room {
 			return s[:i], used
 		}
@@ -98,14 +99,25 @@ func FitTail(s string, w int) string {
 		return s
 	}
 	r := []rune(s)
+	ws := make([]int, len(r))
+	var c layout.Counter
+	for k, x := range r {
+		ws[k] = c.Next(x)
+	}
 	used, i := 1, len(r)
 	for i > 0 {
-		rw := layout.Measure(string(r[i-1]))
+		// Take the last rune with the zero-width runes and selectors that draw as part of it,
+		// so a mark or a part of an emoji is never left at the start without its base.
+		j, rw := i-1, ws[i-1]
+		for j > 0 && (ws[j] == 0 || r[j] == 0xfe0f) {
+			j--
+			rw += ws[j]
+		}
 		if used+rw > w {
 			break
 		}
 		used += rw
-		i--
+		i = j
 	}
 	return "…" + string(r[i:])
 }

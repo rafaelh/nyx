@@ -144,6 +144,10 @@ func TestFitTail_KeepsTheEndOfALongPath(t *testing.T) {
 		{"/日本/語", 4, "…/語"},
 		{"/日本/語", 3, "…語"},
 		{"/日本/語", 2, "…"},
+		{"ab\u2764\ufe0f", 3, "…\u2764\ufe0f"},
+		{"ab\u2764\ufe0f", 2, "…"},
+		{"abe\u0301", 2, "…e\u0301"},
+		{"ab\U0001f44d\U0001f3fd", 2, "…"},
 	} {
 		if got := screen.FitTail(tt.s, tt.w); got != tt.want {
 			t.Errorf("FitTail(%q, %d) = %q, want %q", tt.s, tt.w, got, tt.want)

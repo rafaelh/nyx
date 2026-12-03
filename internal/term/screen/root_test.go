@@ -438,3 +438,28 @@ func TestRun_TheWindowSizeReachesTheModel(t *testing.T) {
 	}
 	t.Errorf("the model was not given the 80×24 window size: %v", m.received())
 }
+
+func TestRootNativeSelection(t *testing.T) {
+	t.Parallel()
+	m := &fakeModel{view: "body\nfooter"}
+	r := NewRoot(m)
+	r.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+	if r.View().MouseMode != tea.MouseModeCellMotion {
+		t.Fatal("mouse disabled at startup")
+	}
+	toggle := tea.KeyPressMsg{Code: tea.KeyF2}
+	click := tea.MouseClickMsg{Button: tea.MouseLeft}
+	r.Update(toggle)
+	r.Update(click)
+	if v := r.View(); v.MouseMode != tea.MouseModeNone || !strings.Contains(v.Content, "F2 resumes") {
+		t.Fatalf("selection view = %+v", v)
+	}
+	if len(m.received()) != 1 {
+		t.Fatal("selection input reached model")
+	}
+	r.Update(toggle)
+	r.Update(click)
+	if v := r.View(); v.MouseMode != tea.MouseModeCellMotion || v.Content != m.view || len(m.received()) != 2 {
+		t.Fatal("mouse controls did not resume")
+	}
+}

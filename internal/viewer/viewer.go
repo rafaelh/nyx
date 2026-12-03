@@ -201,6 +201,8 @@ func (m *model) Update(msg tea.Msg) tea.Cmd {
 		m.fit()
 	case tea.KeyPressMsg:
 		return m.onKey(msg)
+	case tea.MouseMsg:
+		return m.onMouse(msg)
 	case tea.PasteMsg:
 		if m.field != nil {
 			m.field.Insert(sanitize.Line(msg.Content))

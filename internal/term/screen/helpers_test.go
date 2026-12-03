@@ -35,6 +35,9 @@ func TestTake_IsTheLongestPrefixThatFits(t *testing.T) {
 		{"日本語", 5, "日本", 4},
 		{"日本語", 1, "", 0},
 		{"", 3, "", 0},
+		{"a\u2764\ufe0fb", 3, "a\u2764\ufe0f", 3},
+		{"a\u2764\ufe0fb", 2, "a\u2764", 2},
+		{"\U0001f44d\U0001f3fdx", 2, "\U0001f44d\U0001f3fd", 2},
 	} {
 		if head, used := screen.Take(c.in, c.room); head != c.head || used != c.wantedUsed {
 			t.Errorf("Take(%q, %d) = %q, %d; want %q, %d", c.in, c.room, head, used, c.head, c.wantedUsed)

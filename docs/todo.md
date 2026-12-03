@@ -32,9 +32,6 @@ Confirm each with `/code-review` before fixing.
 - **A gh timeout under load.** `TestChildProcesses/GHTokenCrashInJobTx` can fail in a full
   `make test` when the fake gh does not answer within the 15 s token timeout; it passes alone
   (0/10 with `-race`, before and after nyx view was added).
-- **Emoji with U+FE0F are measured as one cell.** `layout.Measure` counts an emoji written with a
-  variation selector (such as `❤️`) as one cell, while many terminals draw two, so such a cell can
-  misalign a `nyx view` table row and a console table.
 
 ## Design changes
 
