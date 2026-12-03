@@ -308,7 +308,7 @@ func finishAndCheck(t *testing.T, out string, wantRun2 []string, o childOpts) {
 // duplicates lock descriptors, which could make a concurrently reopened engagement appear
 // locked. Its child subtests can run in parallel with each other; the non-parallel parent
 // prevents overlap with other top-level tests.
-func TestChildProcesses(t *testing.T) { //nolint:paralleltest // its subtests fork child processes, so it runs after every parallel test
+func TestChildProcesses(t *testing.T) { //nolint:paralleltest // its subtests fork child processes, so it runs before any parallel top-level test is released
 	for _, tc := range []struct {
 		name string
 		test func(*testing.T)
@@ -614,6 +614,49 @@ func testTimeoutInAChildProcess(t *testing.T) {
 // A kill -9 in a job's transaction, in a run whose github key came from a real gh run through
 // DefaultDeps, leaves gh's token nowhere under the engagement, the database's files included.
 func testGHTokenCrashInJobTx(t *testing.T) {
+	r := runGHTokenCrash(t)
+	// Under a full make test the fake gh can miss ghauth's 15 s budget. The run then goes on
+	// with no key, its procedure never runs and the fault is never reached, which says nothing
+	// about where the token goes, so such a run is tried once more with fresh directories.
+	if !r.faulted && strings.Contains(r.stderr, ghTimedOutNote) {
+		t.Logf("the fake gh missed the token budget; trying once more\nstderr:\n%s", r.stderr)
+		r = runGHTokenCrash(t)
+	}
+	if !r.faulted {
+		t.Fatalf("the child exited before the fault point\nstdout:\n%s\nstderr:\n%s", r.stdout, r.stderr)
+	}
+
+	if b, err := os.ReadFile(r.ghLog); err != nil || strings.Count(string(b), "\n") != 1 {
+		t.Fatalf("the fake gh ran %q (%v), want once\nstderr:\n%s", b, err, r.stderr)
+	}
+	// The procedure saw a key: its view warning, printed before any job ran, names one.
+	if !regexp.MustCompile(`leak: view warning \S`).MatchString(r.stderr) {
+		t.Errorf("the procedure saw no key: stderr\n%s", r.stderr)
+	}
+	if hits := filesHolding(engDirOf(r.out), leakToken); len(hits) > 0 {
+		t.Errorf("gh's token is in %v", hits)
+	}
+	if strings.Contains(r.stdout+r.stderr, leakToken) {
+		t.Error("gh's token is in the child's output")
+	}
+}
+
+// ghTimedOutNote is the start of the note a run prints when gh did not answer within its budget.
+const ghTimedOutNote = "gh did not hand over a token: timed out after"
+
+// ghCrashRun is one run of the gh child: where it wrote, what it printed, and whether it reached
+// the fault point (and was killed there) rather than exiting on its own.
+type ghCrashRun struct {
+	out, ghLog     string
+	stdout, stderr string
+	faulted        bool
+}
+
+// runGHTokenCrash runs nyx in a child whose only gh is the fake, kills it at the in-job-tx fault
+// point, and returns once it has exited. A child that exits before the fault point is returned
+// as it is, at once, rather than after the fault wait runs out.
+func runGHTokenCrash(t *testing.T) ghCrashRun {
+	t.Helper()
 	out := t.TempDir()
 	ghLog := filepath.Join(t.TempDir(), "gh.log")
 	ff := filepath.Join(t.TempDir(), "fault")
@@ -634,23 +677,38 @@ func testGHTokenCrashInJobTx(t *testing.T) {
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
-	c := &child{t: t, cmd: cmd, out: out, stdout: &stdout, stderr: &stderr}
-	t.Cleanup(func() { _ = cmd.Process.Kill(); _ = cmd.Wait() })
-	c.waitFault(ff)
-	c.kill(syscall.SIGKILL)
-	c.wait()
+	// One Wait, whose end also means the buffers are complete and safe to read.
+	exited := make(chan struct{})
+	go func() { _ = cmd.Wait(); close(exited) }()
+	t.Cleanup(func() { _ = cmd.Process.Kill(); <-exited })
 
-	if b, err := os.ReadFile(ghLog); err != nil || strings.Count(string(b), "\n") != 1 {
-		t.Fatalf("the fake gh ran %q (%v), want once\nstderr:\n%s", b, err, stderr.String())
+	r := ghCrashRun{out: out, ghLog: ghLog}
+	hang := time.After(60 * time.Second)
+wait:
+	for {
+		if _, err := os.Stat(ff); err == nil {
+			r.faulted = true
+			break
+		}
+		select {
+		case <-exited:
+			break wait
+		case <-hang:
+			_ = cmd.Process.Kill()
+			<-exited
+			t.Fatalf("the child neither reached the fault point nor exited\nstderr:\n%s", stderr.String())
+		case <-time.After(10 * time.Millisecond):
+		}
 	}
-	// The procedure saw a key: its view warning, printed before any job ran, names one.
-	if !regexp.MustCompile(`leak: view warning \S`).MatchString(stderr.String()) {
-		t.Errorf("the procedure saw no key: stderr\n%s", stderr.String())
+	if r.faulted {
+		time.Sleep(50 * time.Millisecond)
+		_ = cmd.Process.Signal(syscall.SIGKILL)
+		select {
+		case <-exited:
+		case <-time.After(60 * time.Second):
+			t.Fatal("child did not exit")
+		}
 	}
-	if hits := filesHolding(engDirOf(out), leakToken); len(hits) > 0 {
-		t.Errorf("gh's token is in %v", hits)
-	}
-	if strings.Contains(stdout.String()+stderr.String(), leakToken) {
-		t.Error("gh's token is in the child's output")
-	}
+	r.stdout, r.stderr = stdout.String(), stderr.String()
+	return r
 }
