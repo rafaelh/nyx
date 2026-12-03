@@ -1,8 +1,11 @@
-package setup
+package screen
 
 import (
 	"fmt"
 	"strings"
+	"unicode"
+
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/rafaelh/nyx/internal/term/layout"
 	"github.com/rafaelh/nyx/internal/term/sanitize"
@@ -11,32 +14,33 @@ import (
 // bullet masks each typed key rune.
 const bullet = "•"
 
-// field preserves typed or pasted runes in a one-line buffer. Secrets display as bullets;
+// Field preserves typed or pasted runes in a one-line buffer. Secrets display as bullets;
 // ordinary text passes through sanitize.Line for display.
-type field struct {
+type Field struct {
 	buf    []rune
 	cur    int
 	secret bool
 }
 
-func newField(secret bool, text string) *field {
-	f := &field{secret: secret, buf: []rune(text)}
+// NewField returns a field holding text, with the cursor at its end.
+func NewField(secret bool, text string) *Field {
+	f := &Field{secret: secret, buf: []rune(text)}
 	f.cur = len(f.buf)
 	return f
 }
 
-// text preserves original input runes.
-func (f *field) text() string { return string(f.buf) }
+// Text returns the input runes as they were typed.
+func (f *Field) Text() string { return string(f.buf) }
 
-// insert puts s at the cursor.
-func (f *field) insert(s string) {
+// Insert puts s at the cursor.
+func (f *Field) Insert(s string) {
 	in := []rune(s)
 	f.buf = append(f.buf[:f.cur], append(in, f.buf[f.cur:]...)...)
 	f.cur += len(in)
 }
 
-// press handles recognised editing keys and reports whether it consumed the key.
-func (f *field) press(name string) bool {
+// Press handles recognised editing keys and reports whether it consumed the key.
+func (f *Field) Press(name string) bool {
 	switch name {
 	case "left":
 		f.cur = max(f.cur-1, 0)
@@ -64,7 +68,7 @@ func (f *field) press(name string) bool {
 }
 
 // Format hides field text because the buffer may contain a secret.
-func (f field) Format(s fmt.State, _ rune) {
+func (f Field) Format(s fmt.State, _ rune) {
 	fmt.Fprintf(s, "field{%d runes}", len(f.buf))
 }
 
@@ -75,7 +79,7 @@ type cell struct {
 }
 
 // cells measures displayed input runes.
-func (f *field) cells() []cell {
+func (f *Field) cells() []cell {
 	out := make([]cell, len(f.buf))
 	for i, r := range f.buf {
 		s := bullet
@@ -87,9 +91,9 @@ func (f *field) cells() []cell {
 	return out
 }
 
-// view scrolls text to keep the cursor visible within width cells, returning the cursor's cell
+// View scrolls text to keep the cursor visible within width cells, returning the cursor's cell
 // offset.
-func (f *field) view(width int) (string, int) {
+func (f *Field) View(width int) (string, int) {
 	cells := f.cells()
 	// One cell stays free after the text for the cursor.
 	room := max(width-1, 1)
@@ -122,4 +126,17 @@ func cellWidth(cs []cell) int {
 		w += c.w
 	}
 	return w
+}
+
+// TypedText separates entered text from editing commands: the text of a printable key pressed
+// with no ctrl or alt, or "" for any other key.
+func TypedText(k tea.KeyPressMsg) string {
+	key := k.Key()
+	if key.Mod&(tea.ModCtrl|tea.ModAlt) != 0 || key.Text == "" {
+		return ""
+	}
+	if strings.ContainsFunc(key.Text, unicode.IsControl) {
+		return ""
+	}
+	return key.Text
 }

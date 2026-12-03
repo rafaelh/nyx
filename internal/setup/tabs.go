@@ -59,7 +59,7 @@ func (m *model) items(t tabID) []item {
 }
 
 // editing returns the active row's text field, if this row is being edited.
-func (m *model) editing(t tabID, i int) *field {
+func (m *model) editing(t tabID, i int) *screen.Field {
 	if m.mode == modeEdit && m.ed != nil && m.ed.tab == t && m.ed.row == i {
 		return m.ed.f
 	}
@@ -93,7 +93,7 @@ func (m *model) keyItems() []item {
 		head := m.head(sel, r.changed(), r.src.Name)
 		var it item
 		if f := m.editing(tabKeys, i); f != nil {
-			s, x := f.view(max(m.width-bodyX-1, 1))
+			s, x := f.View(max(m.width-bodyX-1, 1))
 			it.lines = []line{append(head, m.paint(screen.RoleValue, s)), m.note("Type or paste the key; an empty entry clears it")}
 			it.cursor = &cursorAt{0, bodyX + x}
 		} else {
@@ -223,7 +223,7 @@ func (m *model) settingItems() []item {
 		head := m.head(sel, r.changed(), r.key)
 		var it item
 		if f := m.editing(tabSettings, i); f != nil {
-			s, x := f.view(max(m.width-bodyX-1, 1))
+			s, x := f.View(max(m.width-bodyX-1, 1))
 			it.lines = []line{append(head, m.paint(screen.RoleValue, s))}
 			it.cursor = &cursorAt{0, bodyX + x}
 		} else {

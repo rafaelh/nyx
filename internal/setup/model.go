@@ -8,7 +8,6 @@ import (
 	"slices"
 	"strings"
 	"time"
-	"unicode"
 	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
@@ -228,7 +227,7 @@ func (s *skipState) entries() []string {
 type editState struct {
 	tab tabID
 	row int
-	f   *field
+	f   *screen.Field
 }
 
 // dialogState stores variable conflict-dialog content.
@@ -632,10 +631,10 @@ func (m *model) activate() {
 	i := m.sel[m.tab]
 	switch m.tab {
 	case tabKeys:
-		m.ed = &editState{tab: tabKeys, row: i, f: newField(true, "")}
+		m.ed = &editState{tab: tabKeys, row: i, f: screen.NewField(true, "")}
 		m.mode = modeEdit
 	case tabSettings:
-		m.ed = &editState{tab: tabSettings, row: i, f: newField(false, m.sets[i].text)}
+		m.ed = &editState{tab: tabSettings, row: i, f: screen.NewField(false, m.sets[i].text)}
 		m.mode = modeEdit
 	case tabSkip:
 		if i < len(m.info.Procedures) {
@@ -692,22 +691,10 @@ func (m *model) setKey(r *keyRow, v config.Secret) tea.Cmd {
 	return m.checkGH()
 }
 
-// typedText separates entered text from editing commands.
-func typedText(k tea.KeyPressMsg) string {
-	key := k.Key()
-	if key.Mod&(tea.ModCtrl|tea.ModAlt) != 0 || key.Text == "" {
-		return ""
-	}
-	if strings.ContainsFunc(key.Text, unicode.IsControl) {
-		return ""
-	}
-	return key.Text
-}
-
 func (m *model) editKey(k tea.KeyPressMsg) tea.Cmd {
 	f := m.ed.f
-	if txt := typedText(k); txt != "" {
-		f.insert(txt)
+	if txt := screen.TypedText(k); txt != "" {
+		f.Insert(txt)
 		m.typed()
 		return nil
 	}
@@ -720,7 +707,7 @@ func (m *model) editKey(k tea.KeyPressMsg) tea.Cmd {
 		m.endEdit()
 		return m.askQuit()
 	default:
-		if f.press(name) {
+		if f.Press(name) {
 			m.typed()
 		}
 	}
@@ -735,7 +722,7 @@ func (m *model) onPaste(content string) {
 		m.say(screen.RoleBad, "The pasted text is not valid UTF-8")
 		return
 	}
-	m.ed.f.insert(content)
+	m.ed.f.Insert(content)
 	m.typed()
 }
 
@@ -744,7 +731,7 @@ func (m *model) typed() {
 	if m.ed.tab != tabKeys {
 		return
 	}
-	v := config.Secret(m.ed.f.text())
+	v := config.Secret(m.ed.f.Text())
 	m.typing = v
 	if len([]rune(v.Reveal())) >= minTyped && !v.Blank() && m.o.OnSecret != nil {
 		m.o.OnSecret(v.Reveal())
@@ -762,7 +749,7 @@ func (m *model) endEdit() {
 
 // accept is enter in a field.
 func (m *model) accept() tea.Cmd {
-	raw := strings.TrimSpace(m.ed.f.text())
+	raw := strings.TrimSpace(m.ed.f.Text())
 	i := m.ed.row
 	if m.ed.tab == tabKeys {
 		v := config.Secret(raw)
