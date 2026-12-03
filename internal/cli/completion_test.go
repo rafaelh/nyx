@@ -78,7 +78,7 @@ func TestCompletion_OffersCommandsFlagsAndValues(t *testing.T) {
 		want, without []string
 		directive     string
 	}{
-		{[]string{""}, []string{"recon", "cve", "ip", "setup", "completion", "help"}, []string{"__complete"}, ":4"},
+		{[]string{""}, []string{"recon", "cve", "ip", "setup", "view", "completion", "help"}, []string{"__complete"}, ":4"},
 		{[]string{"recon", ""}, []string{"export"}, nil, ":4"},
 		{[]string{"recon", "--"}, []string{"--json", "--quiet", "--redo", "--skip", "--passive"}, []string{"--palette"}, ":4"},
 		{[]string{"recon", "--redo", ""}, []string{"crtsh", "resolve", "ports"}, nil, ":4"},

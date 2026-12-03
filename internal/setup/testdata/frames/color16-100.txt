@@ -1,0 +1,622 @@
+=== keys (cursor none) ===
+[1;96mnyx setup[0m  [37m/home/tester/.config/nyx/config.yaml[0m  [37mno unsaved changes[0m
+[90m[[0m[1;96mKeys[0m[31m![0m[90m][0m [90m [0m[36mSettings[0m[31m![0m[90m [0m [90m [0m[36mSkip[0m[31m![0m[90m [0m [90m [0m[36mThreat data[0m[90m [0m                                                        [37m1/9[0m
+[90m────────────────────────────────────────────────────────────────────────────────────────────────────[0m
+[92m>[0m [96msecuritytrails[0m  [90mnot set[0m   
+                  [37msubdomains and DNS history[0m
+  [36mshodan[0m          [35m••••mnop[0m  [33mnot tested[0m
+                  [37mopen ports and banners[0m
+  [36mvirustotal[0m      [35m••••WXYZ[0m  [92maccepted[0m
+                  [37mpassive DNS and subdomains[0m
+  [36mwhoisxml[0m        [35mset[0m       [33mnot tested[0m
+                  [37mreverse WHOIS and registrant lookups[0m
+  [31m! keys.whoisxml and keys.WhoisXML are both set[0m
+  [36mcensys[0m          [90mnot set[0m   
+                  [37mcertificate and host search[0m
+  [36mchaos[0m           [90mnot set[0m   
+                  [37msubdomain lists[0m
+  [36mgithub[0m          [90mnot set[0m   
+
+[93m↑[0m[37m/[0m[93m↓[0m [37mMove[0m  [93m←[0m[37m/[0m[93m→[0m [37mSwitch tab[0m  [93mq[0m[37m/[0m[93mesc[0m [37mQuit[0m
+[93menter[0m [37mEdit[0m  [93mt[0m [37mTest[0m  [93mx[0m [37mClear[0m  [93mctrl[0m[37m+[0m[93ms[0m [37mSave[0m
+=== keys: a test under way (cursor none) ===
+[1;96mnyx setup[0m  [37m/home/tester/.config/nyx/config.yaml[0m  [37mno unsaved changes[0m
+[90m[[0m[1;96mKeys[0m[31m![0m[90m][0m [90m [0m[36mSettings[0m[31m![0m[90m [0m [90m [0m[36mSkip[0m[31m![0m[90m [0m [90m [0m[36mThreat data[0m[90m [0m                                                        [37m2/9[0m
+[90m────────────────────────────────────────────────────────────────────────────────────────────────────[0m
+  [36msecuritytrails[0m  [90mnot set[0m   
+                  [37msubdomains and DNS history[0m
+[92m>[0m [96mshodan[0m          [95m••••mnop[0m  [37mtesting…[0m
+                  [37mopen ports and banners[0m
+  [36mvirustotal[0m      [35m••••WXYZ[0m  [92maccepted[0m
+                  [37mpassive DNS and subdomains[0m
+  [36mwhoisxml[0m        [35mset[0m       [33mnot tested[0m
+                  [37mreverse WHOIS and registrant lookups[0m
+  [31m! keys.whoisxml and keys.WhoisXML are both set[0m
+  [36mcensys[0m          [90mnot set[0m   
+                  [37mcertificate and host search[0m
+  [36mchaos[0m           [90mnot set[0m   
+                  [37msubdomain lists[0m
+  [36mgithub[0m          [90mnot set[0m   
+
+[93m↑[0m[37m/[0m[93m↓[0m [37mMove[0m  [93m←[0m[37m/[0m[93m→[0m [37mSwitch tab[0m  [93mq[0m[37m/[0m[93mesc[0m [37mQuit[0m
+[93menter[0m [37mEdit[0m  [93mt[0m [37mTest[0m  [93mx[0m [37mClear[0m  [93mctrl[0m[37m+[0m[93ms[0m [37mSave[0m
+=== keys: a test result (cursor none) ===
+[1;96mnyx setup[0m  [37m/home/tester/.config/nyx/config.yaml[0m  [33m1 unsaved change[0m
+[90m[[0m[1;96mKeys[0m[33m*[0m[31m![0m[90m][0m [90m [0m[36mSettings[0m[31m![0m[90m [0m [90m [0m[36mSkip[0m[31m![0m[90m [0m [90m [0m[36mThreat data[0m[90m [0m                                                       [37m2/9[0m
+[90m────────────────────────────────────────────────────────────────────────────────────────────────────[0m
+  [36msecuritytrails[0m  [90mnot set[0m   
+                  [37msubdomains and DNS history[0m
+[92m>[0m[33m*[0m[96mshodan[0m          [95m••••mnop[0m  [92maccepted[0m
+                  [37mopen ports and banners[0m
+  [36mvirustotal[0m      [35m••••WXYZ[0m  [92maccepted[0m
+                  [37mpassive DNS and subdomains[0m
+  [36mwhoisxml[0m        [35mset[0m       [33mnot tested[0m
+                  [37mreverse WHOIS and registrant lookups[0m
+  [31m! keys.whoisxml and keys.WhoisXML are both set[0m
+  [36mcensys[0m          [90mnot set[0m   
+                  [37mcertificate and host search[0m
+  [36mchaos[0m           [90mnot set[0m   
+                  [37msubdomain lists[0m
+  [36mgithub[0m          [90mnot set[0m   
+
+[93m↑[0m[37m/[0m[93m↓[0m [37mMove[0m  [93m←[0m[37m/[0m[93m→[0m [37mSwitch tab[0m  [93mq[0m[37m/[0m[93mesc[0m [37mQuit[0m
+[93menter[0m [37mEdit[0m  [93mt[0m [37mTest[0m  [93mx[0m [37mClear[0m  [93mctrl[0m[37m+[0m[93ms[0m [37mSave[0m
+=== keys: scrolled (cursor none) ===
+[1;96mnyx setup[0m  [37m/home/tester/.config/nyx/config.yaml[0m  [33m1 unsaved change[0m
+[90m[[0m[1;96mKeys[0m[33m*[0m[31m![0m[90m][0m [90m [0m[36mSettings[0m[31m![0m[90m [0m [90m [0m[36mSkip[0m[31m![0m[90m [0m [90m [0m[36mThreat data[0m[90m [0m                                                       [37m6/9[0m
+[90m────────────────────────────────────────────────────────────────────────────────────────────────────[0m
+  [36msecuritytrails[0m  [90mnot set[0m   
+                  [37msubdomains and DNS history[0m
+ [33m*[0m[36mshodan[0m          [35m••••mnop[0m  [92maccepted[0m
+                  [37mopen ports and banners[0m
+  [36mvirustotal[0m      [35m••••WXYZ[0m  [92maccepted[0m
+                  [37mpassive DNS and subdomains[0m
+  [36mwhoisxml[0m        [35mset[0m       [33mnot tested[0m
+                  [37mreverse WHOIS and registrant lookups[0m
+  [31m! keys.whoisxml and keys.WhoisXML are both set[0m
+  [36mcensys[0m          [90mnot set[0m   
+                  [37mcertificate and host search[0m
+[92m>[0m [96mchaos[0m           [90mnot set[0m   
+                  [37msubdomain lists[0m
+  [36mgithub[0m          [90mnot set[0m   
+
+[93m↑[0m[37m/[0m[93m↓[0m [37mMove[0m  [93m←[0m[37m/[0m[93m→[0m [37mSwitch tab[0m  [93mq[0m[37m/[0m[93mesc[0m [37mQuit[0m
+[93menter[0m [37mEdit[0m  [93mt[0m [37mTest[0m  [93mx[0m [37mClear[0m  [93mctrl[0m[37m+[0m[93ms[0m [37mSave[0m
+=== keys: a notice (cursor none) ===
+[1;96mnyx setup[0m  [37m/home/tester/.config/nyx/config.yaml[0m  [33m1 unsaved change[0m
+[90m[[0m[1;96mKeys[0m[33m*[0m[31m![0m[90m][0m [90m [0m[36mSettings[0m[31m![0m[90m [0m [90m [0m[36mSkip[0m[31m![0m[90m [0m [90m [0m[36mThreat data[0m[90m [0m                                                       [37m6/9[0m
+[90m────────────────────────────────────────────────────────────────────────────────────────────────────[0m
+  [36msecuritytrails[0m  [90mnot set[0m   
+                  [37msubdomains and DNS history[0m
+ [33m*[0m[36mshodan[0m          [35m••••mnop[0m  [92maccepted[0m
+                  [37mopen ports and banners[0m
+  [36mvirustotal[0m      [35m••••WXYZ[0m  [92maccepted[0m
+                  [37mpassive DNS and subdomains[0m
+  [36mwhoisxml[0m        [35mset[0m       [33mnot tested[0m
+                  [37mreverse WHOIS and registrant lookups[0m
+  [31m! keys.whoisxml and keys.WhoisXML are both set[0m
+  [36mcensys[0m          [90mnot set[0m   
+                  [37mcertificate and host search[0m
+[92m>[0m [96mchaos[0m           [90mnot set[0m   
+                  [37msubdomain lists[0m
+  [36mgithub[0m          [90mnot set[0m   
+[33mThere is no key to test: enter one first[0m
+[93m↑[0m[37m/[0m[93m↓[0m [37mMove[0m  [93m←[0m[37m/[0m[93m→[0m [37mSwitch tab[0m  [93mq[0m[37m/[0m[93mesc[0m [37mQuit[0m
+[93menter[0m [37mEdit[0m  [93mt[0m [37mTest[0m  [93mx[0m [37mClear[0m  [93mctrl[0m[37m+[0m[93ms[0m [37mSave[0m
+=== keys: editing a key (cursor 18,3) ===
+[1;96mnyx setup[0m  [37m/home/tester/.config/nyx/config.yaml[0m  [33m1 unsaved change[0m
+[90m[[0m[1;96mKeys[0m[33m*[0m[31m![0m[90m][0m [90m [0m[36mSettings[0m[31m![0m[90m [0m [90m [0m[36mSkip[0m[31m![0m[90m [0m [90m [0m[36mThreat data[0m[90m [0m                                                       [37m1/9[0m
+[90m────────────────────────────────────────────────────────────────────────────────────────────────────[0m
+[92m>[0m [96msecuritytrails[0m  
+                  [37mType or paste the key; an empty entry clears it[0m
+ [33m*[0m[36mshodan[0m          [35m••••mnop[0m  [92maccepted[0m
+                  [37mopen ports and banners[0m
+  [36mvirustotal[0m      [35m••••WXYZ[0m  [92maccepted[0m
+                  [37mpassive DNS and subdomains[0m
+  [36mwhoisxml[0m        [35mset[0m       [33mnot tested[0m
+                  [37mreverse WHOIS and registrant lookups[0m
+  [31m! keys.whoisxml and keys.WhoisXML are both set[0m
+  [36mcensys[0m          [90mnot set[0m   
+                  [37mcertificate and host search[0m
+  [36mchaos[0m           [90mnot set[0m   
+                  [37msubdomain lists[0m
+  [36mgithub[0m          [90mnot set[0m   
+
+[93menter[0m [37mAccept[0m  [93mesc[0m [37mCancel[0m
+[93m←[0m[37m/[0m[93m→[0m [37mMove[0m  [93mhome[0m[37m/[0m[93mend[0m [37mEnds[0m  [93mctrl[0m[37m+[0m[93mu[0m [37mClear[0m
+=== keys: a key typed (cursor 34,3) ===
+[1;96mnyx setup[0m  [37m/home/tester/.config/nyx/config.yaml[0m  [33m1 unsaved change[0m
+[90m[[0m[1;96mKeys[0m[33m*[0m[31m![0m[90m][0m [90m [0m[36mSettings[0m[31m![0m[90m [0m [90m [0m[36mSkip[0m[31m![0m[90m [0m [90m [0m[36mThreat data[0m[90m [0m                                                       [37m1/9[0m
+[90m────────────────────────────────────────────────────────────────────────────────────────────────────[0m
+[92m>[0m [96msecuritytrails[0m  [95m••••••••••••••••[0m
+                  [37mType or paste the key; an empty entry clears it[0m
+ [33m*[0m[36mshodan[0m          [35m••••mnop[0m  [92maccepted[0m
+                  [37mopen ports and banners[0m
+  [36mvirustotal[0m      [35m••••WXYZ[0m  [92maccepted[0m
+                  [37mpassive DNS and subdomains[0m
+  [36mwhoisxml[0m        [35mset[0m       [33mnot tested[0m
+                  [37mreverse WHOIS and registrant lookups[0m
+  [31m! keys.whoisxml and keys.WhoisXML are both set[0m
+  [36mcensys[0m          [90mnot set[0m   
+                  [37mcertificate and host search[0m
+  [36mchaos[0m           [90mnot set[0m   
+                  [37msubdomain lists[0m
+  [36mgithub[0m          [90mnot set[0m   
+
+[93menter[0m [37mAccept[0m  [93mesc[0m [37mCancel[0m
+[93m←[0m[37m/[0m[93m→[0m [37mMove[0m  [93mhome[0m[37m/[0m[93mend[0m [37mEnds[0m  [93mctrl[0m[37m+[0m[93mu[0m [37mClear[0m
+=== keys: a key changed (cursor none) ===
+[1;96mnyx setup[0m  [37m/home/tester/.config/nyx/config.yaml[0m  [33m2 unsaved changes[0m
+[90m[[0m[1;96mKeys[0m[33m*[0m[31m![0m[90m][0m [90m [0m[36mSettings[0m[31m![0m[90m [0m [90m [0m[36mSkip[0m[31m![0m[90m [0m [90m [0m[36mThreat data[0m[90m [0m                                                       [37m1/9[0m
+[90m────────────────────────────────────────────────────────────────────────────────────────────────────[0m
+[92m>[0m[33m*[0m[96msecuritytrails[0m  [95m••••wY6z[0m  [33mnot tested[0m
+                  [37msubdomains and DNS history[0m
+ [33m*[0m[36mshodan[0m          [35m••••mnop[0m  [92maccepted[0m
+                  [37mopen ports and banners[0m
+  [36mvirustotal[0m      [35m••••WXYZ[0m  [92maccepted[0m
+                  [37mpassive DNS and subdomains[0m
+  [36mwhoisxml[0m        [35mset[0m       [33mnot tested[0m
+                  [37mreverse WHOIS and registrant lookups[0m
+  [31m! keys.whoisxml and keys.WhoisXML are both set[0m
+  [36mcensys[0m          [90mnot set[0m   
+                  [37mcertificate and host search[0m
+  [36mchaos[0m           [90mnot set[0m   
+                  [37msubdomain lists[0m
+  [36mgithub[0m          [90mnot set[0m   
+
+[93m↑[0m[37m/[0m[93m↓[0m [37mMove[0m  [93m←[0m[37m/[0m[93m→[0m [37mSwitch tab[0m  [93mq[0m[37m/[0m[93mesc[0m [37mQuit[0m
+[93menter[0m [37mEdit[0m  [93mt[0m [37mTest[0m  [93mx[0m [37mClear[0m  [93mctrl[0m[37m+[0m[93ms[0m [37mSave[0m
+=== settings (cursor none) ===
+[1;96mnyx setup[0m  [37m/home/tester/.config/nyx/config.yaml[0m  [33m2 unsaved changes[0m
+[90m [0m[36mKeys[0m[33m*[0m[31m![0m[90m [0m [90m[[0m[1;96mSettings[0m[31m![0m[90m][0m [90m [0m[36mSkip[0m[31m![0m[90m [0m [90m [0m[36mThreat data[0m[90m [0m
+[90m────────────────────────────────────────────────────────────────────────────────────────────────────[0m
+[92m>[0m [96moutput_dir[0m      [95m.[0m[90m (default)[0m
+  [37mRelative: resolves against the directory nyx runs from, e.g. /work/out[0m
+  [36mconcurrency[0m     [35m8[0m[90m (default)[0m
+  [36mrate.per_host[0m   [35m2[0m[90m (default)[0m
+  [36mrate.per_source[0m [35m5[0m[90m (default)[0m
+  [36mrate.dns[0m        [35m0[0m
+  [31m! must be at least 1[0m
+  [36mwordlist[0m        [35mwords.txt[0m
+  [37mRelative: resolves against the directory nyx runs from, e.g. /work/words.txt[0m
+  [36msensitive_paths[0m [35mbuilt-in (40 paths)[0m[90m (default)[0m
+
+  [37mTab completion: nyx completion zsh > ~/.zfunc/_nyx[0m
+
+
+
+[93m↑[0m[37m/[0m[93m↓[0m [37mMove[0m  [93m←[0m[37m/[0m[93m→[0m [37mSwitch tab[0m  [93mq[0m[37m/[0m[93mesc[0m [37mQuit[0m
+[93menter[0m [37mEdit[0m  [93mx[0m [37mClear[0m  [93mctrl[0m[37m+[0m[93ms[0m [37mSave[0m
+=== settings: editing a setting (cursor 18,3) ===
+[1;96mnyx setup[0m  [37m/home/tester/.config/nyx/config.yaml[0m  [33m2 unsaved changes[0m
+[90m [0m[36mKeys[0m[33m*[0m[31m![0m[90m [0m [90m[[0m[1;96mSettings[0m[31m![0m[90m][0m [90m [0m[36mSkip[0m[31m![0m[90m [0m [90m [0m[36mThreat data[0m[90m [0m
+[90m────────────────────────────────────────────────────────────────────────────────────────────────────[0m
+[92m>[0m [96moutput_dir[0m      
+  [36mconcurrency[0m     [35m8[0m[90m (default)[0m
+  [36mrate.per_host[0m   [35m2[0m[90m (default)[0m
+  [36mrate.per_source[0m [35m5[0m[90m (default)[0m
+  [36mrate.dns[0m        [35m0[0m
+  [31m! must be at least 1[0m
+  [36mwordlist[0m        [35mwords.txt[0m
+  [37mRelative: resolves against the directory nyx runs from, e.g. /work/words.txt[0m
+  [36msensitive_paths[0m [35mbuilt-in (40 paths)[0m[90m (default)[0m
+
+  [37mTab completion: nyx completion zsh > ~/.zfunc/_nyx[0m
+
+
+
+
+[93menter[0m [37mAccept[0m  [93mesc[0m [37mCancel[0m
+[93m←[0m[37m/[0m[93m→[0m [37mMove[0m  [93mhome[0m[37m/[0m[93mend[0m [37mEnds[0m  [93mctrl[0m[37m+[0m[93mu[0m [37mClear[0m
+=== settings: a setting changed (cursor none) ===
+[1;96mnyx setup[0m  [37m/home/tester/.config/nyx/config.yaml[0m  [33m3 unsaved changes[0m
+[90m [0m[36mKeys[0m[33m*[0m[31m![0m[90m [0m [90m[[0m[1;96mSettings[0m[33m*[0m[31m![0m[90m][0m [90m [0m[36mSkip[0m[31m![0m[90m [0m [90m [0m[36mThreat data[0m[90m [0m
+[90m────────────────────────────────────────────────────────────────────────────────────────────────────[0m
+[92m>[0m[33m*[0m[96moutput_dir[0m      [95m/srv/nyx/out[0m
+  [36mconcurrency[0m     [35m8[0m[90m (default)[0m
+  [36mrate.per_host[0m   [35m2[0m[90m (default)[0m
+  [36mrate.per_source[0m [35m5[0m[90m (default)[0m
+  [36mrate.dns[0m        [35m0[0m
+  [31m! must be at least 1[0m
+  [36mwordlist[0m        [35mwords.txt[0m
+  [37mRelative: resolves against the directory nyx runs from, e.g. /work/words.txt[0m
+  [36msensitive_paths[0m [35mbuilt-in (40 paths)[0m[90m (default)[0m
+
+  [37mTab completion: nyx completion zsh > ~/.zfunc/_nyx[0m
+
+
+
+
+[93m↑[0m[37m/[0m[93m↓[0m [37mMove[0m  [93m←[0m[37m/[0m[93m→[0m [37mSwitch tab[0m  [93mq[0m[37m/[0m[93mesc[0m [37mQuit[0m
+[93menter[0m [37mEdit[0m  [93mx[0m [37mClear[0m  [93mctrl[0m[37m+[0m[93ms[0m [37mSave[0m
+=== settings: a rejected value (cursor 22,4) ===
+[1;96mnyx setup[0m  [37m/home/tester/.config/nyx/config.yaml[0m  [33m3 unsaved changes[0m
+[90m [0m[36mKeys[0m[33m*[0m[31m![0m[90m [0m [90m[[0m[1;96mSettings[0m[33m*[0m[31m![0m[90m][0m [90m [0m[36mSkip[0m[31m![0m[90m [0m [90m [0m[36mThreat data[0m[90m [0m
+[90m────────────────────────────────────────────────────────────────────────────────────────────────────[0m
+ [33m*[0m[36moutput_dir[0m      [35m/srv/nyx/out[0m
+[92m>[0m [96mconcurrency[0m     [95mmany[0m
+  [36mrate.per_host[0m   [35m2[0m[90m (default)[0m
+  [36mrate.per_source[0m [35m5[0m[90m (default)[0m
+  [36mrate.dns[0m        [35m0[0m
+  [31m! must be at least 1[0m
+  [36mwordlist[0m        [35mwords.txt[0m
+  [37mRelative: resolves against the directory nyx runs from, e.g. /work/words.txt[0m
+  [36msensitive_paths[0m [35mbuilt-in (40 paths)[0m[90m (default)[0m
+
+  [37mTab completion: nyx completion zsh > ~/.zfunc/_nyx[0m
+
+
+
+[31m"many" is not a whole number[0m
+[93menter[0m [37mAccept[0m  [93mesc[0m [37mCancel[0m
+[93m←[0m[37m/[0m[93m→[0m [37mMove[0m  [93mhome[0m[37m/[0m[93mend[0m [37mEnds[0m  [93mctrl[0m[37m+[0m[93mu[0m [37mClear[0m
+=== settings: a two-line notice (cursor none) ===
+[1;96mnyx setup[0m  [37m/home/tester/.config/nyx/config.yaml[0m  [33m3 unsaved changes[0m
+[90m [0m[36mKeys[0m[33m*[0m[31m![0m[90m [0m [90m[[0m[1;96mSettings[0m[33m*[0m[31m![0m[90m][0m [90m [0m[36mSkip[0m[31m![0m[90m [0m [90m [0m[36mThreat data[0m[90m [0m
+[90m────────────────────────────────────────────────────────────────────────────────────────────────────[0m
+ [33m*[0m[36moutput_dir[0m      [35m/srv/nyx/out[0m
+[92m>[0m [96mconcurrency[0m     [95m8[0m[90m (default)[0m
+  [36mrate.per_host[0m   [35m2[0m[90m (default)[0m
+  [36mrate.per_source[0m [35m5[0m[90m (default)[0m
+  [36mrate.dns[0m        [35m0[0m
+  [31m! must be at least 1[0m
+  [36mwordlist[0m        [35mwords.txt[0m
+  [37mRelative: resolves against the directory nyx runs from, e.g. /work/words.txt[0m
+  [36msensitive_paths[0m [35mbuilt-in (40 paths)[0m[90m (default)[0m
+
+  [37mTab completion: nyx completion zsh > ~/.zfunc/_nyx[0m
+
+
+[31mCannot save while a value is invalid:[0m
+[31mwhoisxml: keys.whoisxml and keys.WhoisXML are both set[0m
+[93m↑[0m[37m/[0m[93m↓[0m [37mMove[0m  [93m←[0m[37m/[0m[93m→[0m [37mSwitch tab[0m  [93mq[0m[37m/[0m[93mesc[0m [37mQuit[0m
+[93menter[0m [37mEdit[0m  [93mx[0m [37mClear[0m  [93mctrl[0m[37m+[0m[93ms[0m [37mSave[0m
+=== settings: an invalid setting cleared (cursor none) ===
+[1;96mnyx setup[0m  [37m/home/tester/.config/nyx/config.yaml[0m  [33m4 unsaved changes[0m
+[90m [0m[36mKeys[0m[33m*[0m[31m![0m[90m [0m [90m[[0m[1;96mSettings[0m[33m*[0m[90m][0m [90m [0m[36mSkip[0m[31m![0m[90m [0m [90m [0m[36mThreat data[0m[90m [0m
+[90m────────────────────────────────────────────────────────────────────────────────────────────────────[0m
+ [33m*[0m[36moutput_dir[0m      [35m/srv/nyx/out[0m
+  [36mconcurrency[0m     [35m8[0m[90m (default)[0m
+  [36mrate.per_host[0m   [35m2[0m[90m (default)[0m
+  [36mrate.per_source[0m [35m5[0m[90m (default)[0m
+[92m>[0m[33m*[0m[96mrate.dns[0m        [95m50[0m[90m (default)[0m
+  [36mwordlist[0m        [35mwords.txt[0m
+  [37mRelative: resolves against the directory nyx runs from, e.g. /work/words.txt[0m
+  [36msensitive_paths[0m [35mbuilt-in (40 paths)[0m[90m (default)[0m
+
+  [37mTab completion: nyx completion zsh > ~/.zfunc/_nyx[0m
+
+
+
+
+
+[93m↑[0m[37m/[0m[93m↓[0m [37mMove[0m  [93m←[0m[37m/[0m[93m→[0m [37mSwitch tab[0m  [93mq[0m[37m/[0m[93mesc[0m [37mQuit[0m
+[93menter[0m [37mEdit[0m  [93mx[0m [37mClear[0m  [93mctrl[0m[37m+[0m[93ms[0m [37mSave[0m
+=== keys: an invalid key cleared (cursor none) ===
+[1;96mnyx setup[0m  [37m/home/tester/.config/nyx/config.yaml[0m  [33m5 unsaved changes[0m
+[90m[[0m[1;96mKeys[0m[33m*[0m[90m][0m [90m [0m[36mSettings[0m[33m*[0m[90m [0m [90m [0m[36mSkip[0m[31m![0m[90m [0m [90m [0m[36mThreat data[0m[90m [0m                                                        [37m4/9[0m
+[90m────────────────────────────────────────────────────────────────────────────────────────────────────[0m
+ [33m*[0m[36msecuritytrails[0m  [35m••••wY6z[0m  [33mnot tested[0m
+                  [37msubdomains and DNS history[0m
+ [33m*[0m[36mshodan[0m          [35m••••mnop[0m  [92maccepted[0m
+                  [37mopen ports and banners[0m
+  [36mvirustotal[0m      [35m••••WXYZ[0m  [92maccepted[0m
+                  [37mpassive DNS and subdomains[0m
+[92m>[0m[33m*[0m[96mwhoisxml[0m        [90mnot set[0m   
+                  [37mreverse WHOIS and registrant lookups[0m
+  [36mcensys[0m          [90mnot set[0m   
+                  [37mcertificate and host search[0m
+  [36mchaos[0m           [90mnot set[0m   
+                  [37msubdomain lists[0m
+  [36mgithub[0m          [90mnot set[0m   
+                  [37mcode search for leaked hostnames[0m
+
+[93m↑[0m[37m/[0m[93m↓[0m [37mMove[0m  [93m←[0m[37m/[0m[93m→[0m [37mSwitch tab[0m  [93mq[0m[37m/[0m[93mesc[0m [37mQuit[0m
+[93menter[0m [37mEdit[0m  [93mt[0m [37mTest[0m  [93mx[0m [37mClear[0m  [93mctrl[0m[37m+[0m[93ms[0m [37mSave[0m
+=== skip (cursor none) ===
+[1;96mnyx setup[0m  [37m/home/tester/.config/nyx/config.yaml[0m  [33m5 unsaved changes[0m
+[90m [0m[36mKeys[0m[33m*[0m[90m [0m [90m [0m[36mSettings[0m[33m*[0m[90m [0m [90m[[0m[1;96mSkip[0m[31m![0m[90m][0m [90m [0m[36mThreat data[0m[90m [0m
+[90m────────────────────────────────────────────────────────────────────────────────────────────────────[0m
+[92m>[0m [96m[x] dns[0m    [37mresolves hostnames[0m
+  [90m[ ] ports[0m  [90mchecks open TCP ports[0m
+  [36m[x] web[0m    [37mfetches home pages[0m
+  [36m[x] risk[0m   [37mderives findings[0m
+  [31m[!] crawl: unknown procedure[0m
+
+
+
+
+
+
+
+
+
+
+[93m↑[0m[37m/[0m[93m↓[0m [37mMove[0m  [93m←[0m[37m/[0m[93m→[0m [37mSwitch tab[0m  [93mq[0m[37m/[0m[93mesc[0m [37mQuit[0m
+[93menter[0m [37mToggle[0m  [93mx[0m [37mRemove entry[0m  [93mctrl[0m[37m+[0m[93ms[0m [37mSave[0m
+=== skip: toggled (cursor none) ===
+[1;96mnyx setup[0m  [37m/home/tester/.config/nyx/config.yaml[0m  [33m6 unsaved changes[0m
+[90m [0m[36mKeys[0m[33m*[0m[90m [0m [90m [0m[36mSettings[0m[33m*[0m[90m [0m [90m[[0m[1;96mSkip[0m[33m*[0m[31m![0m[90m][0m [90m [0m[36mThreat data[0m[90m [0m
+[90m────────────────────────────────────────────────────────────────────────────────────────────────────[0m
+[92m>[0m[33m*[0m[37m[ ] dns[0m    [37mresolves hostnames[0m
+  [90m[ ] ports[0m  [90mchecks open TCP ports[0m
+  [36m[x] web[0m    [37mfetches home pages[0m
+  [36m[x] risk[0m   [37mderives findings[0m
+  [31m[!] crawl: unknown procedure[0m
+
+
+
+
+
+
+
+
+
+
+[93m↑[0m[37m/[0m[93m↓[0m [37mMove[0m  [93m←[0m[37m/[0m[93m→[0m [37mSwitch tab[0m  [93mq[0m[37m/[0m[93mesc[0m [37mQuit[0m
+[93menter[0m [37mToggle[0m  [93mx[0m [37mRemove entry[0m  [93mctrl[0m[37m+[0m[93ms[0m [37mSave[0m
+=== skip: a notice on a problem entry (cursor none) ===
+[1;96mnyx setup[0m  [37m/home/tester/.config/nyx/config.yaml[0m  [33m6 unsaved changes[0m
+[90m [0m[36mKeys[0m[33m*[0m[90m [0m [90m [0m[36mSettings[0m[33m*[0m[90m [0m [90m[[0m[1;96mSkip[0m[33m*[0m[31m![0m[90m][0m [90m [0m[36mThreat data[0m[90m [0m
+[90m────────────────────────────────────────────────────────────────────────────────────────────────────[0m
+ [33m*[0m[90m[ ] dns[0m    [90mresolves hostnames[0m
+  [90m[ ] ports[0m  [90mchecks open TCP ports[0m
+  [36m[x] web[0m    [37mfetches home pages[0m
+  [36m[x] risk[0m   [37mderives findings[0m
+[92m>[0m [31m[!] crawl: unknown procedure[0m
+
+
+
+
+
+
+
+
+
+[37mPress x to remove this entry[0m
+[93m↑[0m[37m/[0m[93m↓[0m [37mMove[0m  [93m←[0m[37m/[0m[93m→[0m [37mSwitch tab[0m  [93mq[0m[37m/[0m[93mesc[0m [37mQuit[0m
+[93menter[0m [37mToggle[0m  [93mx[0m [37mRemove entry[0m  [93mctrl[0m[37m+[0m[93ms[0m [37mSave[0m
+=== skip: a problem entry removed (cursor none) ===
+[1;96mnyx setup[0m  [37m/home/tester/.config/nyx/config.yaml[0m  [33m6 unsaved changes[0m
+[90m [0m[36mKeys[0m[33m*[0m[90m [0m [90m [0m[36mSettings[0m[33m*[0m[90m [0m [90m[[0m[1;96mSkip[0m[33m*[0m[90m][0m [90m [0m[36mThreat data[0m[90m [0m
+[90m────────────────────────────────────────────────────────────────────────────────────────────────────[0m
+ [33m*[0m[90m[ ] dns[0m    [90mresolves hostnames[0m
+  [90m[ ] ports[0m  [90mchecks open TCP ports[0m
+  [36m[x] web[0m    [37mfetches home pages[0m
+[92m>[0m [96m[x] risk[0m   [37mderives findings[0m
+
+
+
+
+
+
+
+
+
+
+
+[93m↑[0m[37m/[0m[93m↓[0m [37mMove[0m  [93m←[0m[37m/[0m[93m→[0m [37mSwitch tab[0m  [93mq[0m[37m/[0m[93mesc[0m [37mQuit[0m
+[93menter[0m [37mToggle[0m  [93mx[0m [37mRemove entry[0m  [93mctrl[0m[37m+[0m[93ms[0m [37mSave[0m
+=== threat data (cursor none) ===
+[1;96mnyx setup[0m  [37m/home/tester/.config/nyx/config.yaml[0m  [33m6 unsaved changes[0m
+[90m [0m[36mKeys[0m[33m*[0m[90m [0m [90m [0m[36mSettings[0m[33m*[0m[90m [0m [90m [0m[36mSkip[0m[33m*[0m[90m [0m [90m[[0m[1;96mThreat data[0m[90m][0m
+[90m────────────────────────────────────────────────────────────────────────────────────────────────────[0m
+[92m>[0m [96mdrop_v4[0m         [95mspamhaus[0m  [95m2026-10-21T17:56:44Z[0m
+                  [95m812 entries, downloaded[0m
+  [36mdrop_v6[0m         [35mspamhaus[0m  [35m2026-10-20T09:56:44Z[0m
+                  [35m93 entries, built in[0m
+  [33mthe downloaded copy could not be read, so the built-in list is used[0m
+  [36mnetworks[0m        [35mipapi.is[0m  [35m2026-10-22[0m
+                  [35m637 entries, built in[0m
+
+  [37m(c) 2026 The Spamhaus Project SLU[0m
+  [37mhttps://www.spamhaus.org/drop/terms/[0m
+
+
+
+
+
+[93m↑[0m[37m/[0m[93m↓[0m [37mMove[0m  [93m←[0m[37m/[0m[93m→[0m [37mSwitch tab[0m  [93mq[0m[37m/[0m[93mesc[0m [37mQuit[0m
+[93menter[0m [37mUpdate[0m  [93mu[0m [37mUpdate all[0m  [93mctrl[0m[37m+[0m[93ms[0m [37mSave[0m
+=== threat data: an update under way (cursor none) ===
+[1;96mnyx setup[0m  [37m/home/tester/.config/nyx/config.yaml[0m  [33m6 unsaved changes[0m
+[90m [0m[36mKeys[0m[33m*[0m[90m [0m [90m [0m[36mSettings[0m[33m*[0m[90m [0m [90m [0m[36mSkip[0m[33m*[0m[90m [0m [90m[[0m[1;96mThreat data[0m[90m][0m
+[90m────────────────────────────────────────────────────────────────────────────────────────────────────[0m
+[92m>[0m [96mdrop_v4[0m         [95mspamhaus[0m  [95m2026-10-21T17:56:44Z[0m
+                  [95m812 entries, downloaded[0m
+  [37mupdating…[0m
+  [36mdrop_v6[0m         [35mspamhaus[0m  [35m2026-10-20T09:56:44Z[0m
+                  [35m93 entries, built in[0m
+  [33mthe downloaded copy could not be read, so the built-in list is used[0m
+  [37mupdating…[0m
+  [36mnetworks[0m        [35mipapi.is[0m  [35m2026-10-22[0m
+                  [35m637 entries, built in[0m
+
+  [37m(c) 2026 The Spamhaus Project SLU[0m
+  [37mhttps://www.spamhaus.org/drop/terms/[0m
+
+
+
+[93m↑[0m[37m/[0m[93m↓[0m [37mMove[0m  [93m←[0m[37m/[0m[93m→[0m [37mSwitch tab[0m  [93mq[0m[37m/[0m[93mesc[0m [37mQuit[0m
+[93menter[0m [37mUpdate[0m  [93mu[0m [37mUpdate all[0m  [93mctrl[0m[37m+[0m[93ms[0m [37mSave[0m
+=== threat data: an update's results (cursor none) ===
+[1;96mnyx setup[0m  [37m/home/tester/.config/nyx/config.yaml[0m  [33m6 unsaved changes[0m
+[90m [0m[36mKeys[0m[33m*[0m[90m [0m [90m [0m[36mSettings[0m[33m*[0m[90m [0m [90m [0m[36mSkip[0m[33m*[0m[90m [0m [90m[[0m[1;96mThreat data[0m[90m][0m
+[90m────────────────────────────────────────────────────────────────────────────────────────────────────[0m
+[92m>[0m [96mdrop_v4[0m         [95mspamhaus[0m  [95m2026-11-01T09:30:00Z[0m
+                  [95m815 entries, downloaded[0m
+  [92mupdated: 812 → 815 entries[0m
+  [36mdrop_v6[0m         [35mspamhaus[0m  [35m2026-10-20T09:56:44Z[0m
+                  [35m93 entries, built in[0m
+  [31mfailed: HTTP 503[0m
+  [36mnetworks[0m        [35mipapi.is[0m  [35m2026-10-22[0m
+                  [35m637 entries, built in[0m
+
+  [37m(c) 2026 The Spamhaus Project SLU[0m
+  [37mhttps://www.spamhaus.org/drop/terms/[0m
+
+
+
+
+[93m↑[0m[37m/[0m[93m↓[0m [37mMove[0m  [93m←[0m[37m/[0m[93m→[0m [37mSwitch tab[0m  [93mq[0m[37m/[0m[93mesc[0m [37mQuit[0m
+[93menter[0m [37mUpdate[0m  [93mu[0m [37mUpdate all[0m  [93mctrl[0m[37m+[0m[93ms[0m [37mSave[0m
+=== the conflict dialog (cursor none) ===
+[1;96mnyx setup[0m  [37m/home/tester/.config/nyx/config.yaml[0m  [33m6 unsaved changes[0m
+[90m [0m[36mKeys[0m[33m*[0m[90m [0m [90m [0m[36mSettings[0m[33m*[0m[90m [0m [90m [0m[36mSkip[0m[33m*[0m[90m [0m [90m[[0m[1;96mThreat data[0m[90m][0m
+[90m────────────────────────────────────────────────────────────────────────────────────────────────────[0m
+[1;96mThe config file changed on disk[0m
+
+It changed after setup read it or last saved it: /home/tester/.config/nyx/config.yaml
+
+  [93mr[0m    Reload it, which discards your 6 unsaved changes
+  [93mo[0m    Overwrite it with your changes
+  [93mesc[0m  Go back
+
+
+
+
+
+
+
+
+[93mr[0m [37mReload[0m  [93mo[0m [37mOverwrite[0m  [93mesc[0m [37mBack[0m
+
+=== the conflict dialog: a reload with problems (cursor none) ===
+[1;96mnyx setup[0m  [37m/home/tester/.config/nyx/config.yaml[0m  [33m6 unsaved changes[0m
+[90m [0m[36mKeys[0m[33m*[0m[90m [0m [90m [0m[36mSettings[0m[33m*[0m[90m [0m [90m [0m[36mSkip[0m[33m*[0m[90m [0m [90m[[0m[1;96mThreat data[0m[90m][0m
+[90m────────────────────────────────────────────────────────────────────────────────────────────────────[0m
+[1;96mReloading the config file found problems[0m
+
+/home/tester/.config/nyx/config.yaml:
+[31m- line 3: keys.shodan: not a string[0m
+[31m- line 7: rate.per_host: must be at least 1[0m
+[31m- line 9: unknown key colour[0m
+[31m- line 11: unknown key retries[0m
+[31m- line 12: unknown key timeout[0m
+[37m… and more (9 problems in all)[0m
+
+Your 6 unsaved changes are kept.
+  [93mo[0m    Overwrite the file with them
+  [93mr[0m    Reload again
+  [93mesc[0m  Go back
+
+[93mr[0m [37mReload[0m  [93mo[0m [37mOverwrite[0m  [93mesc[0m [37mBack[0m
+
+=== the conflict dialog closed (cursor none) ===
+[1;96mnyx setup[0m  [37m/home/tester/.config/nyx/config.yaml[0m  [33m6 unsaved changes[0m
+[90m [0m[36mKeys[0m[33m*[0m[90m [0m [90m [0m[36mSettings[0m[33m*[0m[90m [0m [90m [0m[36mSkip[0m[33m*[0m[90m [0m [90m[[0m[1;96mThreat data[0m[90m][0m
+[90m────────────────────────────────────────────────────────────────────────────────────────────────────[0m
+[92m>[0m [96mdrop_v4[0m         [95mspamhaus[0m  [95m2026-11-01T09:30:00Z[0m
+                  [95m815 entries, downloaded[0m
+  [92mupdated: 812 → 815 entries[0m
+  [36mdrop_v6[0m         [35mspamhaus[0m  [35m2026-10-20T09:56:44Z[0m
+                  [35m93 entries, built in[0m
+  [31mfailed: HTTP 503[0m
+  [36mnetworks[0m        [35mipapi.is[0m  [35m2026-10-22[0m
+                  [35m637 entries, built in[0m
+
+  [37m(c) 2026 The Spamhaus Project SLU[0m
+  [37mhttps://www.spamhaus.org/drop/terms/[0m
+
+
+
+
+[93m↑[0m[37m/[0m[93m↓[0m [37mMove[0m  [93m←[0m[37m/[0m[93m→[0m [37mSwitch tab[0m  [93mq[0m[37m/[0m[93mesc[0m [37mQuit[0m
+[93menter[0m [37mUpdate[0m  [93mu[0m [37mUpdate all[0m  [93mctrl[0m[37m+[0m[93ms[0m [37mSave[0m
+=== the quit dialog (cursor none) ===
+[1;96mnyx setup[0m  [37m/home/tester/.config/nyx/config.yaml[0m  [33m6 unsaved changes[0m
+[90m [0m[36mKeys[0m[33m*[0m[90m [0m [90m [0m[36mSettings[0m[33m*[0m[90m [0m [90m [0m[36mSkip[0m[33m*[0m[90m [0m [90m[[0m[1;96mThreat data[0m[90m][0m
+[90m────────────────────────────────────────────────────────────────────────────────────────────────────[0m
+[1;96mUnsaved changes[0m
+
+You have 6 unsaved changes to /home/tester/.config/nyx/config.yaml.
+
+Save them before quitting?
+
+  [93ms[0m    Save and quit
+  [93md[0m    Discard them and quit
+  [93mesc[0m  Go back
+
+
+
+
+
+
+[93ms[0m [37mSave[0m  [93md[0m [37mDiscard[0m  [93mesc[0m [37mBack[0m
+
+=== too short (cursor none) ===
+Make the terminal at least 60×16
+=== too narrow (cursor none) ===
+Make the terminal at least 60×16
+=== one column (cursor none) ===
+M
+a
+k
+e
+t
+h
+e
+t
+e
+r
+m
+i
+n
+a
+l
+a
+t
+l
+e
+a
+s
+t
+6
+0
+×
+1
+6
+=== no columns (cursor none) ===
+
+=== large again (cursor none) ===
+[1;96mnyx setup[0m  [37m/home/tester/.config/nyx/config.yaml[0m  [33m6 unsaved changes[0m
+[90m [0m[36mKeys[0m[33m*[0m[90m [0m [90m [0m[36mSettings[0m[33m*[0m[90m [0m [90m [0m[36mSkip[0m[33m*[0m[90m [0m [90m[[0m[1;96mThreat data[0m[90m][0m
+[90m────────────────────────────────────────────────────────────────────────────────────────────────────[0m
+[92m>[0m [96mdrop_v4[0m         [95mspamhaus[0m  [95m2026-11-01T09:30:00Z[0m
+                  [95m815 entries, downloaded[0m
+  [92mupdated: 812 → 815 entries[0m
+  [36mdrop_v6[0m         [35mspamhaus[0m  [35m2026-10-20T09:56:44Z[0m
+                  [35m93 entries, built in[0m
+  [31mfailed: HTTP 503[0m
+  [36mnetworks[0m        [35mipapi.is[0m  [35m2026-10-22[0m
+                  [35m637 entries, built in[0m
+
+  [37m(c) 2026 The Spamhaus Project SLU[0m
+  [37mhttps://www.spamhaus.org/drop/terms/[0m
+
+
+
+
+[93m↑[0m[37m/[0m[93m↓[0m [37mMove[0m  [93m←[0m[37m/[0m[93m→[0m [37mSwitch tab[0m  [93mq[0m[37m/[0m[93mesc[0m [37mQuit[0m
+[93menter[0m [37mUpdate[0m  [93mu[0m [37mUpdate all[0m  [93mctrl[0m[37m+[0m[93ms[0m [37mSave[0m
+=== saved (cursor none) ===
+[1;96mnyx setup[0m  [37m/home/tester/.config/nyx/config.yaml[0m  [37mno unsaved changes[0m
+[90m [0m[36mKeys[0m[90m [0m [90m [0m[36mSettings[0m[90m [0m [90m [0m[36mSkip[0m[90m [0m [90m[[0m[1;96mThreat data[0m[90m][0m
+[90m────────────────────────────────────────────────────────────────────────────────────────────────────[0m
+[92m>[0m [96mdrop_v4[0m         [95mspamhaus[0m  [95m2026-11-01T09:30:00Z[0m
+                  [95m815 entries, downloaded[0m
+  [92mupdated: 812 → 815 entries[0m
+  [36mdrop_v6[0m         [35mspamhaus[0m  [35m2026-10-20T09:56:44Z[0m
+                  [35m93 entries, built in[0m
+  [31mfailed: HTTP 503[0m
+  [36mnetworks[0m        [35mipapi.is[0m  [35m2026-10-22[0m
+                  [35m637 entries, built in[0m
+
+  [37m(c) 2026 The Spamhaus Project SLU[0m
+  [37mhttps://www.spamhaus.org/drop/terms/[0m
+
+
+
+[92mSaved /home/tester/.config/nyx/config.yaml[0m
+[93m↑[0m[37m/[0m[93m↓[0m [37mMove[0m  [93m←[0m[37m/[0m[93m→[0m [37mSwitch tab[0m  [93mq[0m[37m/[0m[93mesc[0m [37mQuit[0m
+[93menter[0m [37mUpdate[0m  [93mu[0m [37mUpdate all[0m  [93mctrl[0m[37m+[0m[93ms[0m [37mSave[0m

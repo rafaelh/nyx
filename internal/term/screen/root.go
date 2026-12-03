@@ -1,0 +1,180 @@
+package screen
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"runtime/debug"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/rafaelh/nyx/internal/clierr"
+	"github.com/rafaelh/nyx/internal/term/palette"
+)
+
+// Model is the model a Root runs.
+type Model interface {
+	// Init returns the command to start with, or nil.
+	Init() tea.Cmd
+	// Update handles a message and returns the next command, or nil.
+	Update(msg tea.Msg) tea.Cmd
+	// View is the frame and the cursor, or nil for none.
+	View() (string, *tea.Cursor)
+	// Scrub is applied to a recovered panic's text and stack.
+	Scrub(s string) string
+}
+
+// panicMsg carries recovered panic text and a stack. Keeping text rather than the original
+// value prevents later formatting from exposing a secret differently.
+type panicMsg struct {
+	text  string
+	stack []byte
+}
+
+// Safe turns a panic in cmd into a message that the Root's Update panics with again, inside its
+// recovery, since Bubble Tea's own catcher is turned off.
+func Safe(cmd tea.Cmd) tea.Cmd {
+	if cmd == nil {
+		return nil
+	}
+	return func() (msg tea.Msg) {
+		defer func() {
+			if r := recover(); r != nil {
+				msg = panicMsg{text: fmt.Sprint(r), stack: debug.Stack()}
+			}
+		}()
+		return cmd()
+	}
+}
+
+// guard lets the root's panic handling stop the Program.
+type guard struct {
+	// kill ends the Program and restores the terminal; nil until the Program exists.
+	kill func()
+	// panicErr is the first panic the root recovered.
+	panicErr *clierr.PanicError
+}
+
+// Root runs a Model so that a panic in it, or in a command it returns, stops the Program,
+// restores the terminal and is returned through Run.
+type Root struct {
+	m Model
+	g *guard
+}
+
+// NewRoot is a Root that runs m.
+func NewRoot(m Model) *Root { return &Root{m: m, g: &guard{}} }
+
+// Err is the first panic the root recovered, or nil.
+func (r *Root) Err() *clierr.PanicError { return r.g.panicErr }
+
+// ScrubbedPanic is a panic's text and stack as a *clierr.PanicError, each passed through scrub.
+// A nil scrub changes nothing, for a panic before there is a model to scrub with.
+func ScrubbedPanic(scrub func(string) string, text string, stack []byte) *clierr.PanicError {
+	if scrub != nil {
+		text, stack = scrub(text), []byte(scrub(string(stack)))
+	}
+	return &clierr.PanicError{Value: text, Stack: stack}
+}
+
+// fail scrubs panic details through the model and stops the Program.
+func (r *Root) fail(text string, stack []byte) {
+	if r.g.panicErr == nil {
+		var scrub func(string) string
+		if r.m != nil {
+			scrub = r.m.Scrub
+		}
+		r.g.panicErr = ScrubbedPanic(scrub, text, stack)
+	}
+	if r.g.kill != nil {
+		r.g.kill()
+	}
+}
+
+// caught handles a recovered panic from a deferred wrapper.
+func (r *Root) caught(v any) {
+	if pm, ok := v.(panicMsg); ok {
+		r.fail(pm.text, pm.stack)
+		return
+	}
+	r.fail(fmt.Sprint(v), debug.Stack())
+}
+
+// Init implements tea.Model: it is the model's Init, made safe.
+func (r *Root) Init() tea.Cmd { return Safe(r.m.Init()) }
+
+// Update implements tea.Model.
+func (r *Root) Update(msg tea.Msg) (next tea.Model, cmd tea.Cmd) {
+	defer func() {
+		if v := recover(); v != nil {
+			r.caught(v)
+			next, cmd = r, tea.Quit
+		}
+	}()
+	if pm, ok := msg.(panicMsg); ok {
+		panic(pm)
+	}
+	return r, Safe(r.m.Update(msg))
+}
+
+// View implements tea.Model.
+func (r *Root) View() (v tea.View) {
+	defer func() {
+		if p := recover(); p != nil {
+			r.caught(p)
+			v = tea.NewView("")
+			v.AltScreen = true
+		}
+	}()
+	content, cursor := r.m.View()
+	v = tea.NewView(content)
+	v.AltScreen = true
+	v.Cursor = cursor
+	return v
+}
+
+// Options are the terminal a Program runs on.
+type Options struct {
+	In  io.Reader // the terminal's input
+	Out io.Writer // the terminal's output; nil leaves Bubble Tea's default
+	Env []string  // the environment the Program reads TERM and the like from; nil leaves the default
+	// Depth is the colour depth nyx detected for stdout.
+	Depth palette.Depth
+	// Width and Height, when both are positive, are the window size to start with.
+	Width, Height int
+	// OnProgram receives a thread-safe kill, which stops the Program and restores the
+	// terminal, before the Program starts.
+	OnProgram func(kill func())
+}
+
+// Run runs m on the terminal o describes, until it quits or ctx ends. A recovered panic is
+// returned first, as a *clierr.PanicError.
+func Run(ctx context.Context, m Model, o Options) error {
+	opts := []tea.ProgramOption{
+		tea.WithInput(o.In),
+		tea.WithContext(ctx),
+		tea.WithoutSignalHandler(),
+		tea.WithoutCatchPanics(),
+		tea.WithColorProfile(Profile(o.Depth)),
+	}
+	if o.Out != nil {
+		opts = append(opts, tea.WithOutput(o.Out))
+	}
+	if o.Env != nil {
+		opts = append(opts, tea.WithEnvironment(o.Env))
+	}
+	if o.Width > 0 && o.Height > 0 {
+		opts = append(opts, tea.WithWindowSize(o.Width, o.Height))
+	}
+	r := NewRoot(m)
+	p := tea.NewProgram(r, opts...)
+	r.g.kill = p.Kill
+	if o.OnProgram != nil {
+		o.OnProgram(p.Kill)
+	}
+	_, err := p.Run()
+	if pe := r.Err(); pe != nil {
+		return pe
+	}
+	return err
+}

@@ -87,7 +87,10 @@ path element, so code says `run.Runner`, not `recon/run.Runner`):
 - `threatdata/`: the threat-data update, with the `spamhaus` and `abusive` lists and the `refresh`
   tool beneath it.
 - `knowledge/`: pure knowledge packages with no I/O.
-- `term/`: terminal presentation and display safety.
+- `viewer/`: `nyx view`'s model (`viewer`: frame, tabs, lines, keys, the chooser) and, beneath it, `results`
+  (finds the results directory, reads and parses the output files into sections; file I/O, no terminal work).
+- `term/`: terminal presentation and display safety, including `screen`, the frame helpers (the root
+  model, panic recovery and safe commands) that setup and the viewer share.
 
 Flow: `cmd/nyx` → `internal/cli` (the command tree `nyx` → `recon` → `export`, plus `cve`, `ip`, `help`
 and the help topics; cobra/viper flags, a pre-scan of the arguments, validation, help, signals, and
@@ -111,6 +114,10 @@ branch in `runSetup`, the output, the `--json` envelope and the exit code) → `
 (`Dir`, `Load`, the shared acceptance rules and `Update`, which reaches Spamhaus and ipapi.is
 through `egress`'s third-party client with no `Policy`). The Threat data tab uses the same `Update`
 through two more `setup.Backend` methods.
+`nyx view` skips the runner and the config too: `internal/cli/view.go` (the checks, then the wiring) →
+`internal/viewer` (the Bubble Tea model; it does no I/O beyond the `Read` it is given) →
+`internal/viewer/results` (find, read, parse). It reads only the output files and never opens the state
+database, takes a lock or reaches the network.
 `nyx ip` skips it too: `internal/cli/ip.go` (flags, stdin and the writing) → `internal/lookup/iplookup`
 (the inputs, the sources, active probing, the record and its field table, the outcome and the
 render), which reaches third parties and DNS through `egress` with no `Policy`, and the targets
@@ -269,8 +276,10 @@ when it has rows, and is removed once it has none.
   with `h.setenv`, never `t.Setenv` or `os.Setenv` (Go forbids `t.Setenv` in a parallel test). The
   harness also sets `Deps.NoFsync`, as an fsync on macOS flushes the whole drive cache and
   serialises the suite. A test that changes the working directory (`emptyDir`, `t.Chdir`) cannot
-  be parallel, and says so with a `//nolint:paralleltest` and its reason (lint enforces the rest,
-  and forbids `os.Getenv`, `t.Setenv` and `os.Setenv`). A test that starts a child process (`startChild`) is a subtest of the
+  be parallel. One that uses `emptyDir` says so with a `//nolint:paralleltest` and its reason; one
+  that calls `t.Chdir` says why in a comment instead, as the linter already exempts it and
+  `nolintlint` rejects the unused directive (lint enforces the rest, and forbids `os.Getenv`,
+  `t.Setenv` and `os.Setenv`). A test that starts a child process (`startChild`) is a subtest of the
   non-parallel `TestChildProcesses`, because a fork can briefly hold another test's engagement lock. Give a slow table test's subtests `t.Parallel()` when each builds its own world.
 - `nyx setup` tests send keys as scripted stdin (`harness.setup`: one chunk per key press, paced so each
   gets its own frame, because the Program draws about every 17 ms) with `StdinIsTTY` and the window size

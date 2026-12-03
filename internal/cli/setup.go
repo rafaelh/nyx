@@ -215,10 +215,7 @@ func runSetup(ctx context.Context, inv *invocation, positional []string, o *setu
 	seen := &secrets{inv: inv}
 	held, _ := config.Load(nil, abs, d.Env) // include usable keys for redaction even when validation fails
 	seen.add(held.KeyValues()...)
-	w, h := 0, 0
-	if d.WindowSize != nil {
-		w, h = d.WindowSize()
-	}
+	scr := inv.fullScreen()
 	keeper := newThreatKeeper(d)
 	keeper.configPath = abs // the relay is read from the file as saved, which need not exist
 	backend := setupBackend{
@@ -226,14 +223,10 @@ func runSetup(ctx context.Context, inv *invocation, positional []string, o *setu
 		ghToken: d.GHToken, seen: seen,
 	}
 	err := setup.Run(ctx, backend, setup.Options{
-		In: d.Stdin, Out: inv.rawOut, Env: d.Env, Depth: inv.st.out.Depth, Width: w, Height: h,
-		Now:      func() time.Time { return d.Clock().In(d.Location) },
-		OnSecret: func(v string) { seen.add(v) },
-		OnProgram: func(kill func()) {
-			inv.mu.Lock()
-			inv.beforeHardExit = kill
-			inv.mu.Unlock()
-		},
+		In: d.Stdin, Out: inv.rawOut, Env: d.Env, Depth: inv.st.out.Depth, Width: scr.Width, Height: scr.Height,
+		Now:       func() time.Time { return d.Clock().In(d.Location) },
+		OnSecret:  func(v string) { seen.add(v) },
+		OnProgram: scr.OnProgram,
 	})
 	if fe, ok := errors.AsType[*setup.FileError](err); ok {
 		return &clierr.Error{Code: clierr.InvalidInput,

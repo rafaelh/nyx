@@ -120,6 +120,61 @@ listed.
 Only the last two states are compared: nyx keeps no history across more than one run, and does not
 report a change in the attributes of something that stayed shown.
 
+## Viewing the results
+
+`nyx view [directory]` opens a full-screen, read-only viewer on the files `nyx recon` wrote, so you can
+read them as aligned, coloured tables in tabs instead of opening each CSV and text file in turn. It
+needs a terminal on stdin and stdout; without one it exits 2, and `nyx recon export` is the form to
+use in a pipe. `nyx view --help` describes it, and `?` in the viewer lists every key.
+
+```sh
+nyx view ./acme
+nyx view ./output
+```
+
+- **Which directory.** With no argument it opens the current directory. A directory is a results
+  directory when it holds `.nyx/state.db` or at least one of the files listed above, so a copy of
+  the output files without `.nyx` opens too. When the directory you give is itself a results directory
+  the viewer opens on it, whatever its subdirectories hold. Otherwise it looks one level down: when
+  one subdirectory is a results directory it opens on that, and when several are it first shows a
+  chooser that lists their names in name order. `enter` opens the one selected, and `q` quits. A
+  directory that does not exist, cannot be read or holds no results exits 3 (`NOT_FOUND`) with
+  nothing drawn. With `--json`, an error is written as the JSON error, and `--json` has no other effect.
+- **Tabs.** The first seven tabs always show, and each holds the files below that exist, in this order.
+  A tab with no files is still shown, marked, and says that no files were written for it.
+  - **Scope:** `scope.csv`, `candidates.csv`, `excluded.csv`
+  - **Hosts:** `subdomains.txt`, `unresolved.txt`, `wildcard-excluded.txt`, `resolutions.csv`,
+    `ips.csv`, `provider-hosts.csv`
+  - **Web:** `web-services.csv`, `urls.csv`
+  - **Services:** `open-ports.csv`, `email-posture.csv`
+  - **Third parties:** `third-parties.csv`, `code-mentions.csv`
+  - **Findings:** the `risk-*.csv` files, then `storage-unattributed.csv`
+  - **Changes:** `changes.csv`
+  - **Other:** any other `.csv` or `.txt` file in the directory whose name does not start with `.`,
+    in name order. The tab is shown only when there is such a file.
+- **Content.** Each file is a section with a heading that gives the file's name and its row count,
+  then its rows. A CSV is a table with the file's own header, and a text file is one value per line.
+  The `current` column is not drawn, and a row that is not current is dimmed (except in
+  `changes.csv`). A column is cut with `…` when it is wider than a third of the screen, and when the
+  columns do not fit, the last ones are left out (`first_seen` and `last_seen` first) and the header
+  row says how many. Values are coloured by what their column holds; with `NO_COLOR` or `TERM=dumb`
+  nothing is coloured, and markers show the selected line, the dimmed rows and the folds instead.
+  A file that cannot be read or parsed shows why in its section, and the others still work.
+- **Keys.** `←` and `→`, or `tab` and `shift+tab`, switch tabs. `↑` and `↓`, or `k` and `j`, move
+  the selection by a line, `pgup` and `pgdn` by a page, and `home` and `end` to the first and last
+  line of the tab. `enter` on a file's heading folds the file to its heading, and `enter` again
+  unfolds it. `enter` on a CSV row shows every non-empty column of that row beneath it (including
+  `current`, `first_seen`, `last_seen` and any column left out for width), and `enter` again folds it. `?` lists
+  every key, and `?` or `esc` closes the list. `esc` otherwise returns to the chooser when the viewer
+  was opened from one, and quits when it was not. `q` and `ctrl+c` always quit, with exit 0. The
+  screen needs at least 80 columns by 16 lines. While the files are being read the frame is drawn at
+  once and the notice row says `Working…`.
+- **Read-only.** The viewer reads only the `.csv` and `.txt` files directly in the results directory,
+  once, when it opens, and shows them as they were then. It never opens the state database, creates,
+  changes or deletes anything, takes no lock, sends nothing over the network and does not read the
+  config file. It can be open while `nyx recon` runs on the same engagement. Anything a file holds
+  that would act on your terminal is removed before it is drawn.
+
 ## Exporting an engagement
 
 `nyx recon export -e <name>` writes everything recorded about an engagement to stdout as JSON lines, for

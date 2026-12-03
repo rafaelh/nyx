@@ -1,0 +1,644 @@
+package viewer
+
+import (
+	"cmp"
+	"fmt"
+	"net/netip"
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/rafaelh/nyx/internal/recon/output"
+	"github.com/rafaelh/nyx/internal/term/palette"
+	"github.com/rafaelh/nyx/internal/viewer/results"
+)
+
+// The columns each colour role is given by name, in every file.
+var (
+	severityCols = []string{"severity"}
+	hostCols     = []string{"host", "hostname", "hostnames", "name", "target"}
+	addressCols  = []string{"ip", "address", "registrant_netblock", "asn"}
+	urlCols      = []string{"url", "final_url", "redirect"}
+	statusCols   = []string{"status"}
+	yesNoCols    = []string{"confirmed", "self_hosted", "hsts", "directory_listing", "public", "in_scope", "port_eligible", "resolves", "exists", "listable", "current"}
+	dateCols     = []string{"first_seen", "last_seen", "tls_expiry", "end_date", "historical_first_seen", "historical_last_seen", "shodan_last_seen"}
+	numberCols   = []string{"port", "evidence_count", "spf_lookups", "depth", "object_count", "size"}
+)
+
+// The columns a colour rule names in one file.
+var (
+	abusiveDates = []string{"drop_networks_updated", "drop_asn_updated", "networks_updated", "asns_updated"}
+	fileRoleCols = append([]roleColumn{
+		{"candidates.csv", "confidence"},
+		{"scope.csv", "value"}, {"candidates.csv", "value"}, {"resolutions.csv", "value"},
+		{"changes.csv", "key"}, {"excluded.csv", "value"},
+	}, func() []roleColumn {
+		var out []roleColumn
+		for _, c := range abusiveDates {
+			out = append(out, roleColumn{"risk-abusive-network.csv", c})
+		}
+		return out
+	}()...)
+)
+
+var hostnameRE = regexp.MustCompile(`(?i)^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z0-9]([a-z0-9-]*[a-z0-9])?$`)
+
+// typeRole is the role a mixed column takes from its row's type or kind.
+func typeRole(kind string) string {
+	switch kind {
+	case "hostname", "root":
+		return "host"
+	case "cidr", "netblock", "asn", "A", "AAAA":
+		return "address"
+	}
+	return ""
+}
+
+// contentRole is the role of an excluded.csv value, from the value itself.
+func contentRole(v string) string {
+	if _, err := netip.ParseAddr(v); err == nil {
+		return "address"
+	}
+	if _, err := netip.ParsePrefix(v); err == nil {
+		return "address"
+	}
+	if regexp.MustCompile(`^AS\d+$`).MatchString(v) {
+		return "address"
+	}
+	if strings.Contains(v, ".") && hostnameRE.MatchString(v) {
+		return "host"
+	}
+	return ""
+}
+
+// mixedRole is the role of a column whose role follows its row; ok is false for any other.
+func mixedRole(file, col string, row map[string]string) (string, bool) {
+	switch {
+	case col == "value" && (file == "scope.csv" || file == "candidates.csv" || file == "resolutions.csv"):
+		return typeRole(row["type"]), true
+	case file == "changes.csv" && col == "key":
+		return typeRole(row["kind"]), true
+	case file == "excluded.csv" && col == "value":
+		return contentRole(row[col]), true
+	}
+	return "", false
+}
+
+// valueRole is the role of a column whose role depends on its value; ok is false for any other.
+func valueRole(file, col, v string) (string, bool) {
+	switch {
+	case col == "severity":
+		if v == "high" || v == "medium" || v == "low" {
+			return "severity-" + v, true
+		}
+		return "", true
+	case file == "candidates.csv" && col == "confidence":
+		if v == "high" || v == "medium" || v == "low" {
+			return "confidence-" + v, true
+		}
+		return "", true
+	case col == "status":
+		if len(v) == 3 && strings.ContainsAny(v[:1], "2345") {
+			return "status-" + v[:1] + "xx", true
+		}
+		return "", true
+	case slices.Contains(yesNoCols, col):
+		switch v {
+		case "yes", "true":
+			return "yes", true
+		case "no", "false":
+			return "no", true
+		}
+		return "", true
+	}
+	return "", false
+}
+
+// wantRole is the colour role of column col of file in row; "" is plain.
+func wantRole(file, col string, row map[string]string) string {
+	if r, ok := mixedRole(file, col, row); ok {
+		return r
+	}
+	if r, ok := valueRole(file, col, row[col]); ok {
+		return r
+	}
+	switch {
+	case slices.Contains(hostCols, col):
+		return "host"
+	case slices.Contains(addressCols, col):
+		return "address"
+	case slices.Contains(urlCols, col):
+		return "url"
+	case slices.Contains(dateCols, col), file == "risk-abusive-network.csv" && slices.Contains(abusiveDates, col):
+		return "date"
+	case slices.Contains(numberCols, col):
+		return "number"
+	}
+	return ""
+}
+
+// prefix is the escape sequence that starts text in role at depth d; "" when there is none.
+func prefix(d palette.Depth, role string) string {
+	var s string
+	switch role {
+	case "heading", "header", "severity-high":
+		s = d.BoldText(palette.Viewer, role, "\x00")
+	default:
+		s = d.Text(palette.Viewer, role, "\x00")
+	}
+	p, _, _ := strings.Cut(s, "\x00")
+	if p == "\x1b[1m" { // BoldText of an unknown role
+		return ""
+	}
+	return p
+}
+
+// stylesAt gives, for each place text is drawn as a whole cell in raw, the escape sequence in
+// force there: "" when it is drawn plain.
+func stylesAt(raw, text string) []string {
+	locs := sgr.FindAllStringIndex(raw, -1)
+	var out []string
+	for i := 0; ; {
+		j := strings.Index(raw[i:], text)
+		if j < 0 {
+			return out
+		}
+		at, end := i+j, i+j+len(text)
+		i = at + 1
+		style, afterSGR := "", false
+		for _, l := range locs {
+			if l[1] > at {
+				break
+			}
+			style, afterSGR = raw[l[0]:l[1]], l[1] == at
+		}
+		if style == "\x1b[0m" || style == "\x1b[m" {
+			style = ""
+		}
+		before := at == 0 || raw[at-1] == ' ' || afterSGR
+		after := end == len(raw) || raw[end] == ' ' || raw[end] == '\x1b'
+		if before && after {
+			out = append(out, style)
+		}
+	}
+}
+
+// checkCell checks that text is drawn in role in raw, or plain when role is "".
+func checkCell(t *testing.T, d palette.Depth, raw, text, role, what string) {
+	t.Helper()
+	styles := stylesAt(raw, text)
+	if len(styles) == 0 {
+		t.Errorf("%s: %q is not drawn in %q", what, text, raw)
+		return
+	}
+	want := ""
+	if role != "" {
+		if want = prefix(d, role); want == "" {
+			t.Errorf("%s: the palette has no %s role", what, role)
+			return
+		}
+	}
+	if !slices.Contains(styles, want) {
+		t.Errorf("%s: %q is drawn with %q, want %q (%s)", what, text, styles, want, cmpRole(role))
+	}
+}
+
+func cmpRole(role string) string {
+	if role == "" {
+		return "plain"
+	}
+	return role
+}
+
+// rowAt finds file's section in the body and returns the raw lines of its header row and of
+// the row whose plain text holds first.
+func rowAt(h *vt, file, first string) (header, row string, ok bool) {
+	body, raw := h.body(), h.rawBody()
+	head := -1
+	for i, l := range body {
+		if head < 0 && strings.Contains(l, " "+file+"  ") {
+			head = i
+			continue
+		}
+		if head >= 0 && len(stylesAt(l, first)) > 0 {
+			return raw[i-1], raw[i], true
+		}
+	}
+	return "", "", false
+}
+
+// sampleRow is a row of file whose every column holds a value its role recognises, each one
+// drawn once in the row.
+func sampleRow(file string, cols []string, fi int) map[string]string {
+	over := map[string]map[string]string{
+		"scope.csv":       {"type": "hostname", "value": "scope-value.example.com"},
+		"candidates.csv":  {"type": "root", "value": "candidate-value.example.com", "confidence": "medium"},
+		"resolutions.csv": {"type": "AAAA", "value": "2001:db8::53"},
+		"changes.csv":     {"kind": "netblock", "key": "203.0.113.0/24"},
+		"excluded.csv":    {"value": "AS64511"},
+	}
+	status := map[string]string{"web-services.csv": "301", "urls.csv": "200", "risk-sensitive-paths.csv": "404"}
+	numbers := map[string]string{"port": "8443", "evidence_count": "7", "spf_lookups": "4", "depth": "2", "object_count": "12", "size": "1024"}
+	address := map[string]string{"ip": "192.0.2.1", "address": "192.0.2.2", "registrant_netblock": "198.51.100.0/24", "asn": "AS64500"}
+	yn := []string{"yes", "no", "true", "false"}
+	row := map[string]string{"current": "true"}
+	for i, col := range cols {
+		dashed := strings.ReplaceAll(col, "_", "-")
+		switch {
+		case col == "current":
+		case over[file][col] != "":
+			row[col] = over[file][col]
+		case col == "severity":
+			row[col] = []string{"high", "medium", "low"}[fi%3]
+		case col == "status":
+			row[col] = cmp.Or(status[file], "503")
+		case numbers[col] != "":
+			row[col] = numbers[col]
+		case address[col] != "":
+			row[col] = address[col]
+		case slices.Contains(yesNoCols, col):
+			row[col] = yn[0]
+			yn = yn[1:]
+		case slices.Contains(hostCols, col):
+			row[col] = dashed + ".example.com"
+		case slices.Contains(urlCols, col):
+			row[col] = "https://" + dashed + ".example.com/"
+		case slices.Contains(dateCols, col), slices.Contains(abusiveDates, col):
+			row[col] = fmt.Sprintf("2026-%02d-%02d", 1+i%12, 1+i)
+		default:
+			row[col] = "v-" + col
+		}
+	}
+	return row
+}
+
+// fileTab is the tab each file nyx recon writes is shown in.
+func fileTab(name string) string {
+	switch name {
+	case "scope.csv", "candidates.csv", "excluded.csv":
+		return "Scope"
+	case "subdomains.txt", "unresolved.txt", "wildcard-excluded.txt", "resolutions.csv", "ips.csv", "provider-hosts.csv":
+		return "Hosts"
+	case "web-services.csv", "urls.csv":
+		return "Web"
+	case "open-ports.csv", "email-posture.csv":
+		return "Services"
+	case "third-parties.csv", "code-mentions.csv":
+		return "Third parties"
+	case "changes.csv":
+		return "Changes"
+	}
+	return "Findings"
+}
+
+type sample struct {
+	file string
+	cols []string
+	row  map[string]string
+}
+
+// everyFile is a sample row of every file nyx recon writes, in its tab.
+func everyFile() (results.Results, []sample) {
+	ts := tabs{}
+	var samples []sample
+	for i, f := range output.Default() {
+		tab := fileTab(f.Name)
+		if f.Format == output.TXT {
+			ts[tab] = append(ts[tab], txtFile(f.Name, "txt-"+strings.TrimSuffix(f.Name, ".txt")+".example.com"))
+			continue
+		}
+		cols := dated(slices.Clone(f.Columns)...)
+		row := sampleRow(f.Name, cols, i)
+		cells := make([]string, len(cols))
+		for j, c := range cols {
+			cells[j] = row[c]
+		}
+		ts[tab] = append(ts[tab], csvFile(f.Name, cols, cells))
+		samples = append(samples, sample{f.Name, cols, row})
+	}
+	return build(ts), samples
+}
+
+var colourDepths = []palette.Depth{palette.Color16, palette.Color256, palette.TrueColor}
+
+// Every column of every file is drawn in its role, or plain, at each depth; headings and
+// header rows are drawn in their own.
+func TestColour_EveryColumnOfEveryFileTakesItsRole(t *testing.T) {
+	t.Parallel()
+	for _, d := range colourDepths {
+		t.Run(fmt.Sprint("depth ", int(d)), func(t *testing.T) {
+			t.Parallel()
+			res, samples := everyFile()
+			h := open(t, res, atSize(600, 80), atDepth(d))
+			for _, s := range samples {
+				h.toTab(fileTab(s.file))
+				header, row, ok := rowAt(h, s.file, s.row[s.cols[0]])
+				if !ok {
+					t.Errorf("%s: no sample row in\n%s", s.file, strings.Join(h.body(), "\n"))
+					continue
+				}
+				for _, col := range s.cols {
+					if col == "current" {
+						continue
+					}
+					checkCell(t, d, row, s.row[col], wantRole(s.file, col, s.row), s.file+" "+col)
+				}
+				checkHeadings(t, h, d, s, header)
+			}
+		})
+	}
+}
+
+// checkHeadings checks that the section's heading and every header name are in their roles.
+func checkHeadings(t *testing.T, h *vt, d palette.Depth, s sample, header string) {
+	t.Helper()
+	heading := prefix(d, "heading")
+	head := prefix(d, "header")
+	if heading == "" || head == "" {
+		t.Errorf("the palette has no heading or header role")
+		return
+	}
+	found := false
+	for _, l := range h.rawBody() {
+		if regexp.MustCompile(regexp.QuoteMeta(heading) + `[^\x1b]*` + regexp.QuoteMeta(s.file)).MatchString(l) {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("%s: the heading is not drawn in the heading role", s.file)
+	}
+	for _, col := range s.cols {
+		if col == "current" {
+			continue
+		}
+		if !regexp.MustCompile(regexp.QuoteMeta(head) + `[^\x1b]*\b` + regexp.QuoteMeta(col) + `\b`).MatchString(header) {
+			t.Errorf("%s: header %s is not drawn in the header role in %q", s.file, col, header)
+		}
+	}
+}
+
+// Mixed columns take their role from the row's type or kind, and excluded.csv's value from
+// what it holds.
+func TestColour_MixedColumnsFollowTheirRow(t *testing.T) {
+	t.Parallel()
+	scope := csvFile("scope.csv", dated("type", "value", "source"),
+		current("hostname", "mx-host.example.com", "input"),
+		current("root", "mx-root.example", "input"),
+		current("cidr", "192.0.2.0/25", "input"),
+		current("netblock", "198.51.100.0/25", "AS64501"),
+		current("asn", "AS64502", "input"))
+	excluded := csvFile("excluded.csv", dated("value", "reason"),
+		current("192.0.2.200", "r1"), current("198.51.100.128/25", "r2"), current("AS64999", "r3"),
+		current("out.example.com", "r4"), current("not a host", "r5"), current("localhost", "r6"))
+	resolutions := csvFile("resolutions.csv", dated("name", "type", "value", "source", "self_hosted", "historical_first_seen", "historical_last_seen"),
+		current("r.example.com", "A", "192.0.2.77", "dns", "", "", ""),
+		current("r.example.com", "AAAA", "2001:db8::77", "dns", "", "", ""))
+	changes := csvFile("changes.csv", dated("change", "kind", "key", "scope", "severity"),
+		current("new", "hostname", "chg-host.example.com", "in scope", ""),
+		current("new", "netblock", "203.0.113.0/25", "in scope", ""))
+	h := open(t, build(tabs{"Scope": {scope, excluded}, "Hosts": {resolutions}, "Changes": {changes}}), atSize(120, 40), atDepth(palette.TrueColor))
+	for _, c := range []struct {
+		tab, file, value, role string
+	}{
+		{"Scope", "scope.csv", "mx-host.example.com", "host"},
+		{"Scope", "scope.csv", "mx-root.example", "host"},
+		{"Scope", "scope.csv", "192.0.2.0/25", "address"},
+		{"Scope", "scope.csv", "198.51.100.0/25", "address"},
+		{"Scope", "scope.csv", "AS64502", "address"},
+		{"Scope", "excluded.csv", "192.0.2.200", "address"},
+		{"Scope", "excluded.csv", "198.51.100.128/25", "address"},
+		{"Scope", "excluded.csv", "AS64999", "address"},
+		{"Scope", "excluded.csv", "out.example.com", "host"},
+		{"Scope", "excluded.csv", "not a host", ""},
+		{"Scope", "excluded.csv", "localhost", ""},
+		{"Hosts", "resolutions.csv", "192.0.2.77", "address"},
+		{"Hosts", "resolutions.csv", "2001:db8::77", "address"},
+		{"Changes", "changes.csv", "chg-host.example.com", "host"},
+		{"Changes", "changes.csv", "203.0.113.0/25", "address"},
+	} {
+		h.toTab(c.tab)
+		_, row, ok := rowAt(h, c.file, c.value)
+		if !ok {
+			t.Errorf("%s: no row holds %q", c.file, c.value)
+			continue
+		}
+		checkCell(t, palette.TrueColor, row, c.value, c.role, c.file+" value")
+	}
+}
+
+// HTTP status is coloured by its class.
+func TestColour_StatusByClass(t *testing.T) {
+	t.Parallel()
+	urls := csvFile("urls.csv", dated("url", "host", "status", "found_by"),
+		current("https://a.example.com/", "a.example.com", "200", "crawl"),
+		current("https://b.example.com/", "b.example.com", "301", "crawl"),
+		current("https://c.example.com/", "c.example.com", "404", "crawl"),
+		current("https://d.example.com/", "d.example.com", "503", "crawl"))
+	for _, d := range colourDepths {
+		h := open(t, build(tabs{"Web": {urls}}), atDepth(d))
+		h.toTab("Web")
+		for _, c := range []struct{ host, status string }{{"a", "200"}, {"b", "301"}, {"c", "404"}, {"d", "503"}} {
+			_, row, ok := rowAt(h, "urls.csv", c.host+".example.com")
+			if !ok {
+				t.Errorf("no row for %s", c.host)
+				continue
+			}
+			checkCell(t, d, row, c.status, "status-"+c.status[:1]+"xx", fmt.Sprint("depth ", int(d), " status"))
+		}
+	}
+}
+
+// At 16 colours high, medium and low severity differ, high is bold, and the confidence levels
+// use none of their colours.
+func TestColour_SeverityAndConfidenceAtSixteenColours(t *testing.T) {
+	t.Parallel()
+	email := csvFile("risk-email.csv", dated("severity", "root", "type", "detail"),
+		current("high", "example.com", "t1", "d1"), current("medium", "example.com", "t2", "d2"), current("low", "example.com", "t3", "d3"))
+	cands := csvFile("candidates.csv", dated("type", "value", "sources", "evidence_count", "confidence"),
+		current("hostname", "a.example.net", "crt", "3", "high"), current("hostname", "b.example.net", "crt", "2", "medium"), current("hostname", "c.example.net", "crt", "1", "low"))
+	h := open(t, build(tabs{"Scope": {cands}, "Findings": {email}}), atSize(100, 30), atDepth(palette.Color16))
+	for _, c := range []struct{ first, value, want string }{
+		{"a.example.net", "high", "\x1b[92m"}, {"b.example.net", "medium", "\x1b[95m"}, {"c.example.net", "low", "\x1b[37m"},
+	} {
+		_, row, ok := rowAt(h, "candidates.csv", c.first)
+		if !ok || !slices.Contains(stylesAt(row, c.value), c.want) {
+			t.Errorf("confidence %s is drawn %q, want %q", c.value, stylesAt(row, c.value), c.want)
+		}
+	}
+	h.toTab("Findings")
+	for _, c := range []struct{ first, value, want string }{
+		{"t1", "high", "\x1b[1;91m"}, {"t2", "medium", "\x1b[33m"}, {"t3", "low", "\x1b[36m"},
+	} {
+		_, row, ok := rowAt(h, "risk-email.csv", c.first)
+		if !ok || !slices.Contains(stylesAt(row, c.value), c.want) {
+			t.Errorf("severity %s is drawn %q, want %q", c.value, stylesAt(row, c.value), c.want)
+		}
+	}
+}
+
+// A column the viewer does not know, or a value its role does not, is drawn plain.
+func TestColour_UnknownColumnsAndValuesArePlain(t *testing.T) {
+	t.Parallel()
+	notes := csvFile("notes.csv", []string{"mystery", "thing"}, []string{"m-1", "t-1"})
+	scope := csvFile("scope.csv", dated("type", "value", "source", "extra"), current("hostname", "a.example.com", "input", "e-1"))
+	ips := csvFile("ips.csv", dated("ip", "asn", "owner", "provider", "service", "in_scope", "port_eligible"),
+		current("192.0.2.5", "AS64500", "o-1", "p-1", "s-1", "unknown", "yes"))
+	h := open(t, build(tabs{"Scope": {scope}, "Hosts": {ips}, "Other": {notes}}), atSize(120, 30), atDepth(palette.TrueColor))
+	_, row, ok := rowAt(h, "scope.csv", "a.example.com")
+	if !ok {
+		t.Fatalf("no scope row:\n%s", strings.Join(h.body(), "\n"))
+	}
+	checkCell(t, palette.TrueColor, row, "e-1", "", "an unknown column")
+	h.toTab("Hosts")
+	_, row, _ = rowAt(h, "ips.csv", "192.0.2.5")
+	checkCell(t, palette.TrueColor, row, "unknown", "", "in_scope unknown")
+	checkCell(t, palette.TrueColor, row, "yes", "yes", "port_eligible yes")
+	h.toTab("Other")
+	_, row, _ = rowAt(h, "notes.csv", "m-1")
+	checkCell(t, palette.TrueColor, row, "m-1", "", "an Other file's column")
+	checkCell(t, palette.TrueColor, row, "t-1", "", "an Other file's column")
+}
+
+func gutterMark(l string) rune {
+	r := []rune(l)
+	if len(r) < 2 {
+		return 0
+	}
+	return r[1]
+}
+
+// onlyStyle reports whether every escape sequence in raw, other than a reset, is want.
+func onlyStyle(raw, want string) bool {
+	n := 0
+	for _, s := range sgr.FindAllString(raw, -1) {
+		if s == "\x1b[0m" || s == "\x1b[m" {
+			continue
+		}
+		if s != want {
+			return false
+		}
+		n++
+	}
+	return n > 0
+}
+
+// A row whose current cell is false is drawn faint with a mark, except in changes.csv; a TXT
+// line is never dimmed.
+func TestColour_RowsNoLongerCurrentAreFaint(t *testing.T) {
+	t.Parallel()
+	scope := csvFile("scope.csv", dated("type", "value", "source"),
+		current("hostname", "now.example.com", "input"),
+		[]string{"hostname", "gone.example.com", "input", "false", "2026-09-01", "2026-09-30"})
+	changes := csvFile("changes.csv", dated("change", "kind", "key", "scope", "severity"),
+		[]string{"gone", "hostname", "chg.example.com", "in scope", "high", "false", "2026-09-01", "2026-09-30"})
+	subs := txtFile("subdomains.txt", "false", "txt.example.com")
+	res := build(tabs{"Scope": {scope}, "Hosts": {subs}, "Changes": {changes}})
+	for _, d := range colourDepths {
+		h := open(t, res, atDepth(d))
+		faint := prefix(d, "faint")
+		if faint == "" {
+			t.Fatal("the palette has no faint role")
+		}
+		line := func(sub string) (string, string) {
+			i := h.find(sub)
+			if i < 0 {
+				t.Fatalf("depth %d: no line holds %s:\n%s", d, sub, strings.Join(h.body(), "\n"))
+			}
+			return h.body()[i], h.rawBody()[i]
+		}
+		gone, goneRaw := line("gone.example.com")
+		if gutterMark(gone) != '·' {
+			t.Errorf("depth %d: the row no longer current has no · mark: %q", d, gone)
+		}
+		if !onlyStyle(goneRaw, faint) {
+			t.Errorf("depth %d: the row no longer current is not all faint: %q", d, goneRaw)
+		}
+		now, nowRaw := line("now.example.com")
+		if gutterMark(now) == '·' || strings.Contains(nowRaw, faint+"hostname") {
+			t.Errorf("depth %d: the current row is dimmed: %q", d, nowRaw)
+		}
+		checkCell(t, d, nowRaw, "now.example.com", "host", "a current row")
+		h.toTab("Hosts")
+		for _, v := range []string{"false", "txt.example.com"} {
+			l, raw := line(v)
+			if gutterMark(l) == '·' || strings.Contains(raw, faint) {
+				t.Errorf("depth %d: TXT line %q is dimmed: %q", d, v, raw)
+			}
+		}
+		h.toTab("Changes")
+		l, raw := line("chg.example.com")
+		if gutterMark(l) == '·' || strings.Contains(raw, faint) {
+			t.Errorf("depth %d: a changes.csv row is dimmed: %q", d, raw)
+		}
+		checkCell(t, d, raw, "high", "severity-high", "a changes.csv row's severity")
+	}
+}
+
+// Without colour no colour or style sequence is written, and markers carry the structure.
+func TestColour_NoEscapeSequencesWithoutColour(t *testing.T) {
+	t.Parallel()
+	scope := csvFile("scope.csv", dated("type", "value", "source"),
+		current("hostname", "now.example.com", "input"),
+		[]string{"hostname", "gone.example.com", "input", "false", "2026-09-01", "2026-09-30"})
+	cands := csvFile("candidates.csv", dated("type", "value", "sources", "evidence_count", "confidence"),
+		current("hostname", "c1.example.net", "crt", "1", "low"), current("hostname", "c2.example.net", "crt", "1", "low"))
+	res := build(tabs{"Scope": {scope, cands}, "Findings": {csvFile("risk-email.csv", dated("severity", "root", "type", "detail"), current("high", "example.com", "t", "d"))}})
+	h := open(t, res, atDepth(palette.None))
+	h.press("enter", "down", "down", "enter", "down", "?", "down", "esc", "right", "right", "end", "left", "home")
+	h.resize(100, 20)
+	h.press("tab", "tab", "tab", "tab", "tab", "down", "enter")
+	c := choose(t, []string{"alpha", "bravo"}, map[string]results.Results{"alpha": res, "bravo": res})
+	c.press("?", "esc", "down")
+	c.run(c.press("enter"))
+	c.press("down", "enter", "esc")
+	all := strings.Join(append(h.frames, c.frames...), "\n")
+	if loc := sgr.FindStringIndex(all); loc != nil {
+		t.Errorf("a frame without colour holds %q", all[loc[0]:loc[1]])
+	}
+	mustHave(t, all, ">", "·", "∅", "▾", "▸")
+}
+
+// Every column a colour rule names is one nyx recon writes.
+func TestColour_RoleColumnsAreColumnsNyxWrites(t *testing.T) {
+	t.Parallel()
+	files := map[string][]string{}
+	inSome := map[string]bool{"current": true, "first_seen": true, "last_seen": true}
+	for _, f := range output.Default() {
+		files[f.Name] = dated(slices.Clone(f.Columns)...)
+		for _, c := range f.Columns {
+			inSome[c] = true
+		}
+	}
+	exists := func(rc roleColumn) bool {
+		if rc.file == "" {
+			return inSome[rc.column]
+		}
+		return slices.Contains(files[rc.file], rc.column)
+	}
+	var named []roleColumn
+	for _, list := range [][]string{severityCols, hostCols, addressCols, urlCols, statusCols, yesNoCols, dateCols, numberCols} {
+		for _, c := range list {
+			named = append(named, roleColumn{"", c})
+		}
+	}
+	named = append(named, fileRoleCols...)
+	for _, rc := range named {
+		if !exists(rc) {
+			t.Errorf("the colour rules name %v, which nyx recon does not write", rc)
+		}
+	}
+	code := roleColumns()
+	for _, rc := range code {
+		if !exists(rc) {
+			t.Errorf("the viewer's colour rules name %v, which nyx recon does not write", rc)
+		}
+	}
+	for _, rc := range named {
+		if !slices.ContainsFunc(code, func(c roleColumn) bool {
+			return c.column == rc.column && (c.file == rc.file || c.file == "")
+		}) {
+			t.Errorf("the viewer's colour rules leave out %v", rc)
+		}
+	}
+}

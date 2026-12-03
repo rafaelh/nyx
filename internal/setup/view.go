@@ -6,6 +6,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/rafaelh/nyx/internal/term/layout"
+	"github.com/rafaelh/nyx/internal/term/screen"
 )
 
 // Reserve frame rows for header, tabs, rule, notice and two shortcut lines.
@@ -16,27 +17,6 @@ const bodyTop = 3
 
 // sizeMessage replaces the UI below its minimum dimensions.
 const sizeMessage = "Make the terminal at least 60×16"
-
-// fitTail retains the end of long paths within w cells.
-func fitTail(s string, w int) string {
-	if w <= 0 {
-		return ""
-	}
-	if layout.Measure(s) <= w {
-		return s
-	}
-	r := []rune(s)
-	used, i := 1, len(r)
-	for i > 0 {
-		rw := layout.Measure(string(r[i-1]))
-		if used+rw > w {
-			break
-		}
-		used += rw
-		i--
-	}
-	return "…" + string(r[i:])
-}
 
 // viewCursor returns the frame and optional active-field cursor.
 func (m *model) viewCursor() (string, *tea.Cursor) {
@@ -49,7 +29,7 @@ func (m *model) viewCursor() (string, *tea.Cursor) {
 	for i := range max(len(m.notice), 1) {
 		l := ""
 		if i < len(m.notice) {
-			l = fit(line{m.paint(m.noticeRole, m.notice[i])}, m.width)
+			l = screen.Fit(line{m.paint(m.noticeRole, m.notice[i])}, m.width)
 		}
 		lines = append(lines, l)
 	}
@@ -61,54 +41,47 @@ func (m *model) viewCursor() (string, *tea.Cursor) {
 	return strings.Join(lines, "\n"), cursor
 }
 
-func (m *model) tooSmall() string {
-	if m.width < 1 {
-		return ""
-	}
-	return strings.Join(wrap(sizeMessage, m.width, 0), "\n")
-}
+func (m *model) tooSmall() string { return screen.TooSmall(sizeMessage, m.width) }
 
 func (m *model) header() string {
-	count, role := "no unsaved changes", roleHelp
+	count, role := "no unsaved changes", screen.RoleHelp
 	if n := m.changes(); n > 0 {
-		count, role = layout.Count(n, "unsaved change", "unsaved changes"), roleCaution
+		count, role = layout.Count(n, "unsaved change", "unsaved changes"), screen.RoleCaution
 	}
 	const title, gap = "nyx setup", "  "
 	room := m.width - layout.Measure(title+gap) - layout.Measure(gap+count)
-	return fit(line{m.strong(roleName, title), plain(gap), m.paint(roleHelp, fitTail(m.info.Path, room)), plain(gap), m.paint(role, count)}, m.width)
+	return screen.Fit(line{m.strong(screen.RoleName, title), plain(gap), m.paint(screen.RoleHelp, screen.FitTail(m.info.Path, room)), plain(gap), m.paint(role, count)}, m.width)
 }
 
 func (m *model) tabLine() string {
 	names := [tabCount]string{"Keys", "Settings", "Skip", "Threat data"}
-	var l line
+	tabs := make([]screen.Tab, tabCount)
 	for t := range tabCount {
-		if t > 0 {
-			l = append(l, plain(" "))
-		}
-		open, end, name := " ", " ", m.paint(roleNameDim, names[t])
+		name := m.paint(screen.RoleNameDim, names[t])
 		if t == m.tab {
-			open, end, name = "[", "]", m.strong(roleName, names[t])
+			name = m.strong(screen.RoleName, names[t])
 		}
-		l = append(l, m.paint(roleFaint, open), name)
+		l := line{name}
 		if m.tabChanged(t) {
-			l = append(l, m.paint(roleCaution, "*"))
+			l = append(l, m.paint(screen.RoleCaution, "*"))
 		}
 		if _, bad := m.invalid(t); bad {
-			l = append(l, m.paint(roleBad, "!"))
+			l = append(l, m.paint(screen.RoleBad, "!"))
 		}
-		l = append(l, m.paint(roleFaint, end))
+		tabs[t].Label = l
 	}
+	l := screen.TabRow(m.o.Depth, tabs, int(m.tab))
 	if pos := m.position(); pos != "" {
-		if gap := m.width - l.width() - layout.Measure(pos); gap > 0 {
-			l = append(l, plain(strings.Repeat(" ", gap)), m.paint(roleHelp, pos))
+		if gap := m.width - l.Width() - layout.Measure(pos); gap > 0 {
+			l = append(l, plain(strings.Repeat(" ", gap)), m.paint(screen.RoleHelp, pos))
 		}
 	}
-	return fit(l, m.width)
+	return screen.Fit(l, m.width)
 }
 
 // rule is the line between the tabs and the body.
 func (m *model) rule() string {
-	return fit(line{m.paint(roleFaint, strings.Repeat("─", m.width))}, m.width)
+	return screen.Rule(m.o.Depth, m.width, "")
 }
 
 // body fills the exact body height with the active tab or dialog.
@@ -130,7 +103,7 @@ func (m *model) body() ([]string, *cursorAt) {
 				if len(lines) == room {
 					break
 				}
-				lines = append(lines, fit(l, m.width))
+				lines = append(lines, screen.Fit(l, m.width))
 			}
 		}
 	}
@@ -142,30 +115,30 @@ func (m *model) body() ([]string, *cursorAt) {
 
 // keymap returns shortcuts for the active mode. Tab also advances tabs but is omitted to keep
 // the footer short.
-func (m *model) keymap() [][]hint {
-	move := []hint{{"↑/↓", "Move"}, {"←/→", "Switch tab"}, {"q/esc", "Quit"}}
+func (m *model) keymap() [][]screen.Hint {
+	move := []screen.Hint{{Keys: "↑/↓", Does: "Move"}, {Keys: "←/→", Does: "Switch tab"}, {Keys: "q/esc", Does: "Quit"}}
 	switch m.mode {
 	case modeEdit:
-		return [][]hint{
-			{{"enter", "Accept"}, {"esc", "Cancel"}},
-			{{"←/→", "Move"}, {"home/end", "Ends"}, {"ctrl+u", "Clear"}},
+		return [][]screen.Hint{
+			{{Keys: "enter", Does: "Accept"}, {Keys: "esc", Does: "Cancel"}},
+			{{Keys: "←/→", Does: "Move"}, {Keys: "home/end", Does: "Ends"}, {Keys: "ctrl+u", Does: "Clear"}},
 		}
 	case modeQuit:
-		return [][]hint{{{"s", "Save"}, {"d", "Discard"}, {"esc", "Back"}}}
+		return [][]screen.Hint{{{Keys: "s", Does: "Save"}, {Keys: "d", Does: "Discard"}, {Keys: "esc", Does: "Back"}}}
 	case modeConflict:
-		return [][]hint{{{"r", "Reload"}, {"o", "Overwrite"}, {"esc", "Back"}}}
+		return [][]screen.Hint{{{Keys: "r", Does: "Reload"}, {Keys: "o", Does: "Overwrite"}, {Keys: "esc", Does: "Back"}}}
 	case modeBrowse:
 	}
-	save := hint{"ctrl+s", "Save"}
+	save := screen.Hint{Keys: "ctrl+s", Does: "Save"}
 	switch m.tab {
 	case tabKeys:
-		return [][]hint{move, {{"enter", "Edit"}, {"t", "Test"}, {"x", "Clear"}, save}}
+		return [][]screen.Hint{move, {{Keys: "enter", Does: "Edit"}, {Keys: "t", Does: "Test"}, {Keys: "x", Does: "Clear"}, save}}
 	case tabSettings:
-		return [][]hint{move, {{"enter", "Edit"}, {"x", "Clear"}, save}}
+		return [][]screen.Hint{move, {{Keys: "enter", Does: "Edit"}, {Keys: "x", Does: "Clear"}, save}}
 	case tabSkip:
-		return [][]hint{move, {{"enter", "Toggle"}, {"x", "Remove entry"}, save}}
+		return [][]screen.Hint{move, {{Keys: "enter", Does: "Toggle"}, {Keys: "x", Does: "Remove entry"}, save}}
 	case tabThreat:
-		return [][]hint{move, {{"enter", "Update"}, {"u", "Update all"}, save}}
+		return [][]screen.Hint{move, {{Keys: "enter", Does: "Update"}, {Keys: "u", Does: "Update all"}, save}}
 	case tabCount:
 	}
 	return nil
@@ -176,7 +149,7 @@ func (m *model) footer() []string {
 	out := make([]string, 2)
 	for i, hs := range m.keymap() {
 		if i < len(out) {
-			out[i] = fit(m.hints(hs), m.width)
+			out[i] = screen.Fit(screen.Hints(m.o.Depth, hs), m.width)
 		}
 	}
 	return out

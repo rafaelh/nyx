@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/rafaelh/nyx/internal/term/layout"
+	"github.com/rafaelh/nyx/internal/term/screen"
 )
 
 // wrap limits text to w cells with rest-cell continuation indentation.
@@ -24,11 +25,11 @@ func (m *model) plainLines(role string, lines []string) []line {
 }
 
 // title is a dialog's first line.
-func (m *model) title(s string) line { return line{m.strong(roleName, s)} }
+func (m *model) title(s string) line { return line{m.strong(screen.RoleName, s)} }
 
 // choice formats a dialog shortcut and its description.
 func (m *model) choice(key, does string) line {
-	return line{plain("  "), m.paint(roleKey, key), plain(layout.PadRight("", 5-layout.Measure(key))), plain(does)}
+	return line{plain("  "), m.paint(screen.RoleKey, key), plain(layout.PadRight("", 5-layout.Measure(key))), plain(does)}
 }
 
 // dialogLines limits an open dialog to available body rows.
@@ -47,7 +48,7 @@ func (m *model) dialogLines(room int) []string {
 	}
 	out := make([]string, len(lines))
 	for i, l := range lines {
-		out[i] = fit(l, m.width)
+		out[i] = screen.Fit(l, m.width)
 	}
 	return out
 }
@@ -79,11 +80,11 @@ func (m *model) conflictLines(w, room int) []line {
 		m.choice("esc", "Go back")}
 	var problems []line
 	for _, p := range m.dlg.problems {
-		problems = append(problems, m.plainLines(roleBad, wrap("- "+m.text(p), w, 2))...)
+		problems = append(problems, m.plainLines(screen.RoleBad, wrap("- "+m.text(p), w, 2))...)
 	}
 	if free := room - len(head) - len(tail); len(problems) > free {
 		shown := max(free-1, 0)
-		problems = append(problems[:shown], line{m.paint(roleHelp, fmt.Sprintf("… and more (%s in all)", layout.Count(len(m.dlg.problems), "problem", "problems")))})
+		problems = append(problems[:shown], line{m.paint(screen.RoleHelp, fmt.Sprintf("… and more (%s in all)", layout.Count(len(m.dlg.problems), "problem", "problems")))})
 	}
 	return append(append(head, problems...), tail...)
 }

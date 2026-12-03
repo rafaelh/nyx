@@ -8,6 +8,7 @@ import (
 
 	"github.com/rafaelh/nyx/internal/config"
 	"github.com/rafaelh/nyx/internal/term/palette"
+	"github.com/rafaelh/nyx/internal/term/screen"
 )
 
 func inColour(o *Options) { o.Depth = palette.TrueColor }
@@ -34,12 +35,12 @@ func TestColour_TheSelectedRowIsBrightAndTheOthersDim(t *testing.T) {
 	h := newTH(t, b, inColour)
 	f := h.view()
 	sel := rowOf(t, f, "securitytrails")
-	mustHave(t, sel, paint(rolePointer, ">"), paint(roleName, "securitytrails"), paint(roleFaint, "not set"))
+	mustHave(t, sel, paint(screen.RolePointer, ">"), paint(screen.RoleName, "securitytrails"), paint(screen.RoleFaint, "not set"))
 	other := rowOf(t, f, "shodan")
-	mustHave(t, other, paint(roleNameDim, "shodan"), paint(roleValueDim, "••••mnop"))
+	mustHave(t, other, paint(screen.RoleNameDim, "shodan"), paint(screen.RoleValueDim, "••••mnop"))
 	h.press("down")
-	mustHave(t, rowOf(t, h.view(), "shodan"), paint(rolePointer, ">"), paint(roleName, "shodan"), paint(roleValue, "••••mnop"))
-	mustHave(t, h.view(), paint(roleHelp, "subdomains and DNS history"))
+	mustHave(t, rowOf(t, h.view(), "shodan"), paint(screen.RolePointer, ">"), paint(screen.RoleName, "shodan"), paint(screen.RoleValue, "••••mnop"))
+	mustHave(t, h.view(), paint(screen.RoleHelp, "subdomains and DNS history"))
 }
 
 func TestColour_ATestResultIsGreenWhenAcceptedAndRedWhenRejected(t *testing.T) {
@@ -48,9 +49,9 @@ func TestColour_ATestResultIsGreenWhenAcceptedAndRedWhenRejected(t *testing.T) {
 		res        TestResult
 		role, text string
 	}{
-		{TestResult{Status: TestAccepted}, roleGood, "accepted"},
-		{TestResult{Status: TestRejected}, roleBad, "rejected"},
-		{TestResult{Status: TestUnknown, Reason: "rate limited"}, roleCaution, "could not check: rate limited"},
+		{TestResult{Status: TestAccepted}, screen.RoleGood, "accepted"},
+		{TestResult{Status: TestRejected}, screen.RoleBad, "rejected"},
+		{TestResult{Status: TestUnknown, Reason: "rate limited"}, screen.RoleCaution, "could not check: rate limited"},
 	} {
 		t.Run(tc.text, func(t *testing.T) {
 			t.Parallel()
@@ -70,10 +71,10 @@ func TestColour_TheFooterKeysAreAmberAndTheirDescriptionsMuted(t *testing.T) {
 	h := newTH(t, newFake(), inColour)
 	f := h.view()
 	for _, k := range []string{"↑", "↓", "←", "→", "q", "esc", "enter", "t", "x", "ctrl", "s"} {
-		mustHave(t, f, paint(roleKey, k))
+		mustHave(t, f, paint(screen.RoleKey, k))
 	}
 	for _, d := range []string{"Move", "Switch tab", "Quit", "Edit", "Test", "Clear", "Save", "/", "+"} {
-		mustHave(t, f, paint(roleHelp, d))
+		mustHave(t, f, paint(screen.RoleHelp, d))
 	}
 }
 
@@ -84,11 +85,11 @@ func TestColour_ASkippedProcedureIsFaintAndARunningOneIsNot(t *testing.T) {
 	h := newTH(t, b, inColour)
 	h.press("tab", "tab", "down", "down")
 	f := h.view()
-	mustHave(t, rowOf(t, f, "ports"), paint(roleFaint, "[ ] ports"), paint(roleFaint, "checks open TCP ports"))
-	mustHave(t, rowOf(t, f, "dns"), paint(roleNameDim, "[x] dns"), paint(roleHelp, "resolves hostnames"))
-	mustHave(t, rowOf(t, f, "web"), paint(roleName, "[x] web"))
+	mustHave(t, rowOf(t, f, "ports"), paint(screen.RoleFaint, "[ ] ports"), paint(screen.RoleFaint, "checks open TCP ports"))
+	mustHave(t, rowOf(t, f, "dns"), paint(screen.RoleNameDim, "[x] dns"), paint(screen.RoleHelp, "resolves hostnames"))
+	mustHave(t, rowOf(t, f, "web"), paint(screen.RoleName, "[x] web"))
 	h.press("up")
-	mustHave(t, rowOf(t, h.view(), "ports"), paint(roleHelp, "[ ] ports"))
+	mustHave(t, rowOf(t, h.view(), "ports"), paint(screen.RoleHelp, "[ ] ports"))
 }
 
 // No frame, coloured and cut to the smallest window, splits an escape sequence or passes the width.

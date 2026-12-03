@@ -1,0 +1,205 @@
+// Package screen holds the frame helpers that nyx's full-screen programs share: styled lines cut
+// to a width, footer hints, the rule and the tab row, the message for a terminal that is too
+// small, and the panic-safe root that runs a Bubble Tea model.
+package screen
+
+import (
+	"strings"
+
+	"github.com/charmbracelet/colorprofile"
+
+	"github.com/rafaelh/nyx/internal/term/layout"
+	"github.com/rafaelh/nyx/internal/term/palette"
+)
+
+// Line is a row of styled spans. Styles are applied only after the line is cut to its width,
+// so an escape sequence is never cut.
+type Line []layout.Span
+
+// Plain is an unstyled span.
+func Plain(s string) layout.Span { return layout.Span{Text: s} }
+
+// Paint is s in a palette.Setup role.
+func Paint(d palette.Depth, role, s string) layout.Span { return PaintIn(d, palette.Setup, role, s) }
+
+// Strong is s in a palette.Setup role, and bold.
+func Strong(d palette.Depth, role, s string) layout.Span { return StrongIn(d, palette.Setup, role, s) }
+
+// PaintIn is s in a role of group g.
+func PaintIn(d palette.Depth, g palette.Group, role, s string) layout.Span {
+	return layout.Span{Text: s, Style: func(t string) string { return d.Text(g, role, t) }}
+}
+
+// StrongIn is s in a role of group g, and bold.
+func StrongIn(d palette.Depth, g palette.Group, role, s string) layout.Span {
+	return layout.Span{Text: s, Style: func(t string) string { return d.BoldText(g, role, t) }}
+}
+
+// Width is the cells l takes.
+func (l Line) Width() int {
+	n := 0
+	for _, s := range l {
+		n += layout.Measure(s.Text)
+	}
+	return n
+}
+
+// Fit cuts l to w cells, ending a cut line with "…", and applies the styles after the cut. It
+// is "" when w is not positive.
+func Fit(l Line, w int) string {
+	if w <= 0 {
+		return ""
+	}
+	var sb strings.Builder
+	if l.Width() <= w {
+		for _, s := range l {
+			sb.WriteString(styled(s, s.Text))
+		}
+		return sb.String()
+	}
+	room := w - 1
+	for _, s := range l {
+		cut, used := Take(s.Text, room)
+		room -= used
+		sb.WriteString(styled(s, cut))
+		if cut != s.Text {
+			break
+		}
+	}
+	return sb.String() + "…"
+}
+
+// Take returns the longest prefix of s that fits room cells, and its width.
+func Take(s string, room int) (string, int) {
+	used := 0
+	for i, r := range s {
+		rw := layout.Measure(string(r))
+		if used+rw > room {
+			return s[:i], used
+		}
+		used += rw
+	}
+	return s, used
+}
+
+func styled(s layout.Span, text string) string {
+	if text == "" || s.Style == nil {
+		return text
+	}
+	return s.Style(text)
+}
+
+// FitTail cuts s to w cells by dropping its start, which "…" replaces.
+func FitTail(s string, w int) string {
+	if w <= 0 {
+		return ""
+	}
+	if layout.Measure(s) <= w {
+		return s
+	}
+	r := []rune(s)
+	used, i := 1, len(r)
+	for i > 0 {
+		rw := layout.Measure(string(r[i-1]))
+		if used+rw > w {
+			break
+		}
+		used += rw
+		i--
+	}
+	return "…" + string(r[i:])
+}
+
+// Hint is a footer shortcut: the keys to press and what they do.
+type Hint struct{ Keys, Does string }
+
+// Hints is a footer line of shortcuts, two spaces apart. Keys are in the key role, and the '/'
+// and '+' between them and the description in the help role.
+func Hints(d palette.Depth, hs []Hint) Line {
+	var l Line
+	for i, h := range hs {
+		if i > 0 {
+			l = append(l, Plain("  "))
+		}
+		start := 0
+		for j, r := range h.Keys {
+			if (r == '/' || r == '+') && j > start {
+				l = append(l, Paint(d, RoleKey, h.Keys[start:j]), Paint(d, RoleHelp, string(r)))
+				start = j + 1
+			}
+		}
+		l = append(l, Paint(d, RoleKey, h.Keys[start:]), Plain(" "), Paint(d, RoleHelp, h.Does))
+	}
+	return l
+}
+
+// Rule is the line of w cells under the tab row, in the faint role. A non-empty end sits at its
+// right end in the help role.
+func Rule(d palette.Depth, w int, end string) string {
+	if w <= 0 {
+		return ""
+	}
+	if gap := w - layout.Measure(end) - 1; end != "" && gap > 0 {
+		return Fit(Line{Paint(d, RoleFaint, strings.Repeat("─", gap)), Plain(" "), Paint(d, RoleHelp, end)}, w)
+	}
+	return Fit(Line{Paint(d, RoleFaint, strings.Repeat("─", w))}, w)
+}
+
+// Tab is one tab on the tab row.
+type Tab struct {
+	// Label is the tab's name and any markers inside its brackets, painted by the caller.
+	Label Line
+	// Mark, when set, replaces a non-selected tab's closing blank, and follows the selected
+	// tab's "]".
+	Mark *layout.Span
+}
+
+// TabRow is the tabs joined by a space: the selected one in brackets, the others between blanks.
+// The brackets and blanks are in the faint role.
+func TabRow(d palette.Depth, tabs []Tab, selected int) Line {
+	var l Line
+	for i, t := range tabs {
+		if i > 0 {
+			l = append(l, Plain(" "))
+		}
+		open, end := " ", " "
+		if i == selected {
+			open, end = "[", "]"
+		}
+		l = append(l, Paint(d, RoleFaint, open))
+		l = append(l, t.Label...)
+		switch {
+		case t.Mark == nil:
+			l = append(l, Paint(d, RoleFaint, end))
+		case i == selected:
+			l = append(l, Paint(d, RoleFaint, end), *t.Mark)
+		default:
+			l = append(l, *t.Mark)
+		}
+	}
+	return l
+}
+
+// TooSmall is msg wrapped to width, shown in place of a frame that does not fit. It is "" when
+// width is less than 1.
+func TooSmall(msg string, width int) string {
+	if width < 1 {
+		return ""
+	}
+	return strings.Join(layout.Wrap(layout.Plain(msg), width, 0, 0, layout.Spaces), "\n")
+}
+
+// Profile is the Program's colour profile for nyx's colour depth.
+func Profile(d palette.Depth) colorprofile.Profile {
+	switch d {
+	case palette.None:
+		return colorprofile.Ascii
+	case palette.Color16:
+		return colorprofile.ANSI
+	case palette.Color256:
+		return colorprofile.ANSI256
+	case palette.TrueColor:
+		return colorprofile.TrueColor
+	}
+	return colorprofile.Ascii
+}

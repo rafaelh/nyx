@@ -84,15 +84,4 @@ func isEmail(t string) bool {
 	return ok && local != "" && !strings.Contains(host, "@") && isHostname(host)
 }
 
-func isHostname(t string) bool {
-	t = strings.ToLower(strings.TrimPrefix(t, "*."))
-	if !strings.Contains(t, ".") {
-		return false
-	}
-	for label := range strings.SplitSeq(t, ".") {
-		if !dnsname.ValidLabel(label) {
-			return false
-		}
-	}
-	return true
-}
+func isHostname(t string) bool { return dnsname.IsHostname(strings.TrimPrefix(t, "*.")) }

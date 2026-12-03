@@ -8,6 +8,8 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+
+	"github.com/rafaelh/nyx/internal/term/screen"
 )
 
 // The tests of the gh sign-in on the github row (B11, D12, D21, and the screen half of B7).
@@ -84,7 +86,7 @@ func (h *th) drainDepth(cmd tea.Cmd, depth int) {
 // It returns their commands without running them.
 func (h *th) opening() []tea.Cmd {
 	h.t.Helper()
-	cmds := []tea.Cmd{(&root{m: h.m, g: &guard{}}).Init()}
+	cmds := []tea.Cmd{screen.NewRoot(h.m).Init()}
 	cmds = append(cmds, h.send(windowSize(h.m.width, h.m.height)))
 	return cmds
 }

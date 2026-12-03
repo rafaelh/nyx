@@ -271,6 +271,27 @@ func newInvocation(d Deps, args []string) *invocation {
 	return inv
 }
 
+// fullScreen is what a full-screen command (nyx setup, nyx view) takes from the invocation: the
+// window size to start with, 0 by 0 when Deps.WindowSize gives none, and the OnProgram that lets
+// a second signal give the terminal back before the process exits.
+type fullScreen struct {
+	Width, Height int
+	OnProgram     func(kill func())
+}
+
+func (inv *invocation) fullScreen() fullScreen {
+	var f fullScreen
+	if inv.d.WindowSize != nil {
+		f.Width, f.Height = inv.d.WindowSize()
+	}
+	f.OnProgram = func(kill func()) {
+		inv.mu.Lock()
+		inv.beforeHardExit = kill
+		inv.mu.Unlock()
+	}
+	return f
+}
+
 // loadSettings collects config problems and registers every loaded key for redaction, including
 // on invalid config.
 func (inv *invocation) loadSettings(fs *pflag.FlagSet, configPath string, probs *clierr.Problems) (config.Settings, *config.Redactor) {

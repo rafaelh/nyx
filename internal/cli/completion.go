@@ -123,6 +123,13 @@ func registerCompletions(root *cobra.Command, inv *invocation) {
 			listValues(c, "fields", ipFieldChoices)
 		case "nyx setup":
 			c.ValidArgsFunction = noFiles
+		case "nyx view":
+			c.ValidArgsFunction = func(_ *cobra.Command, args []string, _ string) ([]string, cobra.ShellCompDirective) {
+				if len(args) > 0 {
+					return nil, cobra.ShellCompDirectiveNoFileComp
+				}
+				return nil, cobra.ShellCompDirectiveFilterDirs
+			}
 		case "nyx help":
 			c.ValidArgsFunction = helpTargets(root)
 		}

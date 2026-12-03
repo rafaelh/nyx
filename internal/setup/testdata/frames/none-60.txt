@@ -1,0 +1,622 @@
+=== keys (cursor none) ===
+nyx setup  …ster/.config/nyx/config.yaml  no unsaved changes
+[Keys!]  Settings!   Skip!   Threat data                 1/9
+────────────────────────────────────────────────────────────
+> securitytrails  not set   
+                  subdomains and DNS history
+  shodan          ••••mnop  not tested
+                  open ports and banners
+  virustotal      ••••WXYZ  accepted
+                  passive DNS and subdomains
+  whoisxml        set       not tested
+                  reverse WHOIS and registrant lookups
+  ! keys.whoisxml and keys.WhoisXML are both set
+  censys          not set   
+                  certificate and host search
+  chaos           not set   
+                  subdomain lists
+  github          not set   
+
+↑/↓ Move  ←/→ Switch tab  q/esc Quit
+enter Edit  t Test  x Clear  ctrl+s Save
+=== keys: a test under way (cursor none) ===
+nyx setup  …ster/.config/nyx/config.yaml  no unsaved changes
+[Keys!]  Settings!   Skip!   Threat data                 2/9
+────────────────────────────────────────────────────────────
+  securitytrails  not set   
+                  subdomains and DNS history
+> shodan          ••••mnop  testing…
+                  open ports and banners
+  virustotal      ••••WXYZ  accepted
+                  passive DNS and subdomains
+  whoisxml        set       not tested
+                  reverse WHOIS and registrant lookups
+  ! keys.whoisxml and keys.WhoisXML are both set
+  censys          not set   
+                  certificate and host search
+  chaos           not set   
+                  subdomain lists
+  github          not set   
+
+↑/↓ Move  ←/→ Switch tab  q/esc Quit
+enter Edit  t Test  x Clear  ctrl+s Save
+=== keys: a test result (cursor none) ===
+nyx setup  …tester/.config/nyx/config.yaml  1 unsaved change
+[Keys*!]  Settings!   Skip!   Threat data                2/9
+────────────────────────────────────────────────────────────
+  securitytrails  not set   
+                  subdomains and DNS history
+>*shodan          ••••mnop  accepted
+                  open ports and banners
+  virustotal      ••••WXYZ  accepted
+                  passive DNS and subdomains
+  whoisxml        set       not tested
+                  reverse WHOIS and registrant lookups
+  ! keys.whoisxml and keys.WhoisXML are both set
+  censys          not set   
+                  certificate and host search
+  chaos           not set   
+                  subdomain lists
+  github          not set   
+
+↑/↓ Move  ←/→ Switch tab  q/esc Quit
+enter Edit  t Test  x Clear  ctrl+s Save
+=== keys: scrolled (cursor none) ===
+nyx setup  …tester/.config/nyx/config.yaml  1 unsaved change
+[Keys*!]  Settings!   Skip!   Threat data                6/9
+────────────────────────────────────────────────────────────
+  securitytrails  not set   
+                  subdomains and DNS history
+ *shodan          ••••mnop  accepted
+                  open ports and banners
+  virustotal      ••••WXYZ  accepted
+                  passive DNS and subdomains
+  whoisxml        set       not tested
+                  reverse WHOIS and registrant lookups
+  ! keys.whoisxml and keys.WhoisXML are both set
+  censys          not set   
+                  certificate and host search
+> chaos           not set   
+                  subdomain lists
+  github          not set   
+
+↑/↓ Move  ←/→ Switch tab  q/esc Quit
+enter Edit  t Test  x Clear  ctrl+s Save
+=== keys: a notice (cursor none) ===
+nyx setup  …tester/.config/nyx/config.yaml  1 unsaved change
+[Keys*!]  Settings!   Skip!   Threat data                6/9
+────────────────────────────────────────────────────────────
+  securitytrails  not set   
+                  subdomains and DNS history
+ *shodan          ••••mnop  accepted
+                  open ports and banners
+  virustotal      ••••WXYZ  accepted
+                  passive DNS and subdomains
+  whoisxml        set       not tested
+                  reverse WHOIS and registrant lookups
+  ! keys.whoisxml and keys.WhoisXML are both set
+  censys          not set   
+                  certificate and host search
+> chaos           not set   
+                  subdomain lists
+  github          not set   
+There is no key to test: enter one first
+↑/↓ Move  ←/→ Switch tab  q/esc Quit
+enter Edit  t Test  x Clear  ctrl+s Save
+=== keys: editing a key (cursor 18,3) ===
+nyx setup  …tester/.config/nyx/config.yaml  1 unsaved change
+[Keys*!]  Settings!   Skip!   Threat data                1/9
+────────────────────────────────────────────────────────────
+> securitytrails  
+                  Type or paste the key; an empty entry cle…
+ *shodan          ••••mnop  accepted
+                  open ports and banners
+  virustotal      ••••WXYZ  accepted
+                  passive DNS and subdomains
+  whoisxml        set       not tested
+                  reverse WHOIS and registrant lookups
+  ! keys.whoisxml and keys.WhoisXML are both set
+  censys          not set   
+                  certificate and host search
+  chaos           not set   
+                  subdomain lists
+  github          not set   
+
+enter Accept  esc Cancel
+←/→ Move  home/end Ends  ctrl+u Clear
+=== keys: a key typed (cursor 34,3) ===
+nyx setup  …tester/.config/nyx/config.yaml  1 unsaved change
+[Keys*!]  Settings!   Skip!   Threat data                1/9
+────────────────────────────────────────────────────────────
+> securitytrails  ••••••••••••••••
+                  Type or paste the key; an empty entry cle…
+ *shodan          ••••mnop  accepted
+                  open ports and banners
+  virustotal      ••••WXYZ  accepted
+                  passive DNS and subdomains
+  whoisxml        set       not tested
+                  reverse WHOIS and registrant lookups
+  ! keys.whoisxml and keys.WhoisXML are both set
+  censys          not set   
+                  certificate and host search
+  chaos           not set   
+                  subdomain lists
+  github          not set   
+
+enter Accept  esc Cancel
+←/→ Move  home/end Ends  ctrl+u Clear
+=== keys: a key changed (cursor none) ===
+nyx setup  …ester/.config/nyx/config.yaml  2 unsaved changes
+[Keys*!]  Settings!   Skip!   Threat data                1/9
+────────────────────────────────────────────────────────────
+>*securitytrails  ••••wY6z  not tested
+                  subdomains and DNS history
+ *shodan          ••••mnop  accepted
+                  open ports and banners
+  virustotal      ••••WXYZ  accepted
+                  passive DNS and subdomains
+  whoisxml        set       not tested
+                  reverse WHOIS and registrant lookups
+  ! keys.whoisxml and keys.WhoisXML are both set
+  censys          not set   
+                  certificate and host search
+  chaos           not set   
+                  subdomain lists
+  github          not set   
+
+↑/↓ Move  ←/→ Switch tab  q/esc Quit
+enter Edit  t Test  x Clear  ctrl+s Save
+=== settings (cursor none) ===
+nyx setup  …ester/.config/nyx/config.yaml  2 unsaved changes
+ Keys*!  [Settings!]  Skip!   Threat data 
+────────────────────────────────────────────────────────────
+> output_dir      . (default)
+  Relative: resolves against the directory nyx runs from,
+  e.g. /work/out
+  concurrency     8 (default)
+  rate.per_host   2 (default)
+  rate.per_source 5 (default)
+  rate.dns        0
+  ! must be at least 1
+  wordlist        words.txt
+  Relative: resolves against the directory nyx runs from,
+  e.g. /work/words.txt
+  sensitive_paths built-in (40 paths) (default)
+
+  Tab completion: nyx completion zsh > ~/.zfunc/_nyx
+
+↑/↓ Move  ←/→ Switch tab  q/esc Quit
+enter Edit  x Clear  ctrl+s Save
+=== settings: editing a setting (cursor 18,3) ===
+nyx setup  …ester/.config/nyx/config.yaml  2 unsaved changes
+ Keys*!  [Settings!]  Skip!   Threat data 
+────────────────────────────────────────────────────────────
+> output_dir      
+  concurrency     8 (default)
+  rate.per_host   2 (default)
+  rate.per_source 5 (default)
+  rate.dns        0
+  ! must be at least 1
+  wordlist        words.txt
+  Relative: resolves against the directory nyx runs from,
+  e.g. /work/words.txt
+  sensitive_paths built-in (40 paths) (default)
+
+  Tab completion: nyx completion zsh > ~/.zfunc/_nyx
+
+
+
+enter Accept  esc Cancel
+←/→ Move  home/end Ends  ctrl+u Clear
+=== settings: a setting changed (cursor none) ===
+nyx setup  …ester/.config/nyx/config.yaml  3 unsaved changes
+ Keys*!  [Settings*!]  Skip!   Threat data 
+────────────────────────────────────────────────────────────
+>*output_dir      /srv/nyx/out
+  concurrency     8 (default)
+  rate.per_host   2 (default)
+  rate.per_source 5 (default)
+  rate.dns        0
+  ! must be at least 1
+  wordlist        words.txt
+  Relative: resolves against the directory nyx runs from,
+  e.g. /work/words.txt
+  sensitive_paths built-in (40 paths) (default)
+
+  Tab completion: nyx completion zsh > ~/.zfunc/_nyx
+
+
+
+↑/↓ Move  ←/→ Switch tab  q/esc Quit
+enter Edit  x Clear  ctrl+s Save
+=== settings: a rejected value (cursor 22,4) ===
+nyx setup  …ester/.config/nyx/config.yaml  3 unsaved changes
+ Keys*!  [Settings*!]  Skip!   Threat data 
+────────────────────────────────────────────────────────────
+ *output_dir      /srv/nyx/out
+> concurrency     many
+  rate.per_host   2 (default)
+  rate.per_source 5 (default)
+  rate.dns        0
+  ! must be at least 1
+  wordlist        words.txt
+  Relative: resolves against the directory nyx runs from,
+  e.g. /work/words.txt
+  sensitive_paths built-in (40 paths) (default)
+
+  Tab completion: nyx completion zsh > ~/.zfunc/_nyx
+
+
+"many" is not a whole number
+enter Accept  esc Cancel
+←/→ Move  home/end Ends  ctrl+u Clear
+=== settings: a two-line notice (cursor none) ===
+nyx setup  …ester/.config/nyx/config.yaml  3 unsaved changes
+ Keys*!  [Settings*!]  Skip!   Threat data 
+────────────────────────────────────────────────────────────
+ *output_dir      /srv/nyx/out
+> concurrency     8 (default)
+  rate.per_host   2 (default)
+  rate.per_source 5 (default)
+  rate.dns        0
+  ! must be at least 1
+  wordlist        words.txt
+  Relative: resolves against the directory nyx runs from,
+  e.g. /work/words.txt
+  sensitive_paths built-in (40 paths) (default)
+
+  Tab completion: nyx completion zsh > ~/.zfunc/_nyx
+
+Cannot save while a value is invalid:
+whoisxml: keys.whoisxml and keys.WhoisXML are both set
+↑/↓ Move  ←/→ Switch tab  q/esc Quit
+enter Edit  x Clear  ctrl+s Save
+=== settings: an invalid setting cleared (cursor none) ===
+nyx setup  …ester/.config/nyx/config.yaml  4 unsaved changes
+ Keys*!  [Settings*]  Skip!   Threat data 
+────────────────────────────────────────────────────────────
+ *output_dir      /srv/nyx/out
+  concurrency     8 (default)
+  rate.per_host   2 (default)
+  rate.per_source 5 (default)
+>*rate.dns        50 (default)
+  wordlist        words.txt
+  Relative: resolves against the directory nyx runs from,
+  e.g. /work/words.txt
+  sensitive_paths built-in (40 paths) (default)
+
+  Tab completion: nyx completion zsh > ~/.zfunc/_nyx
+
+
+
+
+↑/↓ Move  ←/→ Switch tab  q/esc Quit
+enter Edit  x Clear  ctrl+s Save
+=== keys: an invalid key cleared (cursor none) ===
+nyx setup  …ester/.config/nyx/config.yaml  5 unsaved changes
+[Keys*]  Settings*   Skip!   Threat data                 4/9
+────────────────────────────────────────────────────────────
+ *securitytrails  ••••wY6z  not tested
+                  subdomains and DNS history
+ *shodan          ••••mnop  accepted
+                  open ports and banners
+  virustotal      ••••WXYZ  accepted
+                  passive DNS and subdomains
+>*whoisxml        not set   
+                  reverse WHOIS and registrant lookups
+  censys          not set   
+                  certificate and host search
+  chaos           not set   
+                  subdomain lists
+  github          not set   
+                  code search for leaked hostnames
+
+↑/↓ Move  ←/→ Switch tab  q/esc Quit
+enter Edit  t Test  x Clear  ctrl+s Save
+=== skip (cursor none) ===
+nyx setup  …ester/.config/nyx/config.yaml  5 unsaved changes
+ Keys*   Settings*  [Skip!]  Threat data 
+────────────────────────────────────────────────────────────
+> [x] dns    resolves hostnames
+  [ ] ports  checks open TCP ports
+  [x] web    fetches home pages
+  [x] risk   derives findings
+  [!] crawl: unknown procedure
+
+
+
+
+
+
+
+
+
+
+↑/↓ Move  ←/→ Switch tab  q/esc Quit
+enter Toggle  x Remove entry  ctrl+s Save
+=== skip: toggled (cursor none) ===
+nyx setup  …ester/.config/nyx/config.yaml  6 unsaved changes
+ Keys*   Settings*  [Skip*!]  Threat data 
+────────────────────────────────────────────────────────────
+>*[ ] dns    resolves hostnames
+  [ ] ports  checks open TCP ports
+  [x] web    fetches home pages
+  [x] risk   derives findings
+  [!] crawl: unknown procedure
+
+
+
+
+
+
+
+
+
+
+↑/↓ Move  ←/→ Switch tab  q/esc Quit
+enter Toggle  x Remove entry  ctrl+s Save
+=== skip: a notice on a problem entry (cursor none) ===
+nyx setup  …ester/.config/nyx/config.yaml  6 unsaved changes
+ Keys*   Settings*  [Skip*!]  Threat data 
+────────────────────────────────────────────────────────────
+ *[ ] dns    resolves hostnames
+  [ ] ports  checks open TCP ports
+  [x] web    fetches home pages
+  [x] risk   derives findings
+> [!] crawl: unknown procedure
+
+
+
+
+
+
+
+
+
+Press x to remove this entry
+↑/↓ Move  ←/→ Switch tab  q/esc Quit
+enter Toggle  x Remove entry  ctrl+s Save
+=== skip: a problem entry removed (cursor none) ===
+nyx setup  …ester/.config/nyx/config.yaml  6 unsaved changes
+ Keys*   Settings*  [Skip*]  Threat data 
+────────────────────────────────────────────────────────────
+ *[ ] dns    resolves hostnames
+  [ ] ports  checks open TCP ports
+  [x] web    fetches home pages
+> [x] risk   derives findings
+
+
+
+
+
+
+
+
+
+
+
+↑/↓ Move  ←/→ Switch tab  q/esc Quit
+enter Toggle  x Remove entry  ctrl+s Save
+=== threat data (cursor none) ===
+nyx setup  …ester/.config/nyx/config.yaml  6 unsaved changes
+ Keys*   Settings*   Skip*  [Threat data]
+────────────────────────────────────────────────────────────
+> drop_v4         spamhaus  2026-10-21T17:56:44Z
+                  812 entries, downloaded
+  drop_v6         spamhaus  2026-10-20T09:56:44Z
+                  93 entries, built in
+  the downloaded copy could not be read, so the built-in
+  list is used
+  networks        ipapi.is  2026-10-22
+                  637 entries, built in
+
+  (c) 2026 The Spamhaus Project SLU
+  https://www.spamhaus.org/drop/terms/
+
+
+
+
+↑/↓ Move  ←/→ Switch tab  q/esc Quit
+enter Update  u Update all  ctrl+s Save
+=== threat data: an update under way (cursor none) ===
+nyx setup  …ester/.config/nyx/config.yaml  6 unsaved changes
+ Keys*   Settings*   Skip*  [Threat data]
+────────────────────────────────────────────────────────────
+> drop_v4         spamhaus  2026-10-21T17:56:44Z
+                  812 entries, downloaded
+  updating…
+  drop_v6         spamhaus  2026-10-20T09:56:44Z
+                  93 entries, built in
+  the downloaded copy could not be read, so the built-in
+  list is used
+  updating…
+  networks        ipapi.is  2026-10-22
+                  637 entries, built in
+
+  (c) 2026 The Spamhaus Project SLU
+  https://www.spamhaus.org/drop/terms/
+
+
+↑/↓ Move  ←/→ Switch tab  q/esc Quit
+enter Update  u Update all  ctrl+s Save
+=== threat data: an update's results (cursor none) ===
+nyx setup  …ester/.config/nyx/config.yaml  6 unsaved changes
+ Keys*   Settings*   Skip*  [Threat data]
+────────────────────────────────────────────────────────────
+> drop_v4         spamhaus  2026-11-01T09:30:00Z
+                  815 entries, downloaded
+  updated: 812 → 815 entries
+  drop_v6         spamhaus  2026-10-20T09:56:44Z
+                  93 entries, built in
+  failed: HTTP 503
+  networks        ipapi.is  2026-10-22
+                  637 entries, built in
+
+  (c) 2026 The Spamhaus Project SLU
+  https://www.spamhaus.org/drop/terms/
+
+
+
+
+↑/↓ Move  ←/→ Switch tab  q/esc Quit
+enter Update  u Update all  ctrl+s Save
+=== the conflict dialog (cursor none) ===
+nyx setup  …ester/.config/nyx/config.yaml  6 unsaved changes
+ Keys*   Settings*   Skip*  [Threat data]
+────────────────────────────────────────────────────────────
+The config file changed on disk
+
+It changed after setup read it or last saved it:
+/home/tester/.config/nyx/config.yaml
+
+  r    Reload it, which discards your 6 unsaved changes
+  o    Overwrite it with your changes
+  esc  Go back
+
+
+
+
+
+
+
+r Reload  o Overwrite  esc Back
+
+=== the conflict dialog: a reload with problems (cursor none) ===
+nyx setup  …ester/.config/nyx/config.yaml  6 unsaved changes
+ Keys*   Settings*   Skip*  [Threat data]
+────────────────────────────────────────────────────────────
+Reloading the config file found problems
+
+/home/tester/.config/nyx/config.yaml:
+- line 3: keys.shodan: not a string
+- line 7: rate.per_host: must be at least 1
+- line 9: unknown key colour
+- line 11: unknown key retries
+- line 12: unknown key timeout
+… and more (9 problems in all)
+
+Your 6 unsaved changes are kept.
+  o    Overwrite the file with them
+  r    Reload again
+  esc  Go back
+
+r Reload  o Overwrite  esc Back
+
+=== the conflict dialog closed (cursor none) ===
+nyx setup  …ester/.config/nyx/config.yaml  6 unsaved changes
+ Keys*   Settings*   Skip*  [Threat data]
+────────────────────────────────────────────────────────────
+> drop_v4         spamhaus  2026-11-01T09:30:00Z
+                  815 entries, downloaded
+  updated: 812 → 815 entries
+  drop_v6         spamhaus  2026-10-20T09:56:44Z
+                  93 entries, built in
+  failed: HTTP 503
+  networks        ipapi.is  2026-10-22
+                  637 entries, built in
+
+  (c) 2026 The Spamhaus Project SLU
+  https://www.spamhaus.org/drop/terms/
+
+
+
+
+↑/↓ Move  ←/→ Switch tab  q/esc Quit
+enter Update  u Update all  ctrl+s Save
+=== the quit dialog (cursor none) ===
+nyx setup  …ester/.config/nyx/config.yaml  6 unsaved changes
+ Keys*   Settings*   Skip*  [Threat data]
+────────────────────────────────────────────────────────────
+Unsaved changes
+
+You have 6 unsaved changes to
+/home/tester/.config/nyx/config.yaml.
+
+Save them before quitting?
+
+  s    Save and quit
+  d    Discard them and quit
+  esc  Go back
+
+
+
+
+
+s Save  d Discard  esc Back
+
+=== too short (cursor none) ===
+Make the terminal at least 60×16
+=== too narrow (cursor none) ===
+Make the terminal at least 60×16
+=== one column (cursor none) ===
+M
+a
+k
+e
+t
+h
+e
+t
+e
+r
+m
+i
+n
+a
+l
+a
+t
+l
+e
+a
+s
+t
+6
+0
+×
+1
+6
+=== no columns (cursor none) ===
+
+=== large again (cursor none) ===
+nyx setup  …ester/.config/nyx/config.yaml  6 unsaved changes
+ Keys*   Settings*   Skip*  [Threat data]
+────────────────────────────────────────────────────────────
+> drop_v4         spamhaus  2026-11-01T09:30:00Z
+                  815 entries, downloaded
+  updated: 812 → 815 entries
+  drop_v6         spamhaus  2026-10-20T09:56:44Z
+                  93 entries, built in
+  failed: HTTP 503
+  networks        ipapi.is  2026-10-22
+                  637 entries, built in
+
+  (c) 2026 The Spamhaus Project SLU
+  https://www.spamhaus.org/drop/terms/
+
+
+
+
+↑/↓ Move  ←/→ Switch tab  q/esc Quit
+enter Update  u Update all  ctrl+s Save
+=== saved (cursor none) ===
+nyx setup  …ster/.config/nyx/config.yaml  no unsaved changes
+ Keys   Settings   Skip  [Threat data]
+────────────────────────────────────────────────────────────
+> drop_v4         spamhaus  2026-11-01T09:30:00Z
+                  815 entries, downloaded
+  updated: 812 → 815 entries
+  drop_v6         spamhaus  2026-10-20T09:56:44Z
+                  93 entries, built in
+  failed: HTTP 503
+  networks        ipapi.is  2026-10-22
+                  637 entries, built in
+
+  (c) 2026 The Spamhaus Project SLU
+  https://www.spamhaus.org/drop/terms/
+
+
+
+Saved /home/tester/.config/nyx/config.yaml
+↑/↓ Move  ←/→ Switch tab  q/esc Quit
+enter Update  u Update all  ctrl+s Save

@@ -7,6 +7,7 @@ import (
 
 	"github.com/rafaelh/nyx/internal/term/layout"
 	"github.com/rafaelh/nyx/internal/term/sanitize"
+	"github.com/rafaelh/nyx/internal/term/screen"
 )
 
 // Column widths: the row marks, then the name.
@@ -28,10 +29,10 @@ type cursorAt struct{ line, x int }
 func (m *model) marks(selected, changed bool) line {
 	l := line{plain(" "), plain(" ")}
 	if selected {
-		l[0] = m.paint(rolePointer, ">")
+		l[0] = m.paint(screen.RolePointer, ">")
 	}
 	if changed {
-		l[1] = m.paint(roleCaution, "*")
+		l[1] = m.paint(screen.RoleCaution, "*")
 	}
 	return l
 }
@@ -79,11 +80,11 @@ func maskKey(k string) string {
 
 // head is a row's marks and its name.
 func (m *model) head(selected, changed bool, name string) line {
-	return append(m.marks(selected, changed), m.padded(pick(selected, roleName, roleNameDim), name, nameW)...)
+	return append(m.marks(selected, changed), m.padded(screen.Pick(selected, screen.RoleName, screen.RoleNameDim), name, nameW)...)
 }
 
 // note supplies explanatory text beneath a value.
-func (m *model) note(text string) line { return line{plain(indent()), m.paint(roleHelp, text)} }
+func (m *model) note(text string) line { return line{plain(indent()), m.paint(screen.RoleHelp, text)} }
 
 func (m *model) keyItems() []item {
 	out := make([]item, 0, len(m.keys))
@@ -93,12 +94,12 @@ func (m *model) keyItems() []item {
 		var it item
 		if f := m.editing(tabKeys, i); f != nil {
 			s, x := f.view(max(m.width-bodyX-1, 1))
-			it.lines = []line{append(head, m.paint(roleValue, s)), m.note("Type or paste the key; an empty entry clears it")}
+			it.lines = []line{append(head, m.paint(screen.RoleValue, s)), m.note("Type or paste the key; an empty entry clears it")}
 			it.cursor = &cursorAt{0, bodyX + x}
 		} else {
-			value := pick(sel, roleValue, roleValueDim)
+			value := screen.Pick(sel, screen.RoleValue, screen.RoleValueDim)
 			if r.cur == "" {
-				value = roleFaint
+				value = screen.RoleFaint
 			}
 			status, role := m.keyStatus(r)
 			shown := r.cur.Reveal()
@@ -114,7 +115,7 @@ func (m *model) keyItems() []item {
 			}
 			it.lines = append(it.lines, m.ghNotes(r)...)
 			if r.problem != "" {
-				it.lines = append(it.lines, m.noteLines(roleBad, "! "+r.problem)...)
+				it.lines = append(it.lines, m.noteLines(screen.RoleBad, "! "+r.problem)...)
 			}
 		}
 		out = append(out, it)
@@ -145,10 +146,10 @@ func (m *model) ghNotes(r *keyRow) []line {
 		if st.RelayInvalid {
 			why = "until the relay setting is fixed"
 		}
-		return m.noteLines(roleHelp, "empty: the "+r.src.Name+" procedure needs a key "+why)
+		return m.noteLines(screen.RoleHelp, "empty: the "+r.src.Name+" procedure needs a key "+why)
 	}
 	if t := r.gh.token; t != nil && t.Status == TestUnknown {
-		return m.noteLines(roleCaution, "gh's token: "+t.String())
+		return m.noteLines(screen.RoleCaution, "gh's token: "+t.String())
 	}
 	return nil
 }
@@ -159,31 +160,31 @@ func (m *model) ghStatus(r *keyRow) (string, string) {
 	g := r.gh
 	switch {
 	case m.ghSkipped(r):
-		return ghSkippedText(r), roleCaution
+		return ghSkippedText(r), screen.RoleCaution
 	case g.token != nil && g.token.Status == TestAccepted:
-		return "gh's token accepted", roleGood
+		return "gh's token accepted", screen.RoleGood
 	case g.token != nil && g.token.Status == TestRejected:
-		return "gh's token rejected", roleBad
+		return "gh's token rejected", screen.RoleBad
 	case g.running():
-		return "checking gh…", roleHelp
+		return "checking gh…", screen.RoleHelp
 	case g.state == nil:
-		return "", roleHelp
+		return "", screen.RoleHelp
 	}
 	switch g.state.State {
 	case GHSignedIn:
-		return "gh signed in to github.com", roleGood
+		return "gh signed in to github.com", screen.RoleGood
 	case GHSignedOut:
-		return "gh not signed in to github.com", roleCaution
+		return "gh not signed in to github.com", screen.RoleCaution
 	case GHFailed:
-		return "gh failed: " + g.state.Problem, roleCaution
+		return "gh failed: " + g.state.Problem, screen.RoleCaution
 	case GHRelay:
 		if g.state.RelayInvalid {
-			return "gh not used: the relay setting is invalid", roleCaution
+			return "gh not used: the relay setting is invalid", screen.RoleCaution
 		}
-		return "gh not used: a SOCKS5 relay is set", roleCaution
+		return "gh not used: a SOCKS5 relay is set", screen.RoleCaution
 	case GHMissing:
 	}
-	return "gh not found", roleCaution
+	return "gh not found", screen.RoleCaution
 }
 
 // keyStatus prefers this session's result, then a visible saved result, then "not tested",
@@ -191,28 +192,28 @@ func (m *model) ghStatus(r *keyRow) (string, string) {
 func (m *model) keyStatus(r *keyRow) (string, string) {
 	switch {
 	case r.testing():
-		return "testing…", roleHelp
+		return "testing…", screen.RoleHelp
 	case r.result != nil && r.result.Status == TestAccepted:
-		return r.result.String(), roleGood
+		return r.result.String(), screen.RoleGood
 	case r.result != nil && r.result.Status == TestRejected:
-		return r.result.String(), roleBad
+		return r.result.String(), screen.RoleBad
 	case r.result != nil:
-		return m.text(r.result.String()), roleCaution
+		return m.text(r.result.String()), screen.RoleCaution
 	case r.cur.Blank():
-		return "", roleHelp
+		return "", screen.RoleHelp
 	}
 	rec, shown := m.fileRecord(r)
 	switch {
 	case rec == nil:
-		return RecordNotTested, roleCaution
+		return RecordNotTested, screen.RoleCaution
 	case !shown:
-		return "", roleHelp
+		return "", screen.RoleHelp
 	case rec.Result == RecordAccepted:
-		return RecordAccepted, roleGood
+		return RecordAccepted, screen.RoleGood
 	case rec.Result == RecordRejected:
-		return RecordRejected, roleBad
+		return RecordRejected, screen.RoleBad
 	}
-	return RecordNotTested, roleCaution
+	return RecordNotTested, screen.RoleCaution
 }
 
 func (m *model) settingItems() []item {
@@ -223,27 +224,27 @@ func (m *model) settingItems() []item {
 		var it item
 		if f := m.editing(tabSettings, i); f != nil {
 			s, x := f.view(max(m.width-bodyX-1, 1))
-			it.lines = []line{append(head, m.paint(roleValue, s))}
+			it.lines = []line{append(head, m.paint(screen.RoleValue, s))}
 			it.cursor = &cursorAt{0, bodyX + x}
 		} else {
-			value := pick(sel, roleValue, roleValueDim)
+			value := screen.Pick(sel, screen.RoleValue, screen.RoleValueDim)
 			if r.set {
 				it.lines = []line{append(head, m.paint(value, m.text(r.text)))}
 			} else {
-				it.lines = []line{append(head, m.paint(value, m.text(r.orig.Default)), m.paint(roleFaint, " (default)"))}
+				it.lines = []line{append(head, m.paint(value, m.text(r.orig.Default)), m.paint(screen.RoleFaint, " (default)"))}
 			}
 			if rel := r.relative(); rel != "" {
-				it.lines = append(it.lines, m.noteLines(roleHelp, rel)...)
+				it.lines = append(it.lines, m.noteLines(screen.RoleHelp, rel)...)
 			}
 			if r.problem != "" {
-				it.lines = append(it.lines, m.noteLines(roleBad, "! "+r.problem)...)
+				it.lines = append(it.lines, m.noteLines(screen.RoleBad, "! "+r.problem)...)
 			}
 		}
 		out = append(out, it)
 	}
 	if c := m.info.Completion; c != "" && len(out) > 0 {
 		last := &out[len(out)-1] // as threatFoot does: it scrolls with the last row
-		last.lines = append(append(last.lines, line{plain("")}), m.noteLines(roleHelp, c)...)
+		last.lines = append(append(last.lines, line{plain("")}), m.noteLines(screen.RoleHelp, c)...)
 	}
 	return out
 }
@@ -260,9 +261,9 @@ func (m *model) skipItems() []item {
 		sel := i == m.sel[tabSkip] && m.tab == tabSkip
 		skipped := slices.Contains(m.skip.on, s.Name)
 		changed := skipped != slices.Contains(m.skip.origOn, s.Name)
-		box, name, does := "[x] ", pick(sel, roleName, roleNameDim), roleHelp
+		box, name, does := "[x] ", screen.Pick(sel, screen.RoleName, screen.RoleNameDim), screen.RoleHelp
 		if skipped {
-			box, name = "[ ] ", pick(sel, roleHelp, roleFaint)
+			box, name = "[ ] ", screen.Pick(sel, screen.RoleHelp, screen.RoleFaint)
 			does = name
 		}
 		l := append(append(m.marks(sel, changed), m.padded(name, box+s.Name, nameCol+len(box)+2)...), m.paint(does, s.Does))
@@ -270,11 +271,11 @@ func (m *model) skipItems() []item {
 	}
 	for j, p := range m.skip.problems {
 		sel := len(m.info.Procedures)+j == m.sel[tabSkip] && m.tab == tabSkip
-		out = append(out, item{lines: []line{append(m.marks(sel, false), m.paint(roleBad, "[!] "+m.text(p.Entry)+": "+m.text(p.Message)))}})
+		out = append(out, item{lines: []line{append(m.marks(sel, false), m.paint(screen.RoleBad, "[!] "+m.text(p.Entry)+": "+m.text(p.Message)))}})
 	}
 	if m.skip.list != "" {
 		sel := len(m.info.Procedures)+len(m.skip.problems) == m.sel[tabSkip] && m.tab == tabSkip
-		out = append(out, item{lines: []line{append(m.marks(sel, false), m.paint(roleBad, "[!] "+m.text(m.skip.list)))}})
+		out = append(out, item{lines: []line{append(m.marks(sel, false), m.paint(screen.RoleBad, "[!] "+m.text(m.skip.list)))}})
 	}
 	return out
 }
@@ -290,7 +291,7 @@ func (m *model) threatItems() []item {
 		if l.Downloaded {
 			provenance = "downloaded"
 		}
-		value := pick(sel, roleValue, roleValueDim)
+		value := screen.Pick(sel, screen.RoleValue, screen.RoleValueDim)
 		head := append(m.head(sel, false, m.text(l.List)), m.padded(value, m.text(l.Source), 10)...)
 		head = append(head, m.paint(value, m.text(l.Date)))
 		lines := []line{
@@ -298,11 +299,11 @@ func (m *model) threatItems() []item {
 			{plain(indent()), m.paint(value, fmt.Sprintf("%d entries, %s", l.Entries, provenance))},
 		}
 		if l.Note != "" {
-			lines = append(lines, m.noteLines(roleCaution, l.Note)...)
+			lines = append(lines, m.noteLines(screen.RoleCaution, l.Note)...)
 		}
 		switch {
 		case m.updatingList(l):
-			lines = append(lines, m.noteLines(roleHelp, "updating…")...)
+			lines = append(lines, m.noteLines(screen.RoleHelp, "updating…")...)
 		case r.text != "":
 			lines = append(lines, m.noteLines(threatRole(r.outcome), r.text)...)
 		}
@@ -324,14 +325,14 @@ func (m *model) threatItems() []item {
 func threatRole(o ThreatOutcome) string {
 	switch o {
 	case ThreatUpdated:
-		return roleGood
+		return screen.RoleGood
 	case ThreatSkipped:
-		return roleCaution
+		return screen.RoleCaution
 	case ThreatFailed:
-		return roleBad
+		return screen.RoleBad
 	case ThreatCurrent:
 	}
-	return roleHelp
+	return screen.RoleHelp
 }
 
 // threatFoot shows the first available copyright/terms credit, then any reason updates are
@@ -341,12 +342,12 @@ func (m *model) threatFoot() []line {
 	if i := slices.IndexFunc(m.threat, func(r threatEntry) bool { return r.list.Copyright != "" || r.list.Terms != "" }); i >= 0 {
 		for _, s := range []string{m.threat[i].list.Copyright, m.threat[i].list.Terms} {
 			if s != "" {
-				out = append(out, m.noteLines(roleHelp, s)...)
+				out = append(out, m.noteLines(screen.RoleHelp, s)...)
 			}
 		}
 	}
 	if why := m.info.ThreatUnavailable; why != "" {
-		out = append(out, m.noteLines(roleCaution, why)...)
+		out = append(out, m.noteLines(screen.RoleCaution, why)...)
 	}
 	if len(out) > 0 {
 		out = append([]line{{plain("")}}, out...)

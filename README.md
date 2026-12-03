@@ -49,7 +49,7 @@ agent running full recon passes that take 35 mins or more.
 - [Console and JSON](docs/console-and-json.md): the log, the summary, terminal layout, the `--json`
   envelope
 - [Output files and export](docs/output.md): the CSV and TXT files, `changes.csv`,
-  `nyx recon export`
+  `nyx recon export`, and [reading the results in a viewer](docs/output.md#viewing-the-results)
 - [Migrating from the Python version](docs/migrating.md)
 
 # Credits

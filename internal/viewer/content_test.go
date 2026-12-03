@@ -1,0 +1,252 @@
+package viewer
+
+import (
+	"fmt"
+	"regexp"
+	"strings"
+	"testing"
+
+	"github.com/rafaelh/nyx/internal/term/layout"
+)
+
+// headingLine is the body line of file's heading; "" when there is none.
+func headingLine(h *vt, file string) string {
+	for _, l := range h.body() {
+		if strings.Contains(l, " "+file+"  ") || strings.HasSuffix(strings.TrimRight(l, " "), " "+file) {
+			return l
+		}
+	}
+	return ""
+}
+
+func TestContent_HeadingsCountRows(t *testing.T) {
+	t.Parallel()
+	h := open(t, build(tabs{"Scope": {
+		scopeRows(3),
+		csvFile("candidates.csv", dated("type", "value", "sources", "evidence_count", "confidence"), current("hostname", "c.example.com", "crt", "1", "low")),
+		csvFile("excluded.csv", nil),
+	}}), atSize(80, 30))
+	for _, c := range []struct{ file, want string }{
+		{"scope.csv", "▾ scope.csv  3 rows"},
+		{"candidates.csv", "▾ candidates.csv  1 row"},
+		{"excluded.csv", "▾ excluded.csv  0 rows"},
+	} {
+		l := headingLine(h, c.file)
+		if got := strings.TrimRight(from(l, 2), " "); got != c.want {
+			t.Errorf("heading of %s from column 2 = %q (line %q), want %q", c.file, got, l, c.want)
+		}
+		if col := colOf(l, "▾"); col != 2 {
+			t.Errorf("heading of %s starts at column %d, want 2", c.file, col)
+		}
+	}
+	if l := headingLine(h, "scope.csv"); !strings.HasPrefix(l, "> ") {
+		t.Errorf("the first heading %q is not selected at open", l)
+	}
+}
+
+// Table rows start at column 4; columns are as wide as their widest cell and 2 cells apart, and
+// current is never drawn.
+func TestContent_TableColumnsAlign(t *testing.T) {
+	t.Parallel()
+	h := open(t, build(tabs{"Scope": {csvFile("scope.csv", dated("type", "value", "source"),
+		current("hostname", "www.example.com", "input"),
+		current("cidr", "192.0.2.0/24", "input"),
+		current("asn", "AS64500", "whois"),
+	)}}))
+	body := h.body()
+	head := h.find("first_seen")
+	if head < 0 {
+		t.Fatalf("no header row:\n%s", strings.Join(body, "\n"))
+	}
+	if strings.Contains(body[head], "current") {
+		t.Errorf("the header row draws current: %q", body[head])
+	}
+	// type is 8 wide (hostname), value 15 (www.example.com), source 6, then the dates.
+	want := []struct {
+		line  int
+		cells []string
+	}{
+		{head, []string{"type", "value", "source", "first_seen", "last_seen"}},
+		{head + 1, []string{"hostname", "www.example.com", "input", "2026-10-01", "2026-10-30"}},
+		{head + 2, []string{"cidr", "192.0.2.0/24", "input", "2026-10-01", "2026-10-30"}},
+		{head + 3, []string{"asn", "AS64500", "whois", "2026-10-01", "2026-10-30"}},
+	}
+	cols := []int{4, 14, 31, 39, 51}
+	for _, w := range want {
+		if w.line >= len(body) {
+			t.Fatalf("missing row %d", w.line)
+		}
+		l := body[w.line]
+		for i, cell := range w.cells {
+			if got := colOf(l, cell); got != cols[i] {
+				t.Errorf("%q is at column %d of %q, want %d", cell, got, l, cols[i])
+			}
+		}
+		if strings.Contains(l, "true") {
+			t.Errorf("row %q draws current", l)
+		}
+	}
+}
+
+func TestContent_TXTIsOneValuePerLine(t *testing.T) {
+	t.Parallel()
+	vals := []string{"a.example.com", "b.example.com", "c.example.com"}
+	h := open(t, build(tabs{"Hosts": {txtFile("subdomains.txt", vals...)}}))
+	h.press("right")
+	at := h.find("subdomains.txt")
+	if at < 0 {
+		t.Fatalf("no subdomains.txt heading:\n%s", strings.Join(h.body(), "\n"))
+	}
+	if !regexp.MustCompile(`▾ subdomains\.txt  3 \w+`).MatchString(h.body()[at]) {
+		t.Errorf("heading %q does not count 3 lines", h.body()[at])
+	}
+	body := h.body()
+	for i, v := range vals {
+		if at+1+i >= len(body) {
+			t.Fatalf("missing %s", v)
+		}
+		if got := strings.TrimSpace(from(body[at+1+i], 2)); got != v {
+			t.Errorf("line %d after the heading = %q, want %q", i+1, got, v)
+		}
+	}
+}
+
+func TestLayout_AColumnIsAtMostAThirdOfTheBody(t *testing.T) {
+	t.Parallel()
+	long := strings.Repeat("abcdefghij", 5) // 50 cells
+	for _, c := range []struct{ width, capw int }{{80, 25}, {120, 38}} {
+		t.Run(fmt.Sprint(c.width), func(t *testing.T) {
+			t.Parallel()
+			h := open(t, build(tabs{"Scope": {csvFile("notes.csv", []string{"a", "b"}, []string{long, "short"})}}), atSize(c.width, 16))
+			at := h.find("short")
+			if at < 0 {
+				t.Fatalf("no row:\n%s", strings.Join(h.body(), "\n"))
+			}
+			l := h.body()[at]
+			if got, want := from(l, 4), long[:c.capw-1]+"…"; !strings.HasPrefix(got, want) {
+				t.Errorf("the long cell is drawn %q, want it cut to %q", got, want)
+			}
+			if got, want := colOf(l, "short"), 4+c.capw+2; got != want {
+				t.Errorf("the second column is at %d, want %d", got, want)
+			}
+			if got, want := colOf(h.body()[at-1], "b"), 4+c.capw+2; got != want {
+				t.Errorf("the second header is at %d, want %d", got, want)
+			}
+		})
+	}
+}
+
+func TestLayout_TheOnlyColumnIsUncapped(t *testing.T) {
+	t.Parallel()
+	sixty := strings.Repeat("abcdefghij", 6)
+	hundred := strings.Repeat("klmnopqrst", 10)
+	for _, header := range [][]string{{"note"}, {"note", "current"}} {
+		t.Run(strings.Join(header, ","), func(t *testing.T) {
+			t.Parallel()
+			row := func(v string) []string {
+				if len(header) == 2 {
+					return []string{v, "true"}
+				}
+				return []string{v}
+			}
+			h := open(t, build(tabs{"Scope": {csvFile("notes.csv", header, row(sixty), row(hundred))}}))
+			body := strings.Join(h.body(), "\n")
+			mustHave(t, body, sixty)
+			at := h.find("klmnop")
+			if at < 0 {
+				t.Fatalf("no long row:\n%s", body)
+			}
+			cell := strings.TrimRight(from(h.body()[at], 4), " ")
+			if layout.Measure(cell) != 76 || !strings.HasSuffix(cell, "…") || !strings.HasPrefix(hundred, strings.TrimSuffix(cell, "…")) {
+				t.Errorf("a 100-cell value in the only column is drawn %q, want it cut with … to 76 cells", cell)
+			}
+		})
+	}
+}
+
+var hiddenCount = regexp.MustCompile(`\+(\d+) columns?$`)
+
+func TestLayout_ColumnsAreHiddenFromTheRight(t *testing.T) {
+	t.Parallel()
+	eighteen := func(c string) string { return strings.Repeat(c, 18) }
+	h := open(t, build(tabs{"Scope": {csvFile("notes.csv", []string{"a", "b", "c", "d", "e"},
+		[]string{eighteen("1"), eighteen("2"), eighteen("3"), eighteen("4"), eighteen("5")})}}))
+	at := h.find(eighteen("1"))
+	if at < 1 {
+		t.Fatalf("no row:\n%s", strings.Join(h.body(), "\n"))
+	}
+	header, row := h.body()[at-1], h.body()[at]
+	for i, c := range []string{"1", "2", "3"} {
+		if got, want := colOf(row, eighteen(c)), 4+20*i; got != want {
+			t.Errorf("column %d is at %d, want %d: %q", i+1, got, want, row)
+		}
+	}
+	mustNotHave(t, row, eighteen("4"), eighteen("5"))
+	if got := strings.TrimRight(header, " "); !strings.HasSuffix(got, "+2 columns") {
+		t.Errorf("header row %q does not end with +2 columns", got)
+	}
+
+	twentyfive := func(c string) string { return strings.Repeat(c, 25) }
+	h = open(t, build(tabs{"Scope": {csvFile("notes.csv", []string{"a", "b", "c"},
+		[]string{twentyfive("1"), twentyfive("2"), twentyfive("3")})}}))
+	at = h.find(twentyfive("1"))
+	if at < 1 {
+		t.Fatalf("no row:\n%s", strings.Join(h.body(), "\n"))
+	}
+	mustHave(t, h.body()[at], twentyfive("2"))
+	mustNotHave(t, h.body()[at], twentyfive("3"))
+	if got := strings.TrimRight(h.body()[at-1], " "); !strings.HasSuffix(got, "+1 column") {
+		t.Errorf("header row %q does not end with +1 column", got)
+	}
+}
+
+// first_seen and last_seen, the last columns, are the first hidden; current is never drawn.
+func TestLayout_TheDatesAreHiddenFirst(t *testing.T) {
+	t.Parallel()
+	// name 20, type 4, value 20 and source 8 take 58 cells of 76: last_seen cannot fit too.
+	cols := []string{"name", "type", "value", "source"}
+	cells := []string{"www-01.example.co.uk", "AAAA", "2001:db8::1234:5678", "dns-hist"}
+	h := open(t, build(tabs{"Scope": {csvFile("resolutions.csv", dated(cols...), current(cells...))}}))
+	at := h.find(cells[0])
+	if at < 1 {
+		t.Fatalf("no row:\n%s", strings.Join(h.body(), "\n"))
+	}
+	header := strings.TrimRight(h.body()[at-1], " ")
+	for _, c := range cols {
+		if !strings.Contains(header, c) {
+			t.Errorf("header row %q hides %s before the dates", header, c)
+		}
+	}
+	mustNotHave(t, header, "last_seen", "current")
+	m := hiddenCount.FindStringSubmatch(header)
+	if m == nil {
+		t.Fatalf("header row %q does not say how many columns are hidden", header)
+	}
+	want := "1"
+	if !strings.Contains(header, "first_seen") {
+		want = "2"
+	}
+	if m[1] != want {
+		t.Errorf("header row %q says %s hidden, want %s", header, m[1], want)
+	}
+	mustNotHave(t, h.body()[at], "true", "2026-10-30")
+}
+
+func TestLayout_WideCharactersStayAligned(t *testing.T) {
+	t.Parallel()
+	h := open(t, build(tabs{"Scope": {csvFile("wide.csv", []string{"name", "note"},
+		[]string{"日本語ホスト", "x1"},
+		[]string{"abc", "x2"},
+		[]string{"ｆｕｌｌ", "x3"},
+	)}}))
+	for _, cell := range []string{"note", "x1", "x2", "x3"} {
+		at := h.find(cell)
+		if at < 0 {
+			t.Errorf("no line holds %s", cell)
+			continue
+		}
+		if got := colOf(h.body()[at], cell); got != 4+12+2 {
+			t.Errorf("%s is at column %d of %q, want 18", cell, got, h.body()[at])
+		}
+	}
+}

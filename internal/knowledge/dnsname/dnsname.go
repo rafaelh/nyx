@@ -110,6 +110,19 @@ func ValidLabel(s string) bool {
 	return true
 }
 
+// IsHostname reports whether s, in any case, is a dotted hostname: two or more valid labels.
+func IsHostname(s string) bool {
+	if !strings.Contains(s, ".") {
+		return false
+	}
+	for label := range strings.SplitSeq(strings.ToLower(s), ".") {
+		if !ValidLabel(label) {
+			return false
+		}
+	}
+	return true
+}
+
 // LearnableForms returns the forms of a label that name guessing learns: the label itself and,
 // unless it begins "xn--", its hyphen-separated parts, leaving out empty, digits-only and
 // invalid forms and repeats.

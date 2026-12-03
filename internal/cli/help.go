@@ -59,7 +59,7 @@ func newRoot(inv *invocation) *cobra.Command {
 	recon := newReconCommand(inv)
 	recon.AddCommand(newExportCommand(inv))
 	help := newHelpCommand(inv, root)
-	root.AddCommand(recon, newCVECommand(inv), newIPCommand(inv), newSetupCommand(inv), newCompletionCommand(inv, root), help,
+	root.AddCommand(recon, newCVECommand(inv), newIPCommand(inv), newSetupCommand(inv), newViewCommand(inv), newCompletionCommand(inv, root), help,
 		newTopic(inv, "findings", "Finding types and their default severities", findingsHelp),
 		newTopic(inv, "procedures", "The procedures, in run order, and what each one contacts and does",
 			func(s layout.Stream) string { return proceduresHelp(s, inv.d.Procedures) }))

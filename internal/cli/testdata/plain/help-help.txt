@@ -4,6 +4,7 @@ Examples:
   nyx recon example.com --json --timeout 30m
   nyx recon export -e example.com --json
   nyx setup
+  nyx view
 
 nyx is passive-first reconnaissance for authorised engagements. Every command takes the shared
 flags, and each command's own flags follow its name.
@@ -74,6 +75,10 @@ nyx setup [flags]
 setup flags:
       --config string        Config file (default $XDG_CONFIG_HOME/nyx/config.yaml, else ~/.config/nyx/config.yaml)
       --update-threat-data   Update the threat data (Spamhaus's DROP lists and ipapi.is's abuse lists) and exit, with no editor and no terminal; the config file is read only for the relay and the dns settings
+
+nyx view [directory] [flags]
+  Read the files nyx recon wrote, as tables in a full-screen viewer
+  Example: nyx view
 
 Help:
   nyx help findings     Finding types and their default severities

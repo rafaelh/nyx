@@ -188,8 +188,8 @@ func TestTree_RootHelpIsTheWholeReference(t *testing.T) {
 	}
 	help := h.stdout.String()
 	for _, l := range exampleLines(t, help) {
-		if strings.TrimSpace(l) == "nyx setup" {
-			continue // an editor on a terminal: --json changes only its error, so its example has none
+		if l := strings.TrimSpace(l); l == "nyx setup" || l == "nyx view" {
+			continue // an editor or viewer on a terminal: --json changes only its error, so its example has none
 		}
 		if !strings.HasPrefix(strings.TrimSpace(l), "nyx ") || !strings.Contains(l, "--json") {
 			t.Errorf("example %q is not a nyx call that passes --json", l)

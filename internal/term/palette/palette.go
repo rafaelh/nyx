@@ -228,6 +228,7 @@ const (
 	Chrome   Group = "chrome"
 	Semantic Group = "semantic"
 	Setup    Group = "setup"
+	Viewer   Group = "viewer"
 )
 
 type fgEntry struct {
@@ -287,6 +288,32 @@ var fgGroups = []fgGroup{
 		{"good", fgOnly(green, 92)},
 		{"bad", bad},
 		{"caution", fgOnly([3]uint8{255, 255, 128}, 33)},
+	}},
+	// Viewer roles colour what nyx view shows. Heading, header and severity-high are drawn bold
+	// by the viewer. Severity takes Dracula Classic's red, orange and cyan; at 16 colours their
+	// codes (91, 33 and 36) differ, and the confidence levels use none of them. Heading and
+	// faint are setup's name and faint.
+	{Viewer, []fgEntry{
+		{"heading", fgOnly([3]uint8{128, 255, 234}, 96)},
+		{"header", fgOnly([3]uint8{248, 248, 242}, 37)},
+		{"severity-high", fgOnly([3]uint8{255, 85, 85}, 91)},
+		{"severity-medium", fgOnly([3]uint8{255, 184, 108}, 33)},
+		{"severity-low", fgOnly([3]uint8{139, 233, 253}, 36)},
+		{"confidence-high", fgOnly(green, 92)},
+		{"confidence-medium", violet},
+		{"confidence-low", lavender},
+		{"host", fgOnly([3]uint8{130, 170, 255}, 94)},
+		{"address", fgOnly([3]uint8{255, 121, 198}, 35)},
+		{"url", fgOnly([3]uint8{128, 222, 245}, 96)},
+		{"status-2xx", fgOnly(green, 32)},
+		{"status-3xx", fgOnly([3]uint8{130, 170, 255}, 34)},
+		{"status-4xx", fgOnly([3]uint8{255, 184, 108}, 33)},
+		{"status-5xx", fgOnly([3]uint8{255, 85, 85}, 91)},
+		{"yes", fgOnly(green, 32)},
+		{"no", fgOnly([3]uint8{255, 85, 85}, 31)},
+		{"date", fgOnly([3]uint8{169, 177, 198}, 37)},
+		{"number", fgOnly(example, 93)},
+		{"faint", faint},
 	}},
 }
 

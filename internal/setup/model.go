@@ -15,6 +15,7 @@ import (
 
 	"github.com/rafaelh/nyx/internal/config"
 	"github.com/rafaelh/nyx/internal/term/sanitize"
+	"github.com/rafaelh/nyx/internal/term/screen"
 )
 
 // The smallest terminal the UI draws in.
@@ -640,7 +641,7 @@ func (m *model) activate() {
 		if i < len(m.info.Procedures) {
 			m.skip.toggle(m.info.Procedures[i].Name)
 		} else {
-			m.say(roleHelp, "Press x to remove this entry")
+			m.say(screen.RoleHelp, "Press x to remove this entry")
 		}
 	case tabThreat, tabCount:
 	}
@@ -731,7 +732,7 @@ func (m *model) onPaste(content string) {
 		return
 	}
 	if !utf8.ValidString(content) {
-		m.say(roleBad, "The pasted text is not valid UTF-8")
+		m.say(screen.RoleBad, "The pasted text is not valid UTF-8")
 		return
 	}
 	m.ed.f.insert(content)
@@ -778,7 +779,7 @@ func (m *model) accept() tea.Cmd {
 	}
 	val, err := m.b.Check(r.key, raw)
 	if err != nil {
-		m.say(roleBad, err.Error())
+		m.say(screen.RoleBad, err.Error())
 		return nil
 	}
 	r.text, r.set, r.problem = val, true, ""
@@ -795,7 +796,7 @@ func (m *model) startTest() tea.Cmd {
 	case r.usesGH():
 		return m.testGH(r)
 	case r.cur.Blank():
-		m.say(roleCaution, "There is no key to test: enter one first")
+		m.say(screen.RoleCaution, "There is no key to test: enter one first")
 		return nil
 	}
 	ctx, cancel := context.WithTimeout(m.base, m.timeout)
@@ -828,7 +829,7 @@ func (m *model) checkGH() tea.Cmd {
 func (m *model) testGH(r *keyRow) tea.Cmd {
 	switch {
 	case m.ghSkipped(r):
-		m.say(roleCaution, ghSkippedText(r))
+		m.say(screen.RoleCaution, ghSkippedText(r))
 		return nil
 	case r.gh.running():
 		return nil
@@ -911,7 +912,7 @@ func (m *model) startUpdate(source string) tea.Cmd {
 	case m.updating:
 		return nil
 	case m.info.ThreatUnavailable != "":
-		m.say(roleCaution, m.info.ThreatUnavailable)
+		m.say(screen.RoleCaution, m.info.ThreatUnavailable)
 		return nil
 	}
 	m.updating, m.updateSource = true, source
@@ -971,13 +972,13 @@ func (m *model) quitKey(k tea.KeyPressMsg) tea.Cmd {
 // save applies edits and optionally quits after success.
 func (m *model) save(thenQuit bool) tea.Cmd {
 	if why, bad := m.firstInvalid(); bad {
-		m.say(roleBad, "Cannot save while a value is invalid:", why)
+		m.say(screen.RoleBad, "Cannot save while a value is invalid:", why)
 		return nil
 	}
 	// Saving may add missing "not tested" records, but that alone does not mark the editor
 	// changed.
 	if m.changes() == 0 {
-		m.say(roleHelp, "No changes to save")
+		m.say(screen.RoleHelp, "No changes to save")
 		return nil
 	}
 	snap, err := m.b.Save(m.snap, m.edits())
@@ -1001,14 +1002,14 @@ func (m *model) saved(snap Snapshot, err error, thenQuit bool) tea.Cmd {
 		if thenQuit {
 			return m.quit()
 		}
-		m.say(roleGood, "Saved "+m.info.Path)
+		m.say(screen.RoleGood, "Saved "+m.info.Path)
 		return m.checkGH()
 	case errors.Is(err, ErrConflict):
 		m.dlg = dialogState{thenQuit: thenQuit}
 		m.mode = modeConflict
 	default:
 		m.mode = modeBrowse
-		m.say(roleBad, "Could not save: "+err.Error(), "File: "+m.info.Path)
+		m.say(screen.RoleBad, "Could not save: "+err.Error(), "File: "+m.info.Path)
 	}
 	return nil
 }
@@ -1037,7 +1038,7 @@ func (m *model) reload() tea.Cmd {
 		m.dlg.path, m.dlg.problems = m.info.Path, []string{err.Error()}
 	default:
 		m.load(snap, false)
-		m.say(roleGood, "Reloaded "+m.info.Path)
+		m.say(screen.RoleGood, "Reloaded "+m.info.Path)
 		return m.checkGH()
 	}
 	return nil

@@ -322,6 +322,7 @@ func TestChildProcesses(t *testing.T) { //nolint:paralleltest // its subtests fo
 		{"Signals_InterruptedRunWritesChanges", testSignalsInterruptedRunWritesChanges},
 		{"TimeoutInAChildProcess", testTimeoutInAChildProcess},
 		{"SetupOnAPty", testSetupOnAPty},
+		{"ViewOnAPty", testViewOnAPty},
 		{"ThreatCrashPoints", testThreatCrashPoints},
 		{"ThreatSignals", testThreatSignals},
 		{"InNetblockCrashInRowsJob", testLkInNetblockCrash},

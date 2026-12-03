@@ -28,6 +28,18 @@ them as pure refactors.
 
 Confirm each with `/code-review` before fixing.
 
+- **Doc tests read removed pages.** Twenty doc tests in `internal/cli` (among them
+  `TestSetup_DocsDescribeTheCommand`, `TestThreatDocs_SetupPage` and the `TestDNSDocs_*`,
+  `TestRelayDocs_*` and `*_DocsSayWhatItDoes` tests) read `docs/configuration.md` and
+  `docs/commands.md`, which commit e036289 removed, so they fail on every run. `README.md` and
+  `nyx setup`'s no-terminal hint still point at those pages too.
+- **A gh timeout under load.** `TestChildProcesses/GHTokenCrashInJobTx` can fail in a full
+  `make test` when the fake gh does not answer within the 15 s token timeout; it passes alone
+  (0/10 with `-race`, before and after nyx view was added).
+- **Emoji with U+FE0F are measured as one cell.** `layout.Measure` counts an emoji written with a
+  variation selector (such as `❤️`) as one cell, while many terminals draw two, so such a cell can
+  misalign a `nyx view` table row and a console table.
+
 ## Design changes
 
 - **Inexact readings of hostnames in text** (`dnsname.HostnamesIn`) that remain, each a guess the
@@ -99,6 +111,21 @@ Config: describe each integer setting in one table instead of seven places.
 - Startup and per-pass cost: caching the completed jobs per procedure, loading the built-in lists lazily for commands that don't use them, and memoising where each hostname is placed.
 
 ## Architecture
+
+- **nyx view's column knowledge is copied from the writer.** Which output columns are `;`- or
+  `,`-joined lists (`results.listTable`), which hold hosts, addresses, dates or yes/no (the viewer's
+  colour tables) and the inverse of `csvSafe` (`results.cleanCell`) are restated in
+  `internal/viewer` instead of declared beside the writer in `internal/recon/output`; the tests
+  catch a removed column but not a new list or host column. Declare each column's separator and
+  kind with the column (in a leaf package both can import) and derive the viewer's tables. Also:
+  move the "dim a row whose `current` is false, except in changes.csv" rule from
+  `internal/viewer/frame.go` into `results` (frozen model tests build sections by hand, so change
+  them together), and share the `.nyx/state.db` path with `internal/recon/engagement`.
+- **nyx view refactors left for its tests to change.** Embed `screen.Options` in `viewer.Options`
+  and `setup.Options`; rename setup's `viewCursor`/`update`/`scrub` to the `screen.Model` names;
+  unexport `screen.Safe`, `Err` and `Profile` and fold `guard` into `Root`; move `roleColumns()`
+  into its test; build `startView` on `startSetup` in the pty tests, use `fixture.SGR` in the
+  viewer's tests, and reuse `execRootTimeout` in `viewSession.run`.
 
 - **Some Egresses are never closed.** Under `dns.tcp_only` without a relay, each `egress.Egress`
   holds a pool of idle TCP connections to the resolvers, which `Egress.Close` closes. Recon, key

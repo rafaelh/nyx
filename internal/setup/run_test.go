@@ -270,31 +270,3 @@ func TestRun_APanicInACommandIsReturnedWithoutTheKey(t *testing.T) {
 		t.Error("the alternate screen was not left after the panic")
 	}
 }
-
-func TestRoot_APanicInViewIsRecovered(t *testing.T) {
-	t.Parallel()
-	killed := false
-	g := &guard{kill: func() { killed = true }}
-	r := &root{g: g} // exercise panic recovery before a model exists
-	_ = r.View()
-	if g.panicErr == nil || !killed {
-		t.Fatalf("panic %v killed %v", g.panicErr, killed)
-	}
-}
-
-func TestSafe_ACommandsPanicBecomesAMessageThatRepanicsInUpdate(t *testing.T) {
-	t.Parallel()
-	msg := safe(func() tea.Msg { panic("inside the command") })()
-	if _, ok := msg.(panicMsg); !ok {
-		t.Fatalf("got %T", msg)
-	}
-	g := &guard{}
-	r := &root{m: &model{}, g: g}
-	r.Update(msg)
-	if g.panicErr == nil || !strings.Contains(g.panicErr.Error(), "inside the command") {
-		t.Fatalf("panic = %v", g.panicErr)
-	}
-	if safe(nil) != nil {
-		t.Error("safe(nil) is not nil")
-	}
-}
