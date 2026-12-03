@@ -118,7 +118,7 @@ func TestFooter_FollowsTheSelectedLine(t *testing.T) {
 		if got != step.want && (!step.heading || !strings.HasPrefix(got, step.want+"  ")) {
 			t.Errorf("after %v footer line 2 = %q, want %q", step.keys, got, step.want)
 		}
-		if !strings.HasPrefix(l1, "↑/↓ Move  ←/→ Switch tab  ? Keys") || !strings.HasSuffix(strings.TrimRight(l1, " "), "q Quit") {
+		if strings.TrimRight(l1, " ") != findKeysFooter {
 			t.Errorf("after %v footer line 1 = %q", step.keys, l1)
 		}
 	}

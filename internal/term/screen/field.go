@@ -128,9 +128,19 @@ func cellWidth(cs []cell) int {
 	return w
 }
 
-// TypedText separates entered text from editing commands: the text of a printable key pressed
+// Key inserts the text of a printable key, or handles an editing key, and reports whether it took
+// the key.
+func (f *Field) Key(k tea.KeyPressMsg) bool {
+	if text := typedText(k); text != "" {
+		f.Insert(text)
+		return true
+	}
+	return f.Press(k.String())
+}
+
+// typedText separates entered text from editing commands: the text of a printable key pressed
 // with no ctrl or alt, or "" for any other key.
-func TypedText(k tea.KeyPressMsg) string {
+func typedText(k tea.KeyPressMsg) string {
 	key := k.Key()
 	if key.Mod&(tea.ModCtrl|tea.ModAlt) != 0 || key.Text == "" {
 		return ""

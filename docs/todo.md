@@ -42,6 +42,11 @@ Confirm each with `/code-review` before fixing.
 
 ## Design changes
 
+- **`nyx view` re-decides a sort's kind on every filter key.** `results.Arrange` calls `KindOf`
+  over every row of each sorted file each time it arranges, so typing a filter re-parses every cell
+  of every sorted column (a regex, two `time.Parse` and a `netip.ParseAddr` per cell). Caching the
+  kind per section and column in `tabView` (cleared on a re-read) would remove it; it matters only
+  for very large files, which is why the design chose not to cache.
 - **Inexact readings of hostnames in text** (`dnsname.HostnamesIn`) that remain, each a guess the
   text alone cannot settle: a Windows path with no drive, doubled backslash or broken escape
   before the name still reads a script escape (`\new.example.com` gives `ew.example.com`), and a

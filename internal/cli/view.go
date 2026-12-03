@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -25,11 +26,11 @@ func newViewCommand(inv *invocation) *cobra.Command {
 			"The directory is the one argument, and is the current directory when you give none. It is opened when it\n" +
 			"holds .nyx/state.db or any of the output files; otherwise its immediate subdirectories (one level) are looked\n" +
 			"at, and the viewer opens on the one that holds results, or first shows a list to choose from when several do.\n" +
-			"It reads only the .csv and .txt files directly in that directory, once, when it opens. It changes nothing, takes\n" +
-			"no lock, contacts no network, and does not read the config file, so it can be opened while nyx recon is\n" +
-			"running. It needs a terminal on stdin and stdout; without one, use nyx recon export for JSON lines. With --json\n" +
-			"an error is written as the JSON error, and that is the only effect. The files are described in\n" +
-			"docs/output.md in nyx's repository.",
+			"It reads only the .csv and .txt files directly in that directory, when it opens and when you press r. It\n" +
+			"changes nothing, takes no lock, contacts no network, and does not read the config file, so it can be opened\n" +
+			"while nyx recon is running. It needs a terminal on stdin and stdout; without one, use nyx recon export for\n" +
+			"JSON lines. With --json an error is written as the JSON error, and that is the only effect. The files are\n" +
+			"described in docs/output.md in nyx's repository.",
 		Example: "  nyx view\n" +
 			"  nyx view ./output/acme",
 		Args: cobra.ArbitraryArgs,
@@ -86,5 +87,6 @@ func runView(ctx context.Context, inv *invocation, positional []string) error {
 	return viewer.Run(ctx, found, viewer.Options{
 		In: d.Stdin, Out: inv.rawOut, Env: d.Env, Depth: inv.st.out.Depth, Width: scr.Width, Height: scr.Height,
 		OnProgram: scr.OnProgram,
+		Now:       func() time.Time { return d.Clock().In(d.Location) },
 	})
 }

@@ -152,14 +152,15 @@ nyx view ./output
   - **Changes:** `changes.csv`
   - **Other:** any other `.csv` or `.txt` file in the directory whose name does not start with `.`,
     in name order. The tab is shown only when there is such a file.
-- **Content.** Each file is a section with a heading that gives the file's name and its row count,
-  then its rows. A CSV is a table with the file's own header, and a text file is one value per line.
-  The `current` column is not drawn, and a row that is not current is dimmed (except in
-  `changes.csv`). A column is cut with `…` when it is wider than a third of the screen, and when the
-  columns do not fit, the last ones are left out (`first_seen` and `last_seen` first) and the header
-  row says how many. Values are coloured by what their column holds; with `NO_COLOR` or `TERM=dumb`
-  nothing is coloured, and markers show the selected line, the dimmed rows and the folds instead.
-  A file that cannot be read or parsed shows why in its section, and the others still work.
+- **Content.** Each file is a section with a heading that gives the file's name and its row count
+  (`3 of 120 rows` while a filter or current-only can hide some of them), then its rows. A CSV is a
+  table with the file's own header, and a text file is one value per line. The `current` column is
+  not drawn, and a row that is not current is dimmed (except in `changes.csv`). A column is cut with
+  `…` when it is wider than a third of the screen, and when the columns do not fit, the last ones
+  are left out (`first_seen` and `last_seen` first) and the header row says how many. Values are
+  coloured by what their column holds; with `NO_COLOR` or `TERM=dumb` nothing is coloured, and
+  markers show the selected line, the dimmed rows and the folds instead. A file that cannot be read
+  or parsed shows why in its section, and the others still work.
 - **Groups.** These files show their rows in groups, each under a heading that gives the shared
   value and its row count: the `risk-*.csv` files and `storage-unattributed.csv` by `severity`,
   `resolutions.csv` by `name`, `open-ports.csv` by `ip`, `urls.csv` and `web-services.csv` by
@@ -181,12 +182,44 @@ nyx view ./output
   every group of the tab (or unfolds them all when all are already folded), and `Z` unfolds every
   file and group of the tab; none of the three opens or closes a row's details. `enter` on a CSV row shows every non-empty column of that row beneath it (including
   `current`, `first_seen`, `last_seen` and any column left out for width), and `enter` again folds it. `?` lists
-  every key, and `?` or `esc` closes the list. `esc` otherwise returns to the chooser when the viewer
-  was opened from one, and quits when it was not. `q` and `ctrl+c` always quit, with exit 0. The
+  every key, and `?` or `esc` closes the list. `esc` closes the filter field (clearing the filter), the
+  sort list or the key list; otherwise it clears a filter in force, then returns to the chooser when
+  the viewer was opened from one, and quits when it was not. It never folds anything. `q` and
+  `ctrl+c` quit, with exit 0, from anywhere except that `q` typed into the filter field is text. The
   screen needs at least 80 columns by 16 lines. While the files are being read the frame is drawn at
-  once and the notice row says `Working…`.
+  once and the notice row says `Working…`. Otherwise the notice row says `current rows only` when
+  that is on, and gives the local time the files were last read (`read 14:05:09`) at its right.
+- **Finding a thing.** `/` opens a one-line filter field in the notice row. As you type, every tab
+  shows only the rows with a cell that contains the text, ignoring case. Every column is matched,
+  whether it is drawn or not, on its whole value (never on a value cut with `…`), except `current`,
+  `first_seen` and `last_seen`, which nearly every row would match; a text file's line is matched on
+  its value. In the field every printable key is text, `←` and `→` move within it, and `↑` and `↓`
+  do nothing. `enter` closes the field and keeps the filter, which the header then shows, and `esc`
+  closes it and clears the filter; `/` reopens it on the filter in force. `c` switches between every
+  row and only the rows that are current (it starts on every row); text files and `changes.csv` are
+  not affected. While a filter or current-only is in force, headings count the rows shown out of
+  all of them, a group with no row shown is hidden, a tab that shows no row is marked `∅`, and a
+  selected row that is hidden moves to the nearest line still shown. Folds are kept.
+- **Sorting.** `s` lists the columns of the file the selection is in, every column whether drawn or
+  not, after a first entry `file order`. Choosing a column sorts that file's rows by it, ascending;
+  choosing it again sorts descending, and `file order` restores the order of the file. A column
+  sorts by number, by date or by IP address only when every non-empty cell in it is one; `severity`
+  and `confidence` sort by level (ascending is high, medium, low, then any other value); anything
+  else sorts as text, ignoring case. Empty cells come last either way, and rows that tie keep the
+  file's order. The file's heading names the column and the direction (`sorted by status ↑`). A
+  grouped file is sorted within its groups, which keep their order. Each file keeps its own sort.
+  For a text file the list offers its values ascending or descending. `esc` closes the list and
+  changes nothing.
+- **Reading again.** `r` reads the files again, for example after another `nyx recon` run: files and
+  rows that have appeared or gone are shown or removed, and the tab, the filter, current-only, the
+  sorts and the folds are kept. The selection stays on the same row when the row is still there
+  (`current`, `first_seen` and `last_seen` may differ), and otherwise at the same place. While it
+  reads, the notice row says `Working…` and the files last read stay usable. When the directory
+  cannot be read, what was last read stays and the notice row names the problem until the next key.
+  When the tab in view has gone (only Other can), Changes is shown. The viewer never reads again on
+  its own.
 - **Read-only.** The viewer reads only the `.csv` and `.txt` files directly in the results directory,
-  once, when it opens, and shows them as they were then. It never opens the state database, creates,
+  when it opens and when you press `r`. It never opens the state database, creates,
   changes or deletes anything, takes no lock, sends nothing over the network and does not read the
   config file. It can be open while `nyx recon` runs on the same engagement. Anything a file holds
   that would act on your terminal is removed before it is drawn.

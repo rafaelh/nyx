@@ -1,7 +1,8 @@
 // Package results finds a directory of nyx recon results and reads its output files into the
-// sections nyx view shows. It does file I/O and no terminal work: it lists directories, stats
-// files and reads the .csv and .txt files directly in a results directory, and never opens the
-// state database, takes a lock or writes anything.
+// sections nyx view shows, and arranges a section's rows as shown: filtered by text, current-only
+// and sorted by a column (Arrange). It does file I/O and no terminal work: it lists directories,
+// stats files and reads the .csv and .txt files directly in a results directory, and never opens
+// the state database, takes a lock or writes anything.
 package results
 
 import (
@@ -72,6 +73,11 @@ type Section struct {
 	// GroupNone and GroupOld when they have rows (none when it has no rows). A TXT file, a
 	// problem section and a CSV with no header have none.
 	Groups []Group
+
+	// Haystack is what the filter matches, one entry per row: the row's cells other than
+	// current, first_seen and last_seen, lower-cased and joined with NUL; a TXT line's value
+	// lower-cased.
+	Haystack []string
 }
 
 // GroupKind is what a group of a section's rows is.

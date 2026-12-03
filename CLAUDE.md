@@ -117,7 +117,7 @@ through `egress`'s third-party client with no `Policy`). The Threat data tab use
 through two more `setup.Backend` methods.
 `nyx view` skips the runner and the config too: `internal/cli/view.go` (the checks, then the wiring) →
 `internal/viewer` (the Bubble Tea model; it does no I/O beyond the `Read` it is given) →
-`internal/viewer/results` (find, read, parse, group). It reads only the output files and never opens the state
+`internal/viewer/results` (find, read, parse, group, and arrange: filter, current-only, sort). It reads only the output files and never opens the state
 database, takes a lock or reaches the network.
 `nyx ip` skips it too: `internal/cli/ip.go` (flags, stdin and the writing) → `internal/lookup/iplookup`
 (the inputs, the sources, active probing, the record and its field table, the outcome and the

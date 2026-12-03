@@ -78,6 +78,12 @@ type tabView struct {
 	open        map[rowKey]bool
 	details     map[rowKey][]detailLine
 
+	// What the filter, current-only and the sorts leave shown, per section, and the narrowing
+	// the rows were arranged for.
+	arranged []results.Arranged
+	sorted   []sortShown // the sort the section's heading names
+	n        narrowing
+
 	lines []ref
 	sel   []int32 // the selectable lines, as indexes into lines
 	at    int     // the selection's place in sel; -1 when there is none
@@ -85,7 +91,10 @@ type tabView struct {
 	top   int     // the first line in view
 }
 
-func newTabView(t results.Tab, read bool) *tabView {
+func newTabView(t results.Tab, read bool) *tabView { return newNarrowedTab(t, read, narrowing{}) }
+
+// newNarrowedTab is the tab t with its rows arranged for n.
+func newNarrowedTab(t results.Tab, read bool, n narrowing) *tabView {
 	tv := &tabView{
 		name: t.Name, sections: t.Sections, empty: read && len(t.Sections) == 0, at: -1,
 		shapes: make([]secShape, len(t.Sections)),
@@ -102,6 +111,7 @@ func newTabView(t results.Tab, read bool) *tabView {
 		keys[k] = true
 	}
 	tv.nGroups = len(keys)
+	tv.arrange(n)
 	return tv
 }
 
@@ -185,8 +195,9 @@ func (t *tabView) relayout(width int) {
 }
 
 // flatten makes the lines, the details of the open rows and the selectable lines of the tab as
-// it is laid out, and finds the selection again.
-func (t *tabView) flatten() {
+// it is laid out and arranged, and finds the selection again. It reports whether the selection
+// was found exactly; when it was not, the line it fell back to becomes the selection.
+func (t *tabView) flatten() bool {
 	t.details = map[rowKey][]detailLine{}
 	t.lines = t.lines[:0]
 	t.sel = t.sel[:0]
@@ -199,48 +210,65 @@ func (t *tabView) flatten() {
 	if t.empty {
 		add(ref{kind: kindEmpty})
 	}
-	for si, sec := range t.sections {
-		s := int32(si)
+	for si := range t.sections {
 		if si > 0 {
 			add(ref{kind: kindBlank})
 		}
-		heading := ref{kind: kindHeading, section: s}
-		add(heading)
-		if t.isFolded(heading) {
+		t.addSection(add, si)
+	}
+	at, exact := t.locate(t.id)
+	t.at = at
+	if !exact && at >= 0 {
+		t.id = t.identOf(t.lines[t.sel[at]])
+	}
+	return exact
+}
+
+// addSection adds section si's heading and, unless it is folded, its problem or the lines of its
+// shown rows. Under a filter or current-only, a group with no row shown is left out, and so is
+// the header row of a file with none.
+func (t *tabView) addSection(add func(ref), si int) {
+	sec, s := t.sections[si], int32(si)
+	heading := ref{kind: kindHeading, section: s}
+	add(heading)
+	if t.isFolded(heading) {
+		return
+	}
+	if sec.Problem != "" {
+		add(ref{kind: kindProblem, section: s})
+		return
+	}
+	ar := t.arranged[si]
+	if sec.Format == results.TXT {
+		for _, ri := range ar.Groups[0] {
+			add(ref{kind: kindText, section: s, row: int32(ri)})
+		}
+		return
+	}
+	if sec.Header != nil && (ar.Shown > 0 || !t.n.active()) {
+		add(ref{kind: kindHeader, section: s})
+	}
+	for gi := range sec.Groups {
+		if !sec.Grouped {
+			t.addRows(add, si, gi)
 			continue
 		}
-		if sec.Problem != "" {
-			add(ref{kind: kindProblem, section: s})
+		if len(ar.Groups[gi]) == 0 {
 			continue
 		}
-		if sec.Format == results.TXT {
-			for ri := range sec.Rows {
-				add(ref{kind: kindText, section: s, row: int32(ri)})
-			}
-			continue
-		}
-		if sec.Header != nil {
-			add(ref{kind: kindHeader, section: s})
-		}
-		for gi := range sec.Groups {
-			if sec.Grouped {
-				gh := ref{kind: kindGroup, section: s, group: int32(gi)}
-				add(gh)
-				if t.isFolded(gh) {
-					continue
-				}
-			}
+		gh := ref{kind: kindGroup, section: s, group: int32(gi)}
+		add(gh)
+		if !t.isFolded(gh) {
 			t.addRows(add, si, gi)
 		}
 	}
-	t.at = t.locate(t.id)
 }
 
 // addRows adds the rows of group gi of section si, each followed by its detail when it is open.
 func (t *tabView) addRows(add func(ref), si, gi int) {
 	sec, ly := t.sections[si], t.layouts[si]
 	s, gs := int32(si), int32(gi)
-	for _, ri := range sec.Groups[gi].Rows {
+	for _, ri := range t.arranged[si].Groups[gi] {
 		add(ref{kind: kindRow, section: s, group: gs, row: int32(ri)})
 		key := rowKey{si, ri}
 		if !t.open[key] {
@@ -255,10 +283,13 @@ func (t *tabView) addRows(add func(ref), si, gi int) {
 }
 
 // identOf is the identity of the selectable line r.
-func (t *tabView) identOf(r ref) ident {
+func (t *tabView) identOf(r ref) ident { return identIn(r, t.details) }
+
+// identIn is the identity of the selectable line r, of lines whose open details are details.
+func identIn(r ref, details map[rowKey][]detailLine) ident {
 	id := ident{kind: r.kind, section: int(r.section), group: int(r.group), row: int(r.row)}
 	if r.kind == kindDetail {
-		dl := t.details[rowKey{id.section, id.row}][r.detail]
+		dl := details[rowKey{id.section, id.row}][r.detail]
 		id.col, id.sub = dl.col, dl.sub
 	}
 	return id
@@ -312,25 +343,26 @@ func (t *tabView) consider(f *fallbacks, i int, r ref, id ident) {
 
 // locate finds id among the selectable lines. A line no longer shown falls back to the nearest
 // one that is: a detail line to the same column's last line that remains, or else its row; a row
-// to its group's heading; and anything else to its section's heading. -1 is no selection.
-func (t *tabView) locate(id ident) int {
+// to its group's heading; and anything else to its section's heading. -1 is no selection. It
+// reports whether it found id itself.
+func (t *tabView) locate(id ident) (int, bool) {
 	if len(t.sel) == 0 {
-		return -1
+		return -1, false
 	}
 	f := fallbacks{exact: -1, sameCol: -1, row: -1, group: -1, heading: -1}
 	for i, li := range t.sel {
 		if r := t.lines[li]; int(r.section) == id.section {
 			if t.consider(&f, i, r, id); f.exact >= 0 {
-				return f.exact
+				return f.exact, true
 			}
 		}
 	}
 	for _, i := range []int{f.sameCol, f.row, f.group, f.heading} {
 		if i >= 0 {
-			return i
+			return i, false
 		}
 	}
-	return 0
+	return 0, false
 }
 
 // selected is the selected line, if any.

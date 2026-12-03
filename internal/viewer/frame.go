@@ -11,14 +11,14 @@ import (
 	"github.com/rafaelh/nyx/internal/viewer/results"
 )
 
-// View is the full frame; the viewer never shows a cursor.
+// View is the full frame, with the terminal cursor in the filter field while it is open.
 func (m *model) View() (string, *tea.Cursor) {
 	if m.width < minWidth || m.height < minHeight {
 		return screen.TooSmall(tooSmallMessage, m.width), nil
 	}
 	room := m.room()
 	pos := ""
-	if m.inViewer && !m.keyList {
+	if m.inViewer && !m.keyList && m.list == nil {
 		pos = m.position()
 	}
 	lines := []string{m.headerLine(), m.tabRow(), screen.Rule(m.o.Depth, m.width, pos)}
@@ -27,19 +27,28 @@ func (m *model) View() (string, *tea.Cursor) {
 		body = append(body, "")
 	}
 	lines = append(lines, body[:room]...)
-	lines = append(lines, m.noticeLine())
+	notice, cursor := m.noticeLine()
+	var cur *tea.Cursor
+	if cursor >= 0 {
+		cur = tea.NewCursor(cursor, len(lines))
+	}
+	lines = append(lines, notice)
 	lines = append(lines, m.footerLines()...)
-	return strings.Join(lines, "\n"), nil
+	return strings.Join(lines, "\n"), cur
 }
 
+// headerLine is the title, the directory's name, the filter in force cut to a third of the width,
+// and as much of the end of the path as fits.
 func (m *model) headerLine() string {
-	const title, gap = "nyx view", "  "
+	const title, gap, label = "nyx view", "  ", "filter: "
 	name, path := m.title()
-	room := m.width - layout.Measure(title+gap+name+gap)
-	return screen.Fit(screen.Line{
-		m.chromeBold(screen.RoleName, title), screen.Plain(gap), m.chrome(screen.RoleValue, name), screen.Plain(gap),
-		m.chrome(screen.RoleHelp, screen.FitTail(path, room)),
-	}, m.width)
+	l := screen.Line{m.chromeBold(screen.RoleName, title), screen.Plain(gap), m.chrome(screen.RoleValue, name), screen.Plain(gap)}
+	if m.inViewer && m.filter != "" {
+		text, _ := cut(m.filter, layout.Measure(m.filter), m.width/3)
+		l = append(l, m.chrome(screen.RoleHelp, label), m.chrome(screen.RoleKey, text), screen.Plain(gap))
+	}
+	l = append(l, m.chrome(screen.RoleHelp, screen.FitTail(path, m.width-l.Width())))
+	return screen.Fit(l, m.width)
 }
 
 // tabRow is the tabs with the selected one in brackets, and an empty tab marked with ∅. The
@@ -55,7 +64,7 @@ func (m *model) tabRow() string {
 			name = m.chromeBold(screen.RoleName, t.name)
 		}
 		tabs[i].Label = screen.Line{name}
-		if t.empty {
+		if t.empty || t.showsNothing() {
 			mark := m.chrome(screen.RoleFaint, "∅")
 			tabs[i].Mark = &mark
 		}
@@ -73,14 +82,44 @@ func (m *model) position() string {
 	return strconv.Itoa(t.at+1) + "/" + strconv.Itoa(len(t.sel))
 }
 
-func (m *model) noticeLine() string {
-	switch {
-	case m.inViewer && !m.loaded:
-		return screen.Fit(screen.Line{m.chrome(screen.RoleHelp, "Working…")}, m.width)
-	case m.inViewer && m.notice != "":
-		return screen.Fit(screen.Line{m.chrome(screen.RoleBad, m.notice)}, m.width)
+// noticeLine is the notice row and the column of the cursor in it, -1 for none. It shows the
+// first of these that applies:
+//   - the filter field while it is open (with Working… after it during a read);
+//   - Working… during a read;
+//   - why the files could not be read;
+//   - current rows only when that is on, and at the right when the files were last read.
+func (m *model) noticeLine() (string, int) {
+	const working, gap = "Working…", "  "
+	if !m.inViewer {
+		return "", -1
 	}
-	return ""
+	if m.field != nil {
+		room := m.width - 1
+		if m.reading {
+			room -= layout.Measure(gap + working)
+		}
+		text, x := m.field.View(max(room, 1))
+		l := screen.Line{m.chrome(screen.RoleKey, "/"), screen.Plain(text)}
+		if m.reading {
+			l = append(l, screen.Plain(gap), m.chrome(screen.RoleHelp, working))
+		}
+		return screen.Fit(l, m.width), 1 + x
+	}
+	switch {
+	case m.reading:
+		return screen.Fit(screen.Line{m.chrome(screen.RoleHelp, working)}, m.width), -1
+	case m.notice != "":
+		return screen.Fit(screen.Line{m.chrome(screen.RoleBad, m.notice)}, m.width), -1
+	}
+	var l screen.Line
+	if m.currentOnly {
+		l = append(l, m.chrome(screen.RoleCaution, "current rows only"))
+	}
+	if m.hasRead() {
+		at := "read " + m.readAt.Format("15:04:05")
+		l = append(l, screen.Plain(pad(m.width-l.Width()-layout.Measure(at))), m.chrome(screen.RoleFaint, at))
+	}
+	return screen.Fit(l, m.width), -1
 }
 
 // bodyLines are the lines of the key list, the chooser or the open tab, from the top.
@@ -90,6 +129,8 @@ func (m *model) bodyLines(room int) []string {
 		all := m.keyListLines()
 		top := max(0, min(m.keyTop, len(all)-room))
 		return all[top:min(top+room, len(all))]
+	case m.list != nil:
+		return m.sortListLines()
 	case !m.inViewer:
 		return m.chooserLines(room)
 	}
@@ -110,6 +151,10 @@ func (m *model) footerLines() []string {
 	move := screen.Hint{Keys: "↑/↓", Does: "Move"}
 	keys := screen.Hint{Keys: "?", Does: "Keys"}
 	switch {
+	case m.field != nil:
+		l1 = []screen.Hint{{Keys: "enter", Does: "Apply"}, {Keys: "esc", Does: "Clear"}, {Keys: "ctrl+c", Does: "Quit"}}
+	case m.list != nil:
+		l1 = []screen.Hint{move, {Keys: "enter", Does: "Sort"}, {Keys: "esc", Does: "Close"}}
 	case m.keyList:
 		l1 = []screen.Hint{{Keys: "↑/↓", Does: "Scroll"}, {Keys: "?/esc", Does: "Close"}}
 	case !m.inViewer:
@@ -119,7 +164,10 @@ func (m *model) footerLines() []string {
 		if m.fromChooser() {
 			leave = screen.Hint{Keys: "esc", Does: "Back"}
 		}
-		l1 = []screen.Hint{move, {Keys: "←/→", Does: "Switch tab"}, keys, leave}
+		l1 = []screen.Hint{
+			move, {Keys: "←/→", Does: "Tabs"}, {Keys: "/", Does: "Filter"}, {Keys: "s", Does: "Sort"},
+			{Keys: "c", Does: screen.Pick(m.currentOnly, "All rows", "Current")}, {Keys: "r", Does: "Re-read"}, keys, leave,
+		}
 		l2 = m.selectionHints()
 	}
 	return []string{m.hintLine(l1), m.hintLine(l2)}
@@ -187,11 +235,19 @@ func (m *model) line(t *tabView, i int) string {
 		marker := screen.Pick(t.isFolded(r), "▸", "▾")
 		l := screen.Line{pointer, screen.Plain(" "), m.bold("heading", marker+" "+sec.File)}
 		if sec.Problem == "" {
-			count := layout.Count(len(sec.Rows), "row", "rows")
+			one, many := "row", "rows"
 			if sec.Format == results.TXT {
-				count = layout.Count(len(sec.Rows), "line", "lines")
+				one, many = "line", "lines"
 			}
+			count := t.count(int(r.section), t.arranged[r.section].Shown, len(sec.Rows), one, many)
 			l = append(l, screen.Plain("  "), m.paint(screen.RoleFaint, count))
+			if sb := t.sorted[r.section]; sb.on {
+				by := "sorted "
+				if sec.Format == results.CSV {
+					by += "by " + sb.col + " "
+				}
+				l = append(l, screen.Plain("  "), m.paint(screen.RoleFaint, by+sortArrow(sb.desc)))
+			}
 		}
 		return screen.Fit(l, m.width)
 	case kindGroup:
@@ -230,15 +286,24 @@ func (m *model) groupHeading(t *tabView, sec results.Section, r ref, pointer lay
 	}
 	return screen.Fit(screen.Line{
 		pointer, screen.Plain(pad(groupHeadingCol - 1)), label,
-		screen.Plain("  "), m.paint(screen.RoleFaint, layout.Count(len(g.Rows), "row", "rows")),
+		screen.Plain("  "), m.paint(screen.RoleFaint, t.count(int(r.section), len(t.arranged[r.section].Groups[r.group]), len(g.Rows), "row", "rows")),
 	}, m.width)
+}
+
+// count is a heading's count: "3 rows", or "1 of 3 rows" when the filter or current-only can hide
+// rows of section si.
+func (t *tabView) count(si, shown, total int, one, many string) string {
+	if !t.n.narrows(t.sections[si]) {
+		return layout.Count(total, one, many)
+	}
+	return strconv.Itoa(shown) + " of " + layout.Count(total, one, many)
 }
 
 // rowLine draws a CSV row. A row no longer current is drawn all in faint, with a mark, except in
 // changes.csv.
 func (m *model) rowLine(t *tabView, sec results.Section, r ref, pointer layout.Span) string {
 	ly, row := t.layouts[r.section], sec.Rows[r.row]
-	dim := sec.File != "changes.csv" && ly.current >= 0 && results.CellAt(row, ly.current).Text == "false"
+	dim := results.IsOld(sec, row)
 	mark := screen.Plain(" ")
 	if dim {
 		mark = m.paint(screen.RoleFaint, "·")

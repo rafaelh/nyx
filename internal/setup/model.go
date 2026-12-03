@@ -692,13 +692,7 @@ func (m *model) setKey(r *keyRow, v config.Secret) tea.Cmd {
 }
 
 func (m *model) editKey(k tea.KeyPressMsg) tea.Cmd {
-	f := m.ed.f
-	if txt := screen.TypedText(k); txt != "" {
-		f.Insert(txt)
-		m.typed()
-		return nil
-	}
-	switch name := k.String(); name {
+	switch k.String() {
 	case "enter":
 		return m.accept()
 	case "esc":
@@ -707,7 +701,7 @@ func (m *model) editKey(k tea.KeyPressMsg) tea.Cmd {
 		m.endEdit()
 		return m.askQuit()
 	default:
-		if f.Press(name) {
+		if m.ed.f.Key(k) {
 			m.typed()
 		}
 	}

@@ -29,6 +29,12 @@ const (
 	working     = "Working…"
 )
 
+// readAt is the local time Options.Now gives in every test, and readStamp how the notice row
+// shows it.
+var readAt = time.Date(2026, 11, 1, 9, 30, 15, 0, time.UTC)
+
+const readStamp = "read 09:30:15"
+
 // tabOrder is every tab, in order; Other is shown only when the results have it.
 var tabOrder = []string{"Scope", "Hosts", "Web", "Services", "Third parties", "Findings", "Changes", "Other"}
 
@@ -64,6 +70,18 @@ func kp(s string) tea.KeyPressMsg {
 		return tea.KeyPressMsg{Code: tea.KeyEscape}
 	case "ctrl+c":
 		return tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl}
+	case "ctrl+a":
+		return tea.KeyPressMsg{Code: 'a', Mod: tea.ModCtrl}
+	case "ctrl+e":
+		return tea.KeyPressMsg{Code: 'e', Mod: tea.ModCtrl}
+	case "ctrl+u":
+		return tea.KeyPressMsg{Code: 'u', Mod: tea.ModCtrl}
+	case "backspace":
+		return tea.KeyPressMsg{Code: tea.KeyBackspace}
+	case "delete":
+		return tea.KeyPressMsg{Code: tea.KeyDelete}
+	case "space":
+		return tea.KeyPressMsg{Code: tea.KeySpace, Text: " "}
 	}
 	r := []rune(s)
 	if len(r) != 1 {
@@ -101,7 +119,7 @@ func reading(fn func(ctx context.Context, dir string) (results.Results, error)) 
 
 func newVT(t *testing.T, f results.Found, res func(dir string) results.Results, opts ...vtOpt) *vt {
 	t.Helper()
-	c := vtConfig{o: Options{Width: 80, Height: 16, Depth: palette.None}}
+	c := vtConfig{o: Options{Width: 80, Height: 16, Depth: palette.None, Now: func() time.Time { return readAt }}}
 	c.read = func(_ context.Context, dir string) (results.Results, error) { return res(dir), nil }
 	for _, opt := range opts {
 		opt(&c)
@@ -178,6 +196,17 @@ func (h *vt) send(msg tea.Msg) tea.Cmd {
 	cmd := h.m.Update(msg)
 	h.snap()
 	return cmd
+}
+
+// paste delivers s as a bracketed paste.
+func (h *vt) paste(s string) tea.Cmd { return h.send(tea.PasteMsg{Content: s}) }
+
+// typeText presses each rune of s as a key.
+func (h *vt) typeText(s string) {
+	h.t.Helper()
+	for _, r := range s {
+		h.press(string(r))
+	}
 }
 
 func (h *vt) resize(w, ht int) {
@@ -368,7 +397,7 @@ func csvFile(name string, header []string, rows ...[]string) results.Section {
 	for _, r := range rows {
 		s.Rows = append(s.Rows, cellsOf(r))
 	}
-	return results.GroupRows(s)
+	return results.Index(results.GroupRows(s))
 }
 
 func txtFile(name string, lines ...string) results.Section {
@@ -376,7 +405,7 @@ func txtFile(name string, lines ...string) results.Section {
 	for _, l := range lines {
 		s.Rows = append(s.Rows, cellsOf([]string{l}))
 	}
-	return s
+	return results.Index(s)
 }
 
 // dated adds the three columns nyx ends every CSV with.

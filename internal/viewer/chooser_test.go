@@ -105,7 +105,7 @@ func TestChooser_EnterOpensAndEscReturns(t *testing.T) {
 	}
 	mustHave(t, strings.Join(h.body(), "\n"), "bravo.example.com")
 	l1, _ := h.footer()
-	if !strings.HasPrefix(l1, "↑/↓ Move  ←/→ Switch tab  ? Keys") || !strings.HasSuffix(strings.TrimRight(l1, " "), "esc Back") {
+	if strings.TrimRight(l1, " ") != strings.Replace(findKeysFooter, "q Quit", "esc Back", 1) {
 		t.Errorf("footer line 1 = %q, want esc Back in a viewer opened from the chooser", l1)
 	}
 	mustNotHave(t, l1, "q Quit")

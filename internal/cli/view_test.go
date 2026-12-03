@@ -632,8 +632,8 @@ func TestView_OpensWhateverTheConfigFile(t *testing.T) {
 	}
 }
 
-// A session that visits every tab, opens a row's detail and the key list changes nothing in the
-// directory, the state database included, and contacts nothing.
+// A session that visits every tab, opens a row's detail, re-reads the files with r and opens the
+// key list changes nothing in the directory, the state database included, and contacts nothing.
 func TestView_ChangesNothingAndContactsNothing(t *testing.T) {
 	t.Parallel()
 	h := viewHarness(t)
@@ -641,21 +641,35 @@ func TestView_ChangesNothingAndContactsNothing(t *testing.T) {
 	everyOutputFile(t, dir)
 	before, db := listing(t, dir), readBytes(t, filepath.Join(dir, ".nyx", "state.db"))
 	// Down past scope.csv's group heading to its row, its detail, every tab and back to Scope,
-	// then the key list.
+	// then r once a row has been added to scope.csv, then the key list.
 	keys := []string{keyDown, keyDown, keyEnter}
 	keys = append(keys, slices.Repeat([]string{keyRight}, 8)...)
-	keys = append(keys, "?", "?", "q")
+	reread := len(keys)
+	keys = append(keys, "r", "?", "?", "q")
 	v := newViewSession(h)
+	var rereadShown bool
 	code := v.run([]string{dir}, keys, map[int]func(){
-		0:             v.shows("scope-value"),
+		0: v.shows("scope-value"),
+		reread: func() {
+			v.settle()
+			addRow(t, filepath.Join(dir, "scope.csv"), "scope-value", "reread.example.com")
+			// The test's own change is the directory's state from here.
+			before = listing(t, dir)
+		},
+		reread + 1: func() {
+			rereadShown = strings.Contains(frameText(v.waitShows("reread.example.com")), "reread.example.com")
+		},
 		len(keys) - 1: v.settle,
 	})
 	opened(t, h, code)
 	text := screenText(h.stdout.String())
-	// The session opened a row's detail. Every file is read once, at open, whatever tabs are
-	// visited, so the checks below cover all of them.
+	// The session opened a row's detail. Every file is read at open and again by r, whatever
+	// tabs are visited, so the checks below cover all of them.
 	if !strings.Contains(text, "last_seen:") {
 		t.Error("the session never drew a row's detail")
+	}
+	if !rereadShown {
+		t.Error("r never showed the row added to scope.csv, so the files were not read again")
 	}
 	if after := listing(t, dir); !slices.Equal(before, after) {
 		t.Errorf("the directory changed:\nbefore %q\nafter  %q", before, after)
@@ -668,7 +682,8 @@ func TestView_ChangesNothingAndContactsNothing(t *testing.T) {
 	}
 }
 
-// nyx view opens while a run holds the engagement's lock, and leaves the lock held.
+// nyx view opens, and r re-reads the files, while a run holds the engagement's lock, and the
+// lock stays held.
 func TestView_OpensWhileTheEngagementIsLocked(t *testing.T) {
 	t.Parallel()
 	h := viewHarness(t)
@@ -681,8 +696,22 @@ func TestView_OpensWhileTheEngagementIsLocked(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = lock.Release() })
 	before := listing(t, dir)
-	code := h.view([]string{dir}, "locked-run.example.com", "q")
+	v := newViewSession(h)
+	var rereadShown bool
+	code := v.run([]string{dir}, []string{"r", "q"}, map[int]func(){
+		0: func() {
+			v.shows("locked-run.example.com")()
+			addRow(t, filepath.Join(dir, "scope.csv"), "locked-run.example.com", "locked-reread.example.com")
+			before = listing(t, dir) // the test's own change is the directory's state from here
+		},
+		1: func() {
+			rereadShown = strings.Contains(frameText(v.waitShows("locked-reread.example.com")), "locked-reread.example.com")
+		},
+	})
 	opened(t, h, code)
+	if !rereadShown {
+		t.Error("r never showed the row added to scope.csv while the engagement was locked")
+	}
 	if again, err := flock.Try(lockPath); err == nil {
 		_ = again.Release()
 		t.Error("the engagement's lock is no longer held after nyx view")
@@ -709,8 +738,8 @@ func TestView_OpensWithAnUnreadableStateDatabase(t *testing.T) {
 	opened(t, h, code)
 }
 
-// The files are read once, when the directory opens: a change made while nyx view is open is
-// not shown, even after leaving the tab and coming back.
+// The viewer never reads the files again on its own: a change made while nyx view is open is not
+// shown, even after leaving the tab and coming back. Only r reads them again.
 func TestView_ShowsTheFilesAsTheyWereWhenOpened(t *testing.T) {
 	t.Parallel()
 	h := viewHarness(t)
@@ -774,6 +803,9 @@ func TestView_HelpDescribesTheCommand(t *testing.T) {
 	}
 	if !regexp.MustCompile("(^|[\\s`'\"(])\\?([\\s`'\"),.]|$)").MatchString(own) {
 		t.Error("nyx view --help does not name the ? key")
+	}
+	if flat := strings.Join(strings.Fields(own), " "); strings.Contains(flat, "once, when it opens") {
+		t.Error("nyx view --help still says the files are read once, when it opens, though r reads them again")
 	}
 	if t.Failed() {
 		t.Logf("nyx view --help:\n%s", own)

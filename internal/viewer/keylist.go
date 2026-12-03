@@ -31,9 +31,15 @@ var keyGroups = []struct {
 		{"g", "Fold every group, or unfold all when all are folded"},
 		{"Z", "Unfold every file and group of the tab"},
 	}},
+	{"Find", []keyRow{
+		{"/", "Filter every tab to the rows that hold some text"},
+		{"c", "Show only the current rows, or every row"},
+		{"s", "Sort the selected file by a column"},
+		{"r", "Read the files again"},
+	}},
 	{"Other", []keyRow{
 		{"?", "Open or close this list"},
-		{"esc", "Close this list; go back to the chooser; or quit"},
+		{"esc", "Close a field, list or filter; go back; or quit"},
 		{"q  ctrl+c", "Quit"},
 	}},
 }

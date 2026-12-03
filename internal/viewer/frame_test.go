@@ -55,12 +55,12 @@ func TestFrame_SixChromeLinesAroundTheBody(t *testing.T) {
 		t.Errorf("body has %d lines at 80×16, want 10", len(body))
 	}
 	mustHave(t, strings.Join(body, "\n"), "▾ candidates.csv  3 rows", hostN(1), hostN(3))
-	if n := strings.TrimSpace(h.notice()); n != "" {
-		t.Errorf("notice row = %q, want blank once read", n)
+	if n := strings.TrimSpace(h.notice()); n != readStamp {
+		t.Errorf("notice row = %q, want %q once read", n, readStamp)
 	}
 	l1, _ := h.footer()
-	if !strings.HasPrefix(l1, "↑/↓ Move  ←/→ Switch tab  ? Keys") || !strings.HasSuffix(strings.TrimRight(l1, " "), "q Quit") {
-		t.Errorf("footer line 1 = %q", l1)
+	if got := strings.TrimRight(l1, " "); got != findKeysFooter {
+		t.Errorf("footer line 1 = %q, want %q", l1, findKeysFooter)
 	}
 	mustNotHave(t, l1, "esc Back")
 }

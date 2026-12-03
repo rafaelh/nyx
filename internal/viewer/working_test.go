@@ -70,8 +70,8 @@ func TestWorking_TabsSwitchWhileReading(t *testing.T) {
 		t.Errorf("notice row = %q, want %q", got, working)
 	}
 	h.run(read)
-	if got := strings.TrimSpace(h.notice()); got != "" {
-		t.Errorf("notice row = %q once read, want blank", got)
+	if got := strings.TrimSpace(h.notice()); got != readStamp {
+		t.Errorf("notice row = %q once read, want %q", got, readStamp)
 	}
 	mustHave(t, strings.Join(h.body(), "\n"), "candidates.csv", hostN(2))
 }
@@ -124,8 +124,8 @@ func TestWorking_AStaleReadIsDropped(t *testing.T) {
 	mustHave(t, head, "bravo")
 	mustHave(t, body, "bravo.example.com")
 	mustNotHave(t, body, "alpha.example.com")
-	if got := strings.TrimSpace(h.notice()); got != "" {
-		t.Errorf("notice row = %q, want blank", got)
+	if got := strings.TrimSpace(h.notice()); got != readStamp {
+		t.Errorf("notice row = %q, want %q", got, readStamp)
 	}
 }
 

@@ -8,6 +8,7 @@ import (
 	"context"
 	"io"
 	"path/filepath"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -31,6 +32,9 @@ type Options struct {
 
 	// Read reads a results directory; nil means results.Read.
 	Read func(ctx context.Context, dir string) (results.Results, error)
+
+	// Now is the local time, shown as when the files were last read; nil means time.Now.
+	Now func() time.Time
 }
 
 // Run shows f until the user quits or ctx ends.
@@ -52,6 +56,9 @@ const (
 
 	// chromeLines are the header, tab row, rule, notice row and two footer lines.
 	chromeLines = 6
+
+	// changesTab is the tab shown when the one in view has gone.
+	changesTab = "Changes"
 )
 
 // readDone is a read's result. gen says which open it was for.
@@ -83,10 +90,22 @@ type model struct {
 	gen        int // the open that a read's result must carry to be used
 	cancelRead context.CancelFunc
 	readCtx    context.Context
-	loaded     bool
+	reading    bool      // a read is under way
+	readAt     time.Time // when the last read that succeeded was applied; zero before one has
 	tabs       []*tabView
 	tab        int
-	notice     string // why the files could not be read; "Working…" is drawn while not loaded
+	// notice is why the files could not be read. A re-read's passes on the next key press; a
+	// failed first read's stays until a read succeeds.
+	notice string
+
+	// What narrows the rows shown, for every tab: the filter in force (sanitised), current-only,
+	// and each file's sort by foldName.
+	filter      string
+	currentOnly bool
+	sorts       map[string]sortBy
+
+	field *screen.Field // the filter field, while it is open
+	list  *sortList     // the sort list, while it is open
 
 	keyList bool
 	keyTop  int
@@ -117,25 +136,44 @@ func (m *model) stop() {
 // esc returns to it.
 func (m *model) fromChooser() bool { return len(m.choices) > 0 }
 
-// begin opens the results directory dir with nothing read yet. A read still running for an
-// earlier open is cancelled, and its result will be dropped.
+// begin opens the results directory dir with nothing read yet, with no filter, current-only or
+// sort. A read still running for an earlier open is cancelled, and its result will be dropped.
 func (m *model) begin(dir string) {
+	m.restart()
+	m.inViewer, m.dir = true, dir
+	m.readAt, m.notice, m.tab = time.Time{}, "", 0
+	m.filter, m.currentOnly, m.sorts, m.field, m.list = "", false, map[string]sortBy{}, nil, nil
+	m.tabs = m.tabs[:0]
+	for _, name := range results.FixedTabs() {
+		m.tabs = append(m.tabs, newNarrowedTab(results.Tab{Name: name}, false, m.narrowing()))
+	}
+}
+
+// restart starts a new read of the open directory: a read still under way is cancelled, and its
+// result will be dropped.
+func (m *model) restart() {
 	m.stop()
 	m.gen++
 	m.readCtx, m.cancelRead = context.WithCancel(m.ctx)
-	m.inViewer, m.dir = true, dir
-	m.loaded, m.notice, m.tab = false, "", 0
-	m.tabs = m.tabs[:0]
-	for _, name := range results.FixedTabs() {
-		m.tabs = append(m.tabs, newTabView(results.Tab{Name: name}, false))
-	}
+	m.reading = true
 }
 
 // back leaves the open results directory for the chooser, and drops its read.
 func (m *model) back() {
 	m.stop()
 	m.gen++
-	m.inViewer, m.loaded, m.tabs, m.notice = false, false, nil, ""
+	m.inViewer, m.reading, m.tabs, m.notice = false, false, nil, ""
+}
+
+// hasRead reports whether a read of the open directory has succeeded.
+func (m *model) hasRead() bool { return !m.readAt.IsZero() }
+
+// now is the local time.
+func (m *model) now() time.Time {
+	if m.o.Now != nil {
+		return m.o.Now()
+	}
+	return time.Now()
 }
 
 // readCmd reads the open directory. Its result carries the open's generation.
@@ -162,7 +200,12 @@ func (m *model) Update(msg tea.Msg) tea.Cmd {
 		m.width, m.height = msg.Width, msg.Height
 		m.fit()
 	case tea.KeyPressMsg:
-		return m.onKey(msg.String())
+		return m.onKey(msg)
+	case tea.PasteMsg:
+		if m.field != nil {
+			m.field.Insert(sanitize.Line(msg.Content))
+			m.setFilter()
+		}
 	case readDone:
 		m.onRead(msg)
 	}
@@ -176,29 +219,56 @@ func (m *model) room() int { return max(m.height-chromeLines, 1) }
 func (m *model) fit() {
 	if m.inViewer {
 		m.cur()
+		if m.list != nil {
+			m.scrollSortList()
+		}
 	} else {
 		m.scrollChooser()
 	}
 }
 
-// onRead shows a read's result, unless it is for an open that was left.
+// onRead shows a read's result, unless it is for an open that was left or a read since started.
+// Each tab keeps, from the one of the same name, its folds, selection and scroll, and the tab in
+// view stays in view, or Changes when it has gone. A read that failed leaves the tabs as they were.
 func (m *model) onRead(msg readDone) {
 	if msg.gen != m.gen {
 		return
 	}
-	m.loaded = true
+	m.reading = false
 	if msg.err != nil {
-		// The tabs stay as they were drawn, with nothing in them.
 		m.notice = "Could not read the results: " + sanitize.Line(msg.err.Error())
 		return
 	}
-	m.tabs = m.tabs[:0]
-	for _, t := range msg.res.Tabs {
-		m.tabs = append(m.tabs, newTabView(t, true))
+	m.notice, m.readAt, m.list = "", m.now(), nil
+	old := map[string]*tabView{}
+	for _, t := range m.tabs {
+		old[t.name] = t
 	}
-	if m.tab >= len(m.tabs) {
-		m.tab = 0
+	inView := ""
+	if m.tab < len(m.tabs) {
+		inView = m.tabs[m.tab].name
 	}
+	n := m.narrowing()
+	tabs := make([]*tabView, 0, len(msg.res.Tabs))
+	m.tab = -1
+	changes := 0
+	for i, t := range msg.res.Tabs {
+		tv := newNarrowedTab(t, true, n)
+		if o := old[t.Name]; o != nil {
+			tv.carry(o, m.width)
+		}
+		switch t.Name {
+		case inView:
+			m.tab = i
+		case changesTab:
+			changes = i
+		}
+		tabs = append(tabs, tv)
+	}
+	if m.tab < 0 {
+		m.tab = changes // only Other can go, and Changes is its neighbour
+	}
+	m.tabs = tabs
 	m.cur()
 }
 
@@ -220,9 +290,20 @@ func (m *model) quit() tea.Cmd {
 	return tea.Quit
 }
 
-// onKey handles the key s. q and ctrl+c always quit; esc closes the key list, else goes back to
-// the chooser from a directory opened from it, else quits.
-func (m *model) onKey(s string) tea.Cmd {
+// onKey handles the key k. An open filter field takes every key, and an open sort list every
+// key but q and ctrl+c, which otherwise always quit. esc closes the key list, else clears a filter
+// in force, else goes back to the chooser from a directory opened from it, else quits.
+func (m *model) onKey(k tea.KeyPressMsg) tea.Cmd {
+	if m.hasRead() && m.field == nil {
+		m.notice = "" // a re-read's problem passes on the next key once it has been seen
+	}
+	s := k.String()
+	switch {
+	case m.field != nil:
+		return m.fieldKey(k)
+	case m.list != nil:
+		return m.listKey(s)
+	}
 	switch s {
 	case "q", "ctrl+c":
 		return m.quit()
@@ -233,6 +314,8 @@ func (m *model) onKey(s string) tea.Cmd {
 		switch {
 		case m.keyList:
 			m.keyList = false
+		case m.inViewer && m.filter != "":
+			m.clearFilter()
 		case m.inViewer && m.fromChooser():
 			m.back()
 		default:
@@ -251,6 +334,26 @@ func (m *model) onKey(s string) tea.Cmd {
 	return nil
 }
 
+// fieldKey handles a key while the filter field is open: typed text goes into it, enter closes
+// it and keeps the filter, esc closes it and clears the filter, ctrl+c quits, the editing keys
+// edit, and any other key does nothing.
+func (m *model) fieldKey(k tea.KeyPressMsg) tea.Cmd {
+	switch k.String() {
+	case "enter":
+		m.field = nil
+	case "esc":
+		m.field = nil
+		m.clearFilter()
+	case "ctrl+c":
+		return m.quit()
+	default:
+		if m.field.Key(k) {
+			m.setFilter()
+		}
+	}
+	return nil
+}
+
 // viewerKey handles a key in the open results directory.
 func (m *model) viewerKey(s string) tea.Cmd {
 	n := len(m.tabs)
@@ -258,6 +361,19 @@ func (m *model) viewerKey(s string) tea.Cmd {
 		return nil
 	}
 	switch s {
+	case "/":
+		m.field = screen.NewField(false, m.filter)
+		return nil
+	case "c":
+		m.currentOnly = !m.currentOnly
+		m.renarrowAll()
+		return nil
+	case "s":
+		m.openSortList()
+		return nil
+	case "r":
+		m.restart()
+		return m.readCmd()
 	case "right", "tab":
 		m.tab = (m.tab + 1) % n
 		m.cur()

@@ -122,5 +122,5 @@ func readFile(dir, name string) (Section, bool) {
 	} else {
 		parseCSV(&s, data)
 	}
-	return GroupRows(s), true
+	return Index(GroupRows(s)), true
 }

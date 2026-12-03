@@ -1,0 +1,270 @@
+package viewer
+
+import (
+	"strings"
+
+	"github.com/rafaelh/nyx/internal/term/sanitize"
+	"github.com/rafaelh/nyx/internal/term/screen"
+	"github.com/rafaelh/nyx/internal/viewer/results"
+)
+
+// sortBy is a file's sort: the column, by name ("" for a TXT file's value), and its direction.
+type sortBy struct {
+	col  string
+	desc bool
+}
+
+// narrowing is what decides the rows a tab shows, and their order: the filter, current-only and
+// each file's sort.
+type narrowing struct {
+	query       string // the filter, lower-cased; "" is none
+	currentOnly bool
+	sorts       map[string]sortBy // by foldName
+}
+
+// active reports whether a filter is in force or current-only is on.
+func (n narrowing) active() bool { return n.query != "" || n.currentOnly }
+
+// narrows reports whether n can hide rows of sec: a filter can hide any, and current-only those
+// of a file whose rows can be old.
+func (n narrowing) narrows(sec results.Section) bool {
+	return n.query != "" || (n.currentOnly && results.CurrentColumn(sec) >= 0)
+}
+
+// sortArrow is the mark of a sort's direction.
+func sortArrow(desc bool) string { return screen.Pick(desc, "↓", "↑") }
+
+// sortShown is the sort a section's heading names; on is false in file order.
+type sortShown struct {
+	on bool
+	sortBy
+}
+
+// narrowing is the model's filter, current-only choice and sorts.
+func (m *model) narrowing() narrowing {
+	return narrowing{query: strings.ToLower(m.filter), currentOnly: m.currentOnly, sorts: m.sorts}
+}
+
+// arrange arranges every section of the tab for n.
+func (t *tabView) arrange(n narrowing) {
+	t.n = n
+	t.arranged = make([]results.Arranged, len(t.sections))
+	t.sorted = make([]sortShown, len(t.sections))
+	for si := range t.sections {
+		t.arrangeSection(si)
+	}
+}
+
+// arrangeSection arranges section si for the tab's narrowing. A sort by a column the file no
+// longer has is file order.
+func (t *tabView) arrangeSection(si int) {
+	sec, n := t.sections[si], t.n
+	by, shown := -1, sortShown{}
+	if sb, ok := n.sorts[t.foldName(si)]; ok {
+		switch {
+		case sec.Format == results.TXT:
+			by = 0
+		case sb.col != "":
+			by = results.ColumnIndex(sec.Header, sb.col)
+		}
+		if by >= 0 {
+			shown = sortShown{on: true, sortBy: sb}
+		}
+	}
+	t.arranged[si] = results.Arrange(sec, n.query, n.currentOnly, by, shown.desc)
+	t.sorted[si] = shown
+}
+
+// showsNothing reports whether a filter or current-only leaves the tab with no row or TXT line
+// shown; a problem is not a row. A tab with no files is not one: before a read it has none yet,
+// and once read it is marked as empty.
+func (t *tabView) showsNothing() bool {
+	if !t.n.active() || len(t.sections) == 0 {
+		return false
+	}
+	for si, sec := range t.sections {
+		if sec.Problem == "" && t.arranged[si].Shown > 0 {
+			return false
+		}
+	}
+	return true
+}
+
+// reflow flattens the tab once its rows have been arranged again. A selection no longer shown
+// moves to the nearest line that is: the selectable line of those before the change, closest by
+// position in those lines, that is still shown, the one below on a tie.
+func (t *tabView) reflow() {
+	if t.width == 0 {
+		return // never laid out: there is no selection to keep yet
+	}
+	lines, sel, details, was := t.lines, t.sel, t.details, t.at
+	t.lines, t.sel = nil, nil // the old lines are kept for the search below
+	if t.flatten() || was < 0 {
+		return
+	}
+	shown := make(map[ident]int, len(t.sel))
+	for i, li := range t.sel {
+		shown[t.identOf(t.lines[li])] = i
+	}
+	// Scan outward from the old selection by distance in lines (not in selectable lines, as a
+	// blank line or a header row may lie between two of them), taking the line below on a tie.
+	base := sel[was]
+	for below, above := was+1, was-1; below < len(sel) || above >= 0; {
+		i := below
+		if below >= len(sel) || (above >= 0 && base-sel[above] < sel[below]-base) {
+			i, above = above, above-1
+		} else {
+			below++
+		}
+		id := identIn(lines[sel[i]], details)
+		if at, ok := shown[id]; ok {
+			t.at, t.id = at, id
+			return
+		}
+	}
+}
+
+// renarrowAll arranges every tab for the model's narrowing, and lays the one in view out.
+func (m *model) renarrowAll() {
+	n := m.narrowing()
+	for _, t := range m.tabs {
+		t.arrange(n)
+		t.reflow()
+	}
+	if m.inViewer {
+		m.cur()
+	}
+}
+
+// setFilter makes the open field's text the filter, sanitised.
+func (m *model) setFilter() {
+	if f := sanitize.Line(m.field.Text()); f != m.filter {
+		m.filter = f
+		m.renarrowAll()
+	}
+}
+
+// clearFilter removes the filter in force.
+func (m *model) clearFilter() {
+	if m.filter != "" {
+		m.filter = ""
+		m.renarrowAll()
+	}
+}
+
+// shown is the selection as what it shows, found again after a re-read by file and values
+// rather than by index.
+type shown struct {
+	kind   lineKind // kindHeading, kindGroup, kindRow (a detail line too) or kindText
+	file   string   // the section's foldName
+	group  groupKey
+	values map[string]string // a row's cells by column name, without current and the dates
+	text   string            // a TXT line's value
+}
+
+// shownOf is what the selected line shows; false when there is no selection.
+func (t *tabView) shownOf() (shown, bool) {
+	r, ok := t.selected()
+	if !ok {
+		return shown{}, false
+	}
+	si := int(r.section)
+	s := shown{kind: r.kind, file: t.foldName(si)}
+	switch r.kind {
+	case kindGroup:
+		s.group = t.keyOf(si, int(r.group))
+	case kindRow, kindDetail:
+		s.kind = kindRow
+		s.values = rowValues(t.sections[si], int(r.row))
+	case kindText:
+		s.text = t.sections[si].Rows[r.row][0].Text
+	case kindHeading, kindHeader, kindProblem, kindBlank, kindEmpty:
+	}
+	return s, true
+}
+
+// rowValues are row ri's cells by column name, leaving out the columns a later run changes.
+func rowValues(sec results.Section, ri int) map[string]string {
+	out := map[string]string{}
+	for ci, h := range sec.Header {
+		if !results.RunColumn(h.Text) {
+			out[h.Text] = results.CellAt(sec.Rows[ri], ci).Text
+		}
+	}
+	return out
+}
+
+// sameValues reports whether row ri has values, by column name, leaving out the columns a later
+// run changes.
+func sameValues(sec results.Section, ri int, values map[string]string) bool {
+	n := 0
+	for ci, h := range sec.Header {
+		if results.RunColumn(h.Text) {
+			continue
+		}
+		if v, ok := values[h.Text]; !ok || v != results.CellAt(sec.Rows[ri], ci).Text {
+			return false
+		}
+		n++
+	}
+	return n == len(values)
+}
+
+// matches reports whether the selectable line r shows s.
+func (t *tabView) matches(r ref, s shown) bool {
+	if r.kind != s.kind || t.foldName(int(r.section)) != s.file {
+		return false
+	}
+	sec := t.sections[r.section]
+	switch r.kind {
+	case kindGroup:
+		return t.keyOf(int(r.section), int(r.group)) == s.group
+	case kindRow:
+		return sameValues(sec, int(r.row), s.values)
+	case kindText:
+		return sec.Rows[r.row][0].Text == s.text
+	case kindHeading, kindHeader, kindDetail, kindProblem, kindBlank, kindEmpty:
+	}
+	return true
+}
+
+// reselect selects the first line that shows s, or else the at-th selectable line, or the last
+// when there are fewer.
+func (t *tabView) reselect(s shown, at int) {
+	if len(t.sel) == 0 {
+		t.at = -1
+		return
+	}
+	i := min(at, len(t.sel)-1)
+	for j, li := range t.sel {
+		if t.matches(t.lines[li], s) {
+			i = j
+			break
+		}
+	}
+	t.at = i
+	t.id = t.identOf(t.lines[t.sel[i]])
+}
+
+// carry gives the tab, as read again and arranged, what old had: the folds of the files and
+// groups it still has, the selection by what it showed, and the scroll.
+func (t *tabView) carry(old *tabView, width int) {
+	for si := range t.sections {
+		if name := t.foldName(si); old.folded[name] {
+			t.folded[name] = true
+		}
+	}
+	for k := range t.groupKeys() {
+		if old.groupFolded[k] {
+			t.groupFolded[k] = true
+		}
+	}
+	s, ok := old.shownOf()
+	if !ok || width == 0 {
+		return
+	}
+	t.relayout(width)
+	t.flatten()
+	t.reselect(s, old.at)
+	t.top = old.top
+}
