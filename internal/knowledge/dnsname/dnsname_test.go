@@ -295,6 +295,14 @@ func TestHostnamesIn_Escapes(t *testing.T) {
 		{`https:&#47&#47api.example.com`, api},
 		{`&#x2F00.example.com`, []string{"00.example.com"}},
 		{`&#x0000002Fapi.example.com`, api},
+		{`&#47123.example.com`, []string{"123.example.com"}},
+		// but a decimal reference that would end on a character that is not printable ASCII is no
+		// link's: it takes every digit, as a browser does, so U+4E2D, U+6587 (not U+0019) and U+00FC
+		// are read whole
+		{`&#20013api.example.com`, api},
+		{`&#20013;&#25991api.example.com`, api},
+		{`b&#252cher.example.com`, []string{"xn--bcher-kva.example.com"}},
+		{`&#2002api.example.com`, api}, // U+07D2, an NKo letter, separates
 		// with it every digit is read: U+2F00 and U+11F8 separate
 		{`&#x2F00;.example.com`, []string{"example.com"}},
 		{`&#4600;.example.com`, []string{"example.com"}},

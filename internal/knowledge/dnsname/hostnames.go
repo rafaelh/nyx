@@ -47,8 +47,9 @@ const (
 // Escapes are decoded in line, each to one character that is then classed as above: %XX; \uXXXX,
 // \u{X...} (one to six hex digits) and \xXX; &#DDD; and &#xHH;, &amp; being an ampersand and no
 // other named entity decoded. A reference without its semicolon ends before a digit that would take
-// it to U+0100 or beyond, so &#x2F&#x2Fapi.example.com gives api.example.com; one with it takes
-// every digit (more than seven separate). Escaped bytes that form a UTF-8 sequence (%E4%B8%AD) are
+// it to U+0100 or beyond, so &#x2F&#x2Fapi.example.com gives api.example.com, except that a decimal
+// one that would end on a character no link holds (not printable ASCII) takes every digit (&#20013api.example.com gives
+// api.example.com); one with it takes every digit (more than seven separate). Escaped bytes that form a UTF-8 sequence (%E4%B8%AD) are
 // that character, so escaped Chinese text separates as written Chinese text does. A decoded %, \ or
 // & begins a new escape with the input that follows it, so %252F, \\u002f and &amp;#x2F; are read
 // through. Each step consumes input, so the pass stays linear. An escape that would run on past the
@@ -664,7 +665,9 @@ const (
 // end of the text, so more might have followed. Without its semicolon a reference ends before a
 // digit that would take it to U+0100 or beyond: such a reference is most often one character of a
 // link written a character at a time (&#x2F&#x2Fapi), and the letters and digits after it are the
-// link's.
+// link's. A link's characters are printable ASCII, so a decimal reference that would end on any
+// other character takes every digit, as a browser does (&#20013api is 中 and api); a hex one does
+// not, as its digits include letters a name may begin with.
 func numericReference[T ~string | ~[]byte](text T, i int) (v, next, res int, truncated bool) {
 	start, n, base := i, len(text), 10
 	if i < n && (text[i] == 'x' || text[i] == 'X') {
@@ -690,10 +693,12 @@ func numericReference[T ~string | ~[]byte](text T, i int) (v, next, res int, tru
 		i++
 	default:
 		truncated = i >= n
-		v, digits = 0, 0
-		for i = first; i < n && digit(i) >= 0 && v*base+digit(i) < 0x100; i++ {
-			digits++
-			v = v*base + digit(i)
+		short, end := 0, first
+		for ; end < n && digit(end) >= 0 && short*base+digit(end) < 0x100; end++ {
+			short = short*base + digit(end)
+		}
+		if base == 16 || short >= ' ' && short <= '~' {
+			v, i, digits = short, end, end-first
 		}
 	}
 	if digits > 7 || v == 0 || v > unicode.MaxRune {

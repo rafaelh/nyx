@@ -191,3 +191,16 @@ func TestHostnamesIn_HyphensAtTheEnds(t *testing.T) {
 		t.Errorf("HostnamesIn(cut text ending in a run of hyphens) = %q, want nothing", got)
 	}
 }
+
+// The readings the text cannot settle, as docs/sources.md gives them: each takes the reading more
+// common in web pages and scripts.
+func TestHostnamesIn_UnsettledReadings(t *testing.T) {
+	t.Parallel()
+	checkHostnames(t, []hostnameCase{
+		{`\new.example.com`, []string{"ew.example.com"}},
+		{`"\\napi.example.com"`, []string{"napi.example.com"}},
+		{`&#x4E2Dapi.example.com`, []string{"n2dapi.example.com"}},
+		{`&#47123.example.com`, []string{"123.example.com"}},
+		{`&#20013api.example.com`, []string{"api.example.com"}},
+	})
+}

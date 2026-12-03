@@ -25,15 +25,6 @@ Confirm each with `/code-review` before fixing.
 
 ## Design changes
 
-- **Inexact readings of hostnames in text** (`dnsname.HostnamesIn`) that remain, each a guess the
-  text alone cannot settle: a Windows path with no drive, doubled backslash or broken escape
-  before the name still reads a script escape (`\new.example.com` gives `ew.example.com`), and a
-  double-escaped control escape at the start of a word reads as a UNC path (`"\\napi.example.com"`
-  gives `napi.example.com`); a reference without its semicolon to a character of U+0100 or beyond
-  that touches a name is read short (`&#20013api.example.com`); a name in a script other than
-  Latin, Greek or Cyrillic is not read, as those letters separate names in text; and a banner piece
-  that comes more than `egress.Options.BannerGap` after the last is not read, so a name it would
-  have completed is taken as it stands.
 - **`crawl` records `url` rows for hosts the text cap left out.** The cap on names taken from a web
   service's text keeps such a host out of `hostname`, but the crawl's URL list still has its links.
 - **Banner names under a root added later need `--redo ports`,** which connects to every port
