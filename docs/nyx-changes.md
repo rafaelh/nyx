@@ -138,14 +138,14 @@ network identity.
 ### 6. A versioned export schema
 
 **Why.** The export is documented as stable, so it's the right contract for the runner. The `--json`
-envelope isn't documented: `docs/todo.md` notes that `docs/console-and-json.md` is missing.
+envelope isn't documented.
 
 **Change.**
 
 - Add a schema version to the export, either as a header line or as a field on every line.
 - Publish a JSON Schema for the export lines.
 - Add a contract test in CI that fails when a field is renamed or removed without a version bump.
-- Write `docs/console-and-json.md`, or remove the links to it.
+- Document the `--json` envelope.
 
 **Done when.** A consumer can reject an export whose schema version it doesn't support.
 

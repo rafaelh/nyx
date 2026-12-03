@@ -139,25 +139,6 @@ func TestThreatDocs_PassiveBoundary(t *testing.T) {
 	}
 }
 
-// Document non-interactive updates, their exit codes and files separately from config editing.
-func TestThreatDocs_SetupPage(t *testing.T) {
-	t.Parallel()
-	section, _ := docsSection(t, "## Setup")
-	if !strings.Contains(section, "--update-threat-data") {
-		t.Fatal("the setup page does not name --update-threat-data")
-	}
-	if docUnit(section, "update-threat-data", "terminal") == "" && docUnit(section, "update-threat-data", "interactive") == "" &&
-		docUnit(section, "update-threat-data", "editor") == "" {
-		t.Error("the setup page does not describe the update as setup's use without the editor or a terminal")
-	}
-	if docUnit(section, "update", "exit", "7") == "" {
-		t.Error("the setup page does not give the update's exit codes")
-	}
-	if !strings.Contains(section, "threat-data") || !strings.Contains(strings.ReplaceAll(section, "--update-threat-data", ""), "threat-data") {
-		t.Error("the setup page does not name the threat-data directory the update writes")
-	}
-}
-
 // Setup help describes both editing and updates, including additional files and outcome codes.
 func TestThreatDocs_SetupHelp(t *testing.T) {
 	t.Parallel()

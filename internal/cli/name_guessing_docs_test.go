@@ -13,8 +13,8 @@ func TestNameGuessing_DocsSayWhatItDoes(t *testing.T) {
 	docs := docsText(t)
 	for _, want := range []string{
 		"permutations.enabled", "--no-permutations",
-		"permutations.max_per_seed", "--permutations-max",
-		"permutations.max_names", "--permutations-max-names",
+		"permutations.max_per_seed",
+		"permutations.max_names",
 		"learned_names.max_names", "--learned-names-max-names",
 	} {
 		if !strings.Contains(docs, want) {

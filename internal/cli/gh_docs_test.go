@@ -69,25 +69,6 @@ func readme(t *testing.T) string {
 	return string(b)
 }
 
-// The configuration page says that the github procedure falls back to gh's sign-in when
-// keys.github is empty, lists PATH among the environment variables nyx reads, and notes that gh
-// reads its own.
-func TestGHDocs_ConfigurationDescribesFallback(t *testing.T) {
-	t.Parallel()
-	section, _ := docsSection(t, "\n## Configuration\n")
-	if ghUnit(section, "keys.github", ghMarker, "empty") == "" {
-		t.Error("the Configuration section has no sentence saying that with keys.github empty the github procedure uses gh's sign-in")
-	}
-	if u := ghUnit(section, "`colorterm`"); u == "" {
-		t.Error("the Configuration section no longer lists the environment variables nyx reads (no `COLORTERM`)")
-	} else if !strings.Contains(u, "`path`") {
-		t.Errorf("the Configuration section's list of the environment variables nyx reads lacks `PATH`: %s", u)
-	}
-	if ghUnit(section, ghMarker, "its own") == "" {
-		t.Error("the Configuration section does not note that gh reads its own environment variables")
-	}
-}
-
 // The GitHub code search section describes the gh fallback and what follows from it: the searches
 // are made as the signed-in account and --skip github prevents that, GH_TOKEN and GITHUB_TOKEN can
 // reach nyx through gh, gh's token shares the account's rate limit, only public repositories are

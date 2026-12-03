@@ -139,11 +139,11 @@ resolvers (the public ones by default): a single-label name, a name the configur
 know (tried again there), and the PTR name of a non-public address. They go wherever that resolver
 sends them, which may be a public resolver that nyx cannot see; nyx never sends a non-public address
 to a configured resolver itself, but your resolver may forward it. When `dns.local_resolver` is set,
-these three lookups go to it instead of this machine's resolver (see
-[Configuration](configuration.md#configuration)), and they still honour this machine's hosts file and
-search domains. A non-public address's PTR is never asked through `dns.resolvers`, only through
-`dns.local_resolver`, so when `dns.local_resolver` is also in `dns.resolvers`, that server receives
-the PTR queries for private addresses. Without `--active`, none of these lookups is made.
+these three lookups go to it instead of this machine's resolver, and they still honour this
+machine's hosts file and search domains. A non-public address's PTR is never asked through
+`dns.resolvers`, only through `dns.local_resolver`, so when `dns.local_resolver` is also in
+`dns.resolvers`, that server receives the PTR queries for private addresses. Without `--active`,
+none of these lookups is made.
 
 `nyx setup` contacts a source only to test a key you ask it to test, with one authenticated request
 to that source alone and never to a target: `api.securitytrails.com`, `api.shodan.io`,
@@ -164,13 +164,12 @@ than signals and file locking, and if any package other than the one that runs g
 
 ## SOCKS5 relay
 
-When `egress.socks5` is set in the config file, or `--socks5 host:port` is given (see
-[Configuration](configuration.md#configuration)), every connection nyx opens goes to that SOCKS5
-relay, and nothing else leaves the machine. This holds for `nyx recon`, `nyx ip`, `nyx cve`, the key
-tests in `nyx setup` and the threat-data update. What nyx contacts, and the passive boundary above, do
-not change: the relay only carries the same traffic. `--passive`, and `nyx ip` without `--active`,
-still make no target connections, so in those runs the relay carries only DNS and third-party
-traffic.
+When `egress.socks5` is set in the config file, or `--socks5 host:port` is given, every connection
+nyx opens goes to that SOCKS5 relay, and nothing else leaves the machine. This holds for
+`nyx recon`, `nyx ip`, `nyx cve`, the key tests in `nyx setup` and the threat-data update. What nyx
+contacts, and the passive boundary above, do not change: the relay only carries the same traffic.
+`--passive`, and `nyx ip` without `--active`, still make no target connections, so in those runs the
+relay carries only DNS and third-party traffic.
 
 ### What the relay receives
 
@@ -247,8 +246,8 @@ sweep through it.
 ### Other effects
 
 - **`nyx ip` and the threat-data update read the relay and the `dns` settings from the config file**
-  (see [Configuration](configuration.md#configuration)) and fail before sending anything when it
-  cannot be read or its relay or a `dns` setting is invalid.
+  and fail before sending anything when it cannot be read or its relay or a `dns` setting is
+  invalid.
 - **`nyx ip` does not use this machine's resolver** while a relay is set. A single-label hostname is
   rejected, with a hint that says a relay is set, a public lookup that finds no address is not retried
   on this machine's resolver, and a private address's PTR shows what it shows without `--active`.

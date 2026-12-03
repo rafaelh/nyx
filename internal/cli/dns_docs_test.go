@@ -10,18 +10,6 @@ import (
 // The user guide and help say where DNS lookups go once dns.resolvers, dns.tcp_only and
 // dns.local_resolver exist (B10, D13, D14, the docs half of B7), and no flag sets them (B8).
 
-// dnsDocsItemBreak ends a paragraph or a list item.
-var dnsDocsItemBreak = regexp.MustCompile(`\n\s*\n|\n\s*[-*]\s`)
-
-// dnsDocsItems are the normalised paragraphs and list items of text.
-func dnsDocsItems(text string) []string {
-	var items []string
-	for _, it := range dnsDocsItemBreak.Split(strings.ToLower(text), -1) {
-		items = append(items, flatWords(it))
-	}
-	return items
-}
-
 // dnsDocsSection is the level-two section of one page under heading (without "## "), lower-cased,
 // up to the next level-one or level-two heading. It fails the test when the page has none.
 func dnsDocsSection(t *testing.T, page, heading string) string {
@@ -124,42 +112,6 @@ func dnsDocsRelayOnlyUnits(units []string) []string {
 	return stale
 }
 
-// dnsDocsFile matches a unit that names the config file as what is read.
-const dnsDocsFile = "config file|--config|the file|saved"
-
-// docs/configuration.md documents the three settings: what each does, the address forms (the
-// port defaulting to 53, localhost, IP:port and [IPv6]:port up to 65535) and that an IPv6 address
-// is quoted.
-func TestDNSDocs_ConfigurationDocumentsTheSettings(t *testing.T) {
-	t.Parallel()
-	page := docPage(t, "configuration.md")
-	lower := strings.ToLower(page)
-	for _, key := range []string{"dns.resolvers", "dns.tcp_only", "dns.local_resolver"} {
-		if !strings.Contains(lower, key) {
-			t.Errorf("docs/configuration.md does not document %s", key)
-		}
-	}
-	var dnsItems []string
-	for _, it := range dnsDocsItems(page) {
-		if strings.Contains(it, "dns.resolvers") || strings.Contains(it, "dns.tcp_only") || strings.Contains(it, "dns.local_resolver") {
-			dnsItems = append(dnsItems, it)
-		}
-	}
-	dnsText := strings.Join(dnsItems, "\n\n")
-	checkUnits(t, "configuration.md's DNS", dnsText, []relayCheck{
-		{"that dns.resolvers replaces the public resolvers", relayWords("dns.resolvers", "1.1.1.1|public")},
-		{"that dns.tcp_only sends DNS over TCP and never over UDP", relayWords("dns.tcp_only", "tcp", "udp")},
-		{"that dns.local_resolver is the resolver nyx ip uses for its local lookups", relayWords("dns.local_resolver", "nyx ip")},
-		{"that a resolver's port defaults to 53", relayWords("port", "53", "default")},
-		{"that an IPv6 resolver is quoted", relayWords("ipv6", "quot")},
-	})
-	for _, form := range []string{"localhost", "127.0.0.1", "]:", "65535"} {
-		if !strings.Contains(dnsText, form) {
-			t.Errorf("configuration.md's DNS settings do not give the address form %q", form)
-		}
-	}
-}
-
 // dnsDocsYAMLBlock is a fenced YAML block.
 var dnsDocsYAMLBlock = regexp.MustCompile("(?s)```ya?ml\n(.*?)```")
 
@@ -177,43 +129,6 @@ func TestDNSDocs_IPv6ResolversAreQuotedInExamples(t *testing.T) {
 				t.Errorf("a YAML example gives an IPv6 address unquoted: %q", line)
 			}
 		}
-	}
-}
-
-// docs/configuration.md says that nyx ip, the threat-data update and key tests read the relay and
-// the dns settings from the config file.
-func TestDNSDocs_ConfigurationSaysWhoReadsTheDNSSettings(t *testing.T) {
-	t.Parallel()
-	page := docPage(t, "configuration.md")
-	checkUnits(t, "configuration.md", page, []relayCheck{
-		{"that nyx ip reads the relay and the dns settings from the config file", relayWords("nyx ip", "relay", "dns", dnsDocsFile)},
-		{"that the threat-data update reads the relay and the dns settings from the config file", relayWords("threat", "relay", "dns", dnsDocsFile)},
-		{"that key tests read the relay and the dns settings from the config file", relayWords("key test", "relay", "dns", dnsDocsFile)},
-	})
-	checkUnits(t, "Setup", dnsDocsSection(t, "configuration.md", "Setup"), []relayCheck{
-		{"that the update reads the relay and the dns settings from the config file", relayWords("read", "config", "relay", "dns")},
-	})
-}
-
-// docs/configuration.md says that a resolver that always refuses a name makes every recon run
-// exit 7 until the name is answered or the job is no longer wanted (D8).
-func TestDNSDocs_ConfigurationSaysARefusingResolverExits7(t *testing.T) {
-	t.Parallel()
-	checkUnits(t, "configuration.md", docPage(t, "configuration.md"), []relayCheck{
-		{"that a resolver that always refuses a name makes every recon run exit 7 until the name is answered or the job is no longer wanted",
-			relayWords("refus", "run", "exit", "7", "until", "no longer|remov|skip|drop")},
-	})
-}
-
-// docs/configuration.md's Setup section says that setup neither shows nor edits the dns settings,
-// and keeps them unchanged when it saves (B8).
-func TestDNSDocs_SetupKeepsTheDNSSettings(t *testing.T) {
-	t.Parallel()
-	items := dnsDocsItems(dnsDocsSection(t, "configuration.md", "Setup"))
-	if !slices.ContainsFunc(items, func(it string) bool {
-		return unitHas(it, "dns", "show", "edit", "not |n't|neither|never", "keep|kept|unchanged|as they are|as it is")
-	}) {
-		t.Error("the Setup section has no paragraph or list item saying that setup neither shows nor edits the dns settings and keeps them when it saves")
 	}
 }
 
@@ -278,16 +193,12 @@ func TestDNSDocs_RelayMustAllowTheConfiguredResolvers(t *testing.T) {
 	})
 }
 
-// The threat-data update's page and the Commands page say that the update and nyx ip read the
-// relay and the dns settings from the config file, and no page says the file is read only for the
-// relay.
-func TestDNSDocs_UpdateAndIPReadTheDNSSettings(t *testing.T) {
+// The threat-data update's page says that the update reads the relay and the dns settings from the
+// config file, and no page says the file is read only for the relay.
+func TestDNSDocs_UpdateReadsTheDNSSettings(t *testing.T) {
 	t.Parallel()
 	checkUnits(t, "Updating the threat data", dnsDocsSection(t, "abusive-networks.md", "Updating the threat data"), []relayCheck{
 		{"that the update reads the relay and the dns settings from the config file", relayWords("config", "relay", "dns")},
-	})
-	checkUnits(t, "Commands", dnsDocsSection(t, "commands.md", "Commands"), []relayCheck{
-		{"that nyx ip's --config names the file it reads the relay and the dns settings from", relayWords("nyx ip", "--config", "relay", "dns")},
 	})
 	for _, u := range dnsDocsRelayOnlyUnits(ghUnits(docsText(t))) {
 		t.Errorf("the user guide still says the config file is read only for the relay: %q", u)

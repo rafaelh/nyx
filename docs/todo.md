@@ -12,11 +12,12 @@
 
 # Documentation gaps
 
-- **`docs/console-and-json.md` doesn't exist.** `README.md`, `docs/release-preparation.md` and
-  `CLAUDE.md` link to it for the log, the summary, terminal layout and the `--json` envelope. So no page documents the envelope's keys, including the
-  ones renamed after procedures and jobs (`failed_jobs`, `meta.jobs_completed`,
-  `meta.jobs_cancelled` and the `procedure` key of its rows). The links to its
-  `#terminal-layout` and `#the---json-envelope` anchors go nowhere either.
+- **No page documents the commands, the config file or the `--json` envelope.** Commit e036289
+  removed `docs/configuration.md` and `docs/commands.md`, and `docs/console-and-json.md` was never
+  written, so the user guide no longer lists the commands and their flags, the settings and their
+  defaults (`dnshistory.max_hosts`, `origincheck.max_candidates` and `--eol-warn-days` appear
+  nowhere), the keys, `nyx setup`'s editor or the envelope's keys. The doc tests that pinned those
+  pages were removed with them.
 
 # Refactoring opportunities
 
@@ -28,11 +29,6 @@ them as pure refactors.
 
 Confirm each with `/code-review` before fixing.
 
-- **Doc tests read removed pages.** Twenty doc tests in `internal/cli` (among them
-  `TestSetup_DocsDescribeTheCommand`, `TestThreatDocs_SetupPage` and the `TestDNSDocs_*`,
-  `TestRelayDocs_*` and `*_DocsSayWhatItDoes` tests) read `docs/configuration.md` and
-  `docs/commands.md`, which commit e036289 removed, so they fail on every run. `README.md` and
-  `nyx setup`'s no-terminal hint still point at those pages too.
 - **A gh timeout under load.** `TestChildProcesses/GHTokenCrashInJobTx` can fail in a full
   `make test` when the fake gh does not answer within the 15 s token timeout; it passes alone
   (0/10 with `-race`, before and after nyx view was added).

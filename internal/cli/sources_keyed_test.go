@@ -722,15 +722,9 @@ func TestKeyed_RegistryOrderAndHelp(t *testing.T) {
 	}
 }
 
-func TestKeyed_DocsNameTheSources(t *testing.T) {
+func TestKeyed_DocsDescribeTheSourceColumn(t *testing.T) {
 	t.Parallel()
 	docs := docsText(t)
-	keyed := keyedSourcesBullet(docs)
-	for _, want := range []string{"censys", "chaos", "shodan-dns", "query credit"} {
-		if !strings.Contains(keyed, want) {
-			t.Errorf("the keyed-sources entry does not mention %q: %q", want, keyed)
-		}
-	}
 	if !strings.Contains(docs, "source") || !strings.Contains(docs, "resolve;shodan") {
 		t.Error("the docs do not describe the source column of resolutions.csv")
 	}

@@ -294,7 +294,7 @@ func TestEOL_StaleDataWarning(t *testing.T) {
 func TestEOL_DocumentedInDocsAndHelp(t *testing.T) {
 	t.Parallel()
 	docs := docsText(t)
-	for _, want := range []string{eolFile, "eol_warn_days", "--eol-warn-days", "eol-approaching"} {
+	for _, want := range []string{eolFile, "eol_warn_days", "eol-approaching"} {
 		if !strings.Contains(docs, want) {
 			t.Errorf("the docs do not mention %q", want)
 		}

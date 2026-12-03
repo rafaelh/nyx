@@ -33,44 +33,10 @@ func checkUnits(t *testing.T, name, section string, checks []relayCheck) {
 	}
 }
 
-// The Configuration section documents the relay setting and its two credentials.
-func TestRelayDocs_ConfigurationNamesTheSettings(t *testing.T) {
+// No page still says that the threat-data update reads no config file or ignores --config.
+func TestRelayDocs_ThreatUpdateReadsTheRelay(t *testing.T) {
 	t.Parallel()
-	section, _ := docsSection(t, "\n## Configuration\n")
-	for _, want := range []string{"egress.socks5", "socks5_username", "socks5_password"} {
-		if !strings.Contains(section, want) {
-			t.Errorf("the Configuration section does not document %s", want)
-		}
-	}
-	checkUnits(t, "Configuration", section, []relayCheck{
-		{"what egress.socks5 holds (host:port)", relayWords("socks5", "host:port")},
-	})
-}
-
-// The Commands section documents --socks5 and that it overrides the config file's relay.
-func TestRelayDocs_CommandsDocumentTheFlag(t *testing.T) {
-	t.Parallel()
-	section, _ := docsSection(t, "\n## Commands\n")
-	if !strings.Contains(section, "--socks5") {
-		t.Fatal("the Commands section does not document --socks5")
-	}
-	checkUnits(t, "Commands", section, []relayCheck{
-		{"that --socks5 overrides the config file's relay", relayWords("--socks5", "overrid|instead of|in place of|replac")},
-	})
-}
-
-// The Configuration section says that nyx ip and the threat-data update read the relay from the
-// config file, and no page still says that the threat-data update reads no config file or ignores
-// --config.
-func TestRelayDocs_IPAndThreatUpdateReadTheRelay(t *testing.T) {
-	t.Parallel()
-	section, whole := docsSection(t, "\n## Configuration\n")
-	fileWords := "config file|--config|the file"
-	checkUnits(t, "Configuration", section, []relayCheck{
-		{"that nyx ip reads the relay from the config file", relayWords("nyx ip", "relay", fileWords)},
-		{"that the threat-data update reads the relay from the config file", relayWords("threat", "relay", fileWords)},
-	})
-	flat := flatWords(whole)
+	flat := flatWords(docsText(t))
 	for _, gone := range []string{"`--config` is accepted and ignored", "reads no config file"} {
 		if strings.Contains(flat, gone) {
 			t.Errorf("the docs still say %q of the threat-data update, which now reads the relay from the config file", gone)

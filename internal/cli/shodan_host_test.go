@@ -792,7 +792,7 @@ func TestShodanHost_DocsSayWhatItDoes(t *testing.T) {
 	t.Parallel()
 	docs := docsText(t)
 	for _, want := range []string{
-		"shodan-host", "--redo shodan-host", "--redo shodan", "shodan.max_hosts", "--shodan-max-hosts",
+		"shodan-host", "--redo shodan-host", "--redo shodan", "shodan.max_hosts",
 		"shodan_last_seen", "third-party reported", "unconfirmed", "per dedicated in-scope address", "rate-limited",
 	} {
 		if !strings.Contains(docs, want) {

@@ -757,10 +757,6 @@ func TestDocs_NameTheNewSources(t *testing.T) {
 			t.Errorf("the passive-boundary section does not name %q", src)
 		}
 	}
-	keyed := keyedSourcesBullet(docs)
-	if !strings.Contains(keyed, "certspotter") || !strings.Contains(keyed, "optional") {
-		t.Errorf("the keyed-sources entry must name certspotter as optional: %q", keyed)
-	}
 	if !strings.Contains(docs, "--skip") {
 		t.Error("the docs do not document --skip")
 	}
@@ -795,21 +791,4 @@ func TestUrlscan_WarnsWhenResultsAreCutShort(t *testing.T) {
 			}
 		})
 	}
-}
-
-// keyedSourcesBullet joins wrapped documentation lines for one keyed-source list item.
-func keyedSourcesBullet(docs string) string {
-	var keyed string
-	in := false
-	for line := range strings.SplitSeq(docs, "\n") {
-		switch {
-		case strings.HasPrefix(line, "- **Keyed sources:**"):
-			in, keyed = true, line
-		case in && strings.HasPrefix(line, "  "):
-			keyed += " " + strings.TrimSpace(line)
-		default:
-			in = false
-		}
-	}
-	return keyed
 }

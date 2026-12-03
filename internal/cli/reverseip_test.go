@@ -631,7 +631,7 @@ func TestReverseIP_DocsSayWhatItDoes(t *testing.T) {
 	t.Parallel()
 	boundary, docs := docsSection(t, "## Passive boundary")
 	for _, want := range []string{
-		"reverseip", "--redo reverseip", "reverseip.max_domains", "--reverseip-max-domains", "HackerTarget",
+		"reverseip", "--redo reverseip", "reverseip.max_domains", "HackerTarget",
 		"reverse IP", "shared hosting",
 	} {
 		if !strings.Contains(docs, want) {

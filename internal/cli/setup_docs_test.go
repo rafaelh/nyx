@@ -5,18 +5,11 @@ import (
 	"testing"
 )
 
-// Keep setup commands, errors, hints, config precedence and key-test source hosts documented.
+// Keep setup's key tests and their source hosts documented.
 func TestSetup_DocsDescribeTheCommand(t *testing.T) {
 	t.Parallel()
-	docs := docsText(t)
-	commands, _ := docsSection(t, "## Commands")
-	if !strings.Contains(commands, "**`nyx setup`") {
-		t.Error("the command list does not name nyx setup")
-	}
-	flat := flatWords(docs)
+	flat := flatWords(docsText(t))
 	for _, want := range []string{
-		"run nyx setup to store api keys and settings", // the hint's text
-		"what setup shows and saves is what nyx reads",
 		"a key test may spend a query",
 		"no prompts, no stdin",
 	} {

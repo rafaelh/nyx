@@ -19,7 +19,7 @@ Linux binary. From a clone, `make build` builds
 `./nyx`, `make dist` builds all four platforms and `make test` runs the tests.
 
 For tab completion, add `source <(nyx completion zsh)` to `~/.zshrc` (or
-`source <(nyx completion bash)` to `~/.bashrc`); see [Commands](docs/commands.md#commands).
+`source <(nyx completion bash)` to `~/.bashrc`).
 
 ## Quick start
 
@@ -38,19 +38,13 @@ agent running full recon passes that take 35 mins or more.
 
 ## Documentation
 
-- [Commands and engagements](docs/commands.md): commands, inputs, re-runs and resume, `--redo` and
-  `--skip`, large netblocks, `--timeout`
-- [Configuration and setup](docs/configuration.md): the config file, API keys, settings, `nyx setup`
 - [Passive boundary and authorisation](docs/passive-boundary.md): what targets and third parties
   receive, `--passive`, `--authorised`
 - [Third-party sources](docs/sources.md): RDAP, Shodan per address, reverse IP, GitHub code search
 - [Abusive networks](docs/abusive-networks.md): Spamhaus DROP and ipapi.is data, and `nyx setup --update-threat-data`
 - [Ranked candidates](docs/candidates.md)
-- [Console and JSON](docs/console-and-json.md): the log, the summary, terminal layout, the `--json`
-  envelope
 - [Output files and export](docs/output.md): the CSV and TXT files, `changes.csv`,
   `nyx recon export`, and [reading the results in a viewer](docs/output.md#viewing-the-results)
-- [Migrating from the Python version](docs/migrating.md)
 
 # Credits
 

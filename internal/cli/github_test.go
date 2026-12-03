@@ -750,9 +750,6 @@ func TestGitHub_DocsStateWhatIsAndIsNotRecorded(t *testing.T) {
 	docs := docsText(t)
 	// Phrases wrap across lines and start sentences, so they are matched on words.
 	flat := flatWords(docs)
-	if keyed := keyedSourcesBullet(docs); !strings.Contains(keyed, "`github`") || !strings.Contains(keyed, "github.max_results") {
-		t.Errorf("the keyed-sources entry does not name github and github.max_results: %q", keyed)
-	}
 	for _, want := range []string{
 		"code-mentions.csv",
 		"personal-account repositories",

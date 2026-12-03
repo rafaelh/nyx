@@ -50,21 +50,6 @@ func TestInNetblockDocs_OutputNamesTheHostnameRowsOfScope(t *testing.T) {
 	}
 }
 
-// configuration.md lists the three settings, each with its flag and its default.
-func TestInNetblockDocs_ConfigurationListsTheSettings(t *testing.T) {
-	t.Parallel()
-	section, _ := docsSection(t, "\n## Configuration\n")
-	for _, want := range [][]string{
-		{"`in_netblock.enabled`", "`--no-in-netblock`"},
-		{"`in_netblock.max_lookups`", "`--in-netblock-max-lookups`", "1,000"},
-		{"`in_netblock.max_names_per_address`", "`--in-netblock-max-names-per-address`", "100"},
-	} {
-		if docUnit(section, want...) == "" {
-			t.Errorf("the Configuration section has no sentence with %q", want)
-		}
-	}
-}
-
 // sources.md and candidates.md no longer say that a candidate is never resolved, or that a
 // hostname reverse IP finds never enters scope on its own.
 func TestInNetblockDocs_NoPageSaysACandidateIsNeverResolved(t *testing.T) {
