@@ -50,7 +50,11 @@ func arrange(t *testing.T, sec Section, query string, currentOnly bool, by int, 
 			t.Fatalf("Arrange(%s, %q, currentOnly %v, by %d, desc %v) panicked: %v", sec.File, query, currentOnly, by, desc, r)
 		}
 	}()
-	return Arrange(sec, query, currentOnly, by, desc)
+	kind := SortNone
+	if by >= 0 {
+		kind = KindOf(sec, by)
+	}
+	return Arrange(sec, query, currentOnly, by, kind, desc)
 }
 
 // kindOf calls KindOf, failing the test when it panics.

@@ -71,8 +71,28 @@ func (t *tabView) arrangeSection(si int) {
 			shown = sortShown{on: true, sortBy: sb}
 		}
 	}
-	t.arranged[si] = results.Arrange(sec, n.query, n.currentOnly, by, shown.desc)
+	kind := results.SortNone
+	if by >= 0 {
+		kind = t.kindOf(si, by)
+	}
+	t.arranged[si] = results.Arrange(sec, n.query, n.currentOnly, by, kind, shown.desc)
 	t.sorted[si] = shown
+}
+
+// sortCol is a column of one of a tab's sections.
+type sortCol struct{ section, col int }
+
+// kindOf is how column col of section si sorts, decided over all of its rows the first time it
+// is sorted by and kept, so that typing a filter does not parse every cell of the column again.
+// The sections never change: a re-read makes a new tab.
+func (t *tabView) kindOf(si, col int) results.SortKind {
+	k := sortCol{si, col}
+	kind, ok := t.kinds[k]
+	if !ok {
+		kind = results.KindOf(t.sections[si], col)
+		t.kinds[k] = kind
+	}
+	return kind
 }
 
 // showsNothing reports whether a filter or current-only leaves the tab with no row or TXT line

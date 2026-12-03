@@ -211,6 +211,24 @@ func TestReread_KeepsTheSorts(t *testing.T) {
 	slInOrder(t, h, "subdomains.txt descending", "d.example.com", "c.example.com", "b.example.com", "a.example.com")
 }
 
+// A re-read decides a sort's kind again: a column that held only numbers and now holds text
+// sorts as text.
+func TestReread_DecidesASortsKindAgain(t *testing.T) {
+	t.Parallel()
+	h, src := rrOpen(t, build(tabs{"Scope": {slCandidates()}}))
+	slChoose(t, h, "candidates.csv", "evidence_count")
+	slInOrder(t, h, "by evidence_count as numbers", "a.example.com", "b.example.com", "c.example.com")
+
+	cands := csvFile("candidates.csv", slCandidateCols,
+		current("hostname", "b.example.com", "crt", "10", "low"),
+		current("hostname", "a.example.com", "crt", "9", "high"),
+		current("hostname", "c.example.com", "crt", "100", "medium"),
+		current("hostname", "d.example.com", "crt", "n/a", "low"))
+	src.set(build(tabs{"Scope": {cands}}), nil)
+	rrReread(h)
+	slInOrder(t, h, "by evidence_count as text", "b.example.com", "c.example.com", "a.example.com", "d.example.com")
+}
+
 // A sort by a column the file no longer has is file order.
 func TestReread_ASortByAColumnThatHasGoneIsFileOrder(t *testing.T) {
 	t.Parallel()

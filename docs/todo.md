@@ -10,14 +10,6 @@
 
   - ThreatFox, a project between abuse.ch and SpamHaus, provides threat reports for ASNs. See ThreatFox. To search for an ASN, enter the ASN number in the URL: https://threatfox.abuse.ch/asn/[ASN #].
 
-# Documentation gaps
-
-- **No page documents the commands, the config file or the `--json` envelope.** Commit e036289
-  removed `docs/configuration.md` and `docs/commands.md`, and `docs/console-and-json.md` was never
-  written, so the user guide no longer lists the commands and their flags, the settings and their
-  defaults (`dnshistory.max_hosts`, `origincheck.max_candidates` and `--eol-warn-days` appear
-  nowhere), the keys, `nyx setup`'s editor or the envelope's keys. The doc tests that pinned those
-  pages were removed with them.
 
 # Refactoring opportunities
 
@@ -33,11 +25,6 @@ Confirm each with `/code-review` before fixing.
 
 ## Design changes
 
-- **`nyx view` re-decides a sort's kind on every filter key.** `results.Arrange` calls `KindOf`
-  over every row of each sorted file each time it arranges, so typing a filter re-parses every cell
-  of every sorted column (a regex, two `time.Parse` and a `netip.ParseAddr` per cell). Caching the
-  kind per section and column in `tabView` (cleared on a re-read) would remove it; it matters only
-  for very large files, which is why the design chose not to cache.
 - **Inexact readings of hostnames in text** (`dnsname.HostnamesIn`) that remain, each a guess the
   text alone cannot settle: a Windows path with no drive, doubled backslash or broken escape
   before the name still reads a script escape (`\new.example.com` gives `ew.example.com`), and a
@@ -139,6 +126,4 @@ Config: describe each integer setting in one table instead of seven places.
   record, and `spf.Record` does not, so for such a value `email` sees a record and `dnsrecords`
   none. And `email` still reads mechanisms written after `all`, which RFC 7208 section 5.1 says are
   never evaluated and `spf.Policy.Applies` leaves out.
-
-internal/cli has about 4.2k lines of code and about 40k lines of tests across 93 files. That's intentional (behaviour tests drive cli.Execute), but it means one package does most of the test work and Go can't split it across packages in parallel. If make test gets slow, the option is to move the harness into an exported internal/clitest and split the tests by command (ip, cve, setup, recon). It's not worth doing until the time hurts.
 

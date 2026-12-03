@@ -423,3 +423,22 @@ func TestSortList_SAndRDoNothingInTheChooser(t *testing.T) {
 		t.Errorf("the chooser read %q", got)
 	}
 }
+
+// A column's sort kind is decided once and kept: typing a filter arranges the rows again by the
+// kind the tab kept, without deciding it over every row again. The kept kind is replaced here
+// with text, so a sort that went on deciding would put the evidence counts in number order.
+func TestSortList_AFilterKeepsTheColumnsKind(t *testing.T) {
+	t.Parallel()
+	h := slOpen(t, build(tabs{"Scope": {slCandidates()}}), "Scope")
+	slChoose(t, h, "candidates.csv", "evidence_count")
+	slInOrder(t, h, "by evidence_count as numbers", "a.example.com", "b.example.com", "c.example.com")
+
+	tv := h.m.cur()
+	k := sortCol{0, results.ColumnIndex(tv.sections[0].Header, "evidence_count")}
+	if got := tv.kinds[k]; got != results.SortNumber {
+		t.Fatalf("the kept kind of evidence_count is %d, want SortNumber (%d)", got, results.SortNumber)
+	}
+	tv.kinds[k] = results.SortText
+	h.press("/", "e")
+	slInOrder(t, h, "under a filter, by the kept kind", "b.example.com", "c.example.com", "a.example.com")
+}

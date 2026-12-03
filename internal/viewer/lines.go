@@ -83,6 +83,7 @@ type tabView struct {
 	arranged []results.Arranged
 	sorted   []sortShown // the sort the section's heading names
 	n        narrowing
+	kinds    map[sortCol]results.SortKind // the kind of each column sorted by so far (kindOf)
 
 	lines []ref
 	sel   []int32 // the selectable lines, as indexes into lines
@@ -100,6 +101,7 @@ func newNarrowedTab(t results.Tab, read bool, n narrowing) *tabView {
 		shapes: make([]secShape, len(t.Sections)),
 		folded: map[string]bool{}, groupFolded: map[groupKey]bool{},
 		open: map[rowKey]bool{}, details: map[rowKey][]detailLine{},
+		kinds: map[sortCol]results.SortKind{},
 	}
 	for i, sec := range t.Sections {
 		if sec.Format == results.CSV && sec.Problem == "" {

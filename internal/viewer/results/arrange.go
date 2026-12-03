@@ -201,11 +201,13 @@ func compareKeys(kind SortKind, a, b sortKey) int {
 }
 
 // Arrange is the rows of sec that hold query (already lower-cased; "" is no filter) and, when
-// currentOnly, are current, sorted by column by (-1 for file order, 0 for a TXT file's value),
-// descending when desc. The sort is stable, so ties keep file order either way, and rows with an
-// empty cell in the column come last either way. It never reorders sec.Rows; with nothing to
-// narrow or sort, it shares the groups' row lists.
-func Arrange(sec Section, query string, currentOnly bool, by int, desc bool) Arranged {
+// currentOnly, are current, sorted by column by (-1 for file order, 0 for a TXT file's value) as
+// kind, descending when desc. kind is KindOf(sec, by), which the caller decides so that it can
+// keep it across arranges rather than parse every cell of the column again. The sort is stable,
+// so ties keep file order either way, and rows with an empty cell in the column come last either
+// way. It never reorders sec.Rows; with nothing to narrow or sort, it shares the groups' row
+// lists.
+func Arrange(sec Section, query string, currentOnly bool, by int, kind SortKind, desc bool) Arranged {
 	lists := make([][]int, 0, len(sec.Groups))
 	if sec.Format == TXT {
 		all := make([]int, len(sec.Rows))
@@ -223,7 +225,7 @@ func Arrange(sec Section, query string, currentOnly bool, by int, desc bool) Arr
 		a.current = CurrentColumn(sec)
 	}
 	if by >= 0 {
-		a.kind = KindOf(sec, by)
+		a.kind = kind
 	}
 	var out Arranged
 	for _, rows := range lists {
