@@ -31,6 +31,19 @@ func TestMeasure(t *testing.T) {
 		{"unfinished escape counts nothing", "a\x1b[1", 1},
 		{"osc hyperlink counts its text", "\x1b]8;;http://x\x1b\\link\x1b]8;;\x07", 4},
 		{"word joiner and bom count zero", "a\u2060\ufeffb", 2},
+		{"selector widens a narrow emoji", "\u2764\ufe0f", 2},
+		{"narrow emoji without a selector", "\u2764", 1},
+		{"selector widens a keycap", "1\ufe0f\u20e3", 2},
+		{"selector after a wide emoji", "\U0001f600\ufe0f", 2},
+		{"selector after a styled emoji", "\x1b[1m\u26a0\x1b[0m\ufe0f", 2},
+		{"skin tone draws inside the emoji", "\U0001f44d\U0001f3fd", 2},
+		{"joined emoji draw as one", "\U0001f468\u200d\U0001f469\u200d\U0001f467", 2},
+		{"joined emoji with a selector", "\u2764\ufe0f\u200d\U0001f525", 2},
+		{"joined emoji with a narrow part", "\U0001f441\ufe0f\u200d\U0001f5e8\ufe0f", 2},
+		{"joiner between letters", "a\u200db", 2},
+		{"joiner between wide letters", "日\u200d本", 4},
+		{"flag", "\U0001f1e6\U0001f1fa", 2},
+		{"emoji in a sentence", "I \u2764\ufe0f nyx", 8},
 	}
 	for _, c := range cases {
 		if got := layout.Measure(c.in); got != c.want {

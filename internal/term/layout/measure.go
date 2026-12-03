@@ -10,8 +10,11 @@ import (
 
 // Measure counts terminal cells, ignoring ANSI control sequences, combining marks and
 // zero-width modifiers. Wide/fullwidth runes count two; other runes, including ambiguous-width
-// characters, count one. Complex emoji may be approximate.
+// characters, count one. An emoji is two cells: U+FE0F widens a narrow emoji base (such as
+// "❤️" or a keycap), and a skin-tone modifier or an emoji joined by U+200D draws inside the
+// emoji before it. Other complex emoji may be approximate.
 func Measure(s string) int {
+	var c Counter
 	n := 0
 	for i := 0; i < len(s); {
 		if s[i] == 0x1b && i+1 < len(s) && s[i+1] == '[' {
@@ -34,10 +37,60 @@ func Measure(s string) int {
 			continue
 		}
 		r, size := utf8.DecodeRuneInString(s[i:])
-		n += runeWidth(r)
+		n += c.Next(r)
 		i += size
 	}
 	return n
+}
+
+// Counter measures plain text one rune at a time by Measure's rules, for code that cuts text
+// at a cell width. The zero value starts a text.
+type Counter struct {
+	prev   rune // the last rune that was not zero-width
+	prevW  int  // the cells prev added
+	emoji  bool // the last cluster is a two-cell emoji
+	joined bool // a U+200D follows that emoji
+}
+
+// Next returns the cells r adds to the text counted so far. A rune that adds none, or a U+FE0F,
+// draws as part of the rune before it, so text cut at a cell width should not separate them.
+func (c *Counter) Next(r rune) int {
+	switch {
+	case r == 0xfe0f:
+		if c.prevW == 1 && emojiBase(c.prev) {
+			c.prevW, c.emoji = 2, true
+			return 1
+		}
+		return 0
+	case r == 0x200d:
+		c.joined = c.emoji
+		return 0
+	case c.emoji && r >= 0x1f3fb && r <= 0x1f3ff: // a skin-tone modifier
+		return 0
+	case c.joined && pictographic(r):
+		c.joined, c.prev, c.prevW = false, r, 0
+		return 0
+	}
+	w := runeWidth(r)
+	if w == 0 {
+		return 0
+	}
+	c.prev, c.prevW = r, w
+	c.emoji, c.joined = w == 2 && pictographic(r), false
+	return w
+}
+
+// emojiBase reports whether r, drawn as one cell, can begin an emoji variation sequence that
+// U+FE0F widens to two: the keycap bases, © and ®, and the symbols from U+203C up.
+func emojiBase(r rune) bool {
+	return r == '#' || r == '*' || r >= '0' && r <= '9' || r == 0xa9 || r == 0xae || r >= 0x203c
+}
+
+// pictographic approximates Extended_Pictographic: the emoji planes and the symbol blocks
+// that hold the rest.
+func pictographic(r rune) bool {
+	return r >= 0x1f000 && r <= 0x1faff || r >= 0x2190 && r <= 0x2bff ||
+		r == 0x3030 || r == 0x303d || r == 0x3297 || r == 0x3299 || r == 0xa9 || r == 0xae
 }
 
 func runeWidth(r rune) int {

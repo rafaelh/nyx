@@ -136,6 +136,12 @@ func TestWrap_LongWordBroken(t *testing.T) {
 		[]string{"hello", "      world"})
 	checkLines(t, "wide rune with one cell left starts a fresh line", wrapPlain("日本語", 5, 4, 0, layout.Spaces),
 		[]string{"", "日本", "語"})
+	checkLines(t, "an emoji's selector moves on with it", wrapPlain("abc\u2764\ufe0fd", 4, 0, 0, layout.Spaces),
+		[]string{"abc", "\u2764\ufe0fd"})
+	checkLines(t, "a widened emoji with one cell left starts a fresh line", wrapPlain("\u2764\ufe0fab", 5, 4, 0, layout.Spaces),
+		[]string{"", "\u2764\ufe0fab"})
+	checkLines(t, "joined emoji stay together", wrapPlain("abc\U0001f468\u200d\U0001f469x", 4, 0, 0, layout.Spaces),
+		[]string{"abc", "\U0001f468\u200d\U0001f469x"})
 	checkLines(t, "carried space gives way to a word that fits", wrapPlain("ab  cd", 2, 0, 0, layout.Spaces),
 		[]string{"ab", "cd"})
 	checkLines(t, "newline in a kept span", layout.Wrap([]layout.Span{{Text: "a\nb", Keep: true}}, 10, 0, 0, layout.Spaces),

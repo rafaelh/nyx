@@ -329,13 +329,14 @@ type cell struct {
 	w  int
 }
 
-// hardBreak splits oversized words by cell width, keeping zero-width runes with the preceding
-// rune. Each iteration consumes at least one rune.
+// hardBreak splits oversized words by cell width, keeping zero-width runes and variation
+// selectors with the preceding rune. Each iteration consumes at least one rune.
 func (e *engine) hardBreak(w word) {
 	var rs []cell
+	var c Counter
 	for _, f := range w.frags {
 		for _, r := range f.text {
-			rs = append(rs, cell{r, f.si, runeWidth(r)})
+			rs = append(rs, cell{r, f.si, c.Next(r)})
 		}
 	}
 	for {
@@ -349,7 +350,11 @@ func (e *engine) hardBreak(w word) {
 			e.content = true
 			return
 		}
-		if avail < rs[0].w && e.curW > e.rest && e.width-e.rest >= rs[0].w {
+		first := rs[0].w
+		if len(rs) > 1 && rs[1].r == 0xfe0f {
+			first += rs[1].w // the selector that widens the first rune
+		}
+		if avail < first && e.curW > e.rest && e.width-e.rest >= first {
 			e.newLine() // the first rune fits on a fresh line but not after this prefix
 			continue
 		}
@@ -365,7 +370,10 @@ func (e *engine) hardBreak(w word) {
 			used += rs[n].w
 			n++
 		}
-		for n < len(rs) && rs[n].w == 0 {
+		if n > 1 && n < len(rs) && rs[n].r == 0xfe0f {
+			n-- // the selector that widens rs[n-1] does not fit: move them on together
+		}
+		for n < len(rs) && (rs[n].w == 0 || rs[n].r == 0xfe0f) {
 			n++
 		}
 		e.addCells(rs[:n])
