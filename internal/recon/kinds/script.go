@@ -1,8 +1,7 @@
 package kinds
 
 // Script records a crawled page's <script src> URL, including references outside scope. Only
-// in-scope scripts are shown and fetched by jsparse; egress restricts jsparse to these recorded
-// URLs.
+// in-scope scripts are shown, and jsparse fetches only these recorded URLs.
 var Script = define[ScriptAttrs](Kind{Name: "script", HostAttr: "host"})
 
 // ScriptAttrs identifies the normalised script URL, its host and the web-service origin that

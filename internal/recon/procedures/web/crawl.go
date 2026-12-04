@@ -96,7 +96,6 @@ type crawler struct {
 	recorded map[string]int
 	urls     []recordedURL
 	queue    []queued
-	anchor   egress.Response // a same-origin response, the base egress.Link resolves from
 
 	storage     map[string]*storageRef // "page|url" -> reference, for the cloud-storage jobs
 	storageKeys []string               // in first-seen order
@@ -132,9 +131,6 @@ func (*Crawl) Run(ctx context.Context, chk run.Job, e egress.Clients) ([]run.Obs
 	if !scan { // not answering, or the root moved to another origin, which has its own crawl
 		return c.observations(), nil
 	}
-	// egress.Link only needs where the root came from, not its body.
-	c.anchor = root
-	c.anchor.Body, c.anchor.Header, c.anchor.PeerCerts = nil, nil, nil
 	robots, _ := weburl.NormaliseURL(in.origin + "/robots.txt")
 	sitemap, _ := weburl.NormaliseURL(in.origin + "/sitemap.xml")
 	c.visited[robots], c.visited[sitemap] = true, true // read as lists below, not crawled as pages
@@ -146,11 +142,7 @@ func (*Crawl) Run(ctx context.Context, chk run.Job, e egress.Clients) ([]run.Obs
 		}
 		q := c.queue[0]
 		c.queue = c.queue[1:]
-		req, err := egress.Link(c.anchor, q.url)
-		if err != nil {
-			continue
-		}
-		resp, scan, err := c.fetchPage(req, q.url)
+		resp, scan, err := c.fetchPage(egress.URL(q.url), q.url)
 		if err != nil {
 			if cerr := ctx.Err(); cerr != nil {
 				return nil, cerr

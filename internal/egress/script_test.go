@@ -16,49 +16,47 @@ func scriptURL(host string, port int, path string) string {
 	return "http://" + host + ":" + strconv.Itoa(port) + path
 }
 
-// Script requests only a URL the policy lists, and the request goes out as a plain GET.
-func TestScript_AllowedOnlyForAListedURL(t *testing.T) {
+// URL and Script send a plain GET of the URL's own request URI; a URL that is not absolute,
+// cannot be parsed or carries userinfo is refused before anything is sent.
+func TestURL_RequestsTheURLItNames(t *testing.T) {
 	t.Parallel()
 	var methods, uris []string
 	f := newHTTPFixture(t, egress.Options{}, func(w http.ResponseWriter, r *http.Request) {
 		methods, uris = append(methods, r.Method), append(uris, r.URL.RequestURI())
 		_, _ = w.Write([]byte("var a=1"))
 	})
-	listed := scriptURL("www.example.com", f.port, "/static/app.js?v=3")
-	f.pol.Scripts = map[string]bool{listed: true}
-
-	res, err := f.client().Get(context.Background(), egress.Script(listed))
-	if r, ok := res.(egress.Response); err != nil || !ok || r.Status != 200 || string(r.Body) != "var a=1" {
-		t.Fatalf("listed script: %#v %v", res, err)
-	}
-	if len(uris) != 1 || uris[0] != "/static/app.js?v=3" || methods[0] != "GET" {
-		t.Errorf("request = %v %v, want one GET of /static/app.js?v=3", methods, uris)
+	u := scriptURL("www.example.com", f.port, "/static/app.js?v=3")
+	for name, req := range map[string]egress.Request{"URL": egress.URL(u), "Script": egress.Script(u)} {
+		methods, uris = nil, nil
+		res, err := f.client().Get(context.Background(), req)
+		if r, ok := res.(egress.Response); err != nil || !ok || r.Status != 200 || string(r.Body) != "var a=1" || r.URL() != u {
+			t.Fatalf("%s: %#v %v", name, res, err)
+		}
+		if len(uris) != 1 || uris[0] != "/static/app.js?v=3" || methods[0] != "GET" {
+			t.Errorf("%s: request = %v %v, want one GET of /static/app.js?v=3", name, methods, uris)
+		}
 	}
 
 	for name, u := range map[string]string{
-		"another path of the same host": scriptURL("www.example.com", f.port, "/static/other.js"),
-		"the same path, another query":  scriptURL("www.example.com", f.port, "/static/app.js?v=4"),
-		"the same path on another host": scriptURL("a.example.com", f.port, "/static/app.js?v=3"),
-		"an unparsable URL":             "http://www.example.com:" + strconv.Itoa(f.port) + "/%zz",
-		"not a URL":                     "app.js",
+		"an unparsable URL": "http://www.example.com:" + strconv.Itoa(f.port) + "/%zz",
+		"a relative URL":    "app.js",
+		"userinfo":          "http://user@www.example.com:" + strconv.Itoa(f.port) + "/app.js",
+		"another scheme":    "ftp://www.example.com:" + strconv.Itoa(f.port) + "/app.js",
 	} {
-		before := f.hits.Load()
-		res, err := f.client().Get(context.Background(), egress.Script(u))
-		if err != nil || !isRefused(res) {
-			t.Errorf("%s: %#v %v, want Refused", name, res, err)
+		for kind, req := range map[string]egress.Request{"URL": egress.URL(u), "Script": egress.Script(u)} {
+			before := f.hits.Load()
+			res, err := f.client().Get(context.Background(), req)
+			if err != nil || !isRefused(res) {
+				t.Errorf("%s %s: %#v %v, want Refused", kind, name, res, err)
+			}
+			if f.hits.Load() != before {
+				t.Errorf("%s %s: a refused request reached the server", kind, name)
+			}
 		}
-		if f.hits.Load() != before {
-			t.Errorf("%s: a refused script request reached the server", name)
-		}
-	}
-	// Without a Scripts set no script may be requested at all.
-	f.pol.Scripts = nil
-	if res, _ := f.client().Get(context.Background(), egress.Script(listed)); !isRefused(res) {
-		t.Errorf("no script set: %#v", res)
 	}
 }
 
-// Host scope, exclusion and passive mode apply to a listed script as to any target request.
+// Host scope, exclusion and passive mode apply to a script as to any target request.
 func TestScript_StillSubjectToHostPolicy(t *testing.T) {
 	t.Parallel()
 	f := newHTTPFixture(t, egress.Options{}, func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte("x")) })
@@ -73,11 +71,6 @@ func TestScript_StillSubjectToHostPolicy(t *testing.T) {
 
 			Passive: passive,
 			Ports:   []int{f.port},
-			Scripts: map[string]bool{
-				scriptURL("www.example.com", f.port, "/a.js"):  true,
-				scriptURL("cand.example.org", f.port, "/a.js"): true,
-				scriptURL("bad.example.com", f.port, "/a.js"):  true,
-			},
 		}
 	}
 	for name, tc := range map[string]struct {
@@ -111,7 +104,6 @@ func TestScript_BodyCapAndTruncated(t *testing.T) {
 		_, _ = w.Write([]byte(strings.Repeat("a", size)))
 	})
 	u := scriptURL("www.example.com", f.port, "/bundle.js")
-	f.pol.Scripts = map[string]bool{u: true}
 	get := func(req egress.Request) egress.Response {
 		t.Helper()
 		res, err := f.client().Get(context.Background(), req)
@@ -164,11 +156,10 @@ func TestScript_RedirectKeepsTheCap(t *testing.T) {
 		_, _ = w.Write([]byte(strings.Repeat("a", 2<<20)))
 	})
 	u := scriptURL("www.example.com", f.port, "/old.js")
-	f.pol.Scripts = map[string]bool{u: true}
 	res, _ := f.client().Get(context.Background(), egress.Script(u))
 	r, ok := res.(egress.Response)
 	if !ok {
-		t.Fatalf("listed script: %#v", res)
+		t.Fatalf("script: %#v", res)
 	}
 	req, err := egress.Redirect(r)
 	if err != nil {

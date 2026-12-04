@@ -29,9 +29,6 @@ type Policy struct {
 	Passive        bool
 	Ports          []int
 	SensitivePaths []string
-	// Scripts lists normalised script URLs recorded by crawling. Script requests also pass
-	// the usual host, exclusion and port checks.
-	Scripts map[string]bool
 	// Shared reports whether an address is shared provider infrastructure.
 	Shared func(netip.Addr) bool
 	// OwnerUnknown prevents port checks when ownership is missing. It cannot relax HTTP

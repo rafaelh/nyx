@@ -25,9 +25,6 @@ Confirm each with `/code-review` before fixing.
 
 ## Design changes
 
-- **Crawler script allowlist.** Reconcile the script allowlist with the crawler's anchor
-  workaround.
-
 - **Cloud storage in one place.** Bucket URLs are worked out in both `cloudstorage` and the storage
   procedure, and the storage procedure reads CNAMEs the inventory already indexes (needs a new seam in
   `inventory`).

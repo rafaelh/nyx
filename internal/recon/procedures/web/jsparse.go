@@ -32,8 +32,8 @@ var parserHash = func() string {
 }()
 
 // JSParse fetches recorded in-scope scripts and extracts URLs/hostnames. Extracted endpoints
-// are recorded without requests. Egress permits only crawl-recorded script URLs; the crawl
-// follows page links rather than parsed script endpoints.
+// are recorded without requests: Jobs selects only the script URLs the crawl recorded, and the
+// crawl follows page links rather than parsed script endpoints.
 type JSParse struct{}
 
 // NewJSParse returns the jsparse procedure.

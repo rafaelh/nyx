@@ -68,11 +68,7 @@ func (c *crawler) fetchList(abs string) ([]byte, bool) {
 	if len(c.queue)+c.gets >= c.in.pages {
 		return nil, false
 	}
-	req, err := egress.Link(c.anchor, abs)
-	if err != nil {
-		return nil, false
-	}
-	resp, live, err := c.fetchPage(req, abs)
+	resp, live, err := c.fetchPage(egress.URL(abs), abs)
 	if err != nil || !live || resp.Status/100 != 2 {
 		return nil, false
 	}

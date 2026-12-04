@@ -112,11 +112,9 @@ type Runner struct {
 	// match baseSig.
 	baseBuilt *Built
 	baseSig   string
-	// policy is the last installed egress policy, made from policyBuilt and the script records
-	// at scriptsVer; see installPolicy.
+	// policy is the last installed egress policy, made from policyBuilt; see installPolicy.
 	policy      *egress.Policy
 	policyBuilt *Built
-	scriptsVer  uint64
 
 	recMu     sync.Mutex
 	recs      map[string]recordsCache   // cached records by kind; see records
@@ -431,27 +429,12 @@ func (r *Runner) buildScope() error {
 	return nil
 }
 
-// installPolicy gives egress a policy for the current build and script records. It installs a
-// new one only when either has changed since the last, and reuses the script list when only the
-// build has.
+// installPolicy gives egress a policy for the current build. It installs a new one only when
+// the build has changed since the last.
 func (r *Runner) installPolicy() error {
 	built := r.built.Load()
-	ver := r.st.KindVersion(kinds.Script.Name())
-	if r.policy != nil && r.policyBuilt == built && r.scriptsVer == ver {
+	if r.policy != nil && r.policyBuilt == built {
 		return nil
-	}
-	var scripts map[string]bool
-	if r.policy != nil && r.scriptsVer == ver {
-		scripts = r.policy.Scripts
-	} else {
-		recs, err := r.currentRecords(kinds.Script)
-		if err != nil {
-			return err
-		}
-		scripts = make(map[string]bool, len(recs))
-		for _, rec := range recs {
-			scripts[rec.Key] = true
-		}
 	}
 	sc, inv := built.Scope, built.Inv
 	var sensitivePaths []string // egress refers to exclusions by index
@@ -464,10 +447,9 @@ func (r *Runner) installPolicy() error {
 		Shared:       inv.Shared,
 		OwnerUnknown: func(a netip.Addr) bool { return !inv.OwnerKnown(a, sc) },
 		Excluded:     r.guard,
-		Scripts:      scripts,
 	}
 	r.cfg.Egress.SetPolicy(p)
-	r.policy, r.policyBuilt, r.scriptsVer = p, built, ver
+	r.policy, r.policyBuilt = p, built
 	return nil
 }
 

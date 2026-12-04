@@ -148,15 +148,13 @@ type Request interface{ target() target }
 type requestKind int
 
 const (
-	// kindPage asks for the target's own URI: Root, RootAt, Link and Redirect.
+	// kindPage asks for the target's own URI: Root, RootAt, URL, Script, Link and Redirect.
 	kindPage requestKind = iota
 	// kindOrigin is OriginCheck's: a hostname, with a pinned address that need not be one of its
 	// DNS addresses but must be public (or in an in-scope netblock) and port-eligible.
 	kindOrigin
 	// kindSensitive is SensitivePath's: the URI is an entry of Policy.SensitivePaths.
 	kindSensitive
-	// kindScript is Script's: Policy.Scripts must list the URL.
-	kindScript
 )
 
 type target struct {
@@ -165,7 +163,6 @@ type target struct {
 	port         int
 	requestURI   string     // the URI to request; kindSensitive takes it from the policy
 	sensitive    int        // kindSensitive: the index into Policy.SensitivePaths
-	script       string     // kindScript: the URL, which Policy.Scripts must list
 	pin          netip.Addr // if valid, the only address dialled
 	maxBody      int        // 0 means MaxTargetBody
 }
@@ -205,17 +202,30 @@ func SensitivePath(svc Service, index int) Request {
 	return req{target{kind: kindSensitive, scheme: svc.Scheme, host: svc.Host, port: svc.Port, sensitive: index}}
 }
 
-// Script fetches a crawled script URL listed in Policy.Scripts, after normal host-policy
-// checks. Responses are capped at MaxScriptBody.
+// URL requests an absolute URL that an earlier response named, such as a crawled link or an
+// entry of robots.txt or a sitemap. Like every request, it is sent only if the policy allows its
+// host and port.
+func URL(rawURL string) Request { return req{urlTarget(rawURL)} }
+
+// Script requests a script URL as URL does, reading up to MaxScriptBody of the response.
 func Script(rawURL string) Request {
-	var t target
-	if u, err := url.Parse(rawURL); err == nil {
-		if ut, err := targetOf(u); err == nil {
-			t = ut
-		}
-	} // otherwise the empty scheme is refused
-	t.kind, t.script, t.maxBody = kindScript, rawURL, MaxScriptBody
+	t := urlTarget(rawURL)
+	t.maxBody = MaxScriptBody
 	return req{t}
+}
+
+// urlTarget is the target an absolute URL names. A URL that cannot be parsed, is relative or has
+// userinfo gives the empty target, whose empty scheme the policy refuses.
+func urlTarget(rawURL string) target {
+	u, err := url.Parse(rawURL)
+	if err != nil {
+		return target{}
+	}
+	t, err := targetOf(u)
+	if err != nil {
+		return target{}
+	}
+	return t
 }
 
 // targetOf is the target a parsed URL names. A URL with userinfo is refused.
@@ -386,10 +396,6 @@ func (p *Policy) requestURI(tg target) (string, Refused, bool) {
 			return "", Refused{"sensitive path index out of range"}, true
 		}
 		return p.SensitivePaths[tg.sensitive], Refused{}, false
-	case kindScript:
-		if !p.Scripts[tg.script] {
-			return "", Refused{"script URL is not one the crawl recorded"}, true
-		}
 	}
 	return tg.requestURI, Refused{}, false
 }
