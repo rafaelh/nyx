@@ -18,7 +18,7 @@ func (m *model) View() (string, *tea.Cursor) {
 	}
 	room := m.room()
 	pos := ""
-	if m.inViewer && !m.keyList && m.list == nil {
+	if md := m.mode(); md == modeTabs || md == modeFilter {
 		pos = m.position()
 	}
 	lines := []string{m.headerLine(), m.tabRow(), screen.Rule(m.o.Depth, m.width, pos)}
@@ -126,96 +126,8 @@ func (m *model) noticeLine() (string, int) {
 	return screen.Fit(l, m.width), -1
 }
 
-// bodyLines are the lines of the key list, the chooser or the open tab, from the top.
-func (m *model) bodyLines(room int) []string {
-	switch {
-	case m.keyList:
-		all := m.keyListLines()
-		top := screen.Scroll(m.keyTop, -1, len(all), room)
-		return all[top:min(top+room, len(all))]
-	case m.list != nil:
-		return m.sortListLines()
-	case !m.inViewer:
-		return m.chooserLines(room)
-	}
-	t := m.cur()
-	if t == nil {
-		return nil
-	}
-	var out []string
-	for i := t.top; i < len(t.lines) && len(out) < room; i++ {
-		out = append(out, m.line(t, i))
-	}
-	return out
-}
-
-// footerLines are two lines of the keys that apply.
-func (m *model) footerLines() []string {
-	var l1, l2 []screen.Hint
-	move := screen.Hint{Keys: "↑/↓", Does: "Move"}
-	keys := screen.Hint{Keys: "?", Does: "Keys"}
-	switch {
-	case m.field != nil:
-		l1 = []screen.Hint{{Keys: "enter", Does: "Apply"}, {Keys: "esc", Does: "Clear"}, {Keys: "ctrl+c", Does: "Quit"}}
-	case m.list != nil:
-		l1 = []screen.Hint{move, {Keys: "enter", Does: "Sort"}, {Keys: "esc", Does: "Close"}}
-	case m.keyList:
-		l1 = []screen.Hint{{Keys: "↑/↓", Does: "Scroll"}, {Keys: "?/esc", Does: "Close"}}
-	case !m.inViewer:
-		l1 = []screen.Hint{move, {Keys: "enter", Does: "Open"}, keys, {Keys: "q/esc", Does: "Quit"}}
-	default:
-		leave := screen.Hint{Keys: "q", Does: "Quit"}
-		if m.fromChooser() {
-			leave = screen.Hint{Keys: "esc", Does: "Back"}
-		}
-		l1 = []screen.Hint{
-			move, {Keys: "←/→", Does: "Tabs"}, {Keys: "/", Does: "Filter"}, {Keys: "s", Does: "Sort"},
-			{Keys: "c", Does: screen.Pick(m.currentOnly, "All rows", "Current")}, {Keys: "r", Does: "Re-read"}, keys, leave,
-		}
-		l2 = m.selectionHints()
-	}
-	return []string{m.hintLine(l1), m.hintLine(l2)}
-}
-
-func (m *model) hintLine(hs []screen.Hint) string {
-	if len(hs) == 0 {
-		return ""
-	}
-	return screen.Fit(screen.Hints(m.o.Depth, hs), m.width)
-}
-
-// selectionHints are the keys for the selected line: enter, on a heading, a CSV row or a detail
-// line, and on a section or group heading the heading and fold keys too.
-func (m *model) selectionHints() []screen.Hint {
-	t := m.cur()
-	if t == nil {
-		return nil
-	}
-	r, ok := t.selected()
-	if !ok {
-		return nil
-	}
-	var does string
-	switch r.kind {
-	case kindHeading, kindGroup:
-		does = screen.Pick(t.isFolded(r), "Unfold", "Fold")
-	case kindRow:
-		does = screen.Pick(t.open[rowKey{int(r.section), int(r.row)}], "Hide details", "Details")
-	case kindDetail:
-		does = "Hide details"
-	case kindHeader, kindText, kindProblem, kindBlank, kindEmpty:
-		return nil
-	}
-	hints := []screen.Hint{{Keys: "enter", Does: does}}
-	if !r.kind.isHeading() {
-		return hints
-	}
-	hints = append(hints, screen.Hint{Keys: "[/]", Does: "Heading"}, screen.Hint{Keys: "z", Does: "Fold files"})
-	if t.hasGroups() {
-		hints = append(hints, screen.Hint{Keys: "g", Does: screen.Pick(t.allGroupsFolded(), "Unfold groups", "Fold groups")})
-	}
-	return append(hints, screen.Hint{Keys: "Z", Does: "Unfold all"})
-}
+// bodyLines are the body's lines from the top, as the mode in force draws them.
+func (m *model) bodyLines(room int) []string { return modes[m.mode()].body(m, room) }
 
 // line draws line i of t, with its gutter: the pointer, then the mark of a dimmed row.
 func (m *model) line(t *tabView, i int) string {

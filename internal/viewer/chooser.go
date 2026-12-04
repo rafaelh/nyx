@@ -9,17 +9,42 @@ import (
 	"github.com/rafaelh/nyx/internal/term/screen"
 )
 
-// chooserKey handles a key in the chooser, which lists the results directories found under the
-// directory nyx view was given. q, esc and ctrl+c are handled before it.
-func (m *model) chooserKey(s string) tea.Cmd {
-	var moved bool
-	m.chosen, moved = screen.Move(s, m.chosen, len(m.names)-1, screen.Page(m.room()))
-	if !moved && s == "enter" && m.chosen < len(m.choices) {
-		m.begin(filepath.Join(m.parent, m.choices[m.chosen]))
-		return m.readCmd()
-	}
+// chooserMode is the chooser, which lists the results directories found under the directory nyx
+// view was given.
+var chooserMode = modeSpec{
+	keys: []binding{
+		{keys: moveKeys, label: "↑/↓", hint: say("Move"), act: moveChosen},
+		{keys: []string{"enter"}, label: "enter", hint: say("Open"), act: func(m *model, _ string) tea.Cmd { return m.openChosen() }},
+		{keys: []string{"?"}, label: "?", hint: say("Keys"), act: do((*model).toggleKeyList)},
+		{keys: []string{"q", "esc", "ctrl+c"}, label: "q/esc", hint: say("Quit"), act: quitAct},
+	},
+	wheel: func(m *model, delta int) {
+		m.chooseTop, m.chosen = screen.ScrollList(m.chooseTop, m.chosen, len(m.names), m.room(), delta)
+	},
+	click: func(m *model, row int) tea.Cmd {
+		if i := m.chooseTop + row; i < len(m.names) {
+			m.chosen = i
+			return m.openChosen()
+		}
+		return nil
+	},
+	body: (*model).chooserLines,
+}
+
+// moveChosen moves the chooser's selection by the move key key.
+func moveChosen(m *model, key string) tea.Cmd {
+	m.chosen, _ = screen.Move(key, m.chosen, len(m.names)-1, screen.Page(m.room()))
 	m.scrollChooser()
 	return nil
+}
+
+// openChosen opens the selected results directory and starts reading it.
+func (m *model) openChosen() tea.Cmd {
+	if m.chosen >= len(m.choices) {
+		return nil
+	}
+	m.begin(filepath.Join(m.parent, m.choices[m.chosen]))
+	return m.readCmd()
 }
 
 // scrollChooser keeps the selected name in view, scrolling only as far as it must.

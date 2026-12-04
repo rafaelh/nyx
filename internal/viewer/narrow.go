@@ -4,6 +4,8 @@ import (
 	"maps"
 	"strings"
 
+	tea "charm.land/bubbletea/v2"
+
 	"github.com/rafaelh/nyx/internal/term/sanitize"
 	"github.com/rafaelh/nyx/internal/term/screen"
 	"github.com/rafaelh/nyx/internal/viewer/results"
@@ -155,6 +157,27 @@ func (m *model) renarrowAll() {
 	if m.inViewer {
 		m.cur()
 	}
+}
+
+// filterMode is the filter field, open over the tabs: typed text goes into it, enter closes it
+// and keeps the filter, esc closes it and clears the filter, ctrl+c quits, the editing keys edit,
+// and any other key does nothing. The mouse does nothing while it is open.
+var filterMode = modeSpec{
+	keys: []binding{
+		{keys: []string{"enter"}, label: "enter", hint: say("Apply"), act: do(func(m *model) { m.field = nil })},
+		{keys: []string{"esc"}, label: "esc", hint: say("Clear"), act: do(func(m *model) {
+			m.field = nil
+			m.clearFilter()
+		})},
+		{keys: []string{"ctrl+c"}, label: "ctrl+c", hint: say("Quit"), act: quitAct},
+	},
+	other: func(m *model, k tea.KeyPressMsg) tea.Cmd {
+		if m.field.Key(k) {
+			m.setFilter()
+		}
+		return nil
+	},
+	body: (*model).tabLines,
 }
 
 // setFilter makes the open field's text the filter, sanitised.

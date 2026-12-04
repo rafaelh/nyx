@@ -1,53 +1,75 @@
 package viewer
 
 import (
+	tea "charm.land/bubbletea/v2"
+
 	"github.com/rafaelh/nyx/internal/term/layout"
 	"github.com/rafaelh/nyx/internal/term/screen"
 )
+
+// keyListMode is the key list, open over the tabs or the chooser.
+var keyListMode = modeSpec{
+	keys: []binding{
+		{keys: moveKeys, label: "↑/↓", hint: say("Scroll"), act: func(m *model, key string) tea.Cmd {
+			room := m.room()
+			m.keyTop, _ = screen.Move(key, m.keyTop, max(keyListLen-room, 0), screen.Page(room))
+			return nil
+		}},
+		{keys: []string{"?", "esc"}, label: "?/esc", hint: say("Close"), act: do((*model).toggleKeyList)},
+		{keys: []string{"q", "ctrl+c"}, act: quitAct},
+	},
+	wheel: func(m *model, delta int) {
+		m.keyTop = screen.Scroll(m.keyTop+delta, -1, keyListLen, m.room())
+	},
+	body: func(m *model, room int) []string {
+		all := m.keyListLines()
+		top := screen.Scroll(m.keyTop, -1, len(all), room)
+		return all[top:min(top+room, len(all))]
+	},
+}
 
 // keyRow is a key list entry: the keys, and what they do. A row with no keys continues the one
 // above.
 type keyRow struct{ keys, does string }
 
-// keyGroups are the key list's groups, with the keys of every screen.
-var keyGroups = []struct {
+// keyGroup is one of the key list's groups.
+type keyGroup struct {
 	title string
 	rows  []keyRow
-}{
-	{"Move", []keyRow{
-		{"↑/↓  k/j", "Move the selection one line"},
-		{"pgup/pgdn", "Move the selection one page"},
-		{"home/end", "Go to the first or last line of the tab"},
-		{"[/]", "Go to the previous or next heading"},
-	}},
-	{"Tabs", []keyRow{
-		{"←/→  tab/shift+tab", "Switch tab, wrapping round"},
-	}},
-	{"Fold and details", []keyRow{
-		{"enter", "On a file or group heading: fold or unfold it"},
-		{"", "On a row: show or hide its details"},
-		{"", "On a detail line: hide the details"},
-		{"z", "Fold every file of the tab"},
-		{"g", "Fold every group, or unfold all when all are folded"},
-		{"Z", "Unfold every file and group of the tab"},
-	}},
-	{"Find", []keyRow{
-		{"/", "Filter every tab to the rows that hold some text"},
-		{"c", "Show only the current rows, or every row"},
-		{"s", "Sort the selected file by a column"},
-		{"r", "Read the files again"},
-	}},
-	{"Other", []keyRow{
-		{"?", "Open or close this list"},
-		{"esc", "Close a field, list or filter; go back; or quit"},
-		{"q  ctrl+c", "Quit"},
-	}},
-	{"Mouse", []keyRow{
-		{"wheel", "Scroll the list or results"},
-		{"click", "Choose a tab or entry, fold a heading, or toggle details"},
-		{"F2", "Toggle terminal text selection, then drag and copy"},
-	}},
 }
+
+// keyGroupTitles are the key list's groups of the tabs' bindings, in order.
+var keyGroupTitles = []string{"Move", "Tabs", "Fold and details", "Find", "Other"}
+
+// mouseGroup is the key list's last group, of what the mouse does.
+var mouseGroup = keyGroup{"Mouse", []keyRow{
+	{"wheel", "Scroll the list or results"},
+	{"click", "Choose a tab or entry, fold a heading, or toggle details"},
+	{"F2", "Toggle terminal text selection, then drag and copy"},
+}}
+
+// keyGroups are the key list's groups: the tabs' bindings, which name the keys of every mode,
+// then the mouse.
+var keyGroups = func() []keyGroup {
+	var out []keyGroup
+	for _, title := range keyGroupTitles {
+		g := keyGroup{title: title}
+		for _, b := range tabKeys {
+			if b.group != title {
+				continue
+			}
+			for i, does := range b.help {
+				r := keyRow{does: does}
+				if i == 0 {
+					r.keys = b.label
+				}
+				g.rows = append(g.rows, r)
+			}
+		}
+		out = append(out, g)
+	}
+	return append(out, mouseGroup)
+}()
 
 // keyColumn is the width of the keys column of the key list.
 const keyColumn = 20
@@ -80,10 +102,4 @@ func (m *model) keyListLines() []string {
 		}
 	}
 	return out
-}
-
-// scrollKeyList handles a key while the key list is open.
-func (m *model) scrollKeyList(s string) {
-	room := m.room()
-	m.keyTop, _ = screen.Move(s, m.keyTop, max(keyListLen-room, 0), screen.Page(room))
 }

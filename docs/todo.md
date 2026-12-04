@@ -29,14 +29,6 @@ Confirm each with `/code-review` before fixing.
 
 # Too big for a clean-up pass (redesigns):
 
-- **Viewer modes as one state.** The viewer's modes are `inViewer`, `keyList`, `list != nil` and
-  `field != nil`, and `onKey`, `bodyLines`, `footerLines`, `scrollBody`, `clickBody`, `onMouse`
-  and `View` each re-derive their precedence (`bodyLines` checks the key list before the sort
-  list; `onKey` the reverse). Clicks reuse key handlers through made-up key names
-  (`m.viewerKey("enter")`), and each key is written three times: in the handler, the footer hint
-  and the key list. A `mode()` (or a small interface per mode with key, wheel, click, body and
-  hints) and one table per mode of {keys, hint, help text, action} would drive dispatch, the footer
-  and the key list.
 - **Shared screen helpers for setup and the viewer.** Both models right-align a trailing span by
   hand (the viewer's read stamp and "+N columns" label, setup's position; `screen.Rule` does it
   internally), pad a styled span to a width (setup's `padded`, the viewer's key list), cycle tabs

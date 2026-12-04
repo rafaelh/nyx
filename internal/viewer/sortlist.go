@@ -65,21 +65,32 @@ func (m *model) openSortList() {
 	m.scrollSortList()
 }
 
-// listKey handles a key while the sort list is open.
-func (m *model) listKey(s string) tea.Cmd {
-	l := m.list
-	switch s {
-	case "q", "ctrl+c":
-		return m.quit()
-	case "esc":
-		m.list = nil
-	case "enter":
-		m.chooseSort()
-	default:
-		l.at, _ = screen.Move(s, l.at, len(l.entries)-1, screen.Page(m.listRoom()))
-		m.scrollSortList()
-	}
-	return nil
+// sortMode is the sort list, open over the tabs.
+var sortMode = modeSpec{
+	keys: []binding{
+		{keys: moveKeys, label: "↑/↓", hint: say("Move"), act: func(m *model, key string) tea.Cmd {
+			l := m.list
+			l.at, _ = screen.Move(key, l.at, len(l.entries)-1, screen.Page(m.listRoom()))
+			m.scrollSortList()
+			return nil
+		}},
+		{keys: []string{"enter"}, label: "enter", hint: say("Sort"), act: do((*model).chooseSort)},
+		{keys: []string{"esc"}, label: "esc", hint: say("Close"), act: do(func(m *model) { m.list = nil })},
+		{keys: []string{"q", "ctrl+c"}, act: quitAct},
+	},
+	wheel: func(m *model, delta int) {
+		l := m.list
+		l.top, l.at = screen.ScrollList(l.top, l.at, len(l.entries), m.listRoom(), delta)
+	},
+	click: func(m *model, row int) tea.Cmd {
+		l := m.list
+		if i := l.top + row - 1; row > 0 && i < len(l.entries) {
+			l.at = i
+			m.chooseSort()
+		}
+		return nil
+	},
+	body: func(m *model, _ int) []string { return m.sortListLines() },
 }
 
 // chooseSort sorts the list's file by the selected entry and closes the list. Choosing the
