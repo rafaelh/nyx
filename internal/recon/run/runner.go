@@ -112,10 +112,11 @@ type Runner struct {
 	// match baseSig.
 	baseBuilt *Built
 	baseSig   string
-	// policy is the last installed egress policy. scriptsVer tracks its script records so
-	// script-only changes can update Policy.Scripts without rebuilding scope.
-	policy     *egress.Policy
-	scriptsVer uint64
+	// policy is the last installed egress policy, made from policyBuilt and the script records
+	// at scriptsVer; see installPolicy.
+	policy      *egress.Policy
+	policyBuilt *Built
+	scriptsVer  uint64
 
 	recMu     sync.Mutex
 	recs      map[string]recordsCache   // cached records by kind; see records
@@ -348,7 +349,7 @@ func (r *Runner) endWarnings(st *runState) {
 }
 
 func (r *Runner) pass(ctx context.Context, first bool) (bool, error) {
-	if err := r.buildScope(); err != nil {
+	if err := r.updateScope(); err != nil {
 		return false, err
 	}
 	worked := false
@@ -373,35 +374,34 @@ func (r *Runner) pass(ctx context.Context, first bool) (bool, error) {
 	return worked, nil
 }
 
-// afterWork flushes observations, rebuilds scope and recalculates derived records. This lets
-// findings appear as soon as their evidence is stored.
+// afterWork flushes observations, rebuilds scope and the egress policy, and recalculates derived
+// records. This lets findings appear as soon as their evidence is stored.
 func (r *Runner) afterWork() error {
 	if err := r.st.Flush(); err != nil {
 		return err
 	}
-	if err := r.buildScope(); err != nil {
+	if err := r.updateScope(); err != nil {
 		return err
 	}
 	return r.derive()
 }
 
-// buildScope updates scope, egress policy and the netblock guard from stored state. It reuses
-// unchanged builds and updates only Policy.Scripts when scripts are the only changed input.
+// updateScope rebuilds scope and then the egress policy that enforces it.
+func (r *Runner) updateScope() error {
+	if err := r.buildScope(); err != nil {
+		return err
+	}
+	return r.installPolicy()
+}
+
+// buildScope updates scope and the netblock guard from stored state, reusing the current build
+// while the records it reads are unchanged.
 func (r *Runner) buildScope() error {
 	eng := r.cfg.Engagement
 	// Inputs are fixed, so only changes to the scope's source records can
 	// invalidate this build.
 	sig := r.kindSig(scopeKinds)
 	if sig == r.scopeSig {
-		if r.st.KindVersion(kinds.Script.Name()) == r.scriptsVer {
-			return nil
-		}
-		p := *r.policy
-		if err := r.setScripts(&p); err != nil {
-			return err
-		}
-		r.cfg.Egress.SetPolicy(&p)
-		r.policy = &p
 		return nil
 	}
 	built := r.baseBuilt
@@ -412,27 +412,9 @@ func (r *Runner) buildScope() error {
 			return err
 		}
 	}
-	sc, inv := built.Scope, built.Inv
 	r.built.Store(built)
 
-	var sensitivePaths []string // egress refers to exclusions by index
-	for _, e := range r.cfg.Settings.SensitivePathEntries {
-		sensitivePaths = append(sensitivePaths, e.Path)
-	}
-	p := &egress.Policy{
-		Scope: sc, Passive: r.cfg.Passive,
-		Ports: r.cfg.Settings.Ports, SensitivePaths: sensitivePaths,
-		Shared:       inv.Shared,
-		OwnerUnknown: func(a netip.Addr) bool { return !inv.OwnerKnown(a, sc) },
-		Excluded:     r.guard,
-	}
-	if err := r.setScripts(p); err != nil {
-		return err
-	}
-	r.cfg.Egress.SetPolicy(p)
-	r.policy = p
-
-	count := sc.IPv4AddressCount()
+	count := built.Scope.IPv4AddressCount()
 	limit := uint64(r.cfg.Settings.NetblockLimit)
 	if approved := uint64(eng.NetblockApproved()); approved > limit {
 		limit = approved
@@ -449,18 +431,43 @@ func (r *Runner) buildScope() error {
 	return nil
 }
 
-// setScripts installs the current script URLs that egress allows jsparse to request.
-func (r *Runner) setScripts(p *egress.Policy) error {
+// installPolicy gives egress a policy for the current build and script records. It installs a
+// new one only when either has changed since the last, and reuses the script list when only the
+// build has.
+func (r *Runner) installPolicy() error {
+	built := r.built.Load()
 	ver := r.st.KindVersion(kinds.Script.Name())
-	recs, err := r.currentRecords(kinds.Script)
-	if err != nil {
-		return err
+	if r.policy != nil && r.policyBuilt == built && r.scriptsVer == ver {
+		return nil
 	}
-	p.Scripts = make(map[string]bool, len(recs))
-	for _, rec := range recs {
-		p.Scripts[rec.Key] = true
+	var scripts map[string]bool
+	if r.policy != nil && r.scriptsVer == ver {
+		scripts = r.policy.Scripts
+	} else {
+		recs, err := r.currentRecords(kinds.Script)
+		if err != nil {
+			return err
+		}
+		scripts = make(map[string]bool, len(recs))
+		for _, rec := range recs {
+			scripts[rec.Key] = true
+		}
 	}
-	r.scriptsVer = ver
+	sc, inv := built.Scope, built.Inv
+	var sensitivePaths []string // egress refers to exclusions by index
+	for _, e := range r.cfg.Settings.SensitivePathEntries {
+		sensitivePaths = append(sensitivePaths, e.Path)
+	}
+	p := &egress.Policy{
+		Scope: sc, Passive: r.cfg.Passive,
+		Ports: r.cfg.Settings.Ports, SensitivePaths: sensitivePaths,
+		Shared:       inv.Shared,
+		OwnerUnknown: func(a netip.Addr) bool { return !inv.OwnerKnown(a, sc) },
+		Excluded:     r.guard,
+		Scripts:      scripts,
+	}
+	r.cfg.Egress.SetPolicy(p)
+	r.policy, r.policyBuilt, r.scriptsVer = p, built, ver
 	return nil
 }
 

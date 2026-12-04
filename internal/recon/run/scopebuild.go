@@ -14,12 +14,52 @@ import (
 	"github.com/rafaelh/nyx/internal/scope"
 )
 
-// scopeKinds lists BuildScope's record dependencies. Candidate ranking shares this list so a
-// scope change also triggers reranking. Ranking additionally reads the candidate kinds it
-// produces; see newAnalyses.
-var scopeKinds = []kinds.Named{kinds.Hostname, kinds.Root, kinds.Netblock, kinds.Resolution, kinds.Wildcard,
-	kinds.IP, kinds.IPOwner, kinds.IPHostname, kinds.ProviderRange, kinds.PortCheck, kinds.Registration, kinds.ServerAddress,
-	kinds.CandidateLookup}
+// scopeInput is one record kind BuildScope reads and how it reads it. read fetches only the row's
+// own kind, k, so that scopeKinds lists every kind a build depends on.
+type scopeInput struct {
+	kind kinds.Named
+	read func(b *scopeBuild, k kinds.Named) error
+}
+
+// scopeInputs are BuildScope's record dependencies, in the order a build reads them. A kind that
+// changes scope gets a row here, which also puts it in scopeKinds.
+var scopeInputs = []scopeInput{
+	{kinds.Hostname, current(hostOf, func(d *inventory.Data, v []inventory.Host) { d.Hosts = v })},
+	{kinds.Resolution, current(resolutionOf, func(d *inventory.Data, v []inventory.Resolution) { d.Resolutions = v })},
+	{kinds.Wildcard, current(wildcardOf, func(d *inventory.Data, v []inventory.Wildcard) { d.Wildcards = v })},
+	{kinds.IP, current(ipOf, func(d *inventory.Data, v []netip.Addr) { d.IPs = v })},
+	{kinds.IPOwner, ipOwners},
+	{kinds.ProviderRange, providerRanges},
+	{kinds.PortCheck, current(closedPortOf, func(d *inventory.Data, v []netip.AddrPort) { d.ClosedPorts = v })},
+	{kinds.IPHostname, current(ipHostnameOf, func(d *inventory.Data, v []inventory.IPHostname) { d.IPHostnames = v })},
+	{kinds.Registration, current(registrationOf, func(d *inventory.Data, v []inventory.Registration) { d.Registrations = v })},
+	{kinds.ServerAddress, current(serverAddressOf, func(d *inventory.Data, v []inventory.ServerAddress) { d.ServerAddresses = v })},
+	{kinds.Netblock, asnNetblocks},
+	{kinds.CandidateLookup, candidateLookups},
+}
+
+// scopeKinds lists the kinds of scopeInputs. The runner rebuilds scope when one of them changes,
+// and candidate ranking reads them too so that a scope change also triggers reranking. Ranking
+// additionally reads the candidate kinds it produces; see newAnalyses.
+var scopeKinds = func() []kinds.Named {
+	ks := make([]kinds.Named, len(scopeInputs))
+	for i, in := range scopeInputs {
+		ks[i] = in.kind
+	}
+	return ks
+}()
+
+// scopeBuild holds one build's sources and what its scopeInputs rows have read.
+type scopeBuild struct {
+	src        ScopeSource
+	procedures []Procedure
+	in         input.Parsed
+
+	data      inventory.Data
+	asnBlocks map[string]string       // each in-scope netblock an ASNExpander observed, to its input ASN
+	lookups   map[string][]netip.Addr // candidate lookup addresses by name; nil with promotion by address off
+	maxNames  int                     // the shared-hosting guard on promotion by address
+}
 
 // The meta keys under which a run stores the settings scope depends on, so that every reader of
 // the engagement, an export included, classifies names as the last run did.
@@ -73,127 +113,89 @@ func BuildScope(in input.Parsed, procedures []Procedure, src ScopeSource) (*Buil
 		}
 		blocks = append(blocks, p)
 	}
-	asnBlocks, err := asnNetblocks(src, procedures, in)
-	if err != nil {
-		return nil, err
+	b := &scopeBuild{src: src, procedures: procedures, in: in}
+	for _, row := range scopeInputs {
+		if err := row.read(b, row.kind); err != nil {
+			return nil, err
+		}
 	}
-	for k := range asnBlocks {
+	for k := range b.asnBlocks {
 		if p, err := netip.ParsePrefix(k); err == nil {
 			blocks = append(blocks, p.Masked())
 		}
 	}
-	data, err := inventoryData(src)
-	if err != nil {
-		return nil, err
-	}
-	data.Roots = in.Roots
-	inv := inventory.New(data, provider.Default())
-	lookups, maxNames, err := candidateLookups(src)
-	if err != nil {
-		return nil, err
-	}
+	b.data.Roots = in.Roots
+	inv := inventory.New(b.data, provider.Default())
 	sc := scope.New(scope.Config{Roots: in.Roots, Netblocks: blocks, Exclusions: excl, Resolutions: inv.Addrs(), WildcardOnly: inv.WildcardOnly(),
-		ASNs: in.ASNs, Orgs: in.Orgs, Lookups: lookups, MaxNamesPerAddress: maxNames})
-	return &Built{Scope: sc, Inv: inv, Vis: kinds.NewVisibility(sc, inv), ASNNetblocks: asnBlocks}, nil
+		ASNs: in.ASNs, Orgs: in.Orgs, Lookups: b.lookups, MaxNamesPerAddress: b.maxNames})
+	return &Built{Scope: sc, Inv: inv, Vis: kinds.NewVisibility(sc, inv), ASNNetblocks: b.asnBlocks}, nil
 }
 
-// candidateLookups gives the addresses of each current candidate lookup by name, or nil when the
+// candidateLookups reads the addresses of each current candidate lookup by name, or none when the
 // last run turned promotion by address off, and the shared-hosting guard that run used.
-func candidateLookups(src ScopeSource) (map[string][]netip.Addr, int, error) {
-	maxNames := config.Defaults().InNetblock.MaxNamesPerAddress // when no run has stored the setting
-	if v, ok := src.Meta(metaMaxNamesPerAddress); ok {
+func candidateLookups(b *scopeBuild, k kinds.Named) error {
+	b.maxNames = config.Defaults().InNetblock.MaxNamesPerAddress // when no run has stored the setting
+	if v, ok := b.src.Meta(metaMaxNamesPerAddress); ok {
 		if n, err := strconv.Atoi(v); err == nil && n > 0 {
-			maxNames = n
+			b.maxNames = n
 		}
 	}
-	if v, ok := src.Meta(metaInNetblockEnabled); ok && v == "false" {
-		return nil, maxNames, nil
+	if v, ok := b.src.Meta(metaInNetblockEnabled); ok && v == "false" {
+		return nil
 	}
-	recs, err := src.CurrentRecords(kinds.CandidateLookup)
+	recs, err := b.src.CurrentRecords(k)
 	if err != nil {
-		return nil, 0, err
+		return err
 	}
-	out := map[string][]netip.Addr{}
+	b.lookups = map[string][]netip.Addr{}
 	for _, rec := range recs {
-		out[rec.Key] = kinds.CandidateLookup.Attrs(rec).Addresses()
+		b.lookups[rec.Key] = kinds.CandidateLookup.Attrs(rec).Addresses()
 	}
-	return out, maxNames, nil
+	return nil
 }
 
 // asnNetblocks maps netblocks observed by ASNExpander procedures to their input ASN. It uses job
 // keys rather than mutable record attributes to establish that relationship.
-func asnNetblocks(src ScopeSource, procedures []Procedure, in input.Parsed) (map[string]string, error) {
+func asnNetblocks(b *scopeBuild, k kinds.Named) error {
 	want := map[string]bool{}
-	for _, a := range in.ASNs {
+	for _, a := range b.in.ASNs {
 		want[a] = true
 	}
-	out := map[string]string{}
-	for _, s := range procedures {
+	b.asnBlocks = map[string]string{}
+	for _, s := range b.procedures {
 		if _, ok := s.(ASNExpander); !ok {
 			continue
 		}
-		rows, err := src.Observations(kinds.Netblock, s.Name())
+		rows, err := b.src.Observations(k, s.Name())
 		if err != nil {
-			return nil, err
+			return err
 		}
 		for _, row := range rows {
 			if want[row.JobKey] {
-				out[row.Key] = row.JobKey
+				b.asnBlocks[row.Key] = row.JobKey
 			}
 		}
 	}
-	return out, nil
+	return nil
 }
 
-func inventoryData(src ScopeSource) (inventory.Data, error) {
-	var d inventory.Data
-	var err error
-	if d.Hosts, err = currentAs(src, kinds.Hostname, hostOf); err != nil {
-		return d, err
-	}
-	if d.Resolutions, err = currentAs(src, kinds.Resolution, resolutionOf); err != nil {
-		return d, err
-	}
-	if d.Wildcards, err = currentAs(src, kinds.Wildcard, wildcardOf); err != nil {
-		return d, err
-	}
-	if d.IPs, err = currentAs(src, kinds.IP, ipOf); err != nil {
-		return d, err
-	}
-	if d.Owners, err = ipOwners(src); err != nil {
-		return d, err
-	}
-	if d.Ranges, err = providerRanges(src); err != nil {
-		return d, err
-	}
-	if d.ClosedPorts, err = currentAs(src, kinds.PortCheck, closedPortOf); err != nil {
-		return d, err
-	}
-	if d.IPHostnames, err = currentAs(src, kinds.IPHostname, ipHostnameOf); err != nil {
-		return d, err
-	}
-	if d.Registrations, err = currentAs(src, kinds.Registration, registrationOf); err != nil {
-		return d, err
-	}
-	if d.ServerAddresses, err = currentAs(src, kinds.ServerAddress, serverAddressOf); err != nil {
-		return d, err
-	}
-	return d, nil
-}
-
-// currentAs converts current records in order, dropping any that conv rejects.
-func currentAs[T any](src ScopeSource, k kinds.Named, conv func(store.Record) (T, bool)) ([]T, error) {
-	recs, err := src.CurrentRecords(k)
-	if err != nil {
-		return nil, err
-	}
-	var out []T
-	for _, rec := range recs {
-		if v, ok := conv(rec); ok {
-			out = append(out, v)
+// current reads a kind's current records into the inventory data with set, converted in order by
+// conv, which drops any it rejects.
+func current[T any](conv func(store.Record) (T, bool), set func(*inventory.Data, []T)) func(*scopeBuild, kinds.Named) error {
+	return func(b *scopeBuild, k kinds.Named) error {
+		recs, err := b.src.CurrentRecords(k)
+		if err != nil {
+			return err
 		}
+		var out []T
+		for _, rec := range recs {
+			if v, ok := conv(rec); ok {
+				out = append(out, v)
+			}
+		}
+		set(&b.data, out)
+		return nil
 	}
-	return out, nil
 }
 
 func hostOf(rec store.Record) (inventory.Host, bool) {
@@ -222,20 +224,20 @@ func ipOf(rec store.Record) (netip.Addr, bool) {
 	return a.Unmap(), err == nil
 }
 
-// ipOwners indexes ip_owner records by address and always returns a non-nil map on success.
-func ipOwners(src ScopeSource) (map[netip.Addr]provider.Owner, error) {
-	recs, err := src.CurrentRecords(kinds.IPOwner)
+// ipOwners indexes ip_owner records by address, into a map that is never nil.
+func ipOwners(b *scopeBuild, k kinds.Named) error {
+	recs, err := b.src.CurrentRecords(k)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	owners := map[netip.Addr]provider.Owner{}
+	b.data.Owners = map[netip.Addr]provider.Owner{}
 	for _, rec := range recs {
 		if addr, err := netip.ParseAddr(rec.Key); err == nil {
 			a := kinds.IPOwner.Attrs(rec)
-			owners[addr.Unmap()] = provider.Owner{ASN: a.ASN, Holder: a.Holder, Known: true}
+			b.data.Owners[addr.Unmap()] = provider.Owner{ASN: a.ASN, Holder: a.Holder, Known: true}
 		}
 	}
-	return owners, nil
+	return nil
 }
 
 func closedPortOf(rec store.Record) (netip.AddrPort, bool) {
@@ -270,15 +272,18 @@ func serverAddressOf(rec store.Record) (inventory.ServerAddress, bool) {
 }
 
 // providerRanges reuses a source's cached provider-range index when available.
-func providerRanges(src ScopeSource) (*provider.Ranges, error) {
-	if c, ok := src.(rangeCache); ok {
-		return c.ProviderRanges()
+func providerRanges(b *scopeBuild, k kinds.Named) error {
+	if c, ok := b.src.(rangeCache); ok {
+		var err error
+		b.data.Ranges, err = c.ProviderRanges()
+		return err
 	}
-	recs, err := src.CurrentRecords(kinds.ProviderRange)
+	recs, err := b.src.CurrentRecords(k)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	return indexRanges(recs), nil
+	b.data.Ranges = indexRanges(recs)
+	return nil
 }
 
 // indexRanges indexes provider_range records for the inventory.

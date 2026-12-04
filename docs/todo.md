@@ -25,9 +25,6 @@ Confirm each with `/code-review` before fixing.
 
 ## Design changes
 
-- **Scope build.** Separate the egress Policy from the scope build, and derive `scopeKinds` from a
-  table.
-
 - **Egress HTTP.** Give each request kind its own case in `targetHTTP.do`, place API keys once per
   source instead of at every call site, and export `ErrHTTPTimeout`.
 

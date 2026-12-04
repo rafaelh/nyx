@@ -222,8 +222,9 @@ severity and to keep the storage attribution for the render).
 
 `nyx recon export` (`internal/cli/export.go`) reads an engagement without running it: `engagement.OpenReadOnly`
 takes no lock, creates nothing and returns a `store.ReadOnly` whose `View` gives one snapshot, and
-`run.BuildScope` classifies records with the same rules as a run. A kind a new procedure's scope depends on goes in `scopeKinds`
-(`internal/recon/run/scopebuild.go`), which the candidate-rank analysis also reads. Scope also
+`run.BuildScope` classifies records with the same rules as a run. A kind a new procedure's scope depends on gets a row, with
+its reader, in `scopeInputs` (`internal/recon/run/scopebuild.go`); `scopeKinds`, which triggers a
+rebuild and which the candidate-rank analysis also reads, is derived from it. Scope also
 depends on two settings, `in_netblock.enabled` and `in_netblock.max_names_per_address`: the runner
 writes the run's values to the store's `meta` table before its first scope build, and `BuildScope`
 reads them through `ScopeSource.Meta`, so an export classifies names as the last run did.
