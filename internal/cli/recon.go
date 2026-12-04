@@ -120,7 +120,10 @@ func runRecon(ctx context.Context, inv *invocation, cmd *cobra.Command, position
 		Exclude: o.exclude, ExcludeFile: o.excludeFile,
 	})
 	probs.Merge(perr)
-	noInputs := len(positional) == 0 && o.domainsFile == "" && len(o.orgs)+len(o.asns)+len(o.cidrs) == 0
+	// A domains file with no entries gives no inputs either: otherwise -e with a new name would
+	// create the engagement and only then fail for having no scope.
+	noInputs := len(positional) == 0 && len(o.orgs)+len(o.asns)+len(o.cidrs) == 0 &&
+		(o.domainsFile == "" || (perr == nil && parsed.Empty()))
 	name := reconEngagementName(probs, o.engagement, parsed.First, noInputs, perr == nil)
 	// Probe before Open creates anything: reject foreign directories and require scope
 	// inputs to start a missing engagement.
@@ -335,7 +338,10 @@ func prepareEngagement(eng *engagement.Engagement, parsed input.Parsed, name str
 // the run like the deadline does, so the summary is written. Nil means the summary can be
 // written.
 func reconFailure(ctx context.Context, inv *invocation, runErr, closeErr error, stop reconStop) error {
-	stopped := stop.deadline || stop.relayDown != nil
+	// The relay stopped the run only when the run ended cleanly or with the relay's error as its
+	// cause: any other run error (a failed flush, a netblock limit found in wrap-up) still fails it.
+	relayStopped := stop.relayDown != nil && (runErr == nil || errors.Is(runErr, stop.relayDown))
+	stopped := stop.deadline || relayStopped
 	switch {
 	case runErr != nil && !stopped:
 		if nl, ok := errors.AsType[*run.NetblockLimitError](runErr); ok {
@@ -344,7 +350,7 @@ func reconFailure(ctx context.Context, inv *invocation, runErr, closeErr error, 
 		return runErr
 	case closeErr != nil:
 		return closeErr
-	case stop.relayDown != nil && errors.Is(stop.relayDown, egress.ErrRelayAuth):
+	case relayStopped && errors.Is(stop.relayDown, egress.ErrRelayAuth):
 		e, _ := batch.RelayFailure(stop.relayDown)
 		return e
 	case stopped && ctx.Err() != nil:

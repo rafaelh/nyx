@@ -101,3 +101,19 @@ func TestReconFailure_CloseErrorBeatsRelayAuth(t *testing.T) {
 		t.Errorf("without a close error: reconFailure = %v, want AUTH_FAILED", got)
 	}
 }
+
+// A run error the relay going down did not cause still fails the run, rather than being taken
+// for a relay stop and followed by an empty summary.
+func TestReconFailure_UnrelatedRunErrorBeatsRelayDown(t *testing.T) {
+	t.Parallel()
+	runErr := errors.New("cannot flush the state")
+	auth := &egress.RelayError{Kind: egress.ErrRelayAuth}
+	stop := reconStop{relayDown: auth, relay: "127.0.0.1:1080"}
+	if got := reconFailure(context.Background(), &invocation{}, runErr, nil, stop); !errors.Is(got, runErr) {
+		t.Errorf("reconFailure = %v, want the run error", got)
+	}
+	got := reconFailure(context.Background(), &invocation{}, auth, nil, stop)
+	if e, ok := errors.AsType[*clierr.Error](got); !ok || e.Code != clierr.AuthFailed {
+		t.Errorf("relay error as the run's cause: reconFailure = %v, want AUTH_FAILED", got)
+	}
+}

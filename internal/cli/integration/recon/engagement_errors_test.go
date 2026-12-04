@@ -156,6 +156,20 @@ func TestEngagementErrors_NotFoundCreatesNothing(t *testing.T) {
 		t.Errorf("JSON error: %s", h.Stderr.String())
 	}
 
+	// A domains file with no entries gives no scope inputs either.
+	empty := filepath.Join(t.TempDir(), "domains.txt")
+	if err := os.WriteFile(empty, []byte("# none yet\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if f := h.Failed(h.Recon("-e", "nope", "-d", empty), 3, false); f.Code != "NOT_FOUND" {
+		t.Errorf("empty domains file: %+v", f)
+	}
+	h.Untouched()
+	if f := h.Failed(h.Recon("-d", empty), 2, false); f.Code != "INVALID_INPUT" || !strings.HasPrefix(f.Message, "no inputs") {
+		t.Errorf("empty domains file without -e: %+v", f)
+	}
+	h.Untouched()
+
 	// The output directory itself is absent.
 	absent := filepath.Join(h.OutputDir, "not-yet", "out")
 	if code := h.Run("recon", "--output-dir", absent, "-e", "nope"); code != 3 {
