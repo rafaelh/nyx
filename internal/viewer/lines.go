@@ -69,6 +69,9 @@ type tabView struct {
 	sections  []results.Section
 	foldNames []string // per section, the name its folds are kept by (foldName)
 	empty     bool     // the tab holds no files, and was read
+	// findings are the current findings by the host they name, shown beside a group heading or a
+	// TXT line that is that host and in the detail of the group's rows; nil outside the Hosts tab.
+	findings results.Findings
 
 	shapes      []secShape        // per section, made when the tab is; empty for a TXT file or a problem
 	layouts     []secLayout       // per section, at width
@@ -277,13 +280,23 @@ func (t *tabView) addRows(add func(ref), si, gi int) {
 		}
 		dl, ok := t.details[key]
 		if !ok {
-			dl = detailLines(sec, ly, sec.Rows[ri], t.width)
+			dl = detailLines(sec, ly, sec.Rows[ri], t.width, t.groupFindings(si, gi))
 			t.details[key] = dl
 		}
 		for di := range dl {
 			add(ref{kind: kindDetail, section: s, group: gs, row: int32(ri), detail: int32(di)})
 		}
 	}
+}
+
+// groupFindings are the findings that name the value of group gi of section si; none for a
+// group with no value.
+func (t *tabView) groupFindings(si, gi int) []results.Finding {
+	g := t.sections[si].Groups[gi]
+	if t.findings == nil || g.Kind != results.GroupValue {
+		return nil
+	}
+	return t.findings.Of(g.Value.Text)
 }
 
 // identOf is the identity of the selectable line r.

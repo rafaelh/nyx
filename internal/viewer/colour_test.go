@@ -36,7 +36,7 @@ var (
 	fileRoleCols = append([]roleColumn{
 		{"candidates.csv", "confidence"},
 		{"scope.csv", "value"}, {"candidates.csv", "value"}, {"resolutions.csv", "value"},
-		{"changes.csv", "key"}, {"excluded.csv", "value"},
+		{"changes.csv", "key"}, {"excluded.csv", "value"}, {"risk-email.csv", "root"},
 	}, func() []roleColumn {
 		var out []roleColumn
 		for _, c := range abusiveDates {
@@ -85,6 +85,8 @@ func mixedRole(file, col string, row map[string]string) (string, bool) {
 		return typeRole(row["kind"]), true
 	case file == "excluded.csv" && col == "value":
 		return contentRole(row[col]), true
+	case file == "risk-email.csv" && col == "root":
+		return "host", true
 	}
 	return "", false
 }
@@ -290,7 +292,8 @@ func sampleRow(file string, cols []string, fi int) map[string]string {
 	over := map[string]map[string]string{
 		"scope.csv":       {"type": "hostname", "value": "scope-value.example.com"},
 		"candidates.csv":  {"type": "root", "value": "candidate-value.example.com", "confidence": "medium"},
-		"resolutions.csv": {"type": "AAAA", "value": "2001:db8::53"},
+		// A name of its own, so that no sample finding names it and tags its group heading.
+		"resolutions.csv": {"type": "AAAA", "value": "2001:db8::53", "name": "resolved.example.com"},
 		"changes.csv":     {"kind": "netblock", "key": "203.0.113.0/24"},
 		"excluded.csv":    {"value": "AS64511"},
 	}
@@ -659,7 +662,8 @@ func TestColour_RowsNoLongerCurrentAreFaint(t *testing.T) {
 		}
 		h.toTab("Changes")
 		l, raw := line("chg.example.com")
-		if gutterMark(l) == '·' || strings.Contains(raw, faint) {
+		// Every row's fold marker is faint; the row after it is not.
+		if _, cells, _ := strings.Cut(raw, "▸"); gutterMark(l) == '·' || strings.Contains(cells, faint) {
 			t.Errorf("depth %d: a changes.csv row is dimmed: %q", d, raw)
 		}
 		checkCell(t, d, raw, "high", "severity-high", "a changes.csv row's severity")

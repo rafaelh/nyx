@@ -154,7 +154,9 @@ nyx view ./output
     in name order. The tab is shown only when there is such a file.
 - **Content.** Each file is a section with a heading that gives the file's name and its row count
   (`3 of 120 rows` while a filter or current-only can hide some of them), then its rows. A CSV is a
-  table with the file's own header, and a text file is one value per line. The `current` column is
+  table with the file's own header, and a text file is one value per line. A line that `enter` or
+  a click can open starts with a marker: `▾` on an unfolded file or group heading and `▸` on a
+  folded one, and a faint `▸` on a CSV row, `▾` while its details are shown. The `current` column is
   not drawn, and a row that is not current is dimmed (except in `changes.csv`). A column is cut with
   `…` when it is wider than a third of the screen, and when the columns do not fit, the last ones
   are left out (`first_seen` and `last_seen` first) and the header row says how many. Values are
@@ -174,6 +176,14 @@ nyx view ./output
   its details still show no `host`. Old code mentions keep only their URL and are not regrouped,
   so they all appear under `(no longer current)`. The header row is drawn once, above the first group, the columns line up
   across the groups, and the grouping column is left out of the rows but shown in a row's details.
+- **Findings in Hosts.** In the Hosts tab, a `resolutions.csv` group heading or a line of a text
+  file whose host or address a current row of a `risk-*.csv` file names is tagged `(finding)`, or
+  `(2 findings)` and so on, in the colour of the highest severity among them. A risk row names the
+  values of its host and address columns (such as `target`, `hostname`, `hostnames`, `ip` and the
+  `root` of `risk-email.csv`) and the host of its URL columns. A row's details in a tagged group end
+  with each finding: `finding:`, then its severity, category and type (`low takeover
+  dangling-alias`) in the severity's colour, then its `detail` (or, in a file without one, its
+  other columns).
 - **Mouse.** Scroll the body with the wheel. Click a tab to switch to it, a file or group heading
   to fold or unfold it, or a CSV row to show or hide its details. Click an entry in the directory
   chooser to open it or in the sort list to apply it. To copy visible text, press `F2`, drag over
@@ -185,7 +195,8 @@ nyx view ./output
   unfolding it again leaves its groups as they were. `z` folds every file of the tab, `g` folds
   every group of the tab (or unfolds them all when all are already folded), and `Z` unfolds every
   file and group of the tab; none of the three opens or closes a row's details. `enter` on a CSV row shows every non-empty column of that row beneath it (including
-  `current`, `first_seen`, `last_seen` and any column left out for width), and `enter` again folds it. `?` lists
+  `first_seen`, `last_seen` and any column left out for width, and `current: false` for a row no
+  longer current, though not `current: true`), and `enter` again folds it. `?` lists
   every key, and `?` or `esc` closes the list. `esc` closes the filter field (clearing the filter), the
   sort list or the key list; otherwise it clears a filter in force, then returns to the chooser when
   the viewer was opened from one, and quits when it was not. It never folds anything. `q` and

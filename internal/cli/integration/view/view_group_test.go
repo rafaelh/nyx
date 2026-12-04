@@ -453,17 +453,21 @@ func (c *frameCheck) wantHeading(col int, marker, text string) int {
 	return i
 }
 
-// row is the line of the row of ip, drawn at column 6, or -1.
+// row is the line of the row of ip, drawn at column 8 after its fold marker at 6, or -1.
 func (c *frameCheck) row(ip string) int {
-	return c.find(2, 6, func(s string) bool { return strings.HasPrefix(s, ip+" ") || s == ip })
+	return c.find(2, 6, func(s string) bool {
+		_, cells, ok := strings.Cut(s, " ")
+		return ok && (strings.HasPrefix(s, "▸ ") || strings.HasPrefix(s, "▾ ")) &&
+			(strings.HasPrefix(cells, ip+" ") || cells == ip)
+	})
 }
 
-// header is the line of the column header row, drawn at column 6, or -1; more than one is a
+// header is the line of the column header row, drawn at column 8, or -1; more than one is a
 // problem.
 func (c *frameCheck) header() int {
 	at := -1
 	for i, l := range c.body {
-		if text, ok := textAt(l, 0, 6); ok && strings.HasPrefix(text, "ip ") && strings.Contains(text, " port ") {
+		if text, ok := textAt(l, 0, 8); ok && strings.HasPrefix(text, "ip ") && strings.Contains(text, " port ") {
 			if at >= 0 {
 				c.errorf("the header row is drawn more than once, on lines %d and %d", at, i)
 			}
@@ -482,14 +486,14 @@ func (c *frameCheck) selected(i int, what string) {
 	}
 }
 
-// rowsUnder checks that each of ips is drawn at column 6 after the group heading at line from
+// rowsUnder checks that each of ips is drawn at column 8 after the group heading at line from
 // and before the line to (-1 for the end).
 func (c *frameCheck) rowsUnder(from, to int, group string, ips []string) {
 	for _, ip := range ips {
 		i := c.row(ip)
 		switch {
 		case i < 0:
-			c.errorf("the row of %s is not drawn at column 6", ip)
+			c.errorf("the row of %s is not drawn at column 8", ip)
 		case from >= 0 && (i < from || to >= 0 && i > to):
 			c.errorf("the row of %s (line %d) is not under the %s heading (line %d)", ip, i, group, from)
 		}
@@ -516,7 +520,7 @@ func (c *frameCheck) unfolded() (high int) {
 	low := c.wantHeading(4, "▾", lowHeading)
 	old := c.wantHeading(4, "▾", oldHeading)
 	if hdr < 0 {
-		c.errorf("no header row at column 6")
+		c.errorf("no header row at column 8")
 	} else if sec >= 0 && high >= 0 && (hdr < sec || hdr > high) {
 		c.errorf("the header row (line %d) is not between the file's heading (line %d) and the first group heading (line %d)", hdr, sec, high)
 	}

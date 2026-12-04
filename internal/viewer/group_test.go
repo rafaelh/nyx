@@ -85,16 +85,7 @@ func grpSelect(t *testing.T, h *vt, sub string) {
 }
 
 // grpHeadings are the body's section and group headings, without pointer or indent.
-func grpHeadings(h *vt) []string {
-	var out []string
-	for _, l := range h.body() {
-		s := strings.TrimSpace(strings.TrimPrefix(l, ">"))
-		if strings.HasPrefix(s, "▾ ") || strings.HasPrefix(s, "▸ ") {
-			out = append(out, s)
-		}
-	}
-	return out
-}
+func grpHeadings(h *vt) []string { return headingsOf(h.body()) }
 
 // grpFolded is want with every group heading folded, and the section headings as they are.
 func grpFolded(want []string) []string {
@@ -176,25 +167,25 @@ func TestGroup_AFileWithoutItsGroupingColumnIsUngrouped(t *testing.T) {
 		t.Errorf("the headings of resolutions.csv without name are %q, want only the file's", got)
 	}
 	header := h.body()[grpHeaderRow(t, h, "type", "value", "source", "first_seen", "last_seen")]
-	if colOf(header, "type") != 4 {
-		t.Errorf("the header row %q does not start at column 4", header)
+	if colOf(header, "type") != 6 {
+		t.Errorf("the header row %q does not start at column 6", header)
 	}
 	mustNotHave(t, header, "+")
 	row, _ := grpLine(t, h, "2001:db8::1")
-	if colOf(row, "AAAA") != 4 {
-		t.Errorf("the row %q does not start at column 4", row)
+	if colOf(row, "AAAA") != 6 || colOf(row, "▸") != 4 {
+		t.Errorf("the row %q does not start at column 6 after its marker at 4", row)
 	}
 	grpSelect(t, h, "2001:db8::1")
 	h.press("enter")
 	l, _ := grpLine(t, h, "type: AAAA")
-	if colOf(l, "type:") != 6 {
-		t.Errorf("the detail line %q does not start at column 6", l)
+	if colOf(l, "type:") != 8 {
+		t.Errorf("the detail line %q does not start at column 8", l)
 	}
 }
 
 // B4: the header row is drawn once, above the first group, without the grouping column; the
-// columns line up across groups; grouped rows are at column 6 and their details at 8, while an
-// ungrouped file's are at 4 and 6.
+// columns line up across groups; grouped rows are at column 8 after their marker at 6, and their
+// details at 10, while an ungrouped file's are at 6 after a marker at 4, and 8.
 func TestGroup_TheHeaderRowIsDrawnOnceAndTheColumnsAlign(t *testing.T) {
 	t.Parallel()
 	ips := csvFile("ips.csv", dated("ip", "asn", "owner"), current("192.0.2.5", "AS64500", "Example"))
@@ -208,8 +199,8 @@ func TestGroup_TheHeaderRowIsDrawnOnceAndTheColumnsAlign(t *testing.T) {
 			at, section, high, h.bodyText())
 	}
 	mustNotHave(t, header, "severity")
-	if colOf(header, "root") != 6 {
-		t.Errorf("the header row %q does not start at column 6", header)
+	if colOf(header, "root") != 8 {
+		t.Errorf("the header row %q does not start at column 8", header)
 	}
 
 	typeCol := colOf(header, "type")
@@ -218,8 +209,8 @@ func TestGroup_TheHeaderRowIsDrawnOnceAndTheColumnsAlign(t *testing.T) {
 		{"longer-root.example.com", "t2", "medium"}, {"short.example", "t3", "low"},
 	} {
 		row, _ := grpLine(t, h, " "+c.typ+" ")
-		if colOf(row, c.root) != 6 {
-			t.Errorf("the %s row %q does not start at column 6", c.sev, row)
+		if colOf(row, c.root) != 8 || colOf(row, "▸") != 6 {
+			t.Errorf("the %s row %q does not start at column 8 after its marker at 6", c.sev, row)
 		}
 		if got := colOf(row, " "+c.typ+" ") + 1; got != typeCol {
 			t.Errorf("the %s row's type is at column %d, want %d as in the header row %q:\n%s", c.sev, got, typeCol, header, h.bodyText())
@@ -232,24 +223,24 @@ func TestGroup_TheHeaderRowIsDrawnOnceAndTheColumnsAlign(t *testing.T) {
 	grpSelect(t, h, " t1 ")
 	h.press("enter")
 	sev, _ := grpLine(t, h, "severity:")
-	if colOf(sev, "severity:") != 8 || !strings.Contains(sev, "severity: high") {
-		t.Errorf("the grouped row's detail line is %q, want severity: high at column 8", sev)
+	if colOf(sev, "severity:") != 10 || !strings.Contains(sev, "severity: high") {
+		t.Errorf("the grouped row's detail line is %q, want severity: high at column 10", sev)
 	}
 	root, _ := grpLine(t, h, "root:")
-	if colOf(root, "root: a.example.com") != 8 {
-		t.Errorf("the grouped row's detail line is %q, want root: a.example.com at column 8", root)
+	if colOf(root, "root: a.example.com") != 10 {
+		t.Errorf("the grouped row's detail line is %q, want root: a.example.com at column 10", root)
 	}
 
 	h.toTab("Hosts")
 	row, _ := grpLine(t, h, "AS64500")
-	if colOf(row, "192.0.2.5") != 4 {
-		t.Errorf("the ungrouped row %q does not start at column 4", row)
+	if colOf(row, "192.0.2.5") != 6 || colOf(row, "▸") != 4 {
+		t.Errorf("the ungrouped row %q does not start at column 6 after its marker at 4", row)
 	}
 	grpSelect(t, h, "AS64500")
 	h.press("enter")
 	ip, _ := grpLine(t, h, "ip:")
-	if colOf(ip, "ip: 192.0.2.5") != 6 {
-		t.Errorf("the ungrouped row's detail line is %q, want ip: 192.0.2.5 at column 6", ip)
+	if colOf(ip, "ip: 192.0.2.5") != 8 {
+		t.Errorf("the ungrouped row's detail line is %q, want ip: 192.0.2.5 at column 8", ip)
 	}
 }
 
@@ -728,8 +719,8 @@ func TestGroup_WithoutColour(t *testing.T) {
 		t.Errorf("the group heading %q does not start at column 4 with its marker", l)
 	}
 	row, _ := grpLine(t, h, " t1 ")
-	if colOf(row, "a.example.com") != 6 {
-		t.Errorf("the row %q does not start at column 6", row)
+	if colOf(row, "a.example.com") != 8 || colOf(row, "▸") != 6 {
+		t.Errorf("the row %q does not start at column 8 after its marker at 6", row)
 	}
 	h.press("down", "enter", "]", "g", "z", "Z", "down", "down", "enter", "[")
 	all := strings.Join(h.frames, "\n")

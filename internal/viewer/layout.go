@@ -9,15 +9,17 @@ import (
 )
 
 // The columns of the body: the gutter holds the pointer and then the dim mark, headings start at
-// headingCol, and table rows and TXT lines at rowCol. In a grouped section group headings start
-// at groupHeadingCol, and the header row and the rows at groupRowCol. A row's detail lines start
-// detailIndent further in than the row.
+// headingCol, and TXT lines and a table row's fold marker at rowCol. In a grouped section group
+// headings start at groupHeadingCol, and a row's fold marker at groupRowCol. A table's header row
+// and cells start markerWidth after its rows' fold marker, and a row's detail lines start
+// detailIndent further in than its cells.
 const (
 	gutterWidth     = 2
 	headingCol      = 2
 	rowCol          = 4
 	groupHeadingCol = 4
 	groupRowCol     = 6
+	markerWidth     = 2
 	detailIndent    = 2
 	columnGap       = 2
 )
@@ -35,10 +37,10 @@ type secShape struct {
 // shapeOf is the shape of sec's columns.
 func shapeOf(sec results.Section) secShape {
 	sh := secShape{
-		styles: make([]colStyle, len(sec.Header)), natural: make([]int, len(sec.Header)), indent: rowCol,
+		styles: make([]colStyle, len(sec.Header)), natural: make([]int, len(sec.Header)), indent: rowCol + markerWidth,
 	}
 	if sec.Grouped {
-		sh.indent = groupRowCol
+		sh.indent = groupRowCol + markerWidth
 	}
 	for i, h := range sec.Header {
 		sh.styles[i] = styleOf(sec.File, h.Text, sec.Header)

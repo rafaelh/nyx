@@ -174,8 +174,9 @@ func (m *model) line(t *tabView, i int) string {
 		return screen.Fit(m.headerRow(sec, t.layouts[r.section]), m.width)
 	case kindText:
 		text := sec.Rows[r.row][0]
-		shown, _ := cut(text.Text, text.Width, rowW)
-		return screen.Fit(screen.Line{pointer, screen.Plain(pad(rowCol - 1)), screen.Plain(shown)}, m.width)
+		tag, tagW := m.findingTag(t.findings.Of(text.Text))
+		shown, _ := cut(text.Text, text.Width, max(rowW-tagW, 1))
+		return screen.Fit(append(screen.Line{pointer, screen.Plain(pad(rowCol - 1)), screen.Plain(shown)}, tag...), m.width)
 	case kindDetail:
 		return screen.Fit(m.detailRow(t, r, pointer), m.width)
 	case kindRow:
@@ -200,10 +201,24 @@ func (m *model) groupHeading(t *tabView, sec results.Section, r ref, pointer lay
 		role := t.layouts[r.section].styles[sec.GroupBy].role(g.Value.Text, sec.Rows[g.Rows[0]])
 		label = m.paint(role, marker+" "+g.Value.Text)
 	}
-	return screen.Fit(screen.Line{
-		pointer, screen.Plain(pad(groupHeadingCol - 1)), label,
+	tag, _ := m.findingTag(t.groupFindings(int(r.section), int(r.group)))
+	l := append(screen.Line{pointer, screen.Plain(pad(groupHeadingCol - 1)), label}, tag...)
+	return screen.Fit(append(l,
 		screen.Plain("  "), m.paint(screen.RoleFaint, t.count(int(r.section), len(t.arranged[r.section].Groups[r.group]), len(g.Rows), "row", "rows")),
-	}, m.width)
+	), m.width)
+}
+
+// findingTag is " (finding)", or " (N findings)", in the colour of the worst of fs's severities,
+// and its width; nothing when fs is empty.
+func (m *model) findingTag(fs []results.Finding) (screen.Line, int) {
+	if len(fs) == 0 {
+		return nil, 0
+	}
+	text := "(finding)"
+	if len(fs) > 1 {
+		text = "(" + layout.Count(len(fs), "finding", "findings") + ")"
+	}
+	return screen.Line{screen.Plain(" "), m.valueSpan(levelRole("severity-", results.Worst(fs)), text)}, 1 + layout.Measure(text)
 }
 
 // count is a heading's count: "3 rows", or "1 of 3 rows" when the filter or current-only can hide
@@ -215,8 +230,8 @@ func (t *tabView) count(si, shown, total int, one, many string) string {
 	return strconv.Itoa(shown) + " of " + layout.Count(total, one, many)
 }
 
-// rowLine draws a CSV row. A row no longer current is drawn all in faint, with a mark, except in
-// changes.csv.
+// rowLine draws a CSV row after its fold marker, faint, which shows whether its details are open.
+// A row no longer current is drawn all in faint, with a mark, except in changes.csv.
 func (m *model) rowLine(t *tabView, sec results.Section, r ref, pointer layout.Span) string {
 	ly, row := t.layouts[r.section], sec.Rows[r.row]
 	dim := results.IsOld(sec, row)
@@ -224,7 +239,11 @@ func (m *model) rowLine(t *tabView, sec results.Section, r ref, pointer layout.S
 	if dim {
 		mark = m.paint(screen.RoleFaint, "·")
 	}
-	l := screen.Line{pointer, mark, screen.Plain(pad(ly.indent - gutterWidth))}
+	marker := screen.Pick(t.open[rowKey{int(r.section), int(r.row)}], "▾", "▸")
+	l := screen.Line{
+		pointer, mark, screen.Plain(pad(ly.indent - markerWidth - gutterWidth)),
+		m.paint(screen.RoleFaint, marker), screen.Plain(pad(markerWidth - 1)),
+	}
 	for j, ci := range ly.cols {
 		c, w := results.CellAt(row, ci), ly.widths[j]
 		text, tw := cut(c.Text, c.Width, w)

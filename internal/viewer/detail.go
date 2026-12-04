@@ -20,12 +20,15 @@ type detailLine struct {
 }
 
 // detailLines gives every non-empty column of row as "name: value", in file order, whole and
-// wrapped to a body of width columns. A list column has one item per line.
-func detailLines(sec results.Section, ly secLayout, row []results.Cell, width int) []detailLine {
+// wrapped to a body of width columns. A list column has one item per line. The current column is
+// given only when it says the row is not current: "current: true" would be on nearly every row.
+// Then each of fs, the findings that name the row's host, is "finding: severity what" in the
+// severity's colour, with its detail hanging under it.
+func detailLines(sec results.Section, ly secLayout, row []results.Cell, width int, fs []results.Finding) []detailLine {
 	var out []detailLine
 	for i, h := range sec.Header {
 		c := results.CellAt(row, i)
-		if c.Text == "" {
+		if c.Text == "" || (h.Text == "current" && c.Text == "true") {
 			continue
 		}
 		items := []string{c.Text}
@@ -46,6 +49,33 @@ func detailLines(sec results.Section, ly secLayout, row []results.Cell, width in
 				dl := detailLine{col: i, sub: sub, indent: prefix, text: text, role: role}
 				if sub == 0 {
 					dl.name = h.Text
+				}
+				out = append(out, dl)
+				sub++
+			}
+		}
+	}
+	return append(out, findingLines(fs, len(sec.Header), ly.detailAt(), width)...)
+}
+
+// findingLines are the detail lines of fs, each finding a column numbered from col on, so that a
+// selection on one is found again. They start at the column at, in a body width columns wide.
+func findingLines(fs []results.Finding, col, at, width int) []detailLine {
+	const name = "finding"
+	prefix := len(name) + 2
+	avail := max(width-at-prefix, 1)
+	var out []detailLine
+	for k, f := range fs {
+		sub := 0
+		head := strings.TrimSpace(f.Severity + " " + f.What)
+		for _, it := range []struct{ text, role string }{{head, levelRole("severity-", f.Severity)}, {f.Detail, ""}} {
+			if it.text == "" {
+				continue
+			}
+			for _, text := range wrapValue(it.text, avail) {
+				dl := detailLine{col: col + k, sub: sub, indent: prefix, text: text, role: it.role}
+				if sub == 0 {
+					dl.name = name
 				}
 				out = append(out, dl)
 				sub++

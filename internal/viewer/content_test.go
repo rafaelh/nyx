@@ -72,7 +72,7 @@ func TestContent_TableColumnsAlign(t *testing.T) {
 		{head + 2, []string{"cidr", "192.0.2.0/24", "crt", "2026-10-01", "2026-10-30"}},
 		{head + 3, []string{"asn", "AS64500", "whois", "2026-10-01", "2026-10-30"}},
 	}
-	cols := []int{4, 14, 31, 40, 52}
+	cols := []int{6, 16, 33, 42, 54}
 	for _, w := range want {
 		if w.line >= len(body) {
 			t.Fatalf("missing row %d", w.line)
@@ -115,7 +115,7 @@ func TestContent_TXTIsOneValuePerLine(t *testing.T) {
 func TestLayout_AColumnIsAtMostAThirdOfTheBody(t *testing.T) {
 	t.Parallel()
 	long := strings.Repeat("abcdefghij", 5) // 50 cells
-	for _, c := range []struct{ width, capw int }{{80, 25}, {120, 38}} {
+	for _, c := range []struct{ width, capw int }{{80, 24}, {120, 38}} {
 		t.Run(fmt.Sprint(c.width), func(t *testing.T) {
 			t.Parallel()
 			h := open(t, build(tabs{"Scope": {csvFile("notes.csv", []string{"a", "b"}, []string{long, "short"})}}), atSize(c.width, 16))
@@ -124,13 +124,13 @@ func TestLayout_AColumnIsAtMostAThirdOfTheBody(t *testing.T) {
 				t.Fatalf("no row:\n%s", h.bodyText())
 			}
 			l := h.body()[at]
-			if got, want := from(l, 4), long[:c.capw-1]+"…"; !strings.HasPrefix(got, want) {
+			if got, want := from(l, 6), long[:c.capw-1]+"…"; !strings.HasPrefix(got, want) {
 				t.Errorf("the long cell is drawn %q, want it cut to %q", got, want)
 			}
-			if got, want := colOf(l, "short"), 4+c.capw+2; got != want {
+			if got, want := colOf(l, "short"), 6+c.capw+2; got != want {
 				t.Errorf("the second column is at %d, want %d", got, want)
 			}
-			if got, want := colOf(h.body()[at-1], "b"), 4+c.capw+2; got != want {
+			if got, want := colOf(h.body()[at-1], "b"), 6+c.capw+2; got != want {
 				t.Errorf("the second header is at %d, want %d", got, want)
 			}
 		})
@@ -157,9 +157,9 @@ func TestLayout_TheOnlyColumnIsUncapped(t *testing.T) {
 			if at < 0 {
 				t.Fatalf("no long row:\n%s", body)
 			}
-			cell := strings.TrimRight(from(h.body()[at], 4), " ")
-			if layout.Measure(cell) != 76 || !strings.HasSuffix(cell, "…") || !strings.HasPrefix(hundred, strings.TrimSuffix(cell, "…")) {
-				t.Errorf("a 100-cell value in the only column is drawn %q, want it cut with … to 76 cells", cell)
+			cell := strings.TrimRight(from(h.body()[at], 6), " ")
+			if layout.Measure(cell) != 74 || !strings.HasSuffix(cell, "…") || !strings.HasPrefix(hundred, strings.TrimSuffix(cell, "…")) {
+				t.Errorf("a 100-cell value in the only column is drawn %q, want it cut with … to 74 cells", cell)
 			}
 		})
 	}
@@ -178,7 +178,7 @@ func TestLayout_ColumnsAreHiddenFromTheRight(t *testing.T) {
 	}
 	header, row := h.body()[at-1], h.body()[at]
 	for i, c := range []string{"1", "2", "3"} {
-		if got, want := colOf(row, eighteen(c)), 4+20*i; got != want {
+		if got, want := colOf(row, eighteen(c)), 6+20*i; got != want {
 			t.Errorf("column %d is at %d, want %d: %q", i+1, got, want, row)
 		}
 	}
@@ -187,15 +187,15 @@ func TestLayout_ColumnsAreHiddenFromTheRight(t *testing.T) {
 		t.Errorf("header row %q does not end with +2 columns", got)
 	}
 
-	twentyfive := func(c string) string { return strings.Repeat(c, 25) }
+	twentyfour := func(c string) string { return strings.Repeat(c, 24) }
 	h = open(t, build(tabs{"Scope": {csvFile("notes.csv", []string{"a", "b", "c"},
-		[]string{twentyfive("1"), twentyfive("2"), twentyfive("3")})}}))
-	at = h.find(twentyfive("1"))
+		[]string{twentyfour("1"), twentyfour("2"), twentyfour("3")})}}))
+	at = h.find(twentyfour("1"))
 	if at < 1 {
 		t.Fatalf("no row:\n%s", h.bodyText())
 	}
-	mustHave(t, h.body()[at], twentyfive("2"))
-	mustNotHave(t, h.body()[at], twentyfive("3"))
+	mustHave(t, h.body()[at], twentyfour("2"))
+	mustNotHave(t, h.body()[at], twentyfour("3"))
 	if got := strings.TrimRight(h.body()[at-1], " "); !strings.HasSuffix(got, "+1 column") {
 		t.Errorf("header row %q does not end with +1 column", got)
 	}
@@ -246,8 +246,8 @@ func TestLayout_WideCharactersStayAligned(t *testing.T) {
 			t.Errorf("no line holds %s", cell)
 			continue
 		}
-		if got := colOf(h.body()[at], cell); got != 4+12+2 {
-			t.Errorf("%s is at column %d of %q, want 18", cell, got, h.body()[at])
+		if got := colOf(h.body()[at], cell); got != 6+12+2 {
+			t.Errorf("%s is at column %d of %q, want 20", cell, got, h.body()[at])
 		}
 	}
 }

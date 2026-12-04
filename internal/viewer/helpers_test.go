@@ -484,11 +484,34 @@ func scopeRows(n int) results.Section {
 	return candidates(hosts...)
 }
 
-// groupMarked reports whether the plain body line l is a group heading: a fold marker at
-// column 4.
-func groupMarked(l string) bool {
-	at := from(l, 4)
+// groupCount is the row count a group heading ends with.
+var groupCount = regexp.MustCompile(`  (\d+ of )?\d+ rows?$`)
+
+// markedAt reports whether the plain body line l has a fold marker at column col.
+func markedAt(l string, col int) bool {
+	at := from(l, col)
 	return strings.HasPrefix(at, "▾ ") || strings.HasPrefix(at, "▸ ")
+}
+
+// groupMarked reports whether the plain body line l is a group heading: a fold marker at
+// column 4 and a row count at its end. A row of a file that is not grouped has its marker at
+// column 4 too, and no count.
+func groupMarked(l string) bool {
+	return markedAt(l, 4) && groupCount.MatchString(strings.TrimRight(l, " "))
+}
+
+// headingMarked reports whether the plain body line l is a file's or a group's heading.
+func headingMarked(l string) bool { return markedAt(l, 2) || groupMarked(l) }
+
+// headingsOf are the file and group headings of body, without pointer or indent.
+func headingsOf(body []string) []string {
+	var out []string
+	for _, l := range body {
+		if headingMarked(l) {
+			out = append(out, strings.TrimSpace(strings.TrimPrefix(l, ">")))
+		}
+	}
+	return out
 }
 
 func hostN(i int) string { return "h" + strconv.Itoa(i) + ".example.com" }

@@ -12,6 +12,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/rafaelh/nyx/internal/recon/output/schema"
 	"github.com/rafaelh/nyx/internal/term/palette"
 	"github.com/rafaelh/nyx/internal/term/sanitize"
 	"github.com/rafaelh/nyx/internal/term/screen"
@@ -246,9 +247,13 @@ func (m *model) onRead(msg readDone) {
 		old[t.name] = t
 	}
 	n := m.narrowing()
+	found := results.FindingsOf(msg.res.Tabs)
 	tabs := make([]*tabView, 0, len(msg.res.Tabs))
 	for _, t := range msg.res.Tabs {
 		tv := newTabView(t, true, n)
+		if t.Name == schema.TabHosts {
+			tv.findings = found
+		}
 		if o := old[t.Name]; o != nil {
 			if o.stale {
 				o.reflow() // so that its selection is the one it would show

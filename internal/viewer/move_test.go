@@ -140,9 +140,9 @@ func TestMove_PositionIndicator(t *testing.T) {
 	if r := strings.TrimRight(h.rule(), " "); !strings.HasSuffix(r, "1/10") || !strings.HasPrefix(r, "──") {
 		t.Errorf("rule %q does not end with the position", r)
 	}
-	h.press("down", "enter") // the first row's detail: eight columns, one line each
-	if got := h.pos(); got != "2/18" {
-		t.Errorf("with a row's detail open the position is %q, want 2/18", got)
+	h.press("down", "enter") // the first row's detail: seven lines, as a current row has no current line
+	if got := h.pos(); got != "2/17" {
+		t.Errorf("with a row's detail open the position is %q, want 2/17", got)
 	}
 
 	var rows [][]string
