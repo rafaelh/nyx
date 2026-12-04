@@ -6,6 +6,7 @@ import (
 
 	"github.com/rafaelh/nyx/internal/knowledge/dnsname"
 	"github.com/rafaelh/nyx/internal/knowledge/weburl"
+	"github.com/rafaelh/nyx/internal/recon/output/schema"
 	"github.com/rafaelh/nyx/internal/term/sanitize"
 )
 
@@ -13,7 +14,7 @@ import (
 // they decide filled in: its groups and its haystack. Read prepares every section it reads.
 func Prepare(s Section) Section { return index(groupRows(s)) }
 
-// groupRows fills sec's Grouped, GroupBy and Groups. A file the group table names, whose header
+// groupRows fills sec's Grouped, GroupBy and Groups. A file the schema groups, whose header
 // has its column, is grouped by that column: severity groups in the order high, medium, low, then
 // any other value, and other groups in the order their values first appear, then the current rows
 // with an empty value (GroupNone) and the old ones (GroupOld; only in a file whose rows can be old,
@@ -64,7 +65,7 @@ func groupRows(sec Section) Section {
 			none.Rows = append(none.Rows, ri)
 		}
 	}
-	if rule.column == "severity" {
+	if schema.ColumnOf(sec.File, rule.column).Type == schema.Severity {
 		slices.SortStableFunc(valued, func(a, b Group) int {
 			return severityRank(a.Value.Text) - severityRank(b.Value.Text)
 		})

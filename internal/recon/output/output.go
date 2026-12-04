@@ -19,6 +19,7 @@ import (
 	"github.com/rafaelh/nyx/internal/recon/analysis/findings"
 	"github.com/rafaelh/nyx/internal/recon/inventory"
 	"github.com/rafaelh/nyx/internal/recon/kinds"
+	"github.com/rafaelh/nyx/internal/recon/output/schema"
 	"github.com/rafaelh/nyx/internal/recon/store"
 	"github.com/rafaelh/nyx/internal/scope"
 	"github.com/rafaelh/nyx/internal/term/sanitize"
@@ -177,7 +178,7 @@ func listedRows(rows []Row) []Row {
 // writeCSV adds record metadata columns and spreadsheet-safe cells to each data row.
 func writeCSV(buf *bytes.Buffer, columns []string, rows []Row) error {
 	w := csv.NewWriter(buf)
-	if err := w.Write(append(append([]string(nil), columns...), "current", "first_seen", "last_seen")); err != nil {
+	if err := w.Write(slices.Concat(columns, schema.RunColumns)); err != nil {
 		return err
 	}
 	for _, r := range rows {
@@ -196,46 +197,63 @@ func writeCSV(buf *bytes.Buffer, columns []string, rows []Row) error {
 
 // csvSafe cleans text before neutralising spreadsheet formulas so control prefixes cannot
 // conceal formulas.
-func csvSafe(s string) string {
-	s = sanitize.Text(s)
-	if s != "" && strings.ContainsRune("=+-@", rune(s[0])) {
-		s = "'" + s
-	}
-	return s
-}
+func csvSafe(s string) string { return schema.QuoteFormula(sanitize.Text(s)) }
 
-// Default registers entity, DNS, web, port, email, finding and comparison output files in
-// display order.
+// Default is every file the schema describes, in its order, each with the rows nyx writes in it.
+// It panics when the schema and the rows disagree, which any test of a run shows.
 func Default() []File {
-	files := []File{
-		{Name: "scope.csv", Format: CSV, Columns: []string{"type", "value", "source"}, Rows: scopeRows},
-		{Name: "candidates.csv", Format: CSV, Columns: candidateColumns, Rows: candidateRows, Order: candidateOrder},
-		{Name: "excluded.csv", Format: CSV, Columns: []string{"value", "reason"}, Rows: excludedRows},
-		{Name: "subdomains.txt", Format: TXT, Rows: inScopeHostRows(false)},
-		{Name: "resolutions.csv", Format: CSV, Columns: []string{"name", "type", "value", "source", "self_hosted", "historical_first_seen", "historical_last_seen"}, Rows: resolutionRows},
-		{Name: "unresolved.txt", Format: TXT, Rows: unresolvedRows},
-		{Name: "wildcard-excluded.txt", Format: TXT, Rows: inScopeHostRows(true)},
-		{Name: "ips.csv", Format: CSV, Columns: []string{"ip", "asn", "owner", "provider", "service", "in_scope", "port_eligible", "hostnames", "registrant", "registrant_netblock", "registry", "srv_ports"}, Rows: ipRows},
-		{Name: "provider-hosts.csv", Format: CSV, Columns: []string{"hostname", "provider", "service", "evidence", "cname", "resolves"}, Rows: providerHostRows},
-		{Name: "web-services.csv", Format: CSV, Columns: webServiceColumns, Rows: webServiceRows},
-		{Name: "urls.csv", Format: CSV, Columns: []string{"url", "host", "status", "found_by"}, Rows: urlRows},
-		{Name: "open-ports.csv", Format: CSV, Columns: openPortColumns, Rows: openPortRows},
-		{Name: "email-posture.csv", Format: CSV, Columns: emailPostureColumns, Rows: emailPostureRows},
-		{Name: "third-parties.csv", Format: CSV, Columns: thirdPartyColumns, Rows: thirdPartyRows},
-		{Name: "code-mentions.csv", Format: CSV, Columns: codeMentionColumns, Rows: codeMentionRows},
+	rows := map[string]func(Snapshot) []Row{
+		"scope.csv":             scopeRows,
+		"candidates.csv":        candidateRows,
+		"excluded.csv":          excludedRows,
+		"subdomains.txt":        inScopeHostRows(false),
+		"resolutions.csv":       resolutionRows,
+		"unresolved.txt":        unresolvedRows,
+		"wildcard-excluded.txt": inScopeHostRows(true),
+		"ips.csv":               ipRows,
+		"provider-hosts.csv":    providerHostRows,
+		"web-services.csv":      webServiceRows,
+		"urls.csv":              urlRows,
+		"open-ports.csv":        openPortRows,
+		"email-posture.csv":     emailPostureRows,
+		"third-parties.csv":     thirdPartyRows,
+		"code-mentions.csv":     codeMentionRows,
+		"changes.csv":           changeRows,
 	}
 	for _, f := range findings.Files() {
-		files = append(files, findingsFile(f))
+		rows[f.Name] = findingsRows(f)
 	}
-	files = append(files, File{Name: "changes.csv", Format: CSV, Columns: changeColumns, Rows: changeRows, Order: changeOrder})
+	order := map[string]func(a, b Row) int{"candidates.csv": candidateOrder, "changes.csv": changeOrder}
+	var files []File
+	for _, sf := range schema.Files() {
+		r, ok := rows[sf.Name]
+		if !ok {
+			panic("output: the schema's " + sf.Name + " has no rows")
+		}
+		delete(rows, sf.Name)
+		format := CSV
+		if sf.Format == schema.TXT {
+			format = TXT
+		}
+		files = append(files, File{Name: sf.Name, Format: format, Columns: sf.Names(), Rows: r, Order: order[sf.Name]})
+	}
+	for name := range rows {
+		panic("output: " + name + " is not in the schema")
+	}
 	return files
 }
 
-var webServiceColumns = []string{"url", "host", "port", "scheme", "status", "title", "server", "technologies", "redirect",
-	"final_url", "tls_subject", "tls_sans", "tls_issuer", "tls_expiry", "tls_version", "tls_cipher", "tls_trust",
-	"hsts", "insecure_cookies", "directory_listing", "version_disclosure", "analytics_ids", "pixel_ids", "favicon_hash", "copyright"}
+// The files whose rows join lists, which the schema declares.
+var (
+	webServicesFile  = schema.MustLookup("web-services.csv")
+	urlsFile         = schema.MustLookup("urls.csv")
+	ipsFile          = schema.MustLookup("ips.csv")
+	resolutionsFile  = schema.MustLookup("resolutions.csv")
+	openPortsFile    = schema.MustLookup("open-ports.csv")
+	emailPostureFile = schema.MustLookup("email-posture.csv")
+)
 
-// webServiceCells follows webServiceColumns order. Nil posture leaves its cells blank for older
+// webServiceCells follows the order of web-services.csv's columns. Nil posture leaves its cells blank for older
 // engagements until httpprobe is redone. ids supplies identifier cells.
 func webServiceCells(key string, a kinds.WebServiceAttrs, p *kinds.WebPostureAttrs, ids [4]string) []string {
 	cells := []string{key, a.Host, nonZero(a.Port), a.Scheme, nonZero(a.Status), a.Title, a.Server, a.Technologies,
@@ -256,6 +274,7 @@ func webServiceCells(key string, a kinds.WebServiceAttrs, p *kinds.WebPostureAtt
 // type. Gone identifiers have no attributes and leave blank cells.
 func identifierCells(s Snapshot) map[string][4]string {
 	cols := map[string]int{kinds.IdentifierAnalytics: 0, kinds.IdentifierPixel: 1, kinds.IdentifierFavicon: 2, kinds.IdentifierCopyright: 3}
+	names := [4]string{"analytics_ids", "pixel_ids", "favicon_hash", "copyright"}
 	values := map[string]*[4][]string{}
 	vis := s.vis()
 	for _, r := range s.of(kinds.WebIdentifier) {
@@ -277,7 +296,7 @@ func identifierCells(s Snapshot) map[string][4]string {
 		var cells [4]string
 		for i := range cells {
 			slices.Sort(v[i])
-			cells[i] = strings.Join(slices.Compact(v[i]), ";")
+			cells[i] = webServicesFile.Join(names[i], slices.Compact(v[i]))
 		}
 		out[service] = cells
 	}
@@ -313,7 +332,7 @@ func insecureCookies(p kinds.WebPostureAttrs) string {
 	for _, n := range slices.Sorted(maps.Keys(lacks)) {
 		out = append(out, n+lacks[n])
 	}
-	return strings.Join(out, ";")
+	return webServicesFile.Join("insecure_cookies", out)
 }
 
 // vis reuses render visibility, constructing it only for direct Rows calls in tests.
@@ -353,7 +372,7 @@ func urlRows(s Snapshot) []Row {
 			if a.Status != 0 { // fetched
 				status = strconv.Itoa(a.Status)
 			}
-			rows = append(rows, recordRow(r, r.Key, a.Host, status, strings.Join(r.Producers, ",")))
+			rows = append(rows, recordRow(r, r.Key, a.Host, status, urlsFile.Join("found_by", r.Producers)))
 		}
 	}
 	return rows
@@ -472,7 +491,7 @@ func resolutionRows(s Snapshot) []Row {
 		if i, ok := at[r.Key]; ok {
 			switch {
 			case r.Current && rows[i].Current:
-				rows[i].Cells[3] += ";" + a.Source
+				rows[i].Cells[3] = resolutionsFile.Join("source", []string{rows[i].Cells[3], a.Source})
 				continue
 			case !r.Current:
 				// A gone claim adds nothing to nyx's own answer, and its source is lost.
@@ -519,19 +538,19 @@ func ipRows(s Snapshot) []Row {
 			asn = fmt.Sprintf("AS%d", ir.ASN)
 		}
 		cells = append(cells, []string{ir.IP.String(), asn, ir.Owner, ir.Provider, ir.Service,
-			fmt.Sprint(ir.InScope), fmt.Sprint(ir.PortEligible), strings.Join(ir.Hostnames, ";"),
+			fmt.Sprint(ir.InScope), fmt.Sprint(ir.PortEligible), ipsFile.Join("hostnames", ir.Hostnames),
 			ir.Registrant, ir.RegistrantNetblock, ir.Registry, joinPorts(ir.SRVPorts)})
 	}
 	return derivedRows(s, kinds.IP, cells)
 }
 
-// joinPorts writes ports as one `;`-joined cell.
+// joinPorts writes ports as ips.csv's srv_ports list.
 func joinPorts(ports []uint16) string {
 	parts := make([]string, len(ports))
 	for i, p := range ports {
 		parts[i] = strconv.Itoa(int(p))
 	}
-	return strings.Join(parts, ";")
+	return ipsFile.Join("srv_ports", parts)
 }
 
 func providerHostRows(s Snapshot) []Row {

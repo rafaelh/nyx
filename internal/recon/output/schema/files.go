@@ -1,0 +1,114 @@
+package schema
+
+// The tabs, in order.
+const (
+	TabScope        = "Scope"
+	TabHosts        = "Hosts"
+	TabWeb          = "Web"
+	TabServices     = "Services"
+	TabThirdParties = "Third parties"
+	TabFindings     = "Findings"
+	TabChanges      = "Changes"
+)
+
+// c is a column typed by its name, as TypeOfName says.
+func c(name string) Column { return Column{Name: name, Type: TypeOfName(name)} }
+
+// l is a list column joined with ";", typed by its name.
+func l(name string) Column { return Column{Name: name, Type: TypeOfName(name), Sep: ";"} }
+
+// by is a host or address column whose type the column called typeCol says.
+func by(name, typeCol string) Column { return Column{Name: name, Type: ByColumn, By: typeCol} }
+
+// as is a column of type t, whatever its name.
+func as(name string, t Type) Column { return Column{Name: name, Type: t} }
+
+// risk is a findings category's file, grouped by severity.
+func risk(category string, columns ...Column) File {
+	return File{Name: RiskFile(category), Format: CSV, Tab: TabFindings, Columns: columns, GroupBy: "severity"}
+}
+
+// tabs are every file, by tab, in the order nyx view shows them and nyx recon writes them.
+var tabs = []Tab{
+	{Name: TabScope, Files: []File{
+		{Name: "scope.csv", Columns: []Column{c("type"), by("value", "type"), c("source")}, GroupBy: "type"},
+		{Name: "candidates.csv", Columns: []Column{c("type"), by("value", "type"), l("sources"), c("evidence_count"), c("confidence")}},
+		{Name: "excluded.csv", Columns: []Column{as("value", ByContent), c("reason")}},
+	}},
+	{Name: TabHosts, Files: []File{
+		{Name: "subdomains.txt", Format: TXT},
+		{Name: "unresolved.txt", Format: TXT},
+		{Name: "wildcard-excluded.txt", Format: TXT},
+		{Name: "resolutions.csv", Columns: []Column{
+			c("name"), c("type"), by("value", "type"), l("source"), c("self_hosted"), c("historical_first_seen"), c("historical_last_seen"),
+		}, GroupBy: "name"},
+		{Name: "ips.csv", Columns: []Column{
+			c("ip"), c("asn"), c("owner"), l("provider"), l("service"), c("in_scope"), c("port_eligible"), l("hostnames"),
+			c("registrant"), c("registrant_netblock"), c("registry"), l("srv_ports"),
+		}},
+		{Name: "provider-hosts.csv", Columns: []Column{c("hostname"), l("provider"), l("service"), c("evidence"), c("cname"), c("resolves")}},
+	}},
+	{Name: TabWeb, Files: []File{
+		{Name: "web-services.csv", Columns: []Column{
+			c("url"), c("host"), c("port"), c("scheme"), c("status"), c("title"), c("server"), l("technologies"), c("redirect"),
+			c("final_url"), c("tls_subject"), l("tls_sans"), c("tls_issuer"), c("tls_expiry"), c("tls_version"), c("tls_cipher"), c("tls_trust"),
+			c("hsts"), l("insecure_cookies"), c("directory_listing"), l("version_disclosure"), l("analytics_ids"), l("pixel_ids"),
+			l("favicon_hash"), l("copyright"),
+		}, GroupBy: "host", GroupFromURL: "url"},
+		{Name: "urls.csv", Columns: []Column{
+			c("url"), c("host"), c("status"), {Name: "found_by", Sep: ","},
+		}, GroupBy: "host", GroupFromURL: "url"},
+	}},
+	{Name: TabServices, Files: []File{
+		{Name: "open-ports.csv", Columns: []Column{
+			c("ip"), c("port"), c("banner"), l("hostnames"), l("source"), c("confirmed"), c("shodan_last_seen"), c("product"), c("version"),
+		}, GroupBy: "ip"},
+		{Name: "email-posture.csv", Columns: []Column{
+			c("root"), l("mx"), c("spf"), c("spf_lookups"), c("dmarc"), c("dmarc_policy"), l("dkim_selectors"), c("mta_sts"), l("mx_self_hosted"),
+		}},
+	}},
+	{Name: TabThirdParties, Files: []File{
+		{Name: "third-parties.csv", Columns: []Column{c("root"), c("mechanism"), c("domain"), c("provider"), c("depth")}, GroupBy: "root"},
+		{Name: "code-mentions.csv", Columns: []Column{c("repository"), c("path"), c("url"), l("hostnames"), c("root")}, GroupBy: "repository"},
+	}},
+	// The risk files come first: nyx view shows a risk file the schema does not know after them.
+	{Name: TabFindings, Files: []File{
+		risk("takeover", c("severity"), c("target"), l("type"), c("service"), c("cname"), c("detail")),
+		risk("storage", c("severity"), c("provider"), c("name"), c("url"), c("exists"), c("public"), c("listable"),
+			c("object_count"), l("first_keys"), l("referenced_by")),
+		risk("sensitive-paths", c("severity"), c("url"), c("path"), c("status"), c("size"), c("signature")),
+		risk("email", c("severity"), c("root"), c("type"), c("detail")),
+		risk("ports", c("severity"), c("ip"), c("port"), c("banner"), l("hostnames"), c("confirmed")),
+		risk("certificates", c("severity"), c("url"), l("type"), c("tls_subject"), c("tls_issuer"), c("tls_expiry")),
+		risk("web-posture", c("severity"), c("url"), c("type"), c("detail")),
+		risk("eol-software", c("severity"), c("target"), l("hostnames"), c("type"), c("product"), c("version"), c("end_date"),
+			c("seen"), c("confirmed")),
+		risk("origin-exposure", c("severity"), c("hostname"), c("provider"), c("address"), l("found_by"), c("confirmed_by"),
+			c("confirmed")),
+		risk("abusive-network", c("severity"), c("ip"), l("hostnames"), c("type"), l("drop_networks"), l("drop_asn"), l("networks"),
+			l("asn"), as("drop_networks_updated", Date), as("drop_asn_updated", Date), as("networks_updated", Date),
+			as("asns_updated", Date)),
+		{Name: "storage-unattributed.csv", Columns: []Column{
+			c("provider"), c("name"), c("url"), c("exists"), c("public"), c("listable"), c("object_count"), l("first_keys"),
+			l("generated_from"), c("severity"),
+		}, GroupBy: "severity"},
+	}},
+	{Name: TabChanges, Files: []File{
+		{Name: "changes.csv", Columns: []Column{c("change"), c("kind"), by("key", "kind"), c("scope"), c("severity")}, GroupBy: "change", NeverOld: true},
+	}},
+}
+
+// files and byName index tabs, and fill in each file's tab.
+var files, byName = func() ([]File, map[string]File) {
+	var all []File
+	m := map[string]File{}
+	for ti := range tabs {
+		for fi := range tabs[ti].Files {
+			f := &tabs[ti].Files[fi]
+			f.Tab = tabs[ti].Name
+			all = append(all, *f)
+			m[f.Name] = *f
+		}
+	}
+	return all, m
+}()

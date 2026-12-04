@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/rafaelh/nyx/internal/recon/output"
+	"github.com/rafaelh/nyx/internal/recon/output/schema"
 )
 
 // listColumns are the columns nyx writes as joined lists, by file, and the separator of each.
@@ -100,14 +100,14 @@ func TestListSeparator_IsQualifiedByFile(t *testing.T) {
 func TestListSeparator_TablesMatchTheOutputFiles(t *testing.T) {
 	t.Parallel()
 	columns := map[string][]string{}
-	for _, f := range output.Default() {
-		columns[f.Name] = append(slices.Clone(f.Columns), "current", "first_seen", "last_seen")
+	for _, f := range schema.Files() {
+		columns[f.Name] = slices.Concat(f.Names(), schema.RunColumns)
 	}
 	check := func(file, column string) {
 		cols, ok := columns[file]
 		switch {
 		case !ok:
-			t.Errorf("%s is not a file output.Default() writes", file)
+			t.Errorf("%s is not a file schema.Files() writes", file)
 		case !slices.Contains(cols, column):
 			t.Errorf("%s has no column %q; its columns are %q", file, column, cols)
 		}
@@ -156,16 +156,16 @@ var groupColumns = map[string]string{
 func TestGroupRows_TableMatchesTheOutputFiles(t *testing.T) {
 	t.Parallel()
 	columns := map[string][]string{}
-	for _, f := range output.Default() {
-		if f.Format == output.CSV {
-			columns[f.Name] = append(slices.Clone(f.Columns), "current", "first_seen", "last_seen")
+	for _, f := range schema.Files() {
+		if f.Format == schema.CSV {
+			columns[f.Name] = slices.Concat(f.Names(), schema.RunColumns)
 		}
 	}
 	for file, column := range groupColumns {
 		cols, ok := columns[file]
 		switch {
 		case !ok:
-			t.Errorf("%s is not a CSV file output.Default() writes", file)
+			t.Errorf("%s is not a CSV file schema.Files() writes", file)
 		case !slices.Contains(cols, column):
 			t.Errorf("%s has no column %q; its columns are %q", file, column, cols)
 		}
@@ -184,7 +184,7 @@ func TestGroupRows_TableMatchesTheOutputFiles(t *testing.T) {
 		checkGroupedBy(t, file, cols, want)
 	}
 	if risks == 0 {
-		t.Errorf("output.Default() writes no risk-*.csv, want some to check")
+		t.Errorf("schema.Files() writes no risk-*.csv, want some to check")
 	}
 }
 

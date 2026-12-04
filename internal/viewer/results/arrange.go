@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/rafaelh/nyx/internal/recon/output/schema"
 )
 
 // SortKind is how a column's values compare.
@@ -37,9 +39,7 @@ type Arranged struct {
 // RunColumn reports whether name is one of the columns nyx ends every CSV with, which a later
 // run changes: current, first_seen and last_seen. The filter does not match them, as nearly every
 // row would, and a re-read does not compare them.
-func RunColumn(name string) bool {
-	return name == "current" || name == "first_seen" || name == "last_seen"
-}
+func RunColumn(name string) bool { return schema.IsRunColumn(name) }
 
 // index returns s with its Haystack made from its rows.
 func index(s Section) Section {
@@ -68,10 +68,10 @@ func index(s Section) Section {
 }
 
 // CurrentColumn is the index of the column that says whether a row of sec is still current, or
-// -1 when its rows cannot be old: a TXT file, a CSV with no current column, and changes.csv,
-// whose current column says whether a change still holds.
+// -1 when its rows cannot be old: a TXT file, a CSV with no current column, and a file the schema
+// marks NeverOld (changes.csv, whose current column says whether a change still holds).
 func CurrentColumn(sec Section) int {
-	if sec.Format != CSV || sec.File == "changes.csv" {
+	if f, _ := schema.Lookup(sec.File); sec.Format != CSV || f.NeverOld {
 		return -1
 	}
 	return ColumnIndex(sec.Header, "current")
@@ -110,13 +110,13 @@ func parseAddress(s string) (netip.Addr, bool) {
 	return a, err == nil
 }
 
-// KindOf is how column col of sec sorts, decided over all of its rows. A severity or confidence
-// column sorts by level; one whose every non-empty cell is a number, a date or an address sorts
-// as such; any other sorts as text.
+// KindOf is how column col of sec sorts, decided over all of its rows. A column the schema types
+// as a severity or a confidence sorts by level; one whose every non-empty cell is a number, a
+// date or an address sorts as such; any other sorts as text.
 func KindOf(sec Section, col int) SortKind {
 	if sec.Format == TXT {
 		col = 0
-	} else if name := CellAt(sec.Header, col).Text; name == "severity" || name == "confidence" {
+	} else if schema.ColumnOf(sec.File, CellAt(sec.Header, col).Text).Type.IsLevel() {
 		return SortLevel
 	}
 	num, date, addr, seen := true, true, true, false

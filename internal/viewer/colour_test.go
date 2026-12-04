@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/rafaelh/nyx/internal/recon/output"
+	"github.com/rafaelh/nyx/internal/recon/output/schema"
 	"github.com/rafaelh/nyx/internal/term/palette"
 	"github.com/rafaelh/nyx/internal/testkit/fixture"
 	"github.com/rafaelh/nyx/internal/viewer/results"
@@ -26,6 +26,9 @@ var (
 	dateCols     = []string{"first_seen", "last_seen", "tls_expiry", "end_date", "historical_first_seen", "historical_last_seen", "shodan_last_seen"}
 	numberCols   = []string{"port", "evidence_count", "spf_lookups", "depth", "object_count", "size"}
 )
+
+// roleColumn is a column a colour rule names; file is "" when the rule holds in every file.
+type roleColumn struct{ file, column string }
 
 // The columns a colour rule names in one file.
 var (
@@ -355,13 +358,13 @@ type sample struct {
 func everyFile() (results.Results, []sample) {
 	ts := tabs{}
 	var samples []sample
-	for i, f := range output.Default() {
+	for i, f := range schema.Files() {
 		tab := fileTab(f.Name)
-		if f.Format == output.TXT {
+		if f.Format == schema.TXT {
 			ts[tab] = append(ts[tab], txtFile(f.Name, "txt-"+strings.TrimSuffix(f.Name, ".txt")+".example.com"))
 			continue
 		}
-		cols := dated(slices.Clone(f.Columns)...)
+		cols := dated(f.Names()...)
 		row := sampleRow(f.Name, cols, i)
 		cells := make([]string, len(cols))
 		for j, c := range cols {
@@ -687,14 +690,14 @@ func TestColour_NoEscapeSequencesWithoutColour(t *testing.T) {
 	mustHave(t, all, ">", "·", "∅", "▾", "▸")
 }
 
-// Every column a colour rule names is one nyx recon writes.
+// Every column a colour rule names is one nyx recon writes, and the schema types exactly those.
 func TestColour_RoleColumnsAreColumnsNyxWrites(t *testing.T) {
 	t.Parallel()
 	files := map[string][]string{}
 	inSome := map[string]bool{"current": true, "first_seen": true, "last_seen": true}
-	for _, f := range output.Default() {
-		files[f.Name] = dated(slices.Clone(f.Columns)...)
-		for _, c := range f.Columns {
+	for _, f := range schema.Files() {
+		files[f.Name] = dated(f.Names()...)
+		for _, c := range f.Names() {
 			inSome[c] = true
 		}
 	}
@@ -716,17 +719,15 @@ func TestColour_RoleColumnsAreColumnsNyxWrites(t *testing.T) {
 			t.Errorf("the colour rules name %v, which nyx recon does not write", rc)
 		}
 	}
-	code := roleColumns()
-	for _, rc := range code {
-		if !exists(rc) {
-			t.Errorf("the viewer's colour rules name %v, which nyx recon does not write", rc)
-		}
-	}
-	for _, rc := range named {
-		if !slices.ContainsFunc(code, func(c roleColumn) bool {
-			return c.column == rc.column && (c.file == rc.file || c.file == "")
-		}) {
-			t.Errorf("the viewer's colour rules leave out %v", rc)
+	// The schema colours exactly the columns named here, in every file nyx recon writes.
+	for _, f := range schema.Files() {
+		for _, c := range dated(f.Names()...) {
+			isNamed := slices.ContainsFunc(named, func(rc roleColumn) bool {
+				return rc.column == c && (rc.file == f.Name || rc.file == "")
+			})
+			if typed := schema.ColumnOf(f.Name, c).Type != schema.Text; typed != isNamed {
+				t.Errorf("%s %s: the schema gives it a type: %v, the colour rules name it: %v", f.Name, c, typed, isNamed)
+			}
 		}
 	}
 }

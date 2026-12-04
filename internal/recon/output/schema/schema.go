@@ -1,0 +1,203 @@
+// Package schema describes the files nyx recon writes: for each file its name, its format and
+// the nyx view tab that shows it, its columns, what each column holds and the separator of a
+// list column, and the column its rows are grouped by. The output package writes the files it
+// describes and nyx view reads them by it, so the writer and the viewer cannot disagree.
+//
+// It is a leaf: it imports nothing of nyx's, so the viewer can read it without the store.
+package schema
+
+import (
+	"slices"
+	"strings"
+)
+
+// Format is how a file is laid out.
+type Format uint8
+
+// The formats of an output file.
+const (
+	CSV Format = iota // a header, then one row per record, ending with the RunColumns
+	TXT               // one current value per line, with no header
+)
+
+// Type is what a column holds.
+type Type uint8
+
+// The types of a column.
+const (
+	Text       Type = iota // anything else
+	Host                   // a host name
+	Address                // an address, a netblock or an AS number
+	URL                    // a URL
+	Date                   // a date or a time
+	Number                 // a number
+	Severity               // high, medium or low
+	Confidence             // high, medium or low
+	YesNo                  // yes or no, true or false
+	Status                 // an HTTP status code
+	ByColumn               // a host or an address, as the row's Column.By column says
+	ByContent              // a host or an address, as the value itself shows
+)
+
+// IsLevel reports whether a column of type t holds high, medium or low.
+func (t Type) IsLevel() bool { return t == Severity || t == Confidence }
+
+// Column is one column of a file.
+type Column struct {
+	Name string
+	Type Type
+	// By is the column that holds the row's type, for a ByColumn column.
+	By string
+	// Sep is the separator nyx joins the column's list with, or "" when it is not a list and is
+	// shown whole.
+	Sep string
+}
+
+// File is one output file.
+type File struct {
+	Name   string
+	Format Format
+	// Tab is the nyx view tab that shows the file.
+	Tab string
+	// Columns are a CSV's columns, before the RunColumns nyx ends every CSV with. A TXT file has
+	// none.
+	Columns []Column
+	// GroupBy is the column nyx view groups the file's rows by, or "" when they are not grouped.
+	// GroupFromURL, when set, names a URL column whose host stands in for an empty GroupBy value
+	// (a row no longer current loses its host but keeps its URL).
+	GroupBy, GroupFromURL string
+	// NeverOld marks a file whose current column says whether a row still holds rather than
+	// whether it is a record no longer current, so no row of it is old.
+	NeverOld bool
+}
+
+// Names are the file's column names, in order, without the RunColumns.
+func (f File) Names() []string {
+	names := make([]string, len(f.Columns))
+	for i, c := range f.Columns {
+		names[i] = c.Name
+	}
+	return names
+}
+
+// Column is the file's column called name, and whether it has one.
+func (f File) Column(name string) (Column, bool) {
+	i := slices.IndexFunc(f.Columns, func(c Column) bool { return c.Name == name })
+	if i < 0 {
+		return Column{}, false
+	}
+	return f.Columns[i], true
+}
+
+// Join joins values as the file's list column called column. It panics when the file declares
+// no such list column: the writer would otherwise write a list the viewer does not split.
+func (f File) Join(column string, values []string) string {
+	c, ok := f.Column(column)
+	if !ok || c.Sep == "" {
+		panic("schema: " + f.Name + " has no list column " + column)
+	}
+	return strings.Join(values, c.Sep)
+}
+
+// RunColumns are the columns nyx ends every CSV with, which a later run changes.
+var RunColumns = []string{"current", "first_seen", "last_seen"}
+
+// IsRunColumn reports whether name is one of the RunColumns.
+func IsRunColumn(name string) bool { return slices.Contains(RunColumns, name) }
+
+// RiskPrefix and RiskSuffix make the name of a findings category's file.
+const (
+	RiskPrefix = "risk-"
+	RiskSuffix = ".csv"
+)
+
+// RiskFile is the name of the file of the findings category called category.
+func RiskFile(category string) string { return RiskPrefix + category + RiskSuffix }
+
+// IsRiskFile reports whether name is a findings category's file, whether the schema knows it or
+// not (an older run's, or a newer one's).
+func IsRiskFile(name string) bool {
+	return strings.HasPrefix(name, RiskPrefix) && strings.HasSuffix(name, RiskSuffix)
+}
+
+// Tab is one nyx view tab and the files it shows, in order.
+type Tab struct {
+	Name  string
+	Files []File
+}
+
+// Tabs are the tabs and their files, in order. The caller may not change them.
+func Tabs() []Tab { return tabs }
+
+// Files are every file, in tab order. The caller may not change them.
+func Files() []File { return files }
+
+// Lookup is the file called name, and whether the schema knows it.
+func Lookup(name string) (File, bool) {
+	f, ok := byName[name]
+	return f, ok
+}
+
+// MustLookup is the file called name. It panics when the schema does not know it.
+func MustLookup(name string) File {
+	f, ok := byName[name]
+	if !ok {
+		panic("schema: no file " + name)
+	}
+	return f
+}
+
+// ColumnOf is the column called column of the file called file: as the schema declares it when
+// it knows both, and otherwise as TypeOfName types the name.
+func ColumnOf(file, column string) Column {
+	if f, ok := byName[file]; ok {
+		if c, ok := f.Column(column); ok {
+			return c
+		}
+	}
+	return Column{Name: column, Type: TypeOfName(column)}
+}
+
+// TypeOfName is the type a column called name has wherever the schema does not declare another:
+// in every file it knows, unless the file says otherwise, and in every file and column it does
+// not know.
+func TypeOfName(name string) Type {
+	return namedTypes[name]
+}
+
+// namedTypes are the types of the column names that are not Text.
+var namedTypes = func() map[string]Type {
+	m := map[string]Type{"severity": Severity, "confidence": Confidence, "status": Status}
+	for t, names := range map[Type][]string{
+		Host:    {"host", "hostname", "hostnames", "name", "target"},
+		Address: {"ip", "address", "registrant_netblock", "asn"},
+		URL:     {"url", "final_url", "redirect"},
+		YesNo:   {"confirmed", "self_hosted", "hsts", "directory_listing", "public", "in_scope", "port_eligible", "resolves", "exists", "listable", "current"},
+		Date:    {"first_seen", "last_seen", "tls_expiry", "end_date", "historical_first_seen", "historical_last_seen", "shodan_last_seen"},
+		Number:  {"port", "evidence_count", "spf_lookups", "depth", "object_count", "size"},
+	} {
+		for _, n := range names {
+			m[n] = t
+		}
+	}
+	return m
+}()
+
+// QuoteFormula puts a quote before a value that starts with =, +, - or @, so that a spreadsheet
+// does not read it as a formula.
+func QuoteFormula(s string) string {
+	if s != "" && strings.IndexByte(formulaStarts, s[0]) >= 0 {
+		return "'" + s
+	}
+	return s
+}
+
+// UnquoteFormula drops the quote QuoteFormula put before a value.
+func UnquoteFormula(s string) string {
+	if len(s) > 1 && s[0] == '\'' && strings.IndexByte(formulaStarts, s[1]) >= 0 {
+		return s[1:]
+	}
+	return s
+}
+
+const formulaStarts = "=+-@"

@@ -29,19 +29,6 @@ Confirm each with `/code-review` before fixing.
 
 # Too big for a clean-up pass (redesigns):
 
-- **One output-file schema for the writer and the viewer.** The viewer re-declares, by file name,
-  what `internal/recon/output` defines: the tabs and their files (`results.tabTable`), the grouping
-  column (`groupTable`), the list columns and separators (`listTable`), what each column holds
-  (`viewer/colour.go`'s `columnSpecs`/`fileSpecs`), and the formula quote (`cleanCell` undoes
-  `csvSafe`). Tests keep further copies and cross-check them against `output.Default()`. A leaf
-  package (say `internal/recon/output/schema`, with no store or sqlite import) would hold, per
-  file, its name, format and tab, and per column its type (host, address, url, date, number,
-  level, yes/no, status, typed by another column) and list separator, and the group-by column.
-  `output` would build its files and join lists from it; `results`, the colours, `KindOf`'s level
-  rule and the severity group order would read it. Name sniffing would stay only for files the
-  schema does not know (Other, older runs). This also gives one column-type rule where sort,
-  grouping and colour each decide today (`confidence` is a level in every file for sorting but
-  only in candidates.csv for colour).
 - **Viewer modes as one state.** The viewer's modes are `inViewer`, `keyList`, `list != nil` and
   `field != nil`, and `onKey`, `bodyLines`, `footerLines`, `scrollBody`, `clickBody`, `onMouse`
   and `View` each re-derive their precedence (`bodyLines` checks the key list before the sort

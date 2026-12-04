@@ -3,14 +3,11 @@ package output
 import (
 	"net/netip"
 	"strconv"
-	"strings"
 
 	bannerparse "github.com/rafaelh/nyx/internal/knowledge/banner"
 	"github.com/rafaelh/nyx/internal/recon/kinds"
 	"github.com/rafaelh/nyx/internal/recon/store"
 )
-
-var openPortColumns = []string{"ip", "port", "banner", "hostnames", "source", "confirmed", "shodan_last_seen", "product", "version"}
 
 // portSources pairs nyx handshake evidence with a third-party report; either may be absent.
 type portSources struct {
@@ -107,8 +104,8 @@ func (e *portSources) row(ap netip.AddrPort, vis *kinds.Visibility, hostnames []
 	}
 	product, version, _ := bannerparse.Parse(kinds.DecodeBanner(banner))
 	return Row{
-		Cells: []string{ap.Addr().String(), strconv.Itoa(int(ap.Port())), banner, strings.Join(hostnames, ";"),
-			strings.Join(sources, ";"), yesNo(e.open != nil && e.open.Current), seen, product, version},
+		Cells: []string{ap.Addr().String(), strconv.Itoa(int(ap.Port())), banner, openPortsFile.Join("hostnames", hostnames),
+			openPortsFile.Join("source", sources), yesNo(e.open != nil && e.open.Current), seen, product, version},
 		Current: current, FirstSeen: first, LastSeen: last,
 	}
 }

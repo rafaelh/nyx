@@ -7,6 +7,7 @@ import (
 	"io"
 	"strings"
 
+	"github.com/rafaelh/nyx/internal/recon/output/schema"
 	"github.com/rafaelh/nyx/internal/term/layout"
 	"github.com/rafaelh/nyx/internal/term/sanitize"
 )
@@ -19,11 +20,7 @@ func cell(text string) Cell {
 // cleanCell sanitises a CSV value, then drops the quote nyx puts before a leading =, +, - or @
 // so that a spreadsheet does not read a formula.
 func cleanCell(raw string) Cell {
-	s := sanitize.Line(raw)
-	if len(s) > 1 && s[0] == '\'' && strings.IndexByte("=+-@", s[1]) >= 0 {
-		s = s[1:]
-	}
-	return cell(s)
+	return cell(schema.UnquoteFormula(sanitize.Line(raw)))
 }
 
 // parseCSV fills s from a CSV file's bytes, or sets its Problem.

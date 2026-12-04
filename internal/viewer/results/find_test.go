@@ -9,7 +9,7 @@ import (
 	"syscall"
 	"testing"
 
-	"github.com/rafaelh/nyx/internal/recon/output"
+	"github.com/rafaelh/nyx/internal/recon/output/schema"
 )
 
 // assertOpensItself checks that Find opens dir itself, with no chooser.
@@ -84,7 +84,7 @@ func TestFind_ADirectoryWithOnlyTheStateDatabaseIsResults(t *testing.T) {
 // Every file nyx recon writes makes a results directory on its own.
 func TestFind_EachOutputFileAloneMakesAResultsDirectory(t *testing.T) {
 	t.Parallel()
-	for _, f := range output.Default() {
+	for _, f := range schema.Files() {
 		t.Run(f.Name, func(t *testing.T) {
 			t.Parallel()
 			dir := t.TempDir()

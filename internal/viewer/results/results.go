@@ -109,7 +109,7 @@ type Results struct {
 	Tabs []Tab
 }
 
-// Read reads every output file directly in dir, in the tab table's order, checking ctx between
+// Read reads every output file directly in dir, in the schema's order, checking ctx between
 // files.
 func Read(ctx context.Context, dir string) (Results, error) {
 	return read(ctx, dir, nil)

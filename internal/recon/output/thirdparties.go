@@ -6,8 +6,6 @@ import (
 	"github.com/rafaelh/nyx/internal/recon/kinds"
 )
 
-var thirdPartyColumns = []string{"root", "mechanism", "domain", "provider", "depth"}
-
 // thirdPartyRows lists visible external dependencies across all mechanisms.
 func thirdPartyRows(s Snapshot) []Row {
 	var rows []Row

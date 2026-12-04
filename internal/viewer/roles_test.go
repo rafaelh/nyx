@@ -1,6 +1,11 @@
 package viewer
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/rafaelh/nyx/internal/recon/output/schema"
+	"github.com/rafaelh/nyx/internal/viewer/results"
+)
 
 // In a mixed column, a row whose type names no role is coloured by its value's content, so a
 // hostname or an address is coloured whatever record type or change kind carries it; a type that
@@ -62,20 +67,33 @@ func TestRoles_StatusLevelsTypesAndContent(t *testing.T) {
 	}
 }
 
-// Every role column is found again by roleColumns, and a file-qualified rule is not in every file.
+// A file's own column type holds only in that file: elsewhere a column is typed by its name.
 func TestRoles_AFileRuleAppliesOnlyToItsFile(t *testing.T) {
 	t.Parallel()
 	hdr := cellsOf([]string{"type", "value", "confidence"})
-	if s := styleOf("scope.csv", "value", hdr); s.spec.rule != ruleByType || s.byIdx != 0 {
+	if s := styleOf("scope.csv", "value", hdr); s.typ != schema.ByColumn || s.byIdx != 0 {
 		t.Errorf("scope.csv value = %+v, want a rule by type, from column 0", s)
 	}
-	if s := styleOf("notes.csv", "value", hdr); s.spec.rule != ruleFixed || s.spec.role != "" {
+	if s := styleOf("notes.csv", "value", hdr); s.typ != schema.Text {
 		t.Errorf("notes.csv value = %+v, want plain", s)
-	}
-	if s := styleOf("notes.csv", "confidence", hdr); s.spec.role != "" || s.spec.rule != ruleFixed {
-		t.Errorf("notes.csv confidence = %+v, want plain", s)
 	}
 	if s := styleOf("scope.csv", "value", cellsOf([]string{"value"})); s.byIdx != -1 || s.role("x.example.com", nil) != "" {
 		t.Errorf("a file without a type column gives %+v", s)
+	}
+}
+
+// A column of a file the schema does not know is typed by its name alone, the same way for its
+// colour as for its sort: a confidence column is a level for both.
+func TestRoles_AnUnknownFileIsTypedByColumnName(t *testing.T) {
+	t.Parallel()
+	hdr := cellsOf([]string{"confidence", "severity", "host"})
+	for col, want := range map[string]string{"confidence": "confidence-high", "severity": "severity-high", "host": "host"} {
+		if got := styleOf("notes.csv", col, hdr).role("high", nil); got != want {
+			t.Errorf("notes.csv %s = %q, want %q", col, got, want)
+		}
+	}
+	sec := results.Section{File: "notes.csv", Format: results.CSV, Header: hdr}
+	if got := results.KindOf(sec, 0); got != results.SortLevel {
+		t.Errorf("KindOf(notes.csv, confidence) = %d, want SortLevel", got)
 	}
 }

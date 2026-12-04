@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/rafaelh/nyx/internal/recon/output"
+	"github.com/rafaelh/nyx/internal/recon/output/schema"
 	"github.com/rafaelh/nyx/internal/term/layout"
 )
 
@@ -32,16 +32,16 @@ var wantTabs = []struct {
 	{"Changes", []string{"changes.csv"}},
 }
 
-// writeEveryOutputFile writes each file output.Default() names into dir, a CSV with its header
+// writeEveryOutputFile writes each file schema.Files() names into dir, a CSV with its header
 // and one row and a TXT file with one line.
 func writeEveryOutputFile(t *testing.T, dir string) {
 	t.Helper()
-	for _, f := range output.Default() {
-		if f.Format == output.TXT {
+	for _, f := range schema.Files() {
+		if f.Format == schema.TXT {
 			write(t, dir, f.Name, "www.example.com\n")
 			continue
 		}
-		header := append(slices.Clone(f.Columns), "current", "first_seen", "last_seen")
+		header := slices.Concat(f.Names(), schema.RunColumns)
 		row := make([]string, len(header))
 		for i := range row {
 			row[i] = "v"
@@ -102,7 +102,7 @@ func TestRead_EveryOutputFileIsInExactlyOneOfTheFirstSevenTabs(t *testing.T) {
 			in[f] = append(in[f], tab.Name)
 		}
 	}
-	for _, f := range output.Default() {
+	for _, f := range schema.Files() {
 		tabs := in[f.Name]
 		if len(tabs) != 1 || !slices.Contains(first7, tabs[0]) {
 			t.Errorf("%s is in tabs %q, want exactly one of %q", f.Name, tabs, first7)

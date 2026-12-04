@@ -10,6 +10,7 @@ import (
 
 	"github.com/rafaelh/nyx/internal/knowledge/cloudstorage"
 	"github.com/rafaelh/nyx/internal/recon/kinds"
+	"github.com/rafaelh/nyx/internal/recon/output/schema"
 	"github.com/rafaelh/nyx/internal/recon/store"
 )
 
@@ -28,36 +29,31 @@ type category struct {
 	// found is the text the console prints for a newly found finding in place of its category and
 	// target.
 	found func(Finding) string
-	// columns defines risk-file fields. fromKey recovers extra fields for non-current
-	// findings after type and target have been parsed.
-	columns []string
+	// fromKey recovers risk-file fields for non-current findings after type and target have
+	// been parsed. A category has a risk file when the output schema describes one.
 	fromKey func(key, typ, target string) map[string]string
 }
 
-// categories are the finding categories, in the order of their files.
+// categories are the finding categories.
 var categories = []category{
 	{
 		// One per hostname, whatever the takeover's type.
-		name:    Takeover,
-		key:     func(f Finding) string { return f.Target },
-		parse:   func(rest string) (string, string) { return "", rest },
-		columns: []string{"severity", "target", "type", "service", "cname", "detail"},
+		name:  Takeover,
+		key:   func(f Finding) string { return f.Target },
+		parse: func(rest string) (string, string) { return "", rest },
 	},
 	{
 		name:    Storage,
-		columns: []string{"severity", "provider", "name", "url", "exists", "public", "listable", "object_count", "first_keys", "referenced_by"},
 		fromKey: targetAs("url"),
 	},
 	{name: StorageUnattributed}, // listed in storage-unattributed.csv, from the storage records
 	{
 		name:    SensitivePaths,
-		columns: []string{"severity", "url", "path", "status", "size", "signature"},
 		fromKey: func(_, typ, target string) map[string]string { return map[string]string{"path": typ, "url": target} },
 	},
-	{name: Email, columns: []string{"severity", "root", "type", "detail"}, fromKey: targetAs("root")},
+	{name: Email, fromKey: targetAs("root")},
 	{
-		name:    Ports,
-		columns: []string{"severity", "ip", "port", "banner", "hostnames", "confirmed"},
+		name: Ports,
 		fromKey: func(_, _, target string) map[string]string {
 			ap, err := netip.ParseAddrPort(target)
 			if err != nil {
@@ -66,8 +62,8 @@ var categories = []category{
 			return map[string]string{"ip": ap.Addr().String(), "port": strconv.Itoa(int(ap.Port()))}
 		},
 	},
-	{name: Certificates, columns: []string{"severity", "url", "type", "tls_subject", "tls_issuer", "tls_expiry"}, fromKey: targetAs("url")},
-	{name: WebPosture, columns: []string{"severity", "url", "type", "detail"}, fromKey: targetAs("url")},
+	{name: Certificates, fromKey: targetAs("url")},
+	{name: WebPosture, fromKey: targetAs("url")},
 	{
 		// Key by hostname/address pair so possible and confirmed origins share a row.
 		// Console text includes the provider and marks possible origins.
@@ -88,7 +84,6 @@ var categories = []category{
 			}
 			return text
 		},
-		columns: []string{"severity", "hostname", "provider", "address", "found_by", "confirmed_by", "confirmed"},
 		fromKey: func(_, _, target string) map[string]string {
 			host, addr := splitOriginTarget(target)
 			return map[string]string{"hostname": host, "address": addr}
@@ -116,7 +111,6 @@ var categories = []category{
 			}
 			return "end-of-life " + what
 		},
-		columns: []string{"severity", "target", "hostnames", "type", "product", "version", "end_date", "seen", "confirmed"},
 		fromKey: func(key, _, _ string) map[string]string {
 			_, product, _ := strings.CutLast(key, "|")
 			return map[string]string{"product": product}
@@ -146,8 +140,6 @@ var categories = []category{
 			}
 			return "address " + f.Target + " in " + what + " (" + org + ")"
 		},
-		columns: []string{"severity", "ip", "hostnames", "type", "drop_networks", "drop_asn", "networks", "asn",
-			"drop_networks_updated", "drop_asn_updated", "networks_updated", "asns_updated"},
 		fromKey: targetAs("ip"),
 	},
 }
@@ -278,13 +270,13 @@ func targetAs(col string) func(key, typ, target string) map[string]string {
 	return func(_, _, target string) map[string]string { return map[string]string{col: target} }
 }
 
-// Files are the findings files: storage-unattributed.csv, then one
-// risk-<category>.csv per category.
+// Files are the findings files: storage-unattributed.csv, then the risk file of each category
+// the output schema describes one for, with the schema's columns.
 func Files() []File {
-	files := []File{{Name: "storage-unattributed.csv", Columns: storageUnattributedColumns, Rows: storageUnattributedRows}}
+	files := []File{{Name: "storage-unattributed.csv", Columns: storageUnattributed.Names(), Rows: storageUnattributedRows}}
 	for _, c := range categories {
-		if c.columns != nil {
-			files = append(files, riskFile(c.name, c.columns, c.fromKey))
+		if f, ok := schema.Lookup(schema.RiskFile(c.name)); ok {
+			files = append(files, riskFile(c.name, f, c.fromKey))
 		}
 	}
 	return files
@@ -292,8 +284,9 @@ func Files() []File {
 
 // riskFile includes current and historical findings. Derivation already applied scope and
 // visibility, so the file does not filter them again.
-func riskFile(category string, columns []string, fromKey func(key, typ, target string) map[string]string) File {
-	return File{Name: "risk-" + category + ".csv", Columns: columns, Rows: func(l Listing) []FileRow {
+func riskFile(category string, f schema.File, fromKey func(key, typ, target string) map[string]string) File {
+	columns := f.Names()
+	return File{Name: f.Name, Columns: columns, Rows: func(l Listing) []FileRow {
 		var rows []FileRow
 		for _, r := range l.Records[kinds.Finding.Name()] {
 			cat, typ, target := ParseKey(r.Key)
@@ -319,7 +312,7 @@ func riskFile(category string, columns []string, fromKey func(key, typ, target s
 	}}
 }
 
-var storageUnattributedColumns = []string{"provider", "name", "url", "exists", "public", "listable", "object_count", "first_keys", "generated_from", "severity"}
+var storageUnattributed = schema.MustLookup("storage-unattributed.csv")
 
 // storageUnattributedRows lists existing, unreferenced storage that inputs could have guessed.
 // Public/listable storage is a low finding; private storage is listed without a finding.
@@ -336,7 +329,7 @@ func storageUnattributedRows(l Listing) []FileRow {
 			listable = strconv.FormatBool(*a.Listable)
 		}
 		rows = append(rows, FileRow{Record: r, Cells: []string{a.Provider, a.Name, cloudstorage.Ref{Provider: a.Provider, Name: a.Name, Container: a.Container}.URL(""), "true", attr.Public,
-			listable, a.ObjectCount, strings.Join(a.FirstKeys, ";"), strings.Join(attr.GeneratedFrom, ";"), attr.Severity}})
+			listable, a.ObjectCount, storageUnattributed.Join("first_keys", a.FirstKeys), storageUnattributed.Join("generated_from", attr.GeneratedFrom), attr.Severity}})
 	}
 	return rows
 }

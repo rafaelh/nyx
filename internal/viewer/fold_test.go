@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/rafaelh/nyx/internal/recon/output"
+	"github.com/rafaelh/nyx/internal/recon/output/schema"
 
 	"github.com/rafaelh/nyx/internal/term/layout"
 	"github.com/rafaelh/nyx/internal/term/palette"
@@ -92,9 +92,9 @@ func openDetail(t *testing.T, h *vt, tab, first string, col int) int {
 
 // webColumns are web-services.csv's columns as nyx recon writes them, before the last three.
 var webColumns = func() []string {
-	for _, f := range output.Default() {
+	for _, f := range schema.Files() {
 		if f.Name == "web-services.csv" {
-			return f.Columns
+			return f.Names()
 		}
 	}
 	panic("nyx recon writes no web-services.csv")

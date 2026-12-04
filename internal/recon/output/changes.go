@@ -23,8 +23,6 @@ const (
 
 var changeRank = []string{ChangeNew, ChangeReturned, ChangeGone}
 
-var changeColumns = []string{"change", "kind", "key", "scope", "severity"}
-
 // CompareChanges sorts by new/returned/gone, then kind and key.
 func CompareChanges(a, b Change) int {
 	return cmp.Or(cmp.Compare(slices.Index(changeRank, a.Change), slices.Index(changeRank, b.Change)), cmp.Compare(a.Kind, b.Kind), cmp.Compare(a.Key, b.Key))

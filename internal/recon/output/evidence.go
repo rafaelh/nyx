@@ -8,18 +8,16 @@ import (
 	"github.com/rafaelh/nyx/internal/recon/kinds"
 )
 
-// findingsFile uses findings-owned columns/rows with the shared CSV writer.
-func findingsFile(f findings.File) File {
-	return File{Name: f.Name, Format: CSV, Columns: f.Columns, Rows: func(s Snapshot) []Row {
+// findingsRows are the rows of a findings file, which the findings package lists.
+func findingsRows(f findings.File) func(Snapshot) []Row {
+	return func(s Snapshot) []Row {
 		var rows []Row
 		for _, r := range f.Rows(findings.Listing{Records: s.Records, Storage: s.Storage}) {
 			rows = append(rows, recordRow(r.Record, r.Cells...))
 		}
 		return rows
-	}}
+	}
 }
-
-var emailPostureColumns = []string{"root", "mx", "spf", "spf_lookups", "dmarc", "dmarc_policy", "dkim_selectors", "mta_sts", "mx_self_hosted"}
 
 // emailPostureRows lists the email posture evidence of each in-scope root.
 func emailPostureRows(s Snapshot) []Row {
@@ -49,5 +47,5 @@ func selfHostedMX(s Snapshot, mx string) string {
 			own = append(own, h)
 		}
 	}
-	return strings.Join(own, ";")
+	return emailPostureFile.Join("mx_self_hosted", own)
 }

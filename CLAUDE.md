@@ -80,7 +80,7 @@ path element, so code says `run.Runner`, not `recon/run.Runner`):
   setup's `Backend.GHSignIn`. `ipsource` is shared by recon procedures and
   `nyx ip`; `scope` by the recon engine and egress's `Policy` (which `nyx ip` builds too).
 - `recon/`: the engine behind `nyx recon` (`run`, `store`, `engagement`, `kinds`,
-  `inventory`, `origin`, `output`, `report`), its analyses in `recon/analysis/` (`findings`,
+  `inventory`, `origin`, `output` with its `schema`, `report`), its analyses in `recon/analysis/` (`findings`,
   `candidates`, `thirdparty`) and its procedures in `recon/procedures/`, with their shared helpers
   `httpsrc` and `serveraddr`.
 - `lookup/`: `nyx cve` and `nyx ip` (`cve`, `iplookup`, and `batch`, which they share).
@@ -258,7 +258,12 @@ A setting is a field in `Settings` and a row in `table` (`internal/config/settin
 is the flags' help order; the row registers the flag and holds the default, the checks and the text.
 
 **Output** files are written to `.nyx/tmp` and then renamed into place. A file is written only
-when it has rows, and is removed once it has none.
+when it has rows, and is removed once it has none. `internal/recon/output/schema` (a leaf) describes
+every file: its name, format and `nyx view` tab, each column's type and list separator, and the
+group-by column. `output.Default()` builds its files from it (and panics if a schema file has no
+rows or a rows function no schema file), `findings` takes its risk files' columns from it, and the
+viewer reads it for tabs, grouping, lists, sort levels and colours, sniffing names only for files
+it does not know. A new file or column is declared there.
 
 ## Testing
 

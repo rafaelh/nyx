@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/rafaelh/nyx/internal/recon/output/schema"
 	"github.com/rafaelh/nyx/internal/term/sanitize"
 )
 
@@ -38,7 +39,7 @@ func read(ctx context.Context, dir string, afterList func()) (Results, error) {
 				tab.Sections = append(tab.Sections, s)
 			}
 		}
-		if i == len(tabTable) && len(tab.Sections) == 0 {
+		if i == len(order)-1 && len(tab.Sections) == 0 {
 			break // Other is shown only when it has files
 		}
 		res.Tabs = append(res.Tabs, tab)
@@ -46,7 +47,7 @@ func read(ctx context.Context, dir string, afterList func()) (Results, error) {
 	return res, nil
 }
 
-// list names the files to read in dir for each tab, in order: the table's tabs, then Other.
+// list names the files to read in dir for each tab, in order: the schema's tabs, then Other.
 // Dot-names, directories and anything that is not a regular file are left out.
 func list(dir string) ([][]string, error) {
 	entries, err := os.ReadDir(dir)
@@ -57,13 +58,13 @@ func list(dir string) ([][]string, error) {
 	var others, risks []string
 	for _, e := range entries {
 		name := e.Name()
-		known := knownFiles[name]
+		isKnown := known(name)
 		var into *[]string
 		switch {
 		case strings.HasPrefix(name, "."):
 			continue
-		case known:
-		case isRiskFile(name):
+		case isKnown:
+		case schema.IsRiskFile(name):
 			into = &risks
 		case strings.HasSuffix(name, ".csv") || strings.HasSuffix(name, ".txt"):
 			into = &others
@@ -73,7 +74,7 @@ func list(dir string) ([][]string, error) {
 		if !isRegular(filepath.Join(dir, name)) {
 			continue
 		}
-		if known {
+		if isKnown {
 			present[name] = true
 		} else {
 			*into = append(*into, name)
@@ -81,20 +82,17 @@ func list(dir string) ([][]string, error) {
 	}
 	slices.Sort(risks)
 	slices.Sort(others)
-	order := make([][]string, 0, len(tabTable)+1)
-	for _, t := range tabTable {
+	tabs := schema.Tabs()
+	order := make([][]string, 0, len(tabs)+1)
+	for _, t := range tabs {
 		var files []string
-		for _, f := range t.files {
-			if present[f] {
-				files = append(files, f)
+		for i, f := range t.Files {
+			if present[f.Name] {
+				files = append(files, f.Name)
 			}
-		}
-		if t.risk {
-			files = append(files, risks...)
-		}
-		for _, f := range t.tail {
-			if present[f] {
-				files = append(files, f)
+			// The risk files the schema does not know follow the last one it does.
+			if schema.IsRiskFile(f.Name) && (i+1 == len(t.Files) || !schema.IsRiskFile(t.Files[i+1].Name)) {
+				files = append(files, risks...)
 			}
 		}
 		order = append(order, files)

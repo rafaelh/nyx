@@ -2,8 +2,6 @@ package output
 
 import "github.com/rafaelh/nyx/internal/recon/kinds"
 
-var codeMentionColumns = []string{"repository", "path", "url", "hostnames", "root"}
-
 // codeMentionRows lists mentions for in-scope roots. Non-current records have lost root
 // attributes, so only their URL key is listed.
 //

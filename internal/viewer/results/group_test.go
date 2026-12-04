@@ -8,19 +8,19 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/rafaelh/nyx/internal/recon/output"
+	"github.com/rafaelh/nyx/internal/recon/output/schema"
 	"github.com/rafaelh/nyx/internal/term/layout"
 )
 
 // defaultHeader is the header nyx recon writes for file: its columns, then the three it adds.
 func defaultHeader(t *testing.T, file string) []string {
 	t.Helper()
-	for _, f := range output.Default() {
+	for _, f := range schema.Files() {
 		if f.Name == file {
-			return append(slices.Clone(f.Columns), "current", "first_seen", "last_seen")
+			return slices.Concat(f.Names(), schema.RunColumns)
 		}
 	}
-	t.Fatalf("%s is not a file output.Default() writes", file)
+	t.Fatalf("%s is not a file schema.Files() writes", file)
 	return nil
 }
 

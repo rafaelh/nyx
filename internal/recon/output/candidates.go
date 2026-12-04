@@ -7,11 +7,12 @@ import (
 
 	"github.com/rafaelh/nyx/internal/recon/analysis/candidates"
 	"github.com/rafaelh/nyx/internal/recon/kinds"
+	"github.com/rafaelh/nyx/internal/recon/output/schema"
 )
 
-var candidateColumns = []string{"type", "value", "sources", "evidence_count", "confidence"}
+var candidateColumns = schema.MustLookup("candidates.csv").Names()
 
-// Find sort-column indexes by name so reordering candidateColumns cannot silently change the
+// Find sort-column indexes by name so reordering the schema's columns cannot silently change the
 // sort.
 var (
 	candidateValue = slices.Index(candidateColumns, "value")

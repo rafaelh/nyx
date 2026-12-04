@@ -63,7 +63,7 @@ func hasStateDB(dir string) bool {
 // regular file.
 func holdsKnownFile(dir string, entries []fs.DirEntry) bool {
 	for _, e := range entries {
-		if knownFiles[e.Name()] && isRegular(filepath.Join(dir, e.Name())) {
+		if known(e.Name()) && isRegular(filepath.Join(dir, e.Name())) {
 			return true
 		}
 	}
