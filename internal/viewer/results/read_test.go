@@ -50,11 +50,15 @@ func writeEveryOutputFile(t *testing.T, dir string) {
 	}
 }
 
+// The tabs are the seven always shown, then Other.
 func TestTabNames_AreTheEightTabsInOrder(t *testing.T) {
 	t.Parallel()
-	want := []string{"Scope", "Hosts", "Web", "Services", "Third parties", "Findings", "Changes", "Other"}
-	if got := TabNames(); !slices.Equal(got, want) {
-		t.Errorf("TabNames() = %q, want %q", got, want)
+	want := []string{"Scope", "Hosts", "Web", "Services", "Third parties", "Findings", "Changes"}
+	if got := FixedTabs(); !slices.Equal(got, want) {
+		t.Errorf("FixedTabs() = %q, want %q", got, want)
+	}
+	if got := TabNames(); !slices.Equal(got, append(want, "Other")) {
+		t.Errorf("TabNames() = %q, want the fixed tabs and Other", got)
 	}
 }
 

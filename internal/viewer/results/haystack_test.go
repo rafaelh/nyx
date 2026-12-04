@@ -55,7 +55,7 @@ func TestIndex_LeavesOutTheColumnsNyxAddsByName(t *testing.T) {
 // With no header there are no names to leave out, so every cell is matched.
 func TestIndex_ACSVWithNoHeaderMatchesEveryCell(t *testing.T) {
 	t.Parallel()
-	sec := Index(Section{File: "odd.csv", Format: CSV, Rows: [][]Cell{cellsOf([]string{"Alpha", "true", "2026-10-01"})}})
+	sec := index(Section{File: "odd.csv", Format: CSV, Rows: [][]Cell{cellsOf([]string{"Alpha", "true", "2026-10-01"})}})
 	if got, want := sec.Haystack, []string{"alpha\x00true\x002026-10-01"}; !slices.Equal(got, want) {
 		t.Errorf("Haystack = %q, want %q", got, want)
 	}

@@ -65,9 +65,10 @@ type ident struct {
 
 // tabView is one tab: its sections, what is folded and opened, and the selection and scroll.
 type tabView struct {
-	name     string
-	sections []results.Section
-	empty    bool // the tab holds no files, and was read
+	name      string
+	sections  []results.Section
+	foldNames []string // per section, the name its folds are kept by (foldName)
+	empty     bool     // the tab holds no files, and was read
 
 	shapes      []secShape        // per section, made when the tab is; empty for a TXT file or a problem
 	layouts     []secLayout       // per section, at width
@@ -76,14 +77,15 @@ type tabView struct {
 	groupFolded map[groupKey]bool // the folded groups; an unfolded one has no entry
 	nGroups     int               // the distinct keys of the groups that have a heading
 	open        map[rowKey]bool
-	details     map[rowKey][]detailLine
+	details     map[rowKey][]detailLine // the detail of each row opened at this width
 
 	// What the filter, current-only and the sorts leave shown, per section, and the narrowing
 	// the rows were arranged for.
 	arranged []results.Arranged
 	sorted   []sortShown // the sort the section's heading names
 	n        narrowing
-	kinds    map[sortCol]results.SortKind // the kind of each column sorted by so far (kindOf)
+	stale    bool // arranged again since the lines were made: reflow before drawing
+	orders   map[orderKey][][]int // each section's sorts so far (orderOf)
 
 	lines []ref
 	sel   []int32 // the selectable lines, as indexes into lines
@@ -92,45 +94,41 @@ type tabView struct {
 	top   int     // the first line in view
 }
 
-func newTabView(t results.Tab, read bool) *tabView { return newNarrowedTab(t, read, narrowing{}) }
-
-// newNarrowedTab is the tab t with its rows arranged for n.
-func newNarrowedTab(t results.Tab, read bool, n narrowing) *tabView {
+// newTabView is the tab t with its rows arranged for n. read reports whether t was read, rather
+// than being a fixed tab before the first read.
+func newTabView(t results.Tab, read bool, n narrowing) *tabView {
 	tv := &tabView{
 		name: t.Name, sections: t.Sections, empty: read && len(t.Sections) == 0, at: -1,
-		shapes: make([]secShape, len(t.Sections)),
+		shapes: make([]secShape, len(t.Sections)), foldNames: make([]string, len(t.Sections)),
 		folded: map[string]bool{}, groupFolded: map[groupKey]bool{},
 		open: map[rowKey]bool{}, details: map[rowKey][]detailLine{},
-		kinds: map[sortCol]results.SortKind{},
+		orders: map[orderKey][][]int{},
 	}
+	seen := map[string]int{}
 	for i, sec := range t.Sections {
 		if sec.Format == results.CSV && sec.Problem == "" {
 			tv.shapes[i] = shapeOf(sec)
 		}
+		// Two files whose names sanitise alike are drawn alike, so a later one is told apart
+		// by how many earlier sections share its name.
+		tv.foldNames[i] = sec.File
+		if n := seen[sec.File]; n > 0 {
+			tv.foldNames[i] += "\x00" + strconv.Itoa(n)
+		}
+		seen[sec.File]++
+		if sec.Grouped {
+			// A group's key is unique within its section: one group per value, and at most one
+			// (none) and one (no longer current).
+			tv.nGroups += len(sec.Groups)
+		}
 	}
-	keys := map[groupKey]bool{}
-	for k := range tv.groupKeys() {
-		keys[k] = true
-	}
-	tv.nGroups = len(keys)
 	tv.arrange(n)
 	return tv
 }
 
 // foldName is the name section si's folds are kept by: its file name, followed by how many
-// earlier sections share it when any do, as two files whose names sanitise alike are drawn alike.
-func (t *tabView) foldName(si int) string {
-	file, n := t.sections[si].File, 0
-	for _, s := range t.sections[:si] {
-		if s.File == file {
-			n++
-		}
-	}
-	if n == 0 {
-		return file
-	}
-	return file + "\x00" + strconv.Itoa(n)
-}
+// earlier sections share it when any do.
+func (t *tabView) foldName(si int) string { return t.foldNames[si] }
 
 // keyOf is the fold key of group g of section si.
 func (t *tabView) keyOf(si, g int) groupKey {
@@ -184,9 +182,11 @@ func (t *tabView) rebuild(width int) {
 	t.flatten()
 }
 
-// relayout lays every CSV section's columns out for a body of width columns.
+// relayout lays every CSV section's columns out for a body of width columns, and drops the
+// details made for the width before.
 func (t *tabView) relayout(width int) {
 	t.width = width
+	clear(t.details)
 	t.layouts = make([]secLayout, len(t.sections))
 	for si, sec := range t.sections {
 		if sec.Format == results.CSV && sec.Problem == "" {
@@ -196,11 +196,10 @@ func (t *tabView) relayout(width int) {
 	}
 }
 
-// flatten makes the lines, the details of the open rows and the selectable lines of the tab as
-// it is laid out and arranged, and finds the selection again. It reports whether the selection
-// was found exactly; when it was not, the line it fell back to becomes the selection.
+// flatten makes the lines and the selectable lines of the tab as it is laid out and arranged,
+// with the details of the open rows, and finds the selection again. It reports whether the
+// selection was found exactly; when it was not, the line it fell back to becomes the selection.
 func (t *tabView) flatten() bool {
-	t.details = map[rowKey][]detailLine{}
 	t.lines = t.lines[:0]
 	t.sel = t.sel[:0]
 	add := func(r ref) {
@@ -276,8 +275,11 @@ func (t *tabView) addRows(add func(ref), si, gi int) {
 		if !t.open[key] {
 			continue
 		}
-		dl := detailLines(sec, ly, sec.Rows[ri], t.width)
-		t.details[key] = dl
+		dl, ok := t.details[key]
+		if !ok {
+			dl = detailLines(sec, ly, sec.Rows[ri], t.width)
+			t.details[key] = dl
+		}
 		for di := range dl {
 			add(ref{kind: kindDetail, section: s, group: gs, row: int32(ri), detail: int32(di)})
 		}

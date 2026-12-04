@@ -94,7 +94,7 @@ func TestFrame_TooSmallShowsOnlyTheMessage(t *testing.T) {
 			}
 			h.resize(80, 16)
 			checkChrome(t, h)
-			mustHave(t, strings.Join(h.body(), "\n"), "candidates.csv")
+			mustHave(t, h.bodyText(), "candidates.csv")
 		})
 	}
 	t.Run("shrinking", func(t *testing.T) {
@@ -187,7 +187,7 @@ func TestTabs_OtherIsShownOnlyWhenTheResultsHaveIt(t *testing.T) {
 		t.Errorf("tab row %q does not end with Other", h.tabRow())
 	}
 	h.toTab("Other")
-	body := strings.Join(h.body(), "\n")
+	body := h.bodyText()
 	mustHave(t, body, "alpha.csv", "zulu.txt")
 	if strings.Index(body, "alpha.csv") > strings.Index(body, "zulu.txt") {
 		t.Errorf("Other's files are out of order:\n%s", body)
@@ -206,7 +206,7 @@ func TestTabs_EmptyTabsAreMarked(t *testing.T) {
 	if got, want := strings.TrimRight(h.tabRow(), " "), " Scope  [Hosts]∅  Web∅  Services∅  Third parties∅  Findings∅  Changes∅"; got != want {
 		t.Errorf("tab row = %q\nwant       %q", got, want)
 	}
-	body := strings.Join(h.body(), "\n")
+	body := h.bodyText()
 	if !strings.Contains(strings.ToLower(body), "no files") {
 		t.Errorf("the empty tab's body does not say no files were written for it:\n%s", body)
 	}

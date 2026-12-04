@@ -9,6 +9,7 @@ import (
 
 	"github.com/rafaelh/nyx/internal/term/layout"
 	"github.com/rafaelh/nyx/internal/term/palette"
+	"github.com/rafaelh/nyx/internal/testkit/fixture"
 	"github.com/rafaelh/nyx/internal/viewer/results"
 )
 
@@ -31,7 +32,7 @@ func grpPorts() results.Section {
 	return csvFile("risk-ports.csv", dated("severity", "ip", "port", "detail"),
 		current("high", "192.0.2.1", "22", "p1"),
 		current("low", "192.0.2.2", "80", "p2"),
-		[]string{"", "192.0.2.3", "443", "p3", "false", "2026-09-01", "2026-09-30"})
+		notCurrent("", "192.0.2.3", "443", "p3"))
 }
 
 func grpFindings() results.Results {
@@ -80,7 +81,7 @@ func grpSelect(t *testing.T, h *vt, sub string) {
 		}
 		h.press("down")
 	}
-	t.Fatalf("no selectable line holds %q:\n%s", sub, strings.Join(h.body(), "\n"))
+	t.Fatalf("no selectable line holds %q:\n%s", sub, h.bodyText())
 }
 
 // grpHeadings are the body's section and group headings, without pointer or indent.
@@ -106,14 +107,12 @@ func grpFolded(want []string) []string {
 	return out
 }
 
-func grpBodyText(h *vt) string { return strings.Join(h.body(), "\n") }
-
 // grpLine is the plain and raw body line that first holds sub.
 func grpLine(t *testing.T, h *vt, sub string) (string, string) {
 	t.Helper()
 	i := h.find(sub)
 	if i < 0 {
-		t.Fatalf("no body line holds %q:\n%s", sub, grpBodyText(h))
+		t.Fatalf("no body line holds %q:\n%s", sub, h.bodyText())
 	}
 	return h.body()[i], h.rawBody()[i]
 }
@@ -129,25 +128,19 @@ func grpHeaderRow(t *testing.T, h *vt, cols ...string) int {
 			continue
 		}
 		if at >= 0 {
-			t.Errorf("the header row naming %q is drawn twice, at body lines %d and %d:\n%s", cols, at, i, grpBodyText(h))
+			t.Errorf("the header row naming %q is drawn twice, at body lines %d and %d:\n%s", cols, at, i, h.bodyText())
 		}
 		at = i
 	}
 	if at < 0 {
-		t.Fatalf("no header row names %q:\n%s", cols, grpBodyText(h))
+		t.Fatalf("no header row names %q:\n%s", cols, h.bodyText())
 	}
 	return at
 }
 
-// grpText is the escape sequence that starts text in the viewer role at depth d, not bold.
-func grpText(d palette.Depth, role string) string {
-	p, _, _ := strings.Cut(d.Text(palette.Viewer, role, "\x00"), "\x00")
-	return p
-}
-
 // grpBold reports whether any escape sequence in raw turns bold on.
 func grpBold(raw string) bool {
-	for _, s := range sgr.FindAllString(raw, -1) {
+	for _, s := range fixture.SGR.FindAllString(raw, -1) {
 		ps := strings.FieldsFunc(strings.TrimSuffix(strings.TrimPrefix(s, "\x1b["), "m"), func(r rune) bool { return r == ';' || r == ':' })
 		for i := 0; i < len(ps); i++ {
 			switch {
@@ -172,7 +165,7 @@ func TestGroup_AFileWithoutItsGroupingColumnIsUngrouped(t *testing.T) {
 	h := open(t, build(tabs{"Hosts": {named}}), atSize(80, 30))
 	h.toTab("Hosts")
 	if h.find("▾ a.example.com  1 row") < 0 {
-		t.Errorf("resolutions.csv with a name column has no group heading ▾ a.example.com  1 row:\n%s", grpBodyText(h))
+		t.Errorf("resolutions.csv with a name column has no group heading ▾ a.example.com  1 row:\n%s", h.bodyText())
 	}
 
 	unnamed := csvFile("resolutions.csv", dated("type", "value", "source"),
@@ -212,7 +205,7 @@ func TestGroup_TheHeaderRowIsDrawnOnceAndTheColumnsAlign(t *testing.T) {
 	section, high := h.find("▾ risk-email.csv"), h.find("▾ high  2 rows")
 	if high < 0 || section < 0 || at <= section || at >= high {
 		t.Errorf("the header row is body line %d, want it between the file heading (%d) and the first group heading (%d):\n%s",
-			at, section, high, grpBodyText(h))
+			at, section, high, h.bodyText())
 	}
 	mustNotHave(t, header, "severity")
 	if colOf(header, "root") != 6 {
@@ -229,7 +222,7 @@ func TestGroup_TheHeaderRowIsDrawnOnceAndTheColumnsAlign(t *testing.T) {
 			t.Errorf("the %s row %q does not start at column 6", c.sev, row)
 		}
 		if got := colOf(row, " "+c.typ+" ") + 1; got != typeCol {
-			t.Errorf("the %s row's type is at column %d, want %d as in the header row %q:\n%s", c.sev, got, typeCol, header, grpBodyText(h))
+			t.Errorf("the %s row's type is at column %d, want %d as in the header row %q:\n%s", c.sev, got, typeCol, header, h.bodyText())
 		}
 		if fields := strings.Fields(row); slices.Contains(fields, c.sev) {
 			t.Errorf("the %s row %q draws its grouping value", c.sev, row)
@@ -275,7 +268,7 @@ func TestGroup_TheGroupingColumnIsNotCountedAsHidden(t *testing.T) {
 		append(append([]string{"high"}, high...), "true"), append(append([]string{"low"}, low...), "true"))
 	h := grpOpen(t, build(tabs{"Findings": {wide}}))
 	if h.find("▾ high  1 row") < 0 {
-		t.Errorf("risk-wide.csv is not grouped by severity:\n%s", grpBodyText(h))
+		t.Errorf("risk-wide.csv is not grouped by severity:\n%s", h.bodyText())
 	}
 	at := grpHeaderRow(t, h, "c01")
 	row := h.body()[at]
@@ -340,7 +333,7 @@ func TestGroup_EnterFoldsAndUnfoldsAGroup(t *testing.T) {
 		if got := grpHeadings(h); !slices.Equal(got, grpAllHeadings) {
 			t.Errorf("depth %d: the headings at open are\n%q\nwant\n%q", d, got, grpAllHeadings)
 		}
-		mustHave(t, grpBodyText(h), " t1 ", " t2 ", " t3 ", " t4 ", "p1", "p3")
+		mustHave(t, h.bodyText(), " t1 ", " t2 ", " t3 ", " t4 ", "p1", "p3")
 		h.press("down")
 		if got := grpSel(h); got != "▾ high  2 rows" {
 			t.Fatalf("depth %d: after down the selection is %q, want the high group heading", d, got)
@@ -349,14 +342,14 @@ func TestGroup_EnterFoldsAndUnfoldsAGroup(t *testing.T) {
 		if got := grpSel(h); got != "▸ high  2 rows" {
 			t.Errorf("depth %d: after enter the selection is %q, want ▸ high  2 rows", d, got)
 		}
-		body := grpBodyText(h)
+		body := h.bodyText()
 		mustNotHave(t, body, " t1 ", " t4 ")
 		mustHave(t, body, "▾ medium  1 row", " t2 ", " t3 ", "▾ risk-ports.csv", "p1")
 		h.press("enter")
 		if got := grpHeadings(h); !slices.Equal(got, grpAllHeadings) {
 			t.Errorf("depth %d: after enter again the headings are\n%q\nwant\n%q", d, got, grpAllHeadings)
 		}
-		mustHave(t, grpBodyText(h), " t1 ", " t4 ")
+		mustHave(t, h.bodyText(), " t1 ", " t4 ")
 	}
 }
 
@@ -369,14 +362,14 @@ func TestGroup_ASectionFoldKeepsItsGroupFolds(t *testing.T) {
 		t.Fatalf("the selection is %q, want the file heading", got)
 	}
 	h.press("enter")
-	mustNotHave(t, grpBodyText(h), "high  2 rows", "medium  1 row", " t2 ", " t3 ")
+	mustNotHave(t, h.bodyText(), "high  2 rows", "medium  1 row", " t2 ", " t3 ")
 	h.press("enter")
 	want := slices.Clone(grpAllHeadings)
 	want[1] = "▸ high  2 rows"
 	if got := grpHeadings(h); !slices.Equal(got, want) {
 		t.Errorf("after the file is folded and unfolded the headings are\n%q\nwant\n%q", got, want)
 	}
-	body := grpBodyText(h)
+	body := h.bodyText()
 	mustHave(t, body, " t2 ", " t3 ")
 	mustNotHave(t, body, " t1 ", " t4 ")
 }
@@ -441,12 +434,12 @@ func TestGroup_GFoldsEveryGroupThenUnfoldsThem(t *testing.T) {
 	if got, want := grpHeadings(h), grpFolded(grpAllHeadings); !slices.Equal(got, want) {
 		t.Errorf("after g the headings are\n%q\nwant\n%q", got, want)
 	}
-	mustNotHave(t, grpBodyText(h), " t1 ", " t2 ", " t3 ", " t4 ", "p1", "p2", "p3")
+	mustNotHave(t, h.bodyText(), " t1 ", " t2 ", " t3 ", " t4 ", "p1", "p2", "p3")
 	h.press("g")
 	if got := grpHeadings(h); !slices.Equal(got, grpAllHeadings) {
 		t.Errorf("after g twice the headings are\n%q\nwant\n%q", got, grpAllHeadings)
 	}
-	mustHave(t, grpBodyText(h), " t1 ", " t2 ", " t3 ", " t4 ", "p1", "p2", "p3")
+	mustHave(t, h.bodyText(), " t1 ", " t2 ", " t3 ", " t4 ", "p1", "p2", "p3")
 }
 
 // B6: g folds the groups of a folded section too, and counts them when it decides whether all
@@ -506,7 +499,7 @@ func TestGroup_ZUnfoldsEverySectionAndGroup(t *testing.T) {
 	if got := grpHeadings(h); !slices.Equal(got, grpAllHeadings) {
 		t.Errorf("after Z the headings are\n%q\nwant\n%q", got, grpAllHeadings)
 	}
-	mustHave(t, grpBodyText(h), " t1 ", " t4 ", "p1", "p3")
+	mustHave(t, h.bodyText(), " t1 ", " t4 ", "p1", "p3")
 
 	h.press("z", "g", "Z")
 	if got := grpHeadings(h); !slices.Equal(got, grpAllHeadings) {
@@ -520,16 +513,16 @@ func TestGroup_TheFoldKeysLeaveDetailsOpen(t *testing.T) {
 	h := grpOpen(t, grpFindings(), atSize(80, 40))
 	grpSelect(t, h, " t1 ")
 	h.press("enter")
-	mustHave(t, grpBodyText(h), "type: t1")
+	mustHave(t, h.bodyText(), "type: t1")
 	h.press("z")
-	mustNotHave(t, grpBodyText(h), "type: t1")
+	mustNotHave(t, h.bodyText(), "type: t1")
 	h.press("Z")
-	mustHave(t, grpBodyText(h), "type: t1")
+	mustHave(t, h.bodyText(), "type: t1")
 	h.press("g")
-	mustNotHave(t, grpBodyText(h), "type: t1")
+	mustNotHave(t, h.bodyText(), "type: t1")
 	h.press("g")
-	mustHave(t, grpBodyText(h), "type: t1")
-	mustNotHave(t, grpBodyText(h), "type: t4")
+	mustHave(t, h.bodyText(), "type: t1")
+	mustNotHave(t, h.bodyText(), "type: t4")
 }
 
 // D6: the fold and heading keys do nothing in the chooser, with the key list open or on an
@@ -668,7 +661,7 @@ func TestGroup_BracketsBringTheHeadingToTheTop(t *testing.T) {
 		h.press(key)
 		i, l := h.selected()
 		if i != at || !strings.Contains(l, heading) {
-			t.Errorf("after %s the selection is %q at body line %d, want %q at line %d:\n%s", key, l, i, heading, at, grpBodyText(h))
+			t.Errorf("after %s the selection is %q at body line %d, want %q at line %d:\n%s", key, l, i, heading, at, h.bodyText())
 		}
 	}
 	top("]", "▾ high  8 rows", 0)
@@ -693,7 +686,7 @@ func TestGroup_HeadingColours(t *testing.T) {
 		check := func(heading, value, role string) string {
 			t.Helper()
 			_, raw := grpLine(t, h, heading)
-			want := grpText(d, role)
+			want := roleStart(d, palette.Viewer, role)
 			if want == "" {
 				t.Fatalf("the palette has no %s role", role)
 			}
@@ -740,7 +733,7 @@ func TestGroup_WithoutColour(t *testing.T) {
 	}
 	h.press("down", "enter", "]", "g", "z", "Z", "down", "down", "enter", "[")
 	all := strings.Join(h.frames, "\n")
-	if loc := sgr.FindStringIndex(all); loc != nil {
+	if loc := fixture.SGR.FindStringIndex(all); loc != nil {
 		t.Errorf("a grouped frame without colour holds %q", all[loc[0]:loc[1]])
 	}
 	mustHave(t, all, "▾ high", "▸ high")
@@ -852,7 +845,7 @@ func TestGroup_AHiddenGroupHeadingFallsBackToTheSectionHeading(t *testing.T) {
 		{Kind: results.GroupValue, Value: cellsOf([]string{"low"})[0], Rows: []int{0}},
 	}
 	for _, row := range []int{-1, 0} {
-		tv := newTabView(results.Tab{Name: "Findings", Sections: []results.Section{sec}}, true)
+		tv := newTabView(results.Tab{Name: "Findings", Sections: []results.Section{sec}}, true, narrowing{})
 		tv.id = ident{kind: kindGroup, section: 0, group: 2, row: row}
 		tv.rebuild(80)
 		r, ok := tv.selected()
@@ -868,7 +861,7 @@ func TestGroup_TheRowCountIsFaint(t *testing.T) {
 	for _, d := range []palette.Depth{palette.Color16, palette.TrueColor} {
 		h := grpOpen(t, grpFindings(), atDepth(d))
 		_, raw := grpLine(t, h, "▾ high  2 rows")
-		if got, want := stylesAt(raw, "2 rows"), grpText(d, "faint"); !slices.Contains(got, want) {
+		if got, want := stylesAt(raw, "2 rows"), roleStart(d, palette.Viewer, "faint"); !slices.Contains(got, want) {
 			t.Errorf("depth %d: the group heading's count is drawn %q, want %q (faint)", d, got, want)
 		}
 	}

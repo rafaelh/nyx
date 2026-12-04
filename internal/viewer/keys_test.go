@@ -56,7 +56,7 @@ func TestKeyList_OpensAndCloses(t *testing.T) {
 			if got := strings.TrimSpace(l1 + " " + l2); got != "↑/↓ Scroll  ?/esc Close" {
 				t.Errorf("the key list's footer is %q / %q", l1, l2)
 			}
-			mustNotHave(t, strings.Join(h.body(), "\n"), "candidates.csv")
+			mustNotHave(t, h.bodyText(), "candidates.csv")
 			if quits(h.press(closer)) {
 				t.Errorf("%s in the key list quit", closer)
 			}
@@ -84,9 +84,9 @@ func TestKeyList_Scrolls(t *testing.T) {
 	}
 	h := open(t, res)
 	h.press("?")
-	mustHave(t, strings.Join(h.body(), "\n"), full[0])
+	mustHave(t, h.bodyText(), full[0])
 	h.repeat("down", len(full))
-	mustHave(t, strings.Join(h.body(), "\n"), full[len(full)-1])
+	mustHave(t, h.bodyText(), full[len(full)-1])
 }
 
 // Footer line 1 always holds ? Keys; line 2 follows the kind of line selected. On a heading it
@@ -121,5 +121,40 @@ func TestFooter_FollowsTheSelectedLine(t *testing.T) {
 		if strings.TrimRight(l1, " ") != findKeysFooter {
 			t.Errorf("after %v footer line 1 = %q", step.keys, l1)
 		}
+	}
+}
+
+func TestKeyList_ScrollsByPageAndToTheEnds(t *testing.T) {
+	t.Parallel()
+	h := open(t, build(tabs{"Scope": {scopeRows(1)}}))
+	h.press("?")
+	first := h.body()[0]
+	h.press("end")
+	last := h.bodyText()
+	mustHave(t, last, "Quit")
+	h.press("pgup")
+	if h.bodyText() == last {
+		t.Error("pgup did not scroll the key list")
+	}
+	h.press("home")
+	if h.body()[0] != first {
+		t.Errorf("home shows %q first, want %q", h.body()[0], first)
+	}
+	h.press("pgdown")
+	if h.body()[0] == first {
+		t.Error("pgdown did not scroll the key list")
+	}
+	h.press("j", "k", "up", "up", "up", "up", "up", "up", "up", "up", "up", "up", "up")
+	if h.body()[0] != first {
+		t.Errorf("the key list is not back at its top: %q", h.body()[0])
+	}
+}
+
+// keyListLen counts the key list's lines without drawing them.
+func TestKeyList_LenIsItsLineCount(t *testing.T) {
+	t.Parallel()
+	h := open(t, build(tabs{"Scope": {scopeRows(1)}}))
+	if got := len(h.m.keyListLines()); got != keyListLen {
+		t.Errorf("the key list has %d lines, keyListLen is %d", got, keyListLen)
 	}
 }

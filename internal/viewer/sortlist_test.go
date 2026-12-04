@@ -15,13 +15,11 @@ const slFooter = "↑/↓ Move  enter Sort  esc Close"
 // as numbers (9, 10, 100: a, b, c) and another as text (10, 100, 9: b, c, a). Its file order is
 // b, a, c.
 func slCandidates() results.Section {
-	return csvFile("candidates.csv", slCandidateCols,
+	return csvFile("candidates.csv", candidateCols,
 		current("hostname", "b.example.com", "crt", "10", "low"),
 		current("hostname", "a.example.com", "crt", "9", "high"),
 		current("hostname", "c.example.com", "crt", "100", "medium"))
 }
-
-var slCandidateCols = dated("type", "value", "sources", "evidence_count", "confidence")
 
 // slExcluded is excluded.csv, whose file order is m, z, k.
 func slExcluded() results.Section {
@@ -102,11 +100,11 @@ func slInOrder(t *testing.T, h *vt, what string, vals ...string) {
 	for i, v := range vals {
 		at := h.find(v)
 		if at < 0 {
-			t.Errorf("%s: no body line holds %q:\n%s", what, v, strings.Join(h.body(), "\n"))
+			t.Errorf("%s: no body line holds %q:\n%s", what, v, h.bodyText())
 			return
 		}
 		if at <= last {
-			t.Errorf("%s: %q is not below %q, want the order %q:\n%s", what, v, vals[i-1], vals, strings.Join(h.body(), "\n"))
+			t.Errorf("%s: %q is not below %q, want the order %q:\n%s", what, v, vals[i-1], vals, h.bodyText())
 			return
 		}
 		last = at
@@ -135,7 +133,7 @@ func TestSortList_ListsFileOrderThenEveryColumn(t *testing.T) {
 	if got := slEntries(t, h, "candidates.csv"); !slices.Equal(got, want) {
 		t.Errorf("the sort list's entries are\n%q\nwant\n%q", got, want)
 	}
-	mustNotHave(t, strings.Join(h.body(), "\n"), "a.example.com", "b.example.com", "▾ candidates.csv")
+	mustNotHave(t, h.bodyText(), "a.example.com", "b.example.com", "▾ candidates.csv")
 	if l1, _ := h.footer(); strings.TrimSpace(l1) != slFooter {
 		t.Errorf("footer line 1 with the sort list open = %q, want %q", strings.TrimSpace(l1), slFooter)
 	}
@@ -323,8 +321,8 @@ func TestSortList_EscLeavesTheSortUnchanged(t *testing.T) {
 }
 
 // With the list open, keys other than movement, enter, esc, q and ctrl+c do nothing, there or
-// behind it; q and ctrl+c quit.
-func TestSortList_OtherKeysAreIgnoredAndQQuits(t *testing.T) {
+// behind it.
+func TestSortList_OtherKeysAreIgnored(t *testing.T) {
 	t.Parallel()
 	h := slOpen(t, build(tabs{"Scope": {slCandidates()}}), "Scope")
 	before := h.raw()
@@ -344,13 +342,6 @@ func TestSortList_OtherKeysAreIgnoredAndQQuits(t *testing.T) {
 	}
 	if got := h.readDirs(); len(got) != 1 {
 		t.Errorf("the directory was read %d times, want once", len(got))
-	}
-	for _, k := range []string{"q", "ctrl+c"} {
-		h.press("s")
-		slList(t, h, "candidates.csv")
-		if !quits(h.press(k)) {
-			t.Errorf("%s with the sort list open does not quit", k)
-		}
 	}
 }
 
@@ -424,21 +415,22 @@ func TestSortList_SAndRDoNothingInTheChooser(t *testing.T) {
 	}
 }
 
-// A column's sort kind is decided once and kept: typing a filter arranges the rows again by the
-// kind the tab kept, without deciding it over every row again. The kept kind is replaced here
-// with text, so a sort that went on deciding would put the evidence counts in number order.
-func TestSortList_AFilterKeepsTheColumnsKind(t *testing.T) {
+// A sort's order is worked out once and kept: typing a filter arranges the rows again from the
+// order the tab kept, without parsing and sorting the column again. The kept order is reversed
+// here, so a sort that went on working it out would put the evidence counts in number order.
+func TestSortList_AFilterKeepsTheSortsOrder(t *testing.T) {
 	t.Parallel()
 	h := slOpen(t, build(tabs{"Scope": {slCandidates()}}), "Scope")
 	slChoose(t, h, "candidates.csv", "evidence_count")
 	slInOrder(t, h, "by evidence_count as numbers", "a.example.com", "b.example.com", "c.example.com")
 
 	tv := h.m.cur()
-	k := sortCol{0, results.ColumnIndex(tv.sections[0].Header, "evidence_count")}
-	if got := tv.kinds[k]; got != results.SortNumber {
-		t.Fatalf("the kept kind of evidence_count is %d, want SortNumber (%d)", got, results.SortNumber)
+	k := orderKey{section: 0, by: results.ColumnIndex(tv.sections[0].Header, "evidence_count")}
+	order, ok := tv.orders[k]
+	if !ok || len(order) != 1 {
+		t.Fatalf("the kept order of evidence_count is %v, want one list", order)
 	}
-	tv.kinds[k] = results.SortText
+	slices.Reverse(order[0])
 	h.press("/", "e")
-	slInOrder(t, h, "under a filter, by the kept kind", "b.example.com", "c.example.com", "a.example.com")
+	slInOrder(t, h, "under a filter, in the kept order", "c.example.com", "b.example.com", "a.example.com")
 }

@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/rafaelh/nyx/internal/term/layout"
+	"github.com/rafaelh/nyx/internal/viewer/results"
 )
 
 // headingLine is the body line of file's heading; "" when there is none.
@@ -95,7 +96,7 @@ func TestContent_TXTIsOneValuePerLine(t *testing.T) {
 	h.press("right")
 	at := h.find("subdomains.txt")
 	if at < 0 {
-		t.Fatalf("no subdomains.txt heading:\n%s", strings.Join(h.body(), "\n"))
+		t.Fatalf("no subdomains.txt heading:\n%s", h.bodyText())
 	}
 	if !regexp.MustCompile(`▾ subdomains\.txt  3 \w+`).MatchString(h.body()[at]) {
 		t.Errorf("heading %q does not count 3 lines", h.body()[at])
@@ -120,7 +121,7 @@ func TestLayout_AColumnIsAtMostAThirdOfTheBody(t *testing.T) {
 			h := open(t, build(tabs{"Scope": {csvFile("notes.csv", []string{"a", "b"}, []string{long, "short"})}}), atSize(c.width, 16))
 			at := h.find("short")
 			if at < 0 {
-				t.Fatalf("no row:\n%s", strings.Join(h.body(), "\n"))
+				t.Fatalf("no row:\n%s", h.bodyText())
 			}
 			l := h.body()[at]
 			if got, want := from(l, 4), long[:c.capw-1]+"…"; !strings.HasPrefix(got, want) {
@@ -150,7 +151,7 @@ func TestLayout_TheOnlyColumnIsUncapped(t *testing.T) {
 				return []string{v}
 			}
 			h := open(t, build(tabs{"Scope": {csvFile("notes.csv", header, row(sixty), row(hundred))}}))
-			body := strings.Join(h.body(), "\n")
+			body := h.bodyText()
 			mustHave(t, body, sixty)
 			at := h.find("klmnop")
 			if at < 0 {
@@ -173,7 +174,7 @@ func TestLayout_ColumnsAreHiddenFromTheRight(t *testing.T) {
 		[]string{eighteen("1"), eighteen("2"), eighteen("3"), eighteen("4"), eighteen("5")})}}))
 	at := h.find(eighteen("1"))
 	if at < 1 {
-		t.Fatalf("no row:\n%s", strings.Join(h.body(), "\n"))
+		t.Fatalf("no row:\n%s", h.bodyText())
 	}
 	header, row := h.body()[at-1], h.body()[at]
 	for i, c := range []string{"1", "2", "3"} {
@@ -191,7 +192,7 @@ func TestLayout_ColumnsAreHiddenFromTheRight(t *testing.T) {
 		[]string{twentyfive("1"), twentyfive("2"), twentyfive("3")})}}))
 	at = h.find(twentyfive("1"))
 	if at < 1 {
-		t.Fatalf("no row:\n%s", strings.Join(h.body(), "\n"))
+		t.Fatalf("no row:\n%s", h.bodyText())
 	}
 	mustHave(t, h.body()[at], twentyfive("2"))
 	mustNotHave(t, h.body()[at], twentyfive("3"))
@@ -209,7 +210,7 @@ func TestLayout_TheDatesAreHiddenFirst(t *testing.T) {
 	h := open(t, build(tabs{"Scope": {csvFile("ips.csv", dated(cols...), current(cells...))}}))
 	at := h.find(cells[0])
 	if at < 1 {
-		t.Fatalf("no row:\n%s", strings.Join(h.body(), "\n"))
+		t.Fatalf("no row:\n%s", h.bodyText())
 	}
 	header := strings.TrimRight(h.body()[at-1], " ")
 	for _, c := range cols {
@@ -249,4 +250,19 @@ func TestLayout_WideCharactersStayAligned(t *testing.T) {
 			t.Errorf("%s is at column %d of %q, want 18", cell, got, h.body()[at])
 		}
 	}
+}
+
+func TestContent_AProblemReplacesTheRowsAndAShortRowIsPadded(t *testing.T) {
+	t.Parallel()
+	bad := results.Section{File: "bad.csv", Format: results.CSV, Problem: "cannot parse: record on line 2: wrong number of fields"}
+	short := csvFile("notes.csv", []string{"a", "b", "current"}, []string{"x"}, []string{"y", "z", "false"})
+	h := open(t, build(tabs{"Scope": {bad, short}}))
+	body := h.bodyText()
+	mustHave(t, body, "▾ bad.csv\n", "cannot parse: record on line 2: wrong number of fields", "▾ notes.csv  2 rows")
+	if l := headingLine(h, "bad.csv"); strings.Contains(l, "rows") {
+		t.Errorf("a heading with a problem shows a count: %q", l)
+	}
+	h.press("enter")
+	mustHave(t, h.bodyText(), "▸ bad.csv")
+	mustNotHave(t, h.bodyText(), "cannot parse")
 }

@@ -21,16 +21,16 @@ func csvSec(file string, header []string, rows ...[]string) Section {
 	for _, r := range rows {
 		s.Rows = append(s.Rows, cellsOf(r))
 	}
-	return Index(GroupRows(s))
+	return Prepare(s)
 }
 
-// txtSec is the TXT section of file with lines, indexed as Read leaves it.
+// txtSec is the TXT section of file with lines, as Read leaves it.
 func txtSec(file string, lines ...string) Section {
 	s := Section{File: file, Format: TXT}
 	for _, l := range lines {
 		s.Rows = append(s.Rows, []Cell{cell(l)})
 	}
-	return Index(s)
+	return Prepare(s)
 }
 
 // columnSec is an ungrouped section of other.csv with a single column, name, a row for each value.
@@ -50,11 +50,7 @@ func arrange(t *testing.T, sec Section, query string, currentOnly bool, by int, 
 			t.Fatalf("Arrange(%s, %q, currentOnly %v, by %d, desc %v) panicked: %v", sec.File, query, currentOnly, by, desc, r)
 		}
 	}()
-	kind := SortNone
-	if by >= 0 {
-		kind = KindOf(sec, by)
-	}
-	return Arrange(sec, query, currentOnly, by, kind, desc)
+	return Arrange(sec, Order(sec, by, desc), query, currentOnly)
 }
 
 // kindOf calls KindOf, failing the test when it panics.

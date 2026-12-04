@@ -182,74 +182,48 @@ func TestMove_EachTabKeepsItsSelectionAndScroll(t *testing.T) {
 	if got := h.pos(); got != "16/41" {
 		t.Errorf("back on Scope the position is %q, want 16/41", got)
 	}
-	if strings.Join(h.body(), "\n") != strings.Join(scope, "\n") {
-		t.Errorf("back on Scope the body is\n%s\nwant\n%s", strings.Join(h.body(), "\n"), strings.Join(scope, "\n"))
+	if h.bodyText() != strings.Join(scope, "\n") {
+		t.Errorf("back on Scope the body is\n%s\nwant\n%s", h.bodyText(), strings.Join(scope, "\n"))
 	}
 	h.press("right")
-	if strings.Join(h.body(), "\n") != strings.Join(hosts, "\n") {
-		t.Errorf("back on Hosts the body is\n%s\nwant\n%s", strings.Join(h.body(), "\n"), strings.Join(hosts, "\n"))
+	if h.bodyText() != strings.Join(hosts, "\n") {
+		t.Errorf("back on Hosts the body is\n%s\nwant\n%s", h.bodyText(), strings.Join(hosts, "\n"))
 	}
 }
 
 // esc closes the key list, then quits a viewer that was not opened from the chooser.
-func TestEsc_ClosesTheKeyListThenQuits(t *testing.T) {
-	t.Parallel()
-	h := open(t, build(tabs{"Scope": {scopeRows(3)}}))
-	h.press("?")
-	if l1, _ := h.footer(); !strings.Contains(l1, "?/esc Close") {
-		t.Fatalf("? did not open the key list: footer %q", l1)
-	}
-	if quits(h.press("esc")) {
-		t.Error("esc in the key list quit")
-	}
-	mustHave(t, strings.Join(h.body(), "\n"), "▾ candidates.csv")
-	if !quits(h.press("esc")) {
-		t.Error("esc did not quit")
-	}
-}
-
-// esc never folds: with a section folded or a detail open it still quits.
-func TestEsc_NeverFolds(t *testing.T) {
+// q and ctrl+c quit in every state, except that in the field q is text.
+func TestQuit_QAndCtrlCQuitEverywhereButQInTheField(t *testing.T) {
 	t.Parallel()
 	res := build(tabs{"Scope": {scopeRows(3)}})
-	h := open(t, res)
-	h.press("down", "enter")
-	if !strings.Contains(strings.Join(h.body(), "\n"), "first_seen:") {
-		t.Fatalf("enter on a row showed no detail:\n%s", strings.Join(h.body(), "\n"))
-	}
-	if !quits(h.press("esc")) {
-		t.Error("esc with a detail open did not quit")
-	}
-	h = open(t, res)
-	h.press("enter")
-	if !strings.Contains(strings.Join(h.body(), "\n"), "▸ candidates.csv") {
-		t.Fatalf("enter on the heading did not fold it:\n%s", strings.Join(h.body(), "\n"))
-	}
-	if !quits(h.press("esc")) {
-		t.Error("esc with a section folded did not quit")
-	}
-}
-
-func TestQuit_QAndCtrlCAlwaysQuit(t *testing.T) {
-	t.Parallel()
-	res := build(tabs{"Scope": {scopeRows(3)}})
-	for _, key := range []string{"q", "ctrl+c"} {
-		for _, setup := range []struct {
-			name string
-			keys []string
-		}{
-			{"on a heading", nil},
-			{"on a row", []string{"down"}},
-			{"in a detail", []string{"down", "enter", "down"}},
-			{"on an empty tab", []string{"right"}},
-			{"in the key list", []string{"?"}},
-		} {
-			t.Run(key+" "+setup.name, func(t *testing.T) {
+	for _, state := range []struct {
+		name  string
+		keys  []string
+		qText bool
+	}{
+		{"on a heading", nil, false},
+		{"on a row", []string{"down"}, false},
+		{"in a detail", []string{"down", "enter", "down"}, false},
+		{"on an empty tab", []string{"right"}, false},
+		{"in the key list", []string{"?"}, false},
+		{"the field open", []string{"/", "h"}, true},
+		{"a filter in force", []string{"/", "h", "enter"}, false},
+		{"current-only on", []string{"c"}, false},
+		{"the sort list open", []string{"s"}, false},
+		{"a re-read under way", []string{"r"}, false},
+	} {
+		for _, key := range []string{"q", "ctrl+c"} {
+			t.Run(state.name+" "+key, func(t *testing.T) {
 				t.Parallel()
 				h := open(t, res)
-				h.press(setup.keys...)
-				if !quits(h.press(key)) {
-					t.Errorf("%s %s does not quit", key, setup.name)
+				for _, k := range state.keys {
+					if quits(h.press(k)) {
+						t.Fatalf("%s quit while setting up %s", k, state.name)
+					}
+				}
+				got := quits(h.press(key))
+				if want := key == "ctrl+c" || !state.qText; got != want {
+					t.Errorf("%s with %s quits: %v, want %v", key, state.name, got, want)
 				}
 			})
 		}

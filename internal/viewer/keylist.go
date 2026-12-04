@@ -52,6 +52,16 @@ var keyGroups = []struct {
 // keyColumn is the width of the keys column of the key list.
 const keyColumn = 20
 
+// keyListLen is how many lines the key list has: each group's title and rows, and a blank line
+// between groups.
+var keyListLen = func() int {
+	n := len(keyGroups) - 1
+	for _, g := range keyGroups {
+		n += 1 + len(g.rows)
+	}
+	return n
+}()
+
 // keyListLines are every line of the key list.
 func (m *model) keyListLines() []string {
 	var out []string
@@ -75,5 +85,5 @@ func (m *model) keyListLines() []string {
 // scrollKeyList handles a key while the key list is open.
 func (m *model) scrollKeyList(s string) {
 	room := m.room()
-	m.keyTop, _ = screen.Move(s, m.keyTop, max(len(m.keyListLines())-room, 0), screen.Page(room))
+	m.keyTop, _ = screen.Move(s, m.keyTop, max(keyListLen-room, 0), screen.Page(room))
 }

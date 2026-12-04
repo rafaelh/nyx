@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/rafaelh/nyx/internal/recon/output"
+
 	"github.com/rafaelh/nyx/internal/term/layout"
 	"github.com/rafaelh/nyx/internal/term/palette"
 	"github.com/rafaelh/nyx/internal/viewer/results"
@@ -17,18 +19,18 @@ func TestFold_EnterFoldsAndUnfoldsAHeading(t *testing.T) {
 	excluded := csvFile("excluded.csv", dated("value", "reason"), current("c.example.net", "out of scope"))
 	for _, d := range []palette.Depth{palette.None, palette.Color16} {
 		h := open(t, build(tabs{"Scope": {scopeRows(3), excluded}}), atDepth(d))
-		body := strings.Join(h.body(), "\n")
+		body := h.bodyText()
 		mustHave(t, body, "▾ candidates.csv  3 rows", "▾ excluded.csv  1 row", hostN(1), hostN(3), "c.example.net")
 		mustNotHave(t, body, "▸")
 		h.press("enter")
-		body = strings.Join(h.body(), "\n")
+		body = h.bodyText()
 		if _, l := h.selected(); !strings.Contains(l, "▸ candidates.csv  3 rows") {
 			t.Errorf("depth %d: the folded heading is %q, want ▸ candidates.csv  3 rows selected", d, l)
 		}
 		mustNotHave(t, body, hostN(1), hostN(2), hostN(3), "▾ candidates.csv")
 		mustHave(t, body, "▾ excluded.csv", "c.example.net")
 		h.press("enter")
-		body = strings.Join(h.body(), "\n")
+		body = h.bodyText()
 		mustHave(t, body, "▾ candidates.csv  3 rows", hostN(1), hostN(3))
 		mustNotHave(t, body, "▸")
 	}
@@ -84,13 +86,19 @@ func openDetail(t *testing.T, h *vt, tab, first string, col int) int {
 		}
 		h.press("down")
 	}
-	t.Fatalf("no row holds %s:\n%s", first, strings.Join(h.body(), "\n"))
+	t.Fatalf("no row holds %s:\n%s", first, h.bodyText())
 	return -1
 }
 
-var webColumns = []string{"url", "host", "port", "scheme", "status", "title", "server", "technologies", "redirect",
-	"final_url", "tls_subject", "tls_sans", "tls_issuer", "tls_expiry", "tls_version", "tls_cipher", "tls_trust",
-	"hsts", "insecure_cookies", "directory_listing", "version_disclosure", "analytics_ids", "pixel_ids", "favicon_hash", "copyright"}
+// webColumns are web-services.csv's columns as nyx recon writes them, before the last three.
+var webColumns = func() []string {
+	for _, f := range output.Default() {
+		if f.Name == "web-services.csv" {
+			return f.Columns
+		}
+	}
+	panic("nyx recon writes no web-services.csv")
+}()
 
 // webRow is a web-services.csv row with the given cells set and every other one empty.
 func webRow(set map[string]string) results.Section {
@@ -293,7 +301,7 @@ func TestDetail_EnterOnADetailLineFoldsItAndSelectsTheRow(t *testing.T) {
 		t.Fatalf("selected %q, want the value detail line", l)
 	}
 	h.press("enter")
-	body := strings.Join(h.body(), "\n")
+	body := h.bodyText()
 	mustNotHave(t, body, "type:", "value:", "last_seen:")
 	if _, l := h.selected(); !strings.Contains(l, hostN(1)) {
 		t.Errorf("selected %q, want the row", l)

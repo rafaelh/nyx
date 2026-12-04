@@ -21,6 +21,13 @@ them as pure refactors.
 
 Confirm each with `/code-review` before fixing.
 
+- **The viewer groups an undone change as no longer current.** `results.groupRows` finds the old
+  rows with `ColumnIndex(sec.Header, "current")`, while `results.CurrentColumn` says changes.csv's
+  rows cannot be old (its `current` says whether a change still holds). A changes.csv row with an
+  empty `change` and `current` false lands in "(no longer current)". One `Section` field for the
+  current column, set by `Prepare`, would give one answer; renaming changes.csv's column in
+  `output` would remove the file-name check.
+
 
 
 ## Design changes
@@ -65,6 +72,55 @@ Confirm each with `/code-review` before fixing.
 
 
 # Too big for a clean-up pass (redesigns):
+
+- **One output-file schema for the writer and the viewer.** The viewer re-declares, by file name,
+  what `internal/recon/output` defines: the tabs and their files (`results.tabTable`), the grouping
+  column (`groupTable`), the list columns and separators (`listTable`), what each column holds
+  (`viewer/colour.go`'s `columnSpecs`/`fileSpecs`), and the formula quote (`cleanCell` undoes
+  `csvSafe`). Tests keep further copies and cross-check them against `output.Default()`. A leaf
+  package (say `internal/recon/output/schema`, with no store or sqlite import) would hold, per
+  file, its name, format and tab, and per column its type (host, address, url, date, number,
+  level, yes/no, status, typed by another column) and list separator, and the group-by column.
+  `output` would build its files and join lists from it; `results`, the colours, `KindOf`'s level
+  rule and the severity group order would read it. Name sniffing would stay only for files the
+  schema does not know (Other, older runs). This also gives one column-type rule where sort,
+  grouping and colour each decide today (`confidence` is a level in every file for sorting but
+  only in candidates.csv for colour).
+- **Viewer modes as one state.** The viewer's modes are `inViewer`, `keyList`, `list != nil` and
+  `field != nil`, and `onKey`, `bodyLines`, `footerLines`, `scrollBody`, `clickBody`, `onMouse`
+  and `View` each re-derive their precedence (`bodyLines` checks the key list before the sort
+  list; `onKey` the reverse). Clicks reuse key handlers through made-up key names
+  (`m.viewerKey("enter")`), and each key is written three times: in the handler, the footer hint
+  and the key list. A `mode()` (or a small interface per mode with key, wheel, click, body and
+  hints) and one table per mode of {keys, hint, help text, action} would drive dispatch, the footer
+  and the key list.
+- **Shared screen helpers for setup and the viewer.** Both models right-align a trailing span by
+  hand (the viewer's read stamp and "+N columns" label, setup's position; `screen.Rule` does it
+  internally), pad a styled span to a width (setup's `padded`, the viewer's key list), cycle tabs
+  with the same arithmetic, and define their own `bodyTop`, `chromeLines` and too-small message
+  apart from their minimum size. `screen` could own `RightAlign`, `Padded`, `CycleTab`, the frame
+  constants and a `TooSmallFor(minW, minH, width)`. The viewer's `cut` could become `screen.Cut`.
+  The two sets of guards differ (`pad` clamps; setup skips a non-positive gap), so check frames at
+  the edges.
+- **Shared test helpers for the two Bubble Tea models.** The key-name table (`kp`) and
+  `mustHave`/`mustNotHave` are near-identical in `internal/setup` and `internal/viewer` tests (a
+  `screen/screentest` package). The viewer and results tests each build sections the same way
+  (`csvFile`/`txtFile` against `csvSec`/`txtSec`), which a `results/resultstest` package or an
+  exported `results.NewCell` would share.
+- **Viewer colour tests as an oracle.** `colour_test.go` re-implements the colour rules (its column
+  lists, `typeRole`, `contentRole`, `wantRole`) to check the drawn frame, and the copy has already
+  drifted (its `typeRole` lacks A-historical, AAAA-historical and address). Checking each drawn
+  cell against `styleOf(file, col, header).role(value, row)` would keep the render check without
+  the second copy; `roleColumns` would then be checked only against `output.Default()`.
+- **Viewer re-reads.** `results.Read` parses every file one after another, and `r` parses every
+  file again even when none has changed. A small worker pool (in order, checking ctx per file)
+  would shorten the read; keeping each parsed section, with its sort orders, for files whose size
+  and mtime are unchanged would need `Read` to keep state. A re-read also lays out every tab
+  visited at once (`carry`); carrying the selection and applying it when a tab is first shown
+  would leave the others alone.
+- **One severity rank.** `results.severityRank`, `config.SensitivePath.SeverityRank` and the
+  findings' `rank` each order high, medium and low; a leaf helper in `internal/knowledge` could
+  serve all three, and the viewer's `levelRole`.
 
 - In the runner and store: caching completed jobs, writing only changed analysis rows, re-reading only changed keys, and not encoding each observation twice.
 - A Describer interface to generate procedure help from the procedures.

@@ -39,12 +39,12 @@ func (m *model) onMouse(msg tea.MouseMsg) tea.Cmd {
 func (m *model) scrollBody(delta int) {
 	switch {
 	case m.keyList:
-		m.keyTop = screen.Scroll(m.keyTop+delta, -1, len(m.keyListLines()), m.room())
+		m.keyTop = screen.Scroll(m.keyTop+delta, -1, keyListLen, m.room())
 	case m.list != nil:
 		l := m.list
 		l.top, l.at = screen.ScrollList(l.top, l.at, len(l.entries), m.listRoom(), delta)
 	case !m.inViewer:
-		m.chooseTop, m.chosen = screen.ScrollList(m.chooseTop, m.chosen, len(m.choices), m.room(), delta)
+		m.chooseTop, m.chosen = screen.ScrollList(m.chooseTop, m.chosen, len(m.names), m.room(), delta)
 	default:
 		if t := m.cur(); t != nil && len(t.sel) > 0 {
 			t.wheel(delta, m.room())
@@ -62,7 +62,7 @@ func (m *model) clickBody(row int) tea.Cmd {
 			m.chooseSort()
 		}
 	case !m.inViewer:
-		if i := m.chooseTop + row; i < len(m.choices) {
+		if i := m.chooseTop + row; i < len(m.names) {
 			m.chosen = i
 			return m.chooserKey("enter")
 		}

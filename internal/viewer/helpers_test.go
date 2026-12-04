@@ -14,6 +14,7 @@ import (
 
 	"github.com/rafaelh/nyx/internal/term/layout"
 	"github.com/rafaelh/nyx/internal/term/palette"
+	"github.com/rafaelh/nyx/internal/term/screen"
 	"github.com/rafaelh/nyx/internal/testkit/fixture"
 	"github.com/rafaelh/nyx/internal/viewer/results"
 )
@@ -35,11 +36,36 @@ var readAt = time.Date(2026, 11, 1, 9, 30, 15, 0, time.UTC)
 
 const readStamp = "read 09:30:15"
 
-// tabOrder is every tab, in order; Other is shown only when the results have it.
-var tabOrder = []string{"Scope", "Hosts", "Web", "Services", "Third parties", "Findings", "Changes", "Other"}
+// clock is an Options.Now a test moves on.
+type clock struct {
+	mu  sync.Mutex
+	now time.Time
+}
 
-// sgr matches one colour or style escape sequence.
-var sgr = regexp.MustCompile(`\x1b\[[0-9;:]*m`)
+func (c *clock) set(t time.Time) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.now = t
+}
+
+func (c *clock) get() time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.now
+}
+
+// opt makes c the viewer's clock.
+func (c *clock) opt() vtOpt { return func(cfg *vtConfig) { cfg.o.Now = c.get } }
+
+// tabOrder is every tab, in order; Other is shown only when the results have it.
+var tabOrder = results.TabNames()
+
+// roleStart is the escape sequence that starts text in role of group g at depth d; "" when
+// there is none.
+func roleStart(d palette.Depth, g palette.Group, role string) string {
+	p, _, _ := strings.Cut(d.Text(g, role, "\x00"), "\x00")
+	return p
+}
 
 // kp turns a key name into the message Bubble Tea sends for it.
 func kp(s string) tea.KeyPressMsg {
@@ -306,6 +332,9 @@ func (h *vt) body() []string {
 	return ls[3 : len(ls)-3]
 }
 
+// bodyText is the plain body as one text.
+func (h *vt) bodyText() string { return strings.Join(h.body(), "\n") }
+
 func (h *vt) rawBody() []string {
 	ls := h.rawLines()
 	if len(ls) < 7 {
@@ -368,14 +397,8 @@ func colOf(l, sub string) int {
 
 // from is l from terminal column col on.
 func from(l string, col int) string {
-	w := 0
-	for i, r := range l {
-		if w >= col {
-			return l[i:]
-		}
-		w += layout.Measure(string(r))
-	}
-	return ""
+	head, _ := screen.Take(l, col)
+	return l[len(head):]
 }
 
 // The results the tests show.
@@ -397,7 +420,7 @@ func csvFile(name string, header []string, rows ...[]string) results.Section {
 	for _, r := range rows {
 		s.Rows = append(s.Rows, cellsOf(r))
 	}
-	return results.Index(results.GroupRows(s))
+	return results.Prepare(s)
 }
 
 func txtFile(name string, lines ...string) results.Section {
@@ -405,7 +428,7 @@ func txtFile(name string, lines ...string) results.Section {
 	for _, l := range lines {
 		s.Rows = append(s.Rows, cellsOf([]string{l}))
 	}
-	return results.Index(s)
+	return results.Prepare(s)
 }
 
 // dated adds the three columns nyx ends every CSV with.
@@ -429,14 +452,36 @@ func build(ts tabs) results.Results {
 	return r
 }
 
-// scopeRows is candidates.csv, a file that is not grouped, with n current hostname rows,
-// h1.example.com up.
-func scopeRows(n int) results.Section {
+// notCurrent adds the last three cells of a row no longer current.
+func notCurrent(vals ...string) []string { return append(vals, "false", "2026-09-01", "2026-09-30") }
+
+// candidateCols are candidates.csv's columns.
+var candidateCols = dated("type", "value", "sources", "evidence_count", "confidence")
+
+// candidateRow is a current hostname row of candidates.csv for host. Its other cells are
+// hostname, crt, 1 and low, so a filter of one of their letters matches every row.
+func candidateRow(host string) []string { return current("hostname", host, "crt", "1", "low") }
+
+// oldCandidateRow is candidateRow for host, no longer current.
+func oldCandidateRow(host string) []string { return notCurrent("hostname", host, "crt", "1", "low") }
+
+// candidates is candidates.csv, a file that is not grouped, with a current row for each host,
+// in order.
+func candidates(hosts ...string) results.Section {
 	var rows [][]string
-	for i := range n {
-		rows = append(rows, current("hostname", hostN(i+1), "crt", "1", "low"))
+	for _, host := range hosts {
+		rows = append(rows, candidateRow(host))
 	}
-	return csvFile("candidates.csv", dated("type", "value", "sources", "evidence_count", "confidence"), rows...)
+	return csvFile("candidates.csv", candidateCols, rows...)
+}
+
+// scopeRows is candidates.csv with n current hostname rows, h1.example.com up.
+func scopeRows(n int) results.Section {
+	hosts := make([]string, n)
+	for i := range n {
+		hosts[i] = hostN(i + 1)
+	}
+	return candidates(hosts...)
 }
 
 // groupMarked reports whether the plain body line l is a group heading: a fold marker at

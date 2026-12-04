@@ -8,38 +8,35 @@ import (
 	"github.com/rafaelh/nyx/internal/viewer/results"
 )
 
-// curOld is a row no longer current, with its last three cells.
-func curOld(vals ...string) []string { return append(vals, "false", "2026-09-01", "2026-09-30") }
-
 // curPorts is risk-ports.csv with eight rows: high (p1 current, p2 old), medium (p7 and p8,
 // both old), low (p3 and p4, current) and two old rows with no severity, which make the
 // (no longer current) group.
 func curPorts() results.Section {
 	return csvFile("risk-ports.csv", dated("severity", "ip", "port", "detail"),
 		current("high", "192.0.2.1", "22", "p1"),
-		curOld("high", "192.0.2.2", "23", "p2"),
+		notCurrent("high", "192.0.2.2", "23", "p2"),
 		current("low", "192.0.2.3", "80", "p3"),
 		current("low", "192.0.2.4", "81", "p4"),
-		curOld("", "192.0.2.5", "443", "p5"),
-		curOld("", "192.0.2.6", "444", "p6"),
-		curOld("medium", "192.0.2.7", "25", "p7"),
-		curOld("medium", "192.0.2.8", "26", "p8"))
+		notCurrent("", "192.0.2.5", "443", "p5"),
+		notCurrent("", "192.0.2.6", "444", "p6"),
+		notCurrent("medium", "192.0.2.7", "25", "p7"),
+		notCurrent("medium", "192.0.2.8", "26", "p8"))
 }
 
 // curResults has old rows in candidates.csv and risk-ports.csv, and the files current-only does
 // not affect: a CSV with no current column, a TXT file and changes.csv.
 func curResults() results.Results {
-	cols := dated("type", "value", "sources", "evidence_count", "confidence")
+	cols := candidateCols
 	return build(tabs{
 		"Scope": {
-			csvFile("candidates.csv", cols, current("hostname", "live.example.com", "crt", "1", "low"), curOld("hostname", "old.example.com", "crt", "1", "low")),
+			csvFile("candidates.csv", cols, current("hostname", "live.example.com", "crt", "1", "low"), notCurrent("hostname", "old.example.com", "crt", "1", "low")),
 			csvFile("notes.csv", []string{"name"}, []string{"n1.example.org"}, []string{"n2.example.org"}),
 		},
 		"Hosts":    {txtFile("subdomains.txt", "a.example.net", "b.example.net")},
 		"Findings": {curPorts()},
 		"Changes": {csvFile("changes.csv", dated("change", "kind", "key"),
 			current("added", "host", "new.example.com"),
-			curOld("removed", "host", "gone.example.com"))},
+			notCurrent("removed", "host", "gone.example.com"))},
 	})
 }
 
@@ -52,7 +49,7 @@ func curHeading(h *vt, file string) string {
 func TestCurrentOnly_CHidesOldRowsAndBack(t *testing.T) {
 	t.Parallel()
 	h := open(t, curResults(), atSize(80, 30))
-	mustHave(t, fltBody(h), "live.example.com", "old.example.com")
+	mustHave(t, h.bodyText(), "live.example.com", "old.example.com")
 	if got := curHeading(h, "candidates.csv"); got != "▾ candidates.csv  2 rows" {
 		t.Errorf("heading at open = %q, want every row", got)
 	}
@@ -84,7 +81,7 @@ func TestCurrentOnly_EveryTabAndTheFilesItDoesNotAffect(t *testing.T) {
 	if got := grpHeadings(h); !slices.Equal(got, want) {
 		t.Errorf("Findings headings under current-only = %q, want %q", got, want)
 	}
-	body := fltBody(h)
+	body := h.bodyText()
 	mustHave(t, body, "192.0.2.1", "192.0.2.3", "192.0.2.4")
 	mustNotHave(t, body, "(no longer current)", "medium", "192.0.2.2", "192.0.2.5", "192.0.2.7")
 
@@ -92,13 +89,13 @@ func TestCurrentOnly_EveryTabAndTheFilesItDoesNotAffect(t *testing.T) {
 	if got := curHeading(h, "subdomains.txt"); got != "▾ subdomains.txt  2 lines" {
 		t.Errorf("a TXT file under current-only = %q, want its plain count", got)
 	}
-	mustHave(t, fltBody(h), "a.example.net", "b.example.net")
+	mustHave(t, h.bodyText(), "a.example.net", "b.example.net")
 
 	h.toTab("Changes")
 	if got := curHeading(h, "changes.csv"); got != "▾ changes.csv  2 rows" {
 		t.Errorf("changes.csv under current-only = %q, want its plain count", got)
 	}
-	mustHave(t, fltBody(h), "new.example.com", "gone.example.com")
+	mustHave(t, h.bodyText(), "new.example.com", "gone.example.com")
 	for _, g := range grpHeadings(h)[1:] {
 		if strings.Contains(g, " of ") {
 			t.Errorf("a group of changes.csv under current-only reads %q, want its plain count", g)
@@ -206,14 +203,14 @@ func TestCurrentOnly_ANewDirectoryStartsWithEveryRow(t *testing.T) {
 	h := choose(t, []string{"alpha", "bravo"}, byName, atSize(80, 30))
 	h.run(h.press("enter"))
 	h.press("c")
-	mustNotHave(t, fltBody(h), "old.example.com")
+	mustNotHave(t, h.bodyText(), "old.example.com")
 	if quits(h.press("esc")) {
 		t.Fatal("esc quit a viewer opened from the chooser")
 	}
 	h.press("down")
 	h.run(h.press("enter"))
 	mustHave(t, h.header(), "bravo")
-	mustHave(t, fltBody(h), "old.example.com")
+	mustHave(t, h.bodyText(), "old.example.com")
 	if got := curHeading(h, "candidates.csv"); got != "▾ candidates.csv  2 rows" {
 		t.Errorf("heading in the new directory = %q, want every row", got)
 	}

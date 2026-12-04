@@ -10,6 +10,7 @@ import (
 	"github.com/rafaelh/nyx/internal/term/layout"
 	"github.com/rafaelh/nyx/internal/term/palette"
 	"github.com/rafaelh/nyx/internal/term/screen"
+	"github.com/rafaelh/nyx/internal/testkit/fixture"
 	"github.com/rafaelh/nyx/internal/viewer/results"
 )
 
@@ -74,7 +75,7 @@ func TestNarrowed_HeadingsCountShownOutOfTotal(t *testing.T) {
 		t.Fatalf("headings before filtering = %q, want %q", got, plain)
 	}
 	if !nrwHeaderRow(h, "ip", "port") {
-		t.Fatalf("risk-ports.csv has no header row before filtering:\n%s", grpBodyText(h))
+		t.Fatalf("risk-ports.csv has no header row before filtering:\n%s", h.bodyText())
 	}
 	nrwFilter(h, "spf")
 	want := []string{
@@ -85,7 +86,7 @@ func TestNarrowed_HeadingsCountShownOutOfTotal(t *testing.T) {
 	if got := grpHeadings(h); !slices.Equal(got, want) {
 		t.Errorf("headings under a filter = %q\nwant %q", got, want)
 	}
-	body := grpBodyText(h)
+	body := h.bodyText()
 	mustHave(t, body, "one.example.com", "three.example.com", "cannot parse: record on line 2")
 	mustNotHave(t, body, "two.example.com", "four.example.com", "five.example.com", "192.0.2.")
 	if nrwHeaderRow(h, "ip", "port") {
@@ -137,7 +138,7 @@ func TestNarrowed_FoldsAreKept(t *testing.T) {
 func TestNarrowed_ATabShowingNothingIsMarked(t *testing.T) {
 	t.Parallel()
 	h := open(t, build(tabs{
-		"Scope":    {fltHosts("one.example.com", "two.example.com")},
+		"Scope":    {candidates("one.example.com", "two.example.com")},
 		"Hosts":    {txtFile("subdomains.txt", "a.example.net", "b.example.net")},
 		"Services": {nrwBad()},
 	}))
@@ -179,7 +180,7 @@ var nrwFilterText = regexp.MustCompile(`filter: (.*?)  `)
 // width, and the path's end still shows.
 func TestNarrowed_TheHeaderShowsTheFilter(t *testing.T) {
 	t.Parallel()
-	h := open(t, build(tabs{"Scope": {fltHosts("one.example.com", "two.example.com")}}))
+	h := open(t, build(tabs{"Scope": {candidates("one.example.com", "two.example.com")}}))
 	mustNotHave(t, h.header(), "filter:")
 	nrwFilter(h, "two")
 	head := strings.TrimRight(h.header(), " ")
@@ -213,35 +214,29 @@ func nrwRoleBefore(raw, sub string) string {
 	if !ok {
 		return ""
 	}
-	all := sgr.FindAllString(before, -1)
+	all := fixture.SGR.FindAllString(before, -1)
 	if len(all) == 0 {
 		return ""
 	}
 	return all[len(all)-1]
 }
 
-// nrwRole is the escape sequence that starts text in a chrome role at depth d.
-func nrwRole(d palette.Depth, role string) string {
-	p, _, _ := strings.Cut(d.Text(palette.Setup, role, "\x00"), "\x00")
-	return p
-}
-
 // The header's filter text is in the key role; the standing notice's current rows only is in
 // the caution role and its read time is faint.
 func TestNarrowed_ChromeRoles(t *testing.T) {
 	t.Parallel()
-	h := open(t, build(tabs{"Scope": {fltHosts("one.example.com", "two.example.com")}}), atDepth(palette.Color16))
+	h := open(t, build(tabs{"Scope": {candidates("one.example.com", "two.example.com")}}), atDepth(palette.Color16))
 	nrwFilter(h, "two")
 	h.press("c")
 	raw := h.rawLines()
-	if got, want := nrwRoleBefore(raw[0], "two"), nrwRole(palette.Color16, screen.RoleKey); got != want {
+	if got, want := nrwRoleBefore(raw[0], "two"), roleStart(palette.Color16, palette.Setup, screen.RoleKey); got != want {
 		t.Errorf("the filter text in the header is drawn after %q, want the key role's %q: %q", got, want, raw[0])
 	}
 	notice := raw[len(raw)-3]
-	if got, want := nrwRoleBefore(notice, "current rows only"), nrwRole(palette.Color16, screen.RoleCaution); got != want {
+	if got, want := nrwRoleBefore(notice, "current rows only"), roleStart(palette.Color16, palette.Setup, screen.RoleCaution); got != want {
 		t.Errorf("current rows only is drawn after %q, want the caution role's %q: %q", got, want, notice)
 	}
-	if got, want := nrwRoleBefore(notice, readStamp), nrwRole(palette.Color16, screen.RoleFaint); got != want {
+	if got, want := nrwRoleBefore(notice, readStamp), roleStart(palette.Color16, palette.Setup, screen.RoleFaint); got != want {
 		t.Errorf("%s is drawn after %q, want the faint role's %q: %q", readStamp, got, want, notice)
 	}
 }
@@ -285,7 +280,7 @@ func TestNarrowed_AHiddenSelectionMovesToTheNearestShownLine(t *testing.T) {
 			grpSelect(t, h, c.from)
 			nrwFilter(h, "zed")
 			if got := grpSel(h); !strings.HasPrefix(got, c.want) {
-				t.Errorf("under the filter the selection is %q, want %q:\n%s", got, c.want, grpBodyText(h))
+				t.Errorf("under the filter the selection is %q, want %q:\n%s", got, c.want, h.bodyText())
 			}
 			h.resize(100, 20)
 			if got := grpSel(h); !strings.HasPrefix(got, c.want) {
@@ -313,6 +308,6 @@ func TestNarrowed_TheNearestLineIsCountedInLines(t *testing.T) {
 	grpSelect(t, h, "drop.example.com")
 	nrwFilter(h, "zed")
 	if got := grpSel(h); !strings.HasPrefix(got, "zed-a.example.com") {
-		t.Errorf("under the filter the selection is %q, want the row above, zed-a.example.com:\n%s", got, grpBodyText(h))
+		t.Errorf("under the filter the selection is %q, want the row above, zed-a.example.com:\n%s", got, h.bodyText())
 	}
 }

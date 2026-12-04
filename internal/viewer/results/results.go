@@ -1,6 +1,6 @@
 // Package results finds a directory of nyx recon results and reads its output files into the
-// sections nyx view shows, and arranges a section's rows as shown: filtered by text, current-only
-// and sorted by a column (Arrange). It does file I/O and no terminal work: it lists directories,
+// sections nyx view shows, and arranges a section's rows as shown: sorted by a column (Order),
+// then filtered by text and current-only (Arrange). It does file I/O and no terminal work: it lists directories,
 // stats files and reads the .csv and .txt files directly in a results directory, and never opens
 // the state database, takes a lock or writes anything.
 package results
@@ -68,10 +68,10 @@ type Section struct {
 	// in Header, and means something only when Grouped is true.
 	Grouped bool
 	GroupBy int
-	// Groups are the section's rows in groups. An ungrouped CSV section with a header and no
-	// problem has a single GroupWhole group, and a grouped one a group for each value, then
-	// GroupNone and GroupOld when they have rows (none when it has no rows). A TXT file, a
-	// problem section and a CSV with no header have none.
+	// Groups are the section's rows in groups. A TXT file, and an ungrouped CSV section with a
+	// header, has a single GroupWhole group, and a grouped one a group for each value, then
+	// GroupNone and GroupOld when they have rows (none when it has no rows). A problem section
+	// and a CSV with no header have none.
 	Groups []Group
 
 	// Haystack is what the filter matches, one entry per row: the row's cells other than

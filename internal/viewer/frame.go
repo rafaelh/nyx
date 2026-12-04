@@ -131,7 +131,7 @@ func (m *model) bodyLines(room int) []string {
 	switch {
 	case m.keyList:
 		all := m.keyListLines()
-		top := max(0, min(m.keyTop, len(all)-room))
+		top := screen.Scroll(m.keyTop, -1, len(all), room)
 		return all[top:min(top+room, len(all))]
 	case m.list != nil:
 		return m.sortListLines()

@@ -29,16 +29,13 @@ type secShape struct {
 	styles  []colStyle // the colour rule of each header column
 	natural []int      // the width of each header column's widest cell
 	cand    []int      // the columns that can be drawn: every one but current and the grouping column
-	// current is the index of the current column, or -1 when the file has none.
-	current int
-	indent  int // the column the header row and the rows start at
+	indent  int        // the column the header row and the rows start at
 }
 
 // shapeOf is the shape of sec's columns.
 func shapeOf(sec results.Section) secShape {
 	sh := secShape{
-		styles: make([]colStyle, len(sec.Header)), natural: make([]int, len(sec.Header)), current: -1,
-		indent: rowCol,
+		styles: make([]colStyle, len(sec.Header)), natural: make([]int, len(sec.Header)), indent: rowCol,
 	}
 	if sec.Grouped {
 		sh.indent = groupRowCol
@@ -46,11 +43,7 @@ func shapeOf(sec results.Section) secShape {
 	for i, h := range sec.Header {
 		sh.styles[i] = styleOf(sec.File, h.Text, sec.Header)
 		sh.natural[i] = h.Width
-		if h.Text == "current" {
-			sh.current = i
-			continue
-		}
-		if sec.Grouped && i == sec.GroupBy {
+		if h.Text == "current" || (sec.Grouped && i == sec.GroupBy) {
 			continue
 		}
 		sh.cand = append(sh.cand, i)
@@ -70,9 +63,7 @@ type secLayout struct {
 	hidden int        // the columns left out for width, not counting current or the grouping column
 	label  string     // "+N columns", or "" when none are hidden
 	styles []colStyle // the colour rule of each header column
-	// current is the index of the current column, or -1 when the file has none.
-	current int
-	indent  int // the column the header row and the rows start at
+	indent int        // the column the header row and the rows start at
 }
 
 // detailAt is the column the section's detail lines start at.
@@ -85,7 +76,7 @@ func (l secLayout) detailAt() int { return l.indent + detailIndent }
 // columns".
 func (sh secShape) layout(w int) secLayout {
 	w = max(w, 1)
-	l := secLayout{styles: sh.styles, current: sh.current, indent: sh.indent}
+	l := secLayout{styles: sh.styles, indent: sh.indent}
 	cand, natural := sh.cand, sh.natural
 	if len(cand) == 0 {
 		return l

@@ -30,6 +30,9 @@ func Find(dir string) (Found, error) {
 	}
 	var choices []string
 	for _, e := range entries {
+		if !e.IsDir() && e.Type()&fs.ModeSymlink == 0 {
+			continue // a file, which ReadDir would only fail on
+		}
 		// A subdirectory that cannot be listed is skipped, even when it has a state database: its
 		// files could not be read.
 		sub := filepath.Join(abs, e.Name())

@@ -179,7 +179,7 @@ func TestGroupRows_GroupsEachFileByItsColumn(t *testing.T) {
 					rows[i]["url"] = "https://" + c.values[i] + "/" + fmt.Sprint(i)
 				}
 			}
-			checkGrouped(t, GroupRows(csvSection(t, c.file, header, rows...)), c.column, c.want...)
+			checkGrouped(t, groupRows(csvSection(t, c.file, header, rows...)), c.column, c.want...)
 		})
 	}
 }
@@ -192,7 +192,7 @@ func TestGroupRows_OtherFilesAreOneWholeGroup(t *testing.T) {
 		fields{"ip": "192.0.2.2", "current": "true"},
 		fields{"ip": "192.0.2.1", "current": "false"},
 	)
-	checkWhole(t, GroupRows(ips))
+	checkWhole(t, groupRows(ips))
 
 	notes := csvSection(t, "notes.csv", []string{"severity", "host", "detail", "current"},
 		fields{"severity": "low", "host": "a.example.com", "current": "true"},
@@ -200,7 +200,7 @@ func TestGroupRows_OtherFilesAreOneWholeGroup(t *testing.T) {
 		fields{"severity": "", "host": "", "current": "false"},
 		fields{"severity": "low", "host": "a.example.com", "current": "true"},
 	)
-	checkWhole(t, GroupRows(notes))
+	checkWhole(t, groupRows(notes))
 }
 
 // An old urls.csv or web-services.csv row whose host is empty joins the group of the host of its
@@ -220,7 +220,7 @@ func TestGroupRows_AnOldRowJoinsTheGroupOfItsURLsHost(t *testing.T) {
 				fields{"url": "https://[2001:db8::1]/", "host": "2001:db8::1", "current": "true"},
 				fields{"url": "https://[2001:db8::1]:8443/old", "host": "", "current": "false"},
 			)
-			checkGrouped(t, GroupRows(sec), "host",
+			checkGrouped(t, groupRows(sec), "host",
 				valueGroup("www.example.com", 0, 2),
 				valueGroup("api.example.com", 1),
 				valueGroup("192.0.2.1", 3, 4),
@@ -265,7 +265,7 @@ func TestGroupRows_ARecoveredHostThatIsNotCleanCountsAsEmpty(t *testing.T) {
 					u := slices.Index(header, "url")
 					sec.Rows[1][u], sec.Rows[3][u] = cell(c.url+"old"), cell(c.url+"now")
 				}
-				checkGrouped(t, GroupRows(sec), "host",
+				checkGrouped(t, groupRows(sec), "host",
 					valueGroup(c.host, 0),
 					valueGroup("www.example.com", 2),
 					noneGroup(3),
@@ -283,7 +283,7 @@ func TestGroupRows_AnOldCodeMentionIsNotRegrouped(t *testing.T) {
 		fields{"repository": "acme/app", "path": "a.go", "url": "https://github.com/acme/app/blob/main/a.go", "root": "example.com", "current": "true"},
 		fields{"repository": "", "path": "", "url": "https://github.com/acme/app/blob/main/b.go", "root": "", "current": "false"},
 	)
-	checkGrouped(t, GroupRows(sec), "repository", valueGroup("acme/app", 0), oldGroup(1))
+	checkGrouped(t, groupRows(sec), "repository", valueGroup("acme/app", 0), oldGroup(1))
 }
 
 // Severity groups are high, medium, low, then any other value, whatever order the file has.
@@ -296,7 +296,7 @@ func TestGroupRows_SeverityGroupsAreHighMediumLowThenOther(t *testing.T) {
 			for _, sev := range []string{"low", "other", "high", "medium", "low", "high"} {
 				rows = append(rows, fields{"severity": sev, "current": "true"})
 			}
-			checkGrouped(t, GroupRows(csvSection(t, file, defaultHeader(t, file), rows...)), "severity",
+			checkGrouped(t, groupRows(csvSection(t, file, defaultHeader(t, file), rows...)), "severity",
 				valueGroup("high", 2, 5),
 				valueGroup("medium", 3),
 				valueGroup("low", 0, 4),
@@ -313,7 +313,7 @@ func TestGroupRows_OtherSeveritiesAreInFirstAppearanceOrder(t *testing.T) {
 	for _, sev := range []string{"info", "low", "critical", "info", "high"} {
 		rows = append(rows, fields{"severity": sev, "current": "true"})
 	}
-	checkGrouped(t, GroupRows(csvSection(t, "risk-ports.csv", defaultHeader(t, "risk-ports.csv"), rows...)), "severity",
+	checkGrouped(t, groupRows(csvSection(t, "risk-ports.csv", defaultHeader(t, "risk-ports.csv"), rows...)), "severity",
 		valueGroup("high", 4),
 		valueGroup("low", 1),
 		valueGroup("info", 0, 3),
@@ -329,7 +329,7 @@ func TestGroupRows_OtherGroupsAreInFirstAppearanceOrder(t *testing.T) {
 		rows = append(rows, fields{"ip": ip, "port": "443", "current": "true"})
 	}
 	sec := csvSection(t, "open-ports.csv", defaultHeader(t, "open-ports.csv"), rows...)
-	checkGrouped(t, GroupRows(sec), "ip",
+	checkGrouped(t, groupRows(sec), "ip",
 		valueGroup("192.0.2.9", 0, 2),
 		valueGroup("192.0.2.1", 1, 4),
 		valueGroup("192.0.2.5", 3),
@@ -351,7 +351,7 @@ func TestGroupRows_EmptyValuesComeLastNoneBeforeOld(t *testing.T) {
 			fields{"severity": "medium", "current": "true"},
 			fields{"severity": "", "current": "false"},
 		)
-		checkGrouped(t, GroupRows(sec), "severity",
+		checkGrouped(t, groupRows(sec), "severity",
 			valueGroup("high", 1),
 			valueGroup("medium", 5),
 			valueGroup("low", 3),
@@ -367,7 +367,7 @@ func TestGroupRows_EmptyValuesComeLastNoneBeforeOld(t *testing.T) {
 			fields{"ip": "192.0.2.1", "current": "true"},
 			fields{"ip": "192.0.2.2", "current": "false"},
 		)
-		checkGrouped(t, GroupRows(sec), "ip",
+		checkGrouped(t, groupRows(sec), "ip",
 			valueGroup("192.0.2.1", 2),
 			valueGroup("192.0.2.2", 3),
 			noneGroup(1),
@@ -390,12 +390,12 @@ func TestGroupRows_KeepsTheRowsInFileOrder(t *testing.T) {
 	}
 	sec := csvSection(t, "risk-ports.csv", defaultHeader(t, "risk-ports.csv"), rows...)
 	before := rowTexts(sec.Rows)
-	got := GroupRows(sec)
+	got := groupRows(sec)
 	if after := rowTexts(got.Rows); !slices.EqualFunc(after, before, slices.Equal[[]string]) {
-		t.Errorf("Rows after GroupRows = %q, want the file's order %q", after, before)
+		t.Errorf("Rows after groupRows = %q, want the file's order %q", after, before)
 	}
 	if again := rowTexts(sec.Rows); !slices.EqualFunc(again, before, slices.Equal[[]string]) {
-		t.Errorf("the section given to GroupRows was changed: rows %q, want %q", again, before)
+		t.Errorf("the section given to groupRows was changed: rows %q, want %q", again, before)
 	}
 	if len(got.Groups) == 0 {
 		t.Fatalf("no groups, want some")
@@ -427,7 +427,7 @@ func TestGroupRows_AHeaderWithoutItsColumnIsUngrouped(t *testing.T) {
 		fields{"type": "A", "value": "192.0.2.2", "current": "true"},
 		fields{"type": "AAAA", "value": "2001:db8::1", "current": "false"},
 	)
-	checkWhole(t, GroupRows(res))
+	checkWhole(t, groupRows(res))
 
 	// Without host, a urls.csv is not grouped by the host of its URLs either.
 	urls := csvSection(t, "urls.csv", []string{"url", "status", "found_by", "current"},
@@ -435,20 +435,25 @@ func TestGroupRows_AHeaderWithoutItsColumnIsUngrouped(t *testing.T) {
 		fields{"url": "https://api.example.com/", "status": "200", "current": "true"},
 		fields{"url": "https://www.example.com/old", "status": "", "current": "false"},
 	)
-	checkWhole(t, GroupRows(urls))
+	checkWhole(t, groupRows(urls))
 }
 
-// A TXT file, a file that could not be read or parsed and an empty CSV get no groups.
-func TestGroupRows_TXTProblemAndEmptySectionsHaveNoGroups(t *testing.T) {
+// A TXT file is one whole group.
+func TestGroupRows_ATXTFileIsOneWholeGroup(t *testing.T) {
+	t.Parallel()
+	checkWhole(t, groupRows(Section{File: "subdomains.txt", Format: TXT, Rows: [][]Cell{{cell("www.example.com")}, {cell("api.example.com")}}}))
+}
+
+// A file that could not be read or parsed and an empty CSV get no groups.
+func TestGroupRows_ProblemAndEmptySectionsHaveNoGroups(t *testing.T) {
 	t.Parallel()
 	cases := []Section{
-		{File: "subdomains.txt", Format: TXT, Rows: [][]Cell{{cell("www.example.com")}, {cell("api.example.com")}}},
 		{File: "risk-ports.csv", Format: CSV, Problem: "cannot parse: record on line 2: wrong number of fields"},
 		{File: "resolutions.csv", Format: CSV, Problem: "cannot read: permission denied"},
 		{File: "resolutions.csv", Format: CSV}, // a 0-byte file: no header
 	}
 	for _, sec := range cases {
-		got := GroupRows(sec)
+		got := groupRows(sec)
 		if got.Grouped || got.Groups != nil {
 			t.Errorf("%s (format %d, problem %q): Grouped %v, groups %v, want none",
 				sec.File, sec.Format, sec.Problem, got.Grouped, groupsOf(t, got))
@@ -481,7 +486,5 @@ func TestRead_GroupsTheSections(t *testing.T) {
 
 	checkGrouped(t, section(t, r, "risk-ports.csv"), "severity", valueGroup("high", 1, 3), valueGroup("low", 0), oldGroup(2))
 	checkWhole(t, section(t, r, "ips.csv"))
-	if txt := section(t, r, "subdomains.txt"); txt.Grouped || txt.Groups != nil {
-		t.Errorf("subdomains.txt: Grouped %v, groups %v, want none", txt.Grouped, groupsOf(t, txt))
-	}
+	checkWhole(t, section(t, r, "subdomains.txt"))
 }

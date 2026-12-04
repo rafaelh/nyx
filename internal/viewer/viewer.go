@@ -56,9 +56,6 @@ const (
 
 	// chromeLines are the header, tab row, rule, notice row and two footer lines.
 	chromeLines = 6
-
-	// changesTab is the tab shown when the one in view has gone.
-	changesTab = "Changes"
 )
 
 // readDone is a read's result. gen says which open it was for.
@@ -145,7 +142,7 @@ func (m *model) begin(dir string) {
 	m.filter, m.currentOnly, m.sorts, m.field, m.list = "", false, map[string]sortBy{}, nil, nil
 	m.tabs = m.tabs[:0]
 	for _, name := range results.FixedTabs() {
-		m.tabs = append(m.tabs, newNarrowedTab(results.Tab{Name: name}, false, m.narrowing()))
+		m.tabs = append(m.tabs, newTabView(results.Tab{Name: name}, false, m.narrowing()))
 	}
 }
 
@@ -231,7 +228,7 @@ func (m *model) fit() {
 
 // onRead shows a read's result, unless it is for an open that was left or a read since started.
 // Each tab keeps, from the one of the same name, its folds, selection and scroll, and the tab in
-// view stays in view, or Changes when it has gone. A read that failed leaves the tabs as they were.
+// view stays in view, or its neighbour when it has gone. A read that failed leaves the tabs as they were.
 func (m *model) onRead(msg readDone) {
 	if msg.gen != m.gen {
 		return
@@ -246,30 +243,21 @@ func (m *model) onRead(msg readDone) {
 	for _, t := range m.tabs {
 		old[t.name] = t
 	}
-	inView := ""
-	if m.tab < len(m.tabs) {
-		inView = m.tabs[m.tab].name
-	}
 	n := m.narrowing()
 	tabs := make([]*tabView, 0, len(msg.res.Tabs))
-	m.tab = -1
-	changes := 0
-	for i, t := range msg.res.Tabs {
-		tv := newNarrowedTab(t, true, n)
+	for _, t := range msg.res.Tabs {
+		tv := newTabView(t, true, n)
 		if o := old[t.Name]; o != nil {
+			if o.stale {
+				o.reflow() // so that its selection is the one it would show
+			}
 			tv.carry(o, m.width)
-		}
-		switch t.Name {
-		case inView:
-			m.tab = i
-		case changesTab:
-			changes = i
 		}
 		tabs = append(tabs, tv)
 	}
-	if m.tab < 0 {
-		m.tab = changes // only Other can go, and Changes is its neighbour
-	}
+	// The tabs keep their order and only the last, Other, can go, so the tab in view keeps its
+	// place, or gives way to its neighbour.
+	m.tab = max(0, min(m.tab, len(tabs)-1))
 	m.tabs = tabs
 	m.cur()
 }
@@ -280,6 +268,10 @@ func (m *model) cur() *tabView {
 		return nil
 	}
 	t := m.tabs[m.tab]
+	if t.stale {
+		t.stale = false
+		t.reflow()
+	}
 	if t.width != m.width {
 		t.rebuild(m.width)
 	}

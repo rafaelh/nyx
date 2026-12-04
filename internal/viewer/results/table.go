@@ -96,8 +96,11 @@ func groupRuleOf(file string) groupRule {
 	return groupRule{}
 }
 
-// SeverityRank orders a severity: high before medium before low before anything else.
-func SeverityRank(severity string) int {
+// otherLevel is severityRank's rank of a value that is not high, medium or low.
+const otherLevel = 3
+
+// severityRank orders a severity: high before medium before low before anything else.
+func severityRank(severity string) int {
 	switch severity {
 	case "high":
 		return 0
@@ -106,7 +109,7 @@ func SeverityRank(severity string) int {
 	case "low":
 		return 2
 	}
-	return 3
+	return otherLevel
 }
 
 // listTable are the columns nyx joins as lists, by file, and the separator of each. Every

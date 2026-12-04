@@ -11,6 +11,7 @@ import (
 
 	"github.com/rafaelh/nyx/internal/recon/output"
 	"github.com/rafaelh/nyx/internal/term/palette"
+	"github.com/rafaelh/nyx/internal/testkit/fixture"
 	"github.com/rafaelh/nyx/internal/viewer/results"
 )
 
@@ -140,14 +141,12 @@ func wantRole(file, col string, row map[string]string) string {
 
 // prefix is the escape sequence that starts text in role at depth d; "" when there is none.
 func prefix(d palette.Depth, role string) string {
-	var s string
 	switch role {
 	case "heading", "header", "severity-high":
-		s = d.BoldText(palette.Viewer, role, "\x00")
 	default:
-		s = d.Text(palette.Viewer, role, "\x00")
+		return roleStart(d, palette.Viewer, role)
 	}
-	p, _, _ := strings.Cut(s, "\x00")
+	p, _, _ := strings.Cut(d.BoldText(palette.Viewer, role, "\x00"), "\x00")
 	if p == "\x1b[1m" { // BoldText of an unknown role
 		return ""
 	}
@@ -157,7 +156,7 @@ func prefix(d palette.Depth, role string) string {
 // stylesAt gives, for each place text is drawn as a whole cell in raw, the escape sequence in
 // force there: "" when it is drawn plain.
 func stylesAt(raw, text string) []string {
-	locs := sgr.FindAllStringIndex(raw, -1)
+	locs := fixture.SGR.FindAllStringIndex(raw, -1)
 	var out []string
 	for i := 0; ; {
 		j := strings.Index(raw[i:], text)
@@ -265,16 +264,6 @@ func groupCol(file string) string {
 	}[file]
 }
 
-// groupPrefix is the escape sequence that starts a group heading's marker and value in role at
-// depth d: the role's colour, never bold; "" when role is "".
-func groupPrefix(d palette.Depth, role string) string {
-	if role == "" {
-		return ""
-	}
-	p, _, _ := strings.Cut(d.Text(palette.Viewer, role, "\x00"), "\x00")
-	return p
-}
-
 // checkGroupHeading checks that a group heading reads "▾ value  1 row" from column 4, with its
 // marker and value one span in role, or plain when role is "".
 func checkGroupHeading(t *testing.T, d palette.Depth, plain, raw, value, role, what string) {
@@ -282,7 +271,7 @@ func checkGroupHeading(t *testing.T, d palette.Depth, plain, raw, value, role, w
 	if got, want := strings.TrimRight(from(plain, 4), " "), "▾ "+value+"  1 row"; got != want || colOf(plain, "▾") != 4 {
 		t.Errorf("%s: the group heading is %q, want %q from column 4", what, plain, want)
 	}
-	want := groupPrefix(d, role)
+	want := roleStart(d, palette.Viewer, role)
 	if role != "" && want == "" {
 		t.Errorf("%s: the palette has no %s role", what, role)
 		return
@@ -411,7 +400,7 @@ func TestColour_EveryColumnOfEveryFileTakesItsRole(t *testing.T) {
 				first, by := s.row[firstDrawn(s)], groupCol(s.file)
 				header, row, ok := rowAt(h, s.file, first)
 				if !ok {
-					t.Errorf("%s: no sample row in\n%s", s.file, strings.Join(h.body(), "\n"))
+					t.Errorf("%s: no sample row in\n%s", s.file, h.bodyText())
 					continue
 				}
 				for _, col := range s.cols {
@@ -550,7 +539,7 @@ func TestColour_SeverityAndConfidenceAtSixteenColours(t *testing.T) {
 	t.Parallel()
 	email := csvFile("risk-email.csv", dated("severity", "root", "type", "detail"),
 		current("high", "example.com", "t1", "d1"), current("medium", "example.com", "t2", "d2"), current("low", "example.com", "t3", "d3"))
-	cands := csvFile("candidates.csv", dated("type", "value", "sources", "evidence_count", "confidence"),
+	cands := csvFile("candidates.csv", candidateCols,
 		current("hostname", "a.example.net", "crt", "3", "high"), current("hostname", "b.example.net", "crt", "2", "medium"), current("hostname", "c.example.net", "crt", "1", "low"))
 	h := open(t, build(tabs{"Scope": {cands}, "Findings": {email}}), atSize(100, 30), atDepth(palette.Color16))
 	for _, c := range []struct{ first, value, want string }{
@@ -586,7 +575,7 @@ func TestColour_UnknownColumnsAndValuesArePlain(t *testing.T) {
 	h := open(t, build(tabs{"Scope": {scope}, "Hosts": {ips}, "Other": {notes}}), atSize(120, 30), atDepth(palette.TrueColor))
 	_, row, ok := rowAt(h, "scope.csv", "a.example.com")
 	if !ok {
-		t.Fatalf("no scope row:\n%s", strings.Join(h.body(), "\n"))
+		t.Fatalf("no scope row:\n%s", h.bodyText())
 	}
 	checkCell(t, palette.TrueColor, row, "e-1", "", "an unknown column")
 	h.toTab("Hosts")
@@ -610,7 +599,7 @@ func gutterMark(l string) rune {
 // onlyStyle reports whether every escape sequence in raw, other than a reset, is want.
 func onlyStyle(raw, want string) bool {
 	n := 0
-	for _, s := range sgr.FindAllString(raw, -1) {
+	for _, s := range fixture.SGR.FindAllString(raw, -1) {
 		if s == "\x1b[0m" || s == "\x1b[m" {
 			continue
 		}
@@ -628,9 +617,9 @@ func TestColour_RowsNoLongerCurrentAreFaint(t *testing.T) {
 	t.Parallel()
 	scope := csvFile("scope.csv", dated("type", "value", "source"),
 		current("hostname", "now.example.com", "input"),
-		[]string{"hostname", "gone.example.com", "input", "false", "2026-09-01", "2026-09-30"})
+		notCurrent("hostname", "gone.example.com", "input"))
 	changes := csvFile("changes.csv", dated("change", "kind", "key", "scope", "severity"),
-		[]string{"gone", "hostname", "chg.example.com", "in scope", "high", "false", "2026-09-01", "2026-09-30"})
+		notCurrent("gone", "hostname", "chg.example.com", "in scope", "high"))
 	subs := txtFile("subdomains.txt", "false", "txt.example.com")
 	res := build(tabs{"Scope": {scope}, "Hosts": {subs}, "Changes": {changes}})
 	for _, d := range colourDepths {
@@ -642,7 +631,7 @@ func TestColour_RowsNoLongerCurrentAreFaint(t *testing.T) {
 		line := func(sub string) (string, string) {
 			i := h.find(sub)
 			if i < 0 {
-				t.Fatalf("depth %d: no line holds %s:\n%s", d, sub, strings.Join(h.body(), "\n"))
+				t.Fatalf("depth %d: no line holds %s:\n%s", d, sub, h.bodyText())
 			}
 			return h.body()[i], h.rawBody()[i]
 		}
@@ -679,8 +668,8 @@ func TestColour_NoEscapeSequencesWithoutColour(t *testing.T) {
 	t.Parallel()
 	scope := csvFile("scope.csv", dated("type", "value", "source"),
 		current("hostname", "now.example.com", "input"),
-		[]string{"hostname", "gone.example.com", "input", "false", "2026-09-01", "2026-09-30"})
-	cands := csvFile("candidates.csv", dated("type", "value", "sources", "evidence_count", "confidence"),
+		notCurrent("hostname", "gone.example.com", "input"))
+	cands := csvFile("candidates.csv", candidateCols,
 		current("hostname", "c1.example.net", "crt", "1", "low"), current("hostname", "c2.example.net", "crt", "1", "low"))
 	res := build(tabs{"Scope": {scope, cands}, "Findings": {csvFile("risk-email.csv", dated("severity", "root", "type", "detail"), current("high", "example.com", "t", "d"))}})
 	h := open(t, res, atDepth(palette.None))
@@ -692,7 +681,7 @@ func TestColour_NoEscapeSequencesWithoutColour(t *testing.T) {
 	c.run(c.press("enter"))
 	c.press("down", "enter", "esc")
 	all := strings.Join(append(h.frames, c.frames...), "\n")
-	if loc := sgr.FindStringIndex(all); loc != nil {
+	if loc := fixture.SGR.FindStringIndex(all); loc != nil {
 		t.Errorf("a frame without colour holds %q", all[loc[0]:loc[1]])
 	}
 	mustHave(t, all, ">", "·", "∅", "▾", "▸")

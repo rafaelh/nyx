@@ -24,10 +24,10 @@ const (
 )
 
 // Arranged is a section's rows as shown: those that pass the filter and current-only, in the
-// order of the sort.
+// order of the sort (Order).
 type Arranged struct {
 	// Groups holds, for each of the section's Groups, the indexes into Rows of its shown rows in
-	// display order; a TXT file has a single list.
+	// display order.
 	Groups [][]int
 	// Shown is how many rows are shown in all.
 	Shown int
@@ -40,9 +40,8 @@ func RunColumn(name string) bool {
 	return name == "current" || name == "first_seen" || name == "last_seen"
 }
 
-// Index returns s with its Haystack made from its rows. readFile calls it; a Section made by
-// other means calls it before it is arranged.
-func Index(s Section) Section {
+// index returns s with its Haystack made from its rows.
+func index(s Section) Section {
 	skip := make([]bool, len(s.Header))
 	for i, h := range s.Header {
 		skip[i] = RunColumn(h.Text)
@@ -171,7 +170,7 @@ func keyOf(kind SortKind, v string) sortKey {
 	case SortAddress:
 		k.addr, _ = parseAddress(v)
 	case SortLevel:
-		if k.rank = SeverityRank(v); k.rank == otherLevel {
+		if k.rank = severityRank(v); k.rank == otherLevel {
 			k.text = strings.ToLower(v)
 		}
 	case SortNone, SortText:
@@ -179,9 +178,6 @@ func keyOf(kind SortKind, v string) sortKey {
 	}
 	return k
 }
-
-// otherLevel is SeverityRank's rank of a value that is not high, medium or low.
-const otherLevel = 3
 
 func compareKeys(kind SortKind, a, b sortKey) int {
 	switch kind {
@@ -200,37 +196,76 @@ func compareKeys(kind SortKind, a, b sortKey) int {
 	return strings.Compare(a.text, b.text)
 }
 
-// Arrange is the rows of sec that hold query (already lower-cased; "" is no filter) and, when
-// currentOnly, are current, sorted by column by (-1 for file order, 0 for a TXT file's value) as
-// kind, descending when desc. kind is KindOf(sec, by), which the caller decides so that it can
-// keep it across arranges rather than parse every cell of the column again. The sort is stable,
-// so ties keep file order either way, and rows with an empty cell in the column come last either
-// way. It never reorders sec.Rows; with nothing to narrow or sort, it shares the groups' row
-// lists.
-func Arrange(sec Section, query string, currentOnly bool, by int, kind SortKind, desc bool) Arranged {
-	lists := make([][]int, 0, len(sec.Groups))
-	if sec.Format == TXT {
-		all := make([]int, len(sec.Rows))
-		for i := range all {
-			all[i] = i
-		}
-		lists = append(lists, all)
-	} else {
-		for _, g := range sec.Groups {
-			lists = append(lists, g.Rows)
-		}
-	}
-	a := arranger{sec: sec, query: query, current: -1, by: by, desc: desc}
-	if currentOnly {
-		a.current = CurrentColumn(sec)
-	}
+// Order is the rows of each of sec's Groups sorted by column by (-1 for file order, 0 for a TXT
+// file's value), descending when desc, as KindOf decides over all of the column's rows. The sort
+// is stable, so ties keep file order either way, and rows with an empty cell in the column come
+// last either way. It never reorders sec.Rows; in file order it shares the groups' row lists. An
+// order holds whatever the filter, so the caller keeps it and arranges from it, rather than parse
+// and sort the column again for every filter.
+func Order(sec Section, by int, desc bool) [][]int {
+	kind := SortNone
 	if by >= 0 {
-		a.kind = kind
+		kind = KindOf(sec, by)
 	}
-	var out Arranged
-	for _, rows := range lists {
-		if query != "" || a.current >= 0 || a.kind != SortNone {
-			rows = a.rows(rows)
+	out := make([][]int, len(sec.Groups))
+	for i, g := range sec.Groups {
+		out[i] = g.Rows
+		if kind != SortNone {
+			out[i] = sortRows(sec, g.Rows, by, kind, desc)
+		}
+	}
+	return out
+}
+
+// keyed is a row and its sort key.
+type keyed struct {
+	row int
+	key sortKey
+}
+
+// sortRows is rows sorted by column by as kind, with the empty cells last.
+func sortRows(sec Section, rows []int, by int, kind SortKind, desc bool) []int {
+	var sorted []keyed
+	var empty []int
+	for _, ri := range rows {
+		if v := CellAt(sec.Rows[ri], by).Text; v != "" {
+			sorted = append(sorted, keyed{ri, keyOf(kind, v)})
+		} else {
+			empty = append(empty, ri)
+		}
+	}
+	slices.SortStableFunc(sorted, func(x, y keyed) int {
+		c := compareKeys(kind, x.key, y.key)
+		if desc {
+			return -c
+		}
+		return c
+	})
+	out := make([]int, 0, len(rows))
+	for _, k := range sorted {
+		out = append(out, k.row)
+	}
+	return append(out, empty...)
+}
+
+// Arrange is the rows of order, an Order of sec, that hold query (already lower-cased; "" is no
+// filter) and, when currentOnly, are current, in order. With nothing to narrow, it shares order's
+// lists.
+func Arrange(sec Section, order [][]int, query string, currentOnly bool) Arranged {
+	current := -1
+	if currentOnly {
+		current = CurrentColumn(sec)
+	}
+	out := Arranged{Groups: make([][]int, 0, len(order))}
+	for _, rows := range order {
+		if query != "" || current >= 0 {
+			kept := make([]int, 0, len(rows))
+			for _, ri := range rows {
+				if shows(sec, ri, query, current) {
+					kept = append(kept, ri)
+				}
+			}
+			rows = kept
 		}
 		out.Groups = append(out.Groups, rows)
 		out.Shown += len(rows)
@@ -238,63 +273,10 @@ func Arrange(sec Section, query string, currentOnly bool, by int, kind SortKind,
 	return out
 }
 
-// arranger arranges the rows of one section.
-type arranger struct {
-	sec     Section
-	query   string
-	current int // the current column, when current-only hides old rows; else -1
-	by      int
-	desc    bool
-	kind    SortKind
-}
-
-// shows reports whether row ri passes the filter and current-only.
-func (a *arranger) shows(ri int) bool {
-	sec := a.sec
-	if a.query != "" && (ri >= len(sec.Haystack) || !strings.Contains(sec.Haystack[ri], a.query)) {
+// shows reports whether row ri of sec holds query and, when current is a column, is current.
+func shows(sec Section, ri int, query string, current int) bool {
+	if query != "" && (ri >= len(sec.Haystack) || !strings.Contains(sec.Haystack[ri], query)) {
 		return false
 	}
-	return !oldAt(a.current, sec.Rows[ri])
-}
-
-// keyed is a shown row and its sort key.
-type keyed struct {
-	row int
-	key sortKey
-}
-
-// rows are those of rows that are shown, sorted, with the empty cells last.
-func (a *arranger) rows(rows []int) []int {
-	out := make([]int, 0, len(rows))
-	if a.kind == SortNone {
-		for _, ri := range rows {
-			if a.shows(ri) {
-				out = append(out, ri)
-			}
-		}
-		return out
-	}
-	var sorted []keyed
-	var empty []int
-	for _, ri := range rows {
-		if !a.shows(ri) {
-			continue
-		}
-		if v := CellAt(a.sec.Rows[ri], a.by).Text; v != "" {
-			sorted = append(sorted, keyed{ri, keyOf(a.kind, v)})
-		} else {
-			empty = append(empty, ri)
-		}
-	}
-	slices.SortStableFunc(sorted, func(x, y keyed) int {
-		c := compareKeys(a.kind, x.key, y.key)
-		if a.desc {
-			return -c
-		}
-		return c
-	})
-	for _, k := range sorted {
-		out = append(out, k.row)
-	}
-	return append(out, empty...)
+	return !oldAt(current, sec.Rows[ri])
 }

@@ -188,7 +188,7 @@ func TestGroupRows_TableMatchesTheOutputFiles(t *testing.T) {
 	}
 }
 
-// checkGroupedBy checks that GroupRows groups two rows of file, with header cols and different
+// checkGroupedBy checks that groupRows groups two rows of file, with header cols and different
 // in every cell, by the column want, or leaves them ungrouped when want is empty.
 func checkGroupedBy(t *testing.T, file string, cols []string, want string) {
 	t.Helper()
@@ -207,7 +207,7 @@ func checkGroupedBy(t *testing.T, file string, cols []string, want string) {
 		}
 		sec.Rows = append(sec.Rows, row)
 	}
-	got := GroupRows(sec)
+	got := groupRows(sec)
 	by := ""
 	if got.GroupBy >= 0 && got.GroupBy < len(got.Header) {
 		by = got.Header[got.GroupBy].Text
@@ -229,14 +229,14 @@ func TestSeverityRank_HighMediumLowThenAnythingElse(t *testing.T) {
 	t.Parallel()
 	order := []string{"high", "medium", "low"}
 	for i := 1; i < len(order); i++ {
-		if a, b := SeverityRank(order[i-1]), SeverityRank(order[i]); a >= b {
-			t.Errorf("SeverityRank(%q) = %d, SeverityRank(%q) = %d, want the first lower", order[i-1], a, order[i], b)
+		if a, b := severityRank(order[i-1]), severityRank(order[i]); a >= b {
+			t.Errorf("severityRank(%q) = %d, severityRank(%q) = %d, want the first lower", order[i-1], a, order[i], b)
 		}
 	}
-	low := SeverityRank("low")
+	low := severityRank("low")
 	for _, other := range []string{"", "other", "critical", "info"} {
-		if r := SeverityRank(other); r <= low {
-			t.Errorf("SeverityRank(%q) = %d, want more than low's %d", other, r, low)
+		if r := severityRank(other); r <= low {
+			t.Errorf("severityRank(%q) = %d, want more than low's %d", other, r, low)
 		}
 	}
 }

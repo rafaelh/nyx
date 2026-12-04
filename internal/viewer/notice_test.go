@@ -4,34 +4,12 @@ import (
 	"context"
 	"errors"
 	"strings"
-	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/rafaelh/nyx/internal/viewer/results"
 )
-
-// ntcClock is an Options.Now the test can move.
-type ntcClock struct {
-	mu  sync.Mutex
-	now time.Time
-}
-
-func (c *ntcClock) get() time.Time {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return c.now
-}
-
-func (c *ntcClock) set(t time.Time) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.now = t
-}
-
-// ntcAt makes c the viewer's clock.
-func ntcAt(c *ntcClock) vtOpt { return func(o *vtConfig) { o.o.Now = c.get } }
 
 // ntcReread presses r and returns the read it starts, which stays under way until the test
 // runs it.
@@ -51,15 +29,15 @@ func ntcNotice(h *vt) string { return strings.TrimSpace(h.notice()) }
 // gave when the read was applied.
 func TestNotice_Precedence(t *testing.T) {
 	t.Parallel()
-	clock := &ntcClock{now: readAt}
-	h := open(t, build(tabs{"Scope": {fltHosts("one.example.com", "two.example.com")}}), ntcAt(clock))
+	clk := &clock{now: readAt}
+	h := open(t, build(tabs{"Scope": {candidates("one.example.com", "two.example.com")}}), clk.opt())
 	if got := ntcNotice(h); got != readStamp {
 		t.Errorf("standing notice = %q, want %q", got, readStamp)
 	}
 	if n := h.notice(); colOf(n, readStamp) < h.w/2 {
 		t.Errorf("the read time is not at the right of the notice row %q", n)
 	}
-	clock.set(time.Date(2026, 11, 1, 10, 45, 0, 0, time.UTC))
+	clk.set(time.Date(2026, 11, 1, 10, 45, 0, 0, time.UTC))
 	h.press("down", "up")
 	if got := ntcNotice(h); got != readStamp {
 		t.Errorf("after keys with the clock moved on, the notice = %q, want the read's time %q", got, readStamp)
@@ -104,7 +82,7 @@ func TestNotice_AFailedFirstReadStaysUntilAReadSucceeds(t *testing.T) {
 	t.Parallel()
 	var fail atomic.Bool
 	fail.Store(true)
-	res := build(tabs{"Scope": {fltHosts("one.example.com")}})
+	res := build(tabs{"Scope": {candidates("one.example.com")}})
 	h := open(t, results.Results{}, reading(func(context.Context, string) (results.Results, error) {
 		if fail.Load() {
 			return results.Results{}, errors.New("boom")
@@ -135,30 +113,15 @@ func TestNotice_AFailedFirstReadStaysUntilAReadSucceeds(t *testing.T) {
 	}
 }
 
-// While a re-read is under way q and ctrl+c quit.
-func TestNotice_QAndCtrlCQuitDuringARead(t *testing.T) {
-	t.Parallel()
-	for _, key := range []string{"q", "ctrl+c"} {
-		t.Run(key, func(t *testing.T) {
-			t.Parallel()
-			h := open(t, build(tabs{"Scope": {fltHosts("one.example.com")}}))
-			ntcReread(t, h)
-			if !quits(h.press(key)) {
-				t.Errorf("%s during a re-read did not quit", key)
-			}
-		})
-	}
-}
-
 // While a re-read is under way the other keys act on the tabs shown.
 func TestNotice_KeysActOnTheShownTabsDuringARead(t *testing.T) {
 	t.Parallel()
-	cols := dated("type", "value", "sources", "evidence_count", "confidence")
+	cols := candidateCols
 	res := build(tabs{
 		"Scope": {csvFile("candidates.csv", cols,
 			current("hostname", "one.example.com", "crt", "1", "low"),
 			current("hostname", "two.example.com", "crt", "1", "low"),
-			curOld("hostname", "old.example.com", "crt", "1", "low"))},
+			notCurrent("hostname", "old.example.com", "crt", "1", "low"))},
 		"Hosts": {txtFile("subdomains.txt", "a.example.net")},
 	})
 	h := open(t, res)
@@ -172,9 +135,9 @@ func TestNotice_KeysActOnTheShownTabsDuringARead(t *testing.T) {
 		t.Errorf("down during a re-read selected %q, want the first row", l)
 	}
 	h.press("enter")
-	mustHave(t, fltBody(h), "first_seen:")
+	mustHave(t, h.bodyText(), "first_seen:")
 	h.press("up", "enter")
-	mustHave(t, fltBody(h), "▸ candidates.csv")
+	mustHave(t, h.bodyText(), "▸ candidates.csv")
 	h.press("enter", "c")
 	fltShows(t, h, "c during a re-read", []string{"one.example.com"}, []string{"old.example.com"})
 	nrwFilter(h, "two")
@@ -189,7 +152,7 @@ func TestNotice_KeysActOnTheShownTabsDuringARead(t *testing.T) {
 func TestNotice_AProblemHiddenByTheFieldShowsOnceItCloses(t *testing.T) {
 	t.Parallel()
 	var fail atomic.Bool
-	res := build(tabs{"Scope": {fltHosts("one.example.com")}})
+	res := build(tabs{"Scope": {candidates("one.example.com")}})
 	h := open(t, results.Results{}, reading(func(context.Context, string) (results.Results, error) {
 		if fail.Load() {
 			return results.Results{}, errors.New("boom")

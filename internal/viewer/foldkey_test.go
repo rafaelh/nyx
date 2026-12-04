@@ -12,7 +12,7 @@ import (
 func TestTabView_FoldsFollowTheFileAndTheGroupNotTheIndex(t *testing.T) {
 	t.Parallel()
 	email, ports := grpEmail(), grpPorts()
-	tv := newTabView(results.Tab{Name: "Findings", Sections: []results.Section{email, ports}}, true)
+	tv := newTabView(results.Tab{Name: "Findings", Sections: []results.Section{email, ports}}, true, narrowing{})
 	tv.rebuild(80)
 	// Fold risk-email.csv, then the high group of risk-ports.csv.
 	fold := func(i int) {
@@ -26,8 +26,9 @@ func TestTabView_FoldsFollowTheFileAndTheGroupNotTheIndex(t *testing.T) {
 	fold(0)
 	fold(foldKeyLine(t, tv, 1, "high"))
 
-	tv.sections = []results.Section{ports, email}
-	tv.shapes = []secShape{shapeOf(ports), shapeOf(email)}
+	old := tv
+	tv = newTabView(results.Tab{Name: "Findings", Sections: []results.Section{ports, email}}, true, narrowing{})
+	tv.carry(old, 80)
 	tv.rebuild(80)
 
 	var got []string
@@ -56,7 +57,7 @@ func TestTabView_FilesNamedAlikeFoldApart(t *testing.T) {
 	t.Parallel()
 	a := csvFile("a?.csv", dated("value", "reason"), current("192.0.2.1", "one"))
 	b := csvFile("a?.csv", dated("value", "reason"), current("192.0.2.2", "two"))
-	tv := newTabView(results.Tab{Name: "Other", Sections: []results.Section{a, b}}, true)
+	tv := newTabView(results.Tab{Name: "Other", Sections: []results.Section{a, b}}, true, narrowing{})
 	tv.rebuild(80)
 	tv.selectAt(0, 30)
 	if !tv.enter() {

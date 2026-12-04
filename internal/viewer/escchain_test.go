@@ -23,16 +23,16 @@ func TestEscChain_EachStepInTurn(t *testing.T) {
 	t.Parallel()
 	h := choose(t, abc, byNameOf(abc...))
 	h.run(h.press("enter"))
-	mustHave(t, fltBody(h), "alpha.example.com")
+	mustHave(t, h.bodyText(), "alpha.example.com")
 
 	h.press("/")
 	h.typeText("zz")
-	mustNotHave(t, fltBody(h), "alpha.example.com")
+	mustNotHave(t, h.bodyText(), "alpha.example.com")
 	escStep(t, h, "in the field")
 	if c := fltCursor(h); c != nil {
 		t.Error("the field is still open after esc")
 	}
-	mustHave(t, fltBody(h), "alpha.example.com")
+	mustHave(t, h.bodyText(), "alpha.example.com")
 	mustNotHave(t, h.header(), "filter:")
 	mustHave(t, h.header(), "nyx view  alpha")
 
@@ -48,14 +48,14 @@ func TestEscChain_EachStepInTurn(t *testing.T) {
 		t.Error("esc did not close the sort list")
 	}
 	mustHave(t, h.header(), "filter: alpha")
-	mustHave(t, fltBody(h), "alpha.example.com")
+	mustHave(t, h.bodyText(), "alpha.example.com")
 
 	h.press("?")
 	if l1, _ := h.footer(); !strings.Contains(l1, "?/esc Close") {
 		t.Fatalf("? did not open the key list: footer %q", l1)
 	}
 	escStep(t, h, "in the key list")
-	mustHave(t, fltBody(h), "▾ candidates.csv")
+	mustHave(t, h.bodyText(), "▾ candidates.csv")
 	mustHave(t, h.header(), "filter: alpha")
 
 	escStep(t, h, "with a filter in force")
@@ -76,11 +76,11 @@ func TestEscChain_EachStepInTurn(t *testing.T) {
 // In a viewer not opened from a chooser, esc clears a filter in force, then quits.
 func TestEscChain_ClearsAFilterThenQuits(t *testing.T) {
 	t.Parallel()
-	h := open(t, build(tabs{"Scope": {fltHosts("one.example.com", "two.example.com")}}))
+	h := open(t, build(tabs{"Scope": {candidates("one.example.com", "two.example.com")}}))
 	nrwFilter(h, "two")
 	escStep(t, h, "with a filter in force")
 	mustNotHave(t, h.header(), "filter:")
-	mustHave(t, fltBody(h), "one.example.com", "two.example.com")
+	mustHave(t, h.bodyText(), "one.example.com", "two.example.com")
 	if !quits(h.press("esc")) {
 		t.Error("esc with no filter did not quit")
 	}
@@ -109,5 +109,27 @@ func TestEscChain_NeverChangesAFold(t *testing.T) {
 	escStep(t, h, "with a filter in force")
 	if got := grpHeadings(h); !slices.Equal(got, folded) {
 		t.Errorf("after esc cleared the filter the headings are %q, want %q", got, folded)
+	}
+}
+
+// esc never folds: with a section folded or a detail open it still quits.
+func TestEsc_NeverFolds(t *testing.T) {
+	t.Parallel()
+	res := build(tabs{"Scope": {scopeRows(3)}})
+	h := open(t, res)
+	h.press("down", "enter")
+	if !strings.Contains(h.bodyText(), "first_seen:") {
+		t.Fatalf("enter on a row showed no detail:\n%s", h.bodyText())
+	}
+	if !quits(h.press("esc")) {
+		t.Error("esc with a detail open did not quit")
+	}
+	h = open(t, res)
+	h.press("enter")
+	if !strings.Contains(h.bodyText(), "▸ candidates.csv") {
+		t.Fatalf("enter on the heading did not fold it:\n%s", h.bodyText())
+	}
+	if !quits(h.press("esc")) {
+		t.Error("esc with a section folded did not quit")
 	}
 }

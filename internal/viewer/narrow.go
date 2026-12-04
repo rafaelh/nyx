@@ -1,6 +1,7 @@
 package viewer
 
 import (
+	"maps"
 	"strings"
 
 	"github.com/rafaelh/nyx/internal/term/sanitize"
@@ -59,40 +60,39 @@ func (t *tabView) arrange(n narrowing) {
 // longer has is file order.
 func (t *tabView) arrangeSection(si int) {
 	sec, n := t.sections[si], t.n
-	by, shown := -1, sortShown{}
+	key, shown := orderKey{section: si, by: -1}, sortShown{}
 	if sb, ok := n.sorts[t.foldName(si)]; ok {
 		switch {
 		case sec.Format == results.TXT:
-			by = 0
+			key.by = 0
 		case sb.col != "":
-			by = results.ColumnIndex(sec.Header, sb.col)
+			key.by = results.ColumnIndex(sec.Header, sb.col)
 		}
-		if by >= 0 {
-			shown = sortShown{on: true, sortBy: sb}
+		if key.by >= 0 {
+			key.desc, shown = sb.desc, sortShown{on: true, sortBy: sb}
 		}
 	}
-	kind := results.SortNone
-	if by >= 0 {
-		kind = t.kindOf(si, by)
-	}
-	t.arranged[si] = results.Arrange(sec, n.query, n.currentOnly, by, kind, shown.desc)
+	t.arranged[si] = results.Arrange(sec, t.orderOf(key), n.query, n.currentOnly)
 	t.sorted[si] = shown
 }
 
-// sortCol is a column of one of a tab's sections.
-type sortCol struct{ section, col int }
+// orderKey is a sort of one of a tab's sections: by column by (-1 for file order), and its
+// direction.
+type orderKey struct {
+	section, by int
+	desc        bool
+}
 
-// kindOf is how column col of section si sorts, decided over all of its rows the first time it
-// is sorted by and kept, so that typing a filter does not parse every cell of the column again.
-// The sections never change: a re-read makes a new tab.
-func (t *tabView) kindOf(si, col int) results.SortKind {
-	k := sortCol{si, col}
-	kind, ok := t.kinds[k]
+// orderOf is the rows of section k.section in the order of the sort k, worked out the first time
+// it is used and kept, so that typing a filter does not parse and sort the column again. The
+// sections never change: a re-read makes a new tab.
+func (t *tabView) orderOf(k orderKey) [][]int {
+	order, ok := t.orders[k]
 	if !ok {
-		kind = results.KindOf(t.sections[si], col)
-		t.kinds[k] = kind
+		order = results.Order(t.sections[k.section], k.by, k.desc)
+		t.orders[k] = order
 	}
-	return kind
+	return order
 }
 
 // showsNothing reports whether a filter or current-only leaves the tab with no row or TXT line
@@ -144,12 +144,13 @@ func (t *tabView) reflow() {
 	}
 }
 
-// renarrowAll arranges every tab for the model's narrowing, and lays the one in view out.
+// renarrowAll arranges every tab for the model's narrowing, which their ∅ marks need, and
+// reflows the one in view; the others reflow when they are next shown (cur).
 func (m *model) renarrowAll() {
 	n := m.narrowing()
 	for _, t := range m.tabs {
 		t.arrange(n)
-		t.reflow()
+		t.stale = true
 	}
 	if m.inViewer {
 		m.cur()
@@ -214,22 +215,6 @@ func rowValues(sec results.Section, ri int) map[string]string {
 	return out
 }
 
-// sameValues reports whether row ri has values, by column name, leaving out the columns a later
-// run changes.
-func sameValues(sec results.Section, ri int, values map[string]string) bool {
-	n := 0
-	for ci, h := range sec.Header {
-		if results.RunColumn(h.Text) {
-			continue
-		}
-		if v, ok := values[h.Text]; !ok || v != results.CellAt(sec.Rows[ri], ci).Text {
-			return false
-		}
-		n++
-	}
-	return n == len(values)
-}
-
 // matches reports whether the selectable line r shows s.
 func (t *tabView) matches(r ref, s shown) bool {
 	if r.kind != s.kind || t.foldName(int(r.section)) != s.file {
@@ -240,7 +225,7 @@ func (t *tabView) matches(r ref, s shown) bool {
 	case kindGroup:
 		return t.keyOf(int(r.section), int(r.group)) == s.group
 	case kindRow:
-		return sameValues(sec, int(r.row), s.values)
+		return maps.Equal(rowValues(sec, int(r.row)), s.values)
 	case kindText:
 		return sec.Rows[r.row][0].Text == s.text
 	case kindHeading, kindHeader, kindDetail, kindProblem, kindBlank, kindEmpty:
@@ -283,8 +268,7 @@ func (t *tabView) carry(old *tabView, width int) {
 	if !ok || width == 0 {
 		return
 	}
-	t.relayout(width)
-	t.flatten()
+	t.rebuild(width)
 	t.reselect(s, old.at)
 	t.top = old.top
 }

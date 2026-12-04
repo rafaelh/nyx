@@ -57,7 +57,7 @@ func TestFindKeys_FooterLineOne(t *testing.T) {
 // The field and the sort list have footers of their own.
 func TestFindKeys_FieldAndSortListFooters(t *testing.T) {
 	t.Parallel()
-	h := open(t, build(tabs{"Scope": {fltHosts("one.example.com", "two.example.com")}}))
+	h := open(t, build(tabs{"Scope": {candidates("one.example.com", "two.example.com")}}))
 	h.press("/")
 	if got := fkLine1(t, h); got != fieldFooter {
 		t.Errorf("with the field open, footer line 1 = %q, want %q", got, fieldFooter)
@@ -112,45 +112,12 @@ func TestFindKeys_TheKeyListHasTheFindGroup(t *testing.T) {
 	}
 }
 
-// q and ctrl+c quit from every state, except that q typed into the field is text.
-func TestFindKeys_QAndCtrlCQuitEverywhereButQInTheField(t *testing.T) {
-	t.Parallel()
-	res := build(tabs{"Scope": {fltHosts("one.example.com", "two.example.com")}})
-	for _, state := range []struct {
-		name  string
-		keys  []string
-		qText bool
-	}{
-		{"the field open", []string{"/", "o"}, true},
-		{"a filter in force", []string{"/", "o", "enter"}, false},
-		{"current-only on", []string{"c"}, false},
-		{"the sort list open", []string{"s"}, false},
-		{"a re-read under way", []string{"r"}, false},
-	} {
-		for _, key := range []string{"q", "ctrl+c"} {
-			t.Run(state.name+" "+key, func(t *testing.T) {
-				t.Parallel()
-				h := open(t, res)
-				for _, k := range state.keys {
-					if quits(h.press(k)) {
-						t.Fatalf("%s quit while setting up %s", k, state.name)
-					}
-				}
-				got := quits(h.press(key))
-				if want := key == "ctrl+c" || !state.qText; got != want {
-					t.Errorf("%s with %s quits: %v, want %v", key, state.name, got, want)
-				}
-			})
-		}
-	}
-}
-
 // Choosing a sort changes the frame in the same Update, with no command.
 func TestFindKeys_SortIsDoneInTheSameUpdate(t *testing.T) {
 	t.Parallel()
 	h := open(t, build(tabs{"Scope": {nrwKeep("two.example.com", "one.example.com")}}))
 	if h.find("two.example.com") > h.find("one.example.com") {
-		t.Fatalf("the rows are not in file order:\n%s", fltBody(h))
+		t.Fatalf("the rows are not in file order:\n%s", h.bodyText())
 	}
 	h.press("s", "down")
 	if cmd := h.press("enter"); cmd != nil {
@@ -158,6 +125,6 @@ func TestFindKeys_SortIsDoneInTheSameUpdate(t *testing.T) {
 	}
 	mustHave(t, headingLine(h, "notes.csv"), "sorted by name ↑")
 	if one, two := h.find("one.example.com"), h.find("two.example.com"); one < 0 || two < 0 || one > two {
-		t.Errorf("sorted by name, one.example.com is at %d and two.example.com at %d:\n%s", one, two, fltBody(h))
+		t.Errorf("sorted by name, one.example.com is at %d and two.example.com at %d:\n%s", one, two, h.bodyText())
 	}
 }

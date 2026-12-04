@@ -31,7 +31,7 @@ func TestChooser_ListsTheNamesInOrderWithOneSelected(t *testing.T) {
 	for _, n := range abc {
 		i := h.find(n)
 		if i <= at {
-			t.Errorf("%s is missing or out of order:\n%s", n, strings.Join(h.body(), "\n"))
+			t.Errorf("%s is missing or out of order:\n%s", n, h.bodyText())
 		}
 		at = i
 	}
@@ -79,11 +79,11 @@ func TestChooser_Scrolls(t *testing.T) {
 		names = append(names, fmt.Sprintf("dir%02d", i))
 	}
 	h := choose(t, names, byNameOf(names...))
-	body := strings.Join(h.body(), "\n")
+	body := h.bodyText()
 	mustHave(t, body, "dir00")
 	mustNotHave(t, body, "dir19")
 	h.repeat("down", 19)
-	body = strings.Join(h.body(), "\n")
+	body = h.bodyText()
 	if _, l := h.selected(); !strings.Contains(l, "dir19") {
 		t.Errorf("after 19 downs selected %q, want dir19", l)
 	}
@@ -103,7 +103,7 @@ func TestChooser_EnterOpensAndEscReturns(t *testing.T) {
 	if got, want := strings.TrimRight(h.header(), " "), "nyx view  bravo  "+filepath.Join(testParent, "bravo"); got != want {
 		t.Errorf("header = %q, want %q", got, want)
 	}
-	mustHave(t, strings.Join(h.body(), "\n"), "bravo.example.com")
+	mustHave(t, h.bodyText(), "bravo.example.com")
 	l1, _ := h.footer()
 	if strings.TrimRight(l1, " ") != strings.Replace(findKeysFooter, "q Quit", "esc Back", 1) {
 		t.Errorf("footer line 1 = %q, want esc Back in a viewer opened from the chooser", l1)
@@ -124,13 +124,13 @@ func TestChooser_EachOpenStartsFresh(t *testing.T) {
 	h := choose(t, abc, byNameOf(abc...))
 	h.run(h.press("enter"))
 	h.press("enter") // fold
-	mustHave(t, strings.Join(h.body(), "\n"), "▸ candidates.csv")
+	mustHave(t, h.bodyText(), "▸ candidates.csv")
 	h.press("esc")
 	h.run(h.press("enter"))
 	if got := len(h.readDirs()); got != 2 {
 		t.Errorf("two opens read %d times, want 2", got)
 	}
-	mustHave(t, strings.Join(h.body(), "\n"), "▾ candidates.csv", "alpha.example.com")
+	mustHave(t, h.bodyText(), "▾ candidates.csv", "alpha.example.com")
 	if _, l := h.selected(); !strings.Contains(l, "▾ candidates.csv") {
 		t.Errorf("selected %q, want the first heading", l)
 	}
@@ -169,7 +169,7 @@ func TestChooser_KeyList(t *testing.T) {
 	if got := strings.TrimSpace(l1 + " " + l2); got != "↑/↓ Scroll  ?/esc Close" {
 		t.Errorf("the key list's footer is %q / %q", l1, l2)
 	}
-	mustNotHave(t, strings.Join(h.body(), "\n"), "charlie")
+	mustNotHave(t, h.bodyText(), "charlie")
 	if quits(h.press("esc")) {
 		t.Fatal("esc in the chooser's key list quit")
 	}
@@ -219,7 +219,7 @@ func TestChooser_NamesAreDrawnWithoutTerminalControls(t *testing.T) {
 		t.Errorf("the frame has %d lines, want %d", len(h.lines()), h.h)
 	}
 	mustHave(t, h.header(), "evil", "name")
-	mustHave(t, strings.Join(h.body(), "\n"), "e.example.com")
+	mustHave(t, h.bodyText(), "e.example.com")
 
 	dir := "/work/" + evil
 	d := newVT(t, results.Found{Parent: dir, Dir: dir}, func(string) results.Results { return namedScope("d.example.com") }, atDepth(palette.None))
@@ -228,5 +228,27 @@ func TestChooser_NamesAreDrawnWithoutTerminalControls(t *testing.T) {
 	mustHave(t, d.header(), "nyx view  evil", "name")
 	if len(d.lines()) != d.h {
 		t.Errorf("the frame has %d lines, want %d", len(d.lines()), d.h)
+	}
+}
+
+func TestChooser_PagesAndEnds(t *testing.T) {
+	t.Parallel()
+	var names []string
+	for i := range 30 {
+		names = append(names, fmt.Sprintf("dir%02d", i))
+	}
+	h := choose(t, names, byNameOf(names...))
+	for _, step := range []struct{ key, want string }{
+		{"pgdown", "dir09"}, {"end", "dir29"}, {"pgup", "dir20"}, {"home", "dir00"}, {"up", "dir00"}, {"j", "dir01"}, {"k", "dir00"},
+	} {
+		h.press(step.key)
+		if _, l := h.selected(); !strings.Contains(l, step.want) {
+			t.Errorf("after %s selected %q, want %s", step.key, l, step.want)
+		}
+	}
+	h.press("end")
+	h.resize(80, 30)
+	if _, l := h.selected(); !strings.Contains(l, "dir29") {
+		t.Errorf("after a resize the selection is %q, want dir29 in view", l)
 	}
 }

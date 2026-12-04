@@ -2,6 +2,7 @@ package viewer
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 
@@ -73,7 +74,7 @@ func TestWorking_TabsSwitchWhileReading(t *testing.T) {
 	if got := strings.TrimSpace(h.notice()); got != readStamp {
 		t.Errorf("notice row = %q once read, want %q", got, readStamp)
 	}
-	mustHave(t, strings.Join(h.body(), "\n"), "candidates.csv", hostN(2))
+	mustHave(t, h.bodyText(), "candidates.csv", hostN(2))
 }
 
 // blockedRead reads every directory at once, except alpha, which waits for release.
@@ -94,7 +95,7 @@ func blockedRead(release <-chan struct{}, byName map[string]results.Results) vtO
 // namedScope is results whose Scope tab holds candidates.csv, a file that is not grouped, with
 // one row for host.
 func namedScope(host string) results.Results {
-	return build(tabs{"Scope": {csvFile("candidates.csv", dated("type", "value", "sources", "evidence_count", "confidence"),
+	return build(tabs{"Scope": {csvFile("candidates.csv", candidateCols,
 		current("hostname", host, "crt", "1", "low"))}})
 }
 
@@ -120,7 +121,7 @@ func TestWorking_AStaleReadIsDropped(t *testing.T) {
 		h.send(msg)
 	}
 	head := h.header()
-	body := strings.Join(h.body(), "\n")
+	body := h.bodyText()
 	mustHave(t, head, "bravo")
 	mustHave(t, body, "bravo.example.com")
 	mustNotHave(t, body, "alpha.example.com")
@@ -148,5 +149,28 @@ func TestWorking_AStaleReadDoesNotLeaveTheChooser(t *testing.T) {
 	}
 	l1, _ := h.footer()
 	mustHave(t, l1, "enter Open")
-	mustNotHave(t, strings.Join(h.body(), "\n"), "alpha.example.com", "▾")
+	mustNotHave(t, h.bodyText(), "alpha.example.com", "▾")
+}
+
+func TestWorking_AFailedReadSaysSo(t *testing.T) {
+	t.Parallel()
+	h := open(t, results.Results{}, reading(func(context.Context, string) (results.Results, error) {
+		return results.Results{}, errors.New("boom\x1b[2J")
+	}))
+	if got := strings.TrimSpace(h.notice()); got != "Could not read the results: boom" {
+		t.Errorf("notice row = %q", got)
+	}
+	checkChrome(t, h)
+	h.press("right", "enter", "down", "end", "tab", "shift+tab")
+	checkChrome(t, h)
+}
+
+// A Read that gives no tabs at all leaves a frame the keys can't break.
+func TestWorking_ResultsWithNoTabsDrawTheChrome(t *testing.T) {
+	t.Parallel()
+	h := open(t, results.Results{})
+	h.press("right", "left", "enter", "down", "end", "?", "esc")
+	if len(h.lines()) != h.h {
+		t.Errorf("the frame has %d lines, want %d", len(h.lines()), h.h)
+	}
 }

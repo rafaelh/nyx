@@ -9,14 +9,18 @@ import (
 	"github.com/rafaelh/nyx/internal/term/sanitize"
 )
 
-// GroupRows fills sec's Grouped, GroupBy and Groups. A file the group table names, whose header
+// Prepare returns s, a section with its file, format, header and rows (or problem), with what
+// they decide filled in: its groups and its haystack. Read prepares every section it reads.
+func Prepare(s Section) Section { return index(groupRows(s)) }
+
+// groupRows fills sec's Grouped, GroupBy and Groups. A file the group table names, whose header
 // has its column, is grouped by that column: severity groups in the order high, medium, low, then
 // any other value, and other groups in the order their values first appear, then the current rows
-// with an empty value (GroupNone) and the old ones (GroupOld). Any other CSV with a header is one
-// GroupWhole group. A TXT file, a problem and a CSV with no header get no groups. Rows are never
-// reordered.
-func GroupRows(sec Section) Section {
-	if sec.Format != CSV || sec.Problem != "" || sec.Header == nil {
+// with an empty value (GroupNone) and the old ones (GroupOld). Any other CSV with a header, and a
+// TXT file, is one GroupWhole group. A problem and a CSV with no header get no groups. Rows are
+// never reordered.
+func groupRows(sec Section) Section {
+	if sec.Problem != "" || (sec.Format == CSV && sec.Header == nil) {
 		return sec
 	}
 	rule := groupRuleOf(sec.File)
@@ -53,7 +57,7 @@ func GroupRows(sec Section) Section {
 				valued = append(valued, Group{Kind: GroupValue, Value: v})
 			}
 			valued[i].Rows = append(valued[i].Rows, ri)
-		case current >= 0 && CellAt(row, current).Text == "false":
+		case oldAt(current, row):
 			old.Rows = append(old.Rows, ri)
 		default:
 			none.Rows = append(none.Rows, ri)
@@ -61,7 +65,7 @@ func GroupRows(sec Section) Section {
 	}
 	if rule.column == "severity" {
 		slices.SortStableFunc(valued, func(a, b Group) int {
-			return SeverityRank(a.Value.Text) - SeverityRank(b.Value.Text)
+			return severityRank(a.Value.Text) - severityRank(b.Value.Text)
 		})
 	}
 	sec.Groups = valued

@@ -13,30 +13,16 @@ import (
 	"github.com/rafaelh/nyx/internal/viewer/results"
 )
 
-// fltHosts is candidates.csv, a file that is not grouped, with one current hostname row for
-// each name, in order. Its other cells are hostname, crt, 1 and low, so a filter of one of their
-// letters matches every row.
-func fltHosts(names ...string) results.Section {
-	var rows [][]string
-	for _, n := range names {
-		rows = append(rows, current("hostname", n, "crt", "1", "low"))
-	}
-	return csvFile("candidates.csv", dated("type", "value", "sources", "evidence_count", "confidence"), rows...)
-}
-
 // fltCursor is the terminal cursor the frame shows; nil when it shows none.
 func fltCursor(h *vt) *tea.Cursor {
 	_, c := h.m.View()
 	return c
 }
 
-// fltBody is the plain body as one text.
-func fltBody(h *vt) string { return strings.Join(h.body(), "\n") }
-
 // fltShows checks that the body holds every one of shown and none of hidden.
 func fltShows(t *testing.T, h *vt, step string, shown, hidden []string) {
 	t.Helper()
-	body := fltBody(h)
+	body := h.bodyText()
 	for _, s := range shown {
 		if !strings.Contains(body, s) {
 			t.Errorf("%s: %q is not shown:\n%s", step, s, body)
@@ -60,7 +46,7 @@ func fltMarked(h *vt, name string) bool {
 func TestFilter_TypingNarrowsEveryTabAfterEachKey(t *testing.T) {
 	t.Parallel()
 	h := open(t, build(tabs{
-		"Scope": {fltHosts("alpha.example.com", "alpine.example.com", "beta.example.com")},
+		"Scope": {candidates("alpha.example.com", "alpine.example.com", "beta.example.com")},
 		"Hosts": {txtFile("subdomains.txt", "alps.example.net", "zulu.example.net")},
 	}), atSize(80, 30))
 	h.press("/")
@@ -95,8 +81,8 @@ func TestFilter_MatchesAColumnThatIsNotDrawn(t *testing.T) {
 		[]string{pad18("first-row"), pad18("b"), pad18("c"), pad18("d"), pad18("zz-marker-one")},
 		[]string{pad18("second-row"), pad18("b"), pad18("c"), pad18("d"), pad18("zz-marker-two")},
 	)}}))
-	if strings.Contains(fltBody(h), "zz-marker") {
-		t.Fatalf("column e is drawn, so this test proves nothing:\n%s", fltBody(h))
+	if strings.Contains(h.bodyText(), "zz-marker") {
+		t.Fatalf("column e is drawn, so this test proves nothing:\n%s", h.bodyText())
 	}
 	h.press("/")
 	h.typeText("marker-two")
@@ -106,7 +92,7 @@ func TestFilter_MatchesAColumnThatIsNotDrawn(t *testing.T) {
 // Case is ignored on both sides.
 func TestFilter_IgnoresCase(t *testing.T) {
 	t.Parallel()
-	res := build(tabs{"Scope": {fltHosts("MixedCase.Example.com", "other.example.com")}})
+	res := build(tabs{"Scope": {candidates("MixedCase.Example.com", "other.example.com")}})
 	for _, typed := range []string{"mixedcase", "MIXEDCASE", "mIxEdCaSe"} {
 		t.Run(typed, func(t *testing.T) {
 			t.Parallel()
@@ -124,7 +110,7 @@ func TestFilter_ACutValueMatchesOnItsWholeText(t *testing.T) {
 	long := strings.Repeat("abcdefghij", 4) + "-tailmark"
 	h := open(t, build(tabs{"Scope": {csvFile("notes.csv", []string{"a", "b"},
 		[]string{long, "x-one"}, []string{"short", "x-two"})}}))
-	body := fltBody(h)
+	body := h.bodyText()
 	if strings.Contains(body, "tailmark") || !strings.Contains(body, "…") {
 		t.Fatalf("the long value is not drawn cut, so this test proves nothing:\n%s", body)
 	}
@@ -160,7 +146,7 @@ func fltWriteCSV(t *testing.T, dir, name string, header []string, rows ...[]stri
 func TestFilter_MatchesTheValueAsReadNotAsWritten(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	fltWriteCSV(t, dir, "candidates.csv", dated("type", "value", "sources", "evidence_count", "confidence"),
+	fltWriteCSV(t, dir, "candidates.csv", candidateCols,
 		current("hostname", "'=formula.example.com", "crt", "1", "low"),
 		current("hostname", "esc\x1b[31mape.example.com", "crt", "1", "low"),
 		current("hostname", "plain.example.com", "crt", "1", "low"))
@@ -192,7 +178,7 @@ func TestFilter_SkipsCurrentAndTheSeenDates(t *testing.T) {
 	res := build(tabs{"Scope": {csvFile("certs.csv", dated("name", "tls_expiry"),
 		current("one.example.com", "2026-12-31"),
 		current("two.example.com", "none"),
-		[]string{"three.example.com", "none", "false", "2026-09-01", "2026-09-30"},
+		notCurrent("three.example.com", "none"),
 	)}})
 	all := []string{"one.example.com", "two.example.com", "three.example.com"}
 	for _, c := range []struct {
@@ -224,7 +210,7 @@ func TestFilter_SkipsCurrentAndTheSeenDates(t *testing.T) {
 // move the shown cursor within the text.
 func TestFilter_TheFieldTakesEveryKey(t *testing.T) {
 	t.Parallel()
-	res := build(tabs{"Scope": {fltHosts("one.example.com", "two.example.com")}, "Hosts": {txtFile("subdomains.txt", "a.example.net")}})
+	res := build(tabs{"Scope": {candidates("one.example.com", "two.example.com")}, "Hosts": {txtFile("subdomains.txt", "a.example.net")}})
 	h := open(t, res)
 	if c := fltCursor(h); c != nil {
 		t.Errorf("a cursor is shown before the field opens: %+v", *c)
@@ -300,7 +286,7 @@ func TestFilter_TheFieldTakesEveryKey(t *testing.T) {
 func TestFilter_EnterKeepsEscClearsSlashReopens(t *testing.T) {
 	t.Parallel()
 	names := []string{"one.example.com", "two.example.com", "three.example.com"}
-	h := open(t, build(tabs{"Scope": {fltHosts(names...)}}))
+	h := open(t, build(tabs{"Scope": {candidates(names...)}}))
 	h.press("/")
 	h.typeText("two")
 	h.press("enter")
@@ -388,7 +374,7 @@ func TestFilter_PasteAndBidiAreSanitised(t *testing.T) {
 // Inside the field q is text and ctrl+c quits.
 func TestFilter_QIsTextAndCtrlCQuitsInTheField(t *testing.T) {
 	t.Parallel()
-	h := open(t, build(tabs{"Scope": {fltHosts("one.example.com")}}))
+	h := open(t, build(tabs{"Scope": {candidates("one.example.com")}}))
 	h.press("/")
 	if quits(h.press("q")) {
 		t.Fatal("q in the field quit")
