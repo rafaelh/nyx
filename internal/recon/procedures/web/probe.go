@@ -99,8 +99,8 @@ type openPort struct {
 	Banner string
 }
 
-// openPorts returns current open ports sorted by their address:port text (so 10.0.0.10 comes
-// before 10.0.0.2), skipping invalid keys.
+// openPorts returns current open ports sorted numerically by address then port (so 10.0.0.2
+// comes before 10.0.0.10, and IPv4 before IPv6), skipping invalid keys.
 func openPorts(v run.View) []openPort {
 	var out []openPort
 	for _, rec := range v.Records(kinds.OpenPort) {
@@ -108,7 +108,7 @@ func openPorts(v run.View) []openPort {
 			out = append(out, openPort{Addr: ap, Banner: kinds.OpenPort.Attrs(rec).Banner})
 		}
 	}
-	slices.SortFunc(out, func(a, b openPort) int { return strings.Compare(a.Addr.String(), b.Addr.String()) })
+	slices.SortFunc(out, func(a, b openPort) int { return a.Addr.Compare(b.Addr) })
 	return out
 }
 

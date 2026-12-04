@@ -25,9 +25,6 @@ Confirm each with `/code-review` before fixing.
 
 ## Design changes
 
-- **Numeric port order.** Sort httpprobe's `openPorts` with `AddrPort.Compare`. Changes the order users see
-  from text to numeric.
-
 - **Stop `learned-names` enumeration at the cap.** Its `Jobs` yields the whole backlog every pass
   and lets the runner defer what is over `learned_names.max_names`, so on a very large engagement
   (thousands of labels times hundreds of zones) a pass yields millions of jobs and fills

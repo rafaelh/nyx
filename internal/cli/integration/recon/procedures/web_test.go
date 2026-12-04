@@ -186,6 +186,26 @@ func TestProbe_NameOnTwoAddressesIsDetectedOnce(t *testing.T) {
 	x.wantServices("http://a.example.com:8080")
 }
 
+func TestProbe_DetectionPicksTheNumericallyFirstAddress(t *testing.T) {
+	t.Parallel()
+	x := newWeb(t)
+	x.names("a.example.com")
+	x.host("a.example.com", "203.0.113.10", "203.0.113.9") // .10 sorts first as text
+	s9 := x.plain("203.0.113.9", 8080, page("app"))
+	s10 := x.plain("203.0.113.10", 8080, page("app"))
+	x.open("203.0.113.10:8080", "")
+	x.open("203.0.113.9:8080", "")
+	x.mustRun("--crawl-pages", "0")
+
+	keys := x.completedKeys("httpprobe")
+	if !slices.Contains(keys, "port|203.0.113.9:8080") || slices.Contains(keys, "port|203.0.113.10:8080") {
+		t.Errorf("detection jobs = %v, want one, on 203.0.113.9", keys)
+	}
+	if s9.pageHits() != 1 || s10.pageHits() != 0 {
+		t.Errorf("requests at .9 = %d, at .10 = %d, want 1 and 0", s9.pageHits(), s10.pageHits())
+	}
+}
+
 func (x *web) wantRecordCount(kind string, n int) {
 	x.t.Helper()
 	if got := x.obsAttrs(clitest.Engagement, kind); len(got) != n {
