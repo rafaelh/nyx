@@ -267,7 +267,7 @@ func (c *crawler) enqueue(abs string, depth int) {
 }
 
 // storageRef records cloud references even outside scope because they may attribute storage to
-// the target. It sends no request.
+// the target, within the same cap as recorded URLs. It sends no request.
 func (c *crawler) storageRef(abs, tag, page string) {
 	if page == "" {
 		return
@@ -285,6 +285,9 @@ func (c *crawler) storageRef(abs, tag, page string) {
 		if via == "asset" {
 			prev.via = via // a browser loading it matters more than a link to it
 		}
+		return
+	}
+	if len(c.storageKeys) >= urlsPerPage*c.in.pages {
 		return
 	}
 	c.storage[key] = &storageRef{ref: ref, url: abs, page: page, via: via}
@@ -314,7 +317,7 @@ func (c *crawler) setStatus(page string, status int) {
 	}
 }
 
-// observations leaves out the URLs of a host the cap left out of the names taken.
+// observations leaves out the URLs and scripts of a host the cap left out of the names taken.
 func (c *crawler) observations() []run.Observation {
 	text := commitText(c.ctx, &c.names, c.in.unit)
 	var out []run.Observation
@@ -328,7 +331,11 @@ func (c *crawler) observations() []run.Observation {
 		out = append(out, storageObservation(*c.storage[k]))
 	}
 	for _, u := range slices.Sorted(maps.Keys(c.scripts)) {
-		out = append(out, kinds.Script.Obs(u, kinds.ScriptAttrs{URL: u, Host: weburl.HostOfURL(u), Service: c.in.origin}))
+		host := weburl.HostOfURL(u)
+		if c.names.leftOut(host, c.keep) {
+			continue
+		}
+		out = append(out, kinds.Script.Obs(u, kinds.ScriptAttrs{URL: u, Host: host, Service: c.in.origin}))
 	}
 	return append(out, c.ids.obs.list...)
 }

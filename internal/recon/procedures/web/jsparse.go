@@ -55,7 +55,7 @@ func (*JSParse) RetiresUnlistedJobs() {}
 // Evidence uses the script URL independently of parser-version job keys, avoiding duplicate
 // support after parser changes.
 func (*JSParse) Evidence(jobKey string) (source, item string) {
-	item, _, _ = strings.Cut(jobKey, "|p=")
+	item, _, _ = strings.CutLast(jobKey, "|p=") // the URL's own query may hold "|p="
 	return "jsparse", item
 }
 

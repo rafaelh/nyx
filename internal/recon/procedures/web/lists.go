@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/xml"
+	"io"
 	"net/url"
 	"strings"
 
@@ -101,6 +102,7 @@ func resolveURL(base *url.URL, ref string) (string, bool) {
 // wildcard/end-anchor syntax.
 func parseRobots(body []byte) (paths, sitemaps []string) {
 	sc := bufio.NewScanner(bytes.NewReader(body))
+	sc.Buffer(nil, len(body)+1) // a line may be as long as the body, past bufio's 64 KiB default
 	for sc.Scan() {
 		line, _, _ := strings.Cut(sc.Text(), "#")
 		key, val, ok := strings.Cut(line, ":")
@@ -129,6 +131,8 @@ func parseRobots(body []byte) (paths, sitemaps []string) {
 func parseSitemap(body []byte) (locs []string, index bool) {
 	d := xml.NewDecoder(bytes.NewReader(body))
 	d.Strict = false
+	// A declared encoding other than UTF-8 is read as is: loc values are ASCII URLs.
+	d.CharsetReader = func(_ string, r io.Reader) (io.Reader, error) { return r, nil }
 	root := ""
 	var loc *strings.Builder
 	for {
