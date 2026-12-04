@@ -210,3 +210,14 @@ func TestRead_AByteOrderMarkIsStrippedFromTheFirstHeaderName(t *testing.T) {
 		t.Errorf("rows = %q, want one row starting with root", got)
 	}
 }
+
+// A UTF-8 byte order mark is stripped from a TXT file's first line.
+func TestRead_AByteOrderMarkIsStrippedFromTheFirstTXTLine(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	write(t, dir, "subdomains.txt", "\ufeffwww.example.com\napi.example.com\n")
+	s := section(t, mustRead(t, dir), "subdomains.txt")
+	if got := rowTexts(s.Rows); len(got) != 2 || got[0][0] != "www.example.com" {
+		t.Errorf("lines = %q, want www.example.com first", got)
+	}
+}

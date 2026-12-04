@@ -443,3 +443,18 @@ func TestArrange_CurrentOnlyLeavesOtherFilesAlone(t *testing.T) {
 	plain := csvSec("notes.csv", []string{"value", "state"}, []string{"a", "false"}, []string{"b", "true"})
 	checkArranged(t, "notes.csv", arrange(t, plain, "", true, -1, false), []int{0, 1})
 }
+
+// Numbers a float64 cannot tell apart still sort by value.
+func TestArrange_NumbersBeyondFloatPrecisionSortExactly(t *testing.T) {
+	t.Parallel()
+	sec := columnSec("id", "9007199254740993", "9007199254740992", "9007199254740994", "9007199254740992.0")
+	checkArranged(t, "ascending", arrange(t, sec, "", false, 0, false), []int{1, 3, 0, 2})
+	checkArranged(t, "descending", arrange(t, sec, "", false, 0, true), []int{2, 0, 1, 3})
+}
+
+// A TXT file sorts by its value whatever column is asked for, as KindOf decides.
+func TestArrange_ATXTFileSortsByItsValueForAnyColumn(t *testing.T) {
+	t.Parallel()
+	txt := txtSec("subdomains.txt", "b.example.com", "a.example.com", "c.example.com")
+	checkArranged(t, "by column 2", arrange(t, txt, "", false, 2, false), []int{1, 0, 2})
+}

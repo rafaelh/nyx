@@ -26,7 +26,7 @@ type Found struct {
 
 // NotFoundError is Find's error: dir holds no results, or (Err set) could not be read.
 type NotFoundError struct {
-	Dir string // the absolute directory
+	Dir string // the absolute directory, or the one given when it could not be made absolute
 	Err error  // why it could not be read; nil when it was read and holds no results
 }
 

@@ -2,6 +2,7 @@ package results
 
 import (
 	"cmp"
+	"math/big"
 	"net/netip"
 	"regexp"
 	"slices"
@@ -165,6 +166,7 @@ func keyOf(kind SortKind, v string) sortKey {
 	switch kind {
 	case SortNumber:
 		k.num, _ = parseNumber(v)
+		k.text = v // for exact comparing when the floats tie
 	case SortDate:
 		k.at, _ = parseDate(v)
 	case SortAddress:
@@ -182,7 +184,10 @@ func keyOf(kind SortKind, v string) sortKey {
 func compareKeys(kind SortKind, a, b sortKey) int {
 	switch kind {
 	case SortNumber:
-		return cmp.Compare(a.num, b.num)
+		if c := cmp.Compare(a.num, b.num); c != 0 || a.text == b.text {
+			return c
+		}
+		return compareDecimals(a.text, b.text)
 	case SortDate:
 		return a.at.Compare(b.at)
 	case SortAddress:
@@ -196,6 +201,17 @@ func compareKeys(kind SortKind, a, b sortKey) int {
 	return strings.Compare(a.text, b.text)
 }
 
+// compareDecimals compares two numbers exactly, for those a float64 cannot tell apart (beyond
+// 2^53, or with many decimal places). Both are known to parse.
+func compareDecimals(a, b string) int {
+	x, _ := new(big.Rat).SetString(a)
+	y, _ := new(big.Rat).SetString(b)
+	if x == nil || y == nil {
+		return 0
+	}
+	return x.Cmp(y)
+}
+
 // Order is the rows of each of sec's Groups sorted by column by (-1 for file order, 0 for a TXT
 // file's value), descending when desc, as KindOf decides over all of the column's rows. The sort
 // is stable, so ties keep file order either way, and rows with an empty cell in the column come
@@ -205,6 +221,9 @@ func compareKeys(kind SortKind, a, b sortKey) int {
 func Order(sec Section, by int, desc bool) [][]int {
 	kind := SortNone
 	if by >= 0 {
+		if sec.Format == TXT {
+			by = 0 // as KindOf decides: a TXT file has only its value
+		}
 		kind = KindOf(sec, by)
 	}
 	out := make([][]int, len(sec.Groups))
