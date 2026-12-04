@@ -165,7 +165,7 @@ func (*JSParse) Run(ctx context.Context, chk run.Job, e egress.Clients) ([]run.O
 	recorded, more := 0, false
 	for _, u := range found {
 		host := weburl.HostOfURL(u)
-		if !in.sc.WebHostInScope(host) {
+		if !in.sc.WebHostInScope(host) || names.leftOut(host, keep) {
 			continue
 		}
 		if recorded == maxEndpointsPerScript {

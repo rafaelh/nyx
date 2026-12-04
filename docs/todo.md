@@ -25,8 +25,6 @@ Confirm each with `/code-review` before fixing.
 
 ## Design changes
 
-- **`crawl` records `url` rows for hosts the text cap left out.** The cap on names taken from a web
-  service's text keeps such a host out of `hostname`, but the crawl's URL list still has its links.
 - **Banner names under a root added later need `--redo ports`,** which connects to every port
   again. The banner is stored in `open_port`, so an analysis could read it without contact; it
   would have to write `hostname`, which other analyses read, and the four web procedures have the

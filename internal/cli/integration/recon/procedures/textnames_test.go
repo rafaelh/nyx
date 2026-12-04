@@ -581,7 +581,8 @@ func TestTextNames_CapPerService(t *testing.T) {
 }
 
 // The names of links count against the cap: crawl and jsparse take hostnames only by reading, and
-// still record the URLs.
+// record the URLs of the hosts they take, leaving out a URL whose host the cap left out. The probe
+// reads the root page first, so its first 1,000 links are taken and the scripted names are not.
 func TestTextNames_LinkNamesCount(t *testing.T) {
 	t.Parallel()
 	links := tnNames("link", 1200)
@@ -600,8 +601,11 @@ func TestTextNames_LinkNamesCount(t *testing.T) {
 	x.plain("203.0.113.5", 80, routes(map[string]http.HandlerFunc{"/": page(b.String()), "/app.js": js(js1.String())}))
 	x.mustRun()
 
-	if n := x.taken(slices.Concat(links, scripted)); n != 1000 {
-		t.Errorf("%d of the 1,210 linked hosts are hostnames, want 1,000", n)
+	if n := x.taken(links[:1000]); n != 1000 {
+		t.Errorf("%d of the first 1,000 linked hosts are hostnames, want all", n)
+	}
+	if n := x.taken(slices.Concat(links[1000:], scripted)); n != 0 {
+		t.Errorf("%d of the 210 linked hosts past the cap are hostnames, want none", n)
 	}
 	if n := len(x.textNames(tnOrigin)); n != 1000 {
 		t.Errorf("%d names are kept for %s, want 1,000", n, tnOrigin)
@@ -616,15 +620,21 @@ func TestTextNames_LinkNamesCount(t *testing.T) {
 			parsed[r["url"]] = true
 		}
 	}
-	for _, n := range links {
+	for _, n := range links[:1000] {
 		if u := "http://" + n + "/"; !crawled[u] {
 			t.Errorf("the crawl did not record the link %s (%d links recorded)", u, len(crawled))
 			break
 		}
 	}
+	for _, n := range links[1000:] {
+		if u := "http://" + n + "/"; crawled[u] {
+			t.Errorf("the crawl recorded the link %s, whose host the cap left out", u)
+			break
+		}
+	}
 	for _, n := range scripted {
-		if u := "https://" + n + "/v1"; !parsed[u] {
-			t.Errorf("jsparse did not record %s: %v", u, slices.Sorted(maps.Keys(parsed)))
+		if u := "https://" + n + "/v1"; parsed[u] {
+			t.Errorf("jsparse recorded %s, whose host the cap left out", u)
 		}
 	}
 }

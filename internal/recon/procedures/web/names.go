@@ -31,6 +31,7 @@ type textNames struct {
 	names []string        // in the order first read
 	seen  map[string]bool // the names in names
 	over  bool            // a new name came past the bound
+	kept  map[string]bool // the names commitText took
 }
 
 // add adds a name not yet in the set, and reports whether the caller may go on scanning: false
@@ -52,6 +53,20 @@ func (c *textNames) add(name string) bool {
 	c.seen[name] = true
 	c.names = append(c.names, name)
 	return true
+}
+
+// leftOut reports whether the cap left name out of what the job took, once commitText has run: a
+// name the job read and did not take, or, when the job stopped reading at its bound, any name keep
+// lets through that it did not take. The job's other records of such a name (a link's URL) are
+// left out too, so they do not name a host the hostnames leave out.
+func (c *textNames) leftOut(name string, keep func(string) bool) bool {
+	switch {
+	case c.kept[name]:
+		return false
+	case c.seen[name]:
+		return true
+	}
+	return c.over && keep(name)
 }
 
 // read adds the names in one response that keep lets through: each header value, header keys
@@ -192,14 +207,17 @@ func serviceUnit(origin string, taken map[string][]string) textUnit {
 
 // commitText admits a finished job's names into its unit's budget for this run and returns the
 // observations of the names taken: a hostname for each, and the text_hostname that counts it
-// against a web service in later runs.
+// against a web service in later runs. It records the names taken in c, for leftOut.
 func commitText(ctx context.Context, c *textNames, u textUnit) []run.Observation {
 	if len(c.names) == 0 && !c.over {
 		return nil
 	}
 	b := run.PerRun(ctx, budgetKey{u.name}, func() *textBudget { return budgetOf(u) })
 	var out []run.Observation
-	for _, n := range b.admit(c.names, c.over) {
+	kept := b.admit(c.names, c.over)
+	c.kept = make(map[string]bool, len(kept))
+	for _, n := range kept {
+		c.kept[n] = true
 		out = append(out, kinds.Hostname.Obs(n, kinds.HostnameAttrs{}))
 		if u.record {
 			out = append(out, kinds.TextHostname.Obs(kinds.TextHostnameAttrs{Service: u.name, Name: n}))

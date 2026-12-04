@@ -294,7 +294,8 @@ func (c *crawler) storageRef(abs, tag, page string) {
 }
 
 // record saves in-scope URLs within the cap, ignoring external hosts. The hosts of links are
-// taken by reading the responses, like any other name in them.
+// taken by reading the responses, like any other name in them, and observations leaves out the
+// URLs of a host the names' cap left out.
 func (c *crawler) record(abs string) {
 	if _, seen := c.recorded[abs]; seen {
 		return
@@ -315,12 +316,16 @@ func (c *crawler) setStatus(page string, status int) {
 	}
 }
 
+// observations leaves out the URLs of a host the cap left out of the names taken.
 func (c *crawler) observations() []run.Observation {
+	text := commitText(c.ctx, &c.names, c.in.unit)
 	var out []run.Observation
 	for _, u := range c.urls {
-		out = append(out, kinds.URL.Obs(u.url, kinds.URLAttrs{URL: u.url, Host: u.host, Status: u.status}))
+		if !c.names.leftOut(u.host, c.keep) {
+			out = append(out, kinds.URL.Obs(u.url, kinds.URLAttrs{URL: u.url, Host: u.host, Status: u.status}))
+		}
 	}
-	out = append(out, commitText(c.ctx, &c.names, c.in.unit)...)
+	out = append(out, text...)
 	for _, k := range c.storageKeys {
 		out = append(out, storageObservation(*c.storage[k]))
 	}

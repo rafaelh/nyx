@@ -355,7 +355,8 @@ found this way is resolved, probed and crawled like any other in-scope hostname.
 - **The cap.** At most 1,000 distinct names are taken from the responses of one web service over
   the engagement: its probe, its crawl and the scripts it serves together, a script counting
   against the origin that serves it. `crawl` and `jsparse` take hostnames only this way, so the
-  hosts of links count too (their URLs are still recorded). Every name read from a service uses a
+  hosts of links count too, and a URL whose host the cap left out is not recorded, even when nyx
+  knows the host from another source. Every name read from a service uses a
   place, one nyx already knew from another source included, and a name once taken keeps its
   place. A redirect target and a certificate name that `httpprobe` records do not use one. A run
   that leaves names out ends with one warning per service, giving the number of distinct names
