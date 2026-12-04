@@ -107,13 +107,13 @@ type Runner struct {
 	// would repeatedly index thousands of rows.
 	ranges    *provider.Ranges
 	rangesVer uint64
-	scopeSig  string // signature of the inputs used to build sc
+	scopeSig  string // signature of the scope kinds used to make built
 	// baseBuilt lets the first buildScope reuse loadBaseline's scope if the records still
 	// match baseSig.
 	baseBuilt *Built
 	baseSig   string
-	// policy is the last installed egress policy, made from policyBuilt; see installPolicy.
-	policy      *egress.Policy
+	// policyBuilt is the build the last installed egress policy was made from; nil before the
+	// first. See installPolicy.
 	policyBuilt *Built
 
 	recMu     sync.Mutex
@@ -226,8 +226,10 @@ func (r *Runner) today() string { return r.cfg.Clock().UTC().Format(time.DateOnl
 
 // Run executes all passes and returns the rendered summary. On cancellation or deadline, it
 // flushes work, rebuilds scope and renders files before returning a populated Result and an
-// error wrapping context.Cause(ctx). Other errors return a zero Result after attempting to
-// render. Flush or render failures take precedence over the original error.
+// error wrapping context.Cause(ctx). Other errors during the passes return a zero Result after
+// attempting to render, and flush or render failures take precedence over them. An error in the
+// setup before the first pass (redo, sweep, inputs, scope settings or baseline) returns a zero
+// Result without rendering.
 func (r *Runner) Run(ctx context.Context) (Result, error) {
 	eng := r.cfg.Engagement
 	if r.cfg.Redo != "" {
@@ -389,7 +391,8 @@ func (r *Runner) updateScope() error {
 	if err := r.buildScope(); err != nil {
 		return err
 	}
-	return r.installPolicy()
+	r.installPolicy()
+	return nil
 }
 
 // buildScope updates scope and the netblock guard from stored state, reusing the current build
@@ -431,10 +434,10 @@ func (r *Runner) buildScope() error {
 
 // installPolicy gives egress a policy for the current build. It installs a new one only when
 // the build has changed since the last.
-func (r *Runner) installPolicy() error {
+func (r *Runner) installPolicy() {
 	built := r.built.Load()
-	if r.policy != nil && r.policyBuilt == built {
-		return nil
+	if r.policyBuilt == built {
+		return
 	}
 	sc, inv := built.Scope, built.Inv
 	var sensitivePaths []string // egress refers to exclusions by index
@@ -449,8 +452,7 @@ func (r *Runner) installPolicy() error {
 		Excluded:     r.guard,
 	}
 	r.cfg.Egress.SetPolicy(p)
-	r.policy, r.policyBuilt = p, built
-	return nil
+	r.policyBuilt = built
 }
 
 // guard records each address and exclusion reason once per run when egress blocks a dial.
