@@ -58,54 +58,63 @@ func (r *Redactor) Redact(s string) string {
 	return s
 }
 
-// Any recursively redacts strings in map/slice/string values.
+// Any recursively redacts strings in map/slice/string values (see MapStrings).
 func (r *Redactor) Any(v any) any {
 	if r == nil || len(r.values) == 0 {
 		return v
 	}
+	return MapStrings(v, r.Redact)
+}
+
+// MapStrings returns a copy of v with f applied to every string in it, map keys included. It
+// walks string, map[string]any, []any, []string, []map[string]any, map[string]string,
+// map[string][]string and map[string]int, so a nil map of one of these types comes back empty
+// rather than nil; any other value is returned unchanged. The redactor and the export's
+// sanitising both use it, so the two cannot walk different shapes.
+func MapStrings(v any, f func(string) string) any {
 	switch x := v.(type) {
 	case string:
-		return r.Redact(x)
+		return f(x)
 	case map[string]any:
 		out := make(map[string]any, len(x))
 		for k, e := range x {
-			out[r.Redact(k)] = r.Any(e)
+			out[f(k)] = MapStrings(e, f)
 		}
 		return out
 	case []any:
 		out := make([]any, len(x))
 		for i, e := range x {
-			out[i] = r.Any(e)
+			out[i] = MapStrings(e, f)
 		}
 		return out
 	case []string:
 		out := make([]string, len(x))
 		for i, e := range x {
-			out[i] = r.Redact(e)
+			out[i] = f(e)
 		}
 		return out
 	case []map[string]any:
 		out := make([]map[string]any, len(x))
 		for i, e := range x {
-			out[i] = r.Any(e).(map[string]any)
+			out[i] = MapStrings(e, f).(map[string]any)
 		}
 		return out
 	case map[string]string:
 		out := make(map[string]string, len(x))
 		for k, e := range x {
-			out[r.Redact(k)] = r.Redact(e)
+			out[f(k)] = f(e)
 		}
 		return out
 	case map[string][]string:
 		out := make(map[string][]string, len(x))
 		for k, e := range x {
-			out[r.Redact(k)] = r.Any(e).([]string)
+			out[f(k)] = MapStrings(e, f).([]string)
 		}
 		return out
 	case map[string]int:
 		out := make(map[string]int, len(x))
 		for k, e := range x {
-			out[r.Redact(k)] = e
+			out[f(k)] = e
 		}
 		return out
 	}

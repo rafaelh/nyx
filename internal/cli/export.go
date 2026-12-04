@@ -365,30 +365,10 @@ func (s *snapshotSource) Meta(key string) (string, bool) { return s.r.Meta(key) 
 // cleanText sanitises display text and masks API keys.
 func cleanText(s string, red *config.Redactor) string { return red.Redact(sanitize.Text(s)) }
 
-// cleanAttrs cleans/redacts attribute strings. Non-current records have no attributes and
-// encode as {}.
+// cleanAttrs sanitises and redacts attribute strings, keys included. Non-current records have
+// no attributes and encode as {}: MapStrings returns an empty map for a nil one.
 func cleanAttrs(attrs map[string]any, red *config.Redactor) map[string]any {
-	out := make(map[string]any, len(attrs))
-	for k, v := range attrs {
-		out[cleanText(k, red)] = cleanValue(v, red)
-	}
-	return out
-}
-
-func cleanValue(v any, red *config.Redactor) any {
-	switch x := v.(type) {
-	case string:
-		return cleanText(x, red)
-	case map[string]any:
-		return cleanAttrs(x, red)
-	case []any:
-		out := make([]any, len(x))
-		for i, e := range x {
-			out[i] = cleanValue(e, red)
-		}
-		return out
-	}
-	return v
+	return config.MapStrings(attrs, func(s string) string { return cleanText(s, red) }).(map[string]any)
 }
 
 // writeExport writes stdout or atomically replaces a file through a neighbouring temporary

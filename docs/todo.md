@@ -25,9 +25,6 @@ Confirm each with `/code-review` before fixing.
 
 ## Design changes
 
-- **Shared redaction.** One redaction walker shared by `config` and `cli/export`, possibly
-  reflection-based.
-
 - **Consolidate `dnsname`.** Rename `input.NormaliseHost` to `dnsname.Normalise` (about 30 files),
   and move the SRV/MX writer next to its parser.
 

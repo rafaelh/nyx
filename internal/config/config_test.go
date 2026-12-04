@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -290,6 +291,38 @@ func TestRedactor(t *testing.T) {
 	var nilR *config.Redactor
 	if nilR.Redact("x") != "x" {
 		t.Error("nil redactor must pass through")
+	}
+}
+
+func TestMapStrings(t *testing.T) {
+	t.Parallel()
+	up := strings.ToUpper
+	in := map[string]any{
+		"a": "x",
+		"b": []any{"y", 1, map[string]any{"c": "z"}},
+		"d": []string{"p"},
+		"e": map[string][]string{"f": {"q"}},
+		"g": map[string]int{"h": 2},
+		"i": true,
+	}
+	got := config.MapStrings(in, up)
+	want := map[string]any{
+		"A": "X",
+		"B": []any{"Y", 1, map[string]any{"C": "Z"}},
+		"D": []string{"P"},
+		"E": map[string][]string{"F": {"Q"}},
+		"G": map[string]int{"H": 2},
+		"I": true,
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("got %#v, want %#v", got, want)
+	}
+	if in["a"] != "x" {
+		t.Error("input changed")
+	}
+	// The export encodes a non-current record's nil attributes as {}.
+	if m := config.MapStrings(map[string]any(nil), up).(map[string]any); m == nil {
+		t.Error("nil map must come back empty, not nil")
 	}
 }
 
