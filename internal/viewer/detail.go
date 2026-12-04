@@ -56,6 +56,8 @@ func detailLines(sec results.Section, ly secLayout, row []results.Cell, width in
 }
 
 // wrapValue breaks s into lines of at most w cells, at its spaces. A word wider than w is split.
+// The spaces at a break are dropped, so a run of them (a CRLF the sanitiser turned into two)
+// makes no blank line.
 func wrapValue(s string, w int) []string {
 	var lines []string
 	var cur string
@@ -64,9 +66,14 @@ func wrapValue(s string, w int) []string {
 		ww := layout.Measure(word)
 		switch {
 		case !started:
+			if word == "" && len(lines) > 0 {
+				continue // a space after a split word starts no line
+			}
 			cur, curW, started = word, ww, true
 		case curW+1+ww <= w:
 			cur, curW = cur+" "+word, curW+1+ww
+		case word == "":
+			continue // a space that does not fit is where the line breaks
 		default:
 			lines = append(lines, cur)
 			cur, curW = word, ww
@@ -75,7 +82,13 @@ func wrapValue(s string, w int) []string {
 			head, tail := splitCells(cur, w)
 			lines = append(lines, head)
 			cur, curW = tail, layout.Measure(tail)
+			if tail == "" {
+				started = false
+			}
 		}
+	}
+	if !started && len(lines) > 0 {
+		return lines // the last word was split to its end
 	}
 	return append(lines, cur)
 }

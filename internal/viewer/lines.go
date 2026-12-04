@@ -84,7 +84,7 @@ type tabView struct {
 	arranged []results.Arranged
 	sorted   []sortShown // the sort the section's heading names
 	n        narrowing
-	stale    bool // arranged again since the lines were made: reflow before drawing
+	stale    bool                 // arranged again since the lines were made: reflow before drawing
 	orders   map[orderKey][][]int // each section's sorts so far (orderOf)
 
 	lines []ref
@@ -227,7 +227,7 @@ func (t *tabView) flatten() bool {
 
 // addSection adds section si's heading and, unless it is folded, its problem or the lines of its
 // shown rows. Under a filter or current-only, a group with no row shown is left out, and so is
-// the header row of a file with none.
+// the header row of a file with none that the narrowing can hide rows of.
 func (t *tabView) addSection(add func(ref), si int) {
 	sec, s := t.sections[si], int32(si)
 	heading := ref{kind: kindHeading, section: s}
@@ -246,7 +246,7 @@ func (t *tabView) addSection(add func(ref), si int) {
 		}
 		return
 	}
-	if sec.Header != nil && (ar.Shown > 0 || !t.n.active()) {
+	if sec.Header != nil && (ar.Shown > 0 || !t.n.narrows(sec)) {
 		add(ref{kind: kindHeader, section: s})
 	}
 	for gi := range sec.Groups {

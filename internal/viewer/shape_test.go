@@ -59,13 +59,17 @@ func TestWrapValue_BreaksAtSpacesAndSplitsAWordThatCannotFit(t *testing.T) {
 		{"ab abcdefghij cd", 4, []string{"ab", "abcd", "efgh", "ij", "cd"}},
 		{"日本語", 4, []string{"日本", "語"}},
 		{"", 5, []string{""}},
+		{"hello  world", 5, []string{"hello", "world"}},
+		{"abc   ", 3, []string{"abc"}},
+		{"日本", 1, []string{"日", "本"}}, // a character wider than w still gets a line of its own
+		{"abcd", 2, []string{"ab", "cd"}},
 	} {
 		got := wrapValue(c.in, c.w)
 		if !slices.Equal(got, c.want) {
 			t.Errorf("wrapValue(%q, %d) = %q, want %q", c.in, c.w, got, c.want)
 		}
 		for _, l := range got {
-			if layout.Measure(l) > c.w {
+			if layout.Measure(l) > c.w && layout.Measure(l) > 2 {
 				t.Errorf("wrapValue(%q, %d) has the line %q wider than %d", c.in, c.w, l, c.w)
 			}
 		}
