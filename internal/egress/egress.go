@@ -155,11 +155,14 @@ func (o Options) WithDNS(d config.DNS) Options {
 	return o
 }
 
-// Close drops the idle DNS connections an Egress built with DNSTCPOnly and no relay keeps.
+// Close drops the idle DNS connections an Egress built with DNSTCPOnly and no relay keeps, and
+// the third-party transport's idle connections, which otherwise outlive it in a long-lived
+// process such as nyx setup.
 func (e *Egress) Close() {
 	if e.dnsPool != nil {
 		e.dnsPool.drop()
 	}
+	e.thirdParty.CloseIdleConnections()
 }
 
 // Clients grants HTTP/TCP target access only to target-contacting procedures.

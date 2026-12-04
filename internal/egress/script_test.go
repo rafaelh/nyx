@@ -37,17 +37,19 @@ func TestURL_RequestsTheURLItNames(t *testing.T) {
 		}
 	}
 
-	for name, u := range map[string]string{
-		"an unparsable URL": "http://www.example.com:" + strconv.Itoa(f.port) + "/%zz",
-		"a relative URL":    "app.js",
-		"userinfo":          "http://user@www.example.com:" + strconv.Itoa(f.port) + "/app.js",
-		"another scheme":    "ftp://www.example.com:" + strconv.Itoa(f.port) + "/app.js",
+	// The refusal names why: a URL with userinfo or that cannot be parsed is not a scheme problem.
+	for name, tc := range map[string]struct{ url, reason string }{
+		"an unparsable URL": {"http://www.example.com:" + strconv.Itoa(f.port) + "/%zz", "invalid URL"},
+		"a relative URL":    {"app.js", `scheme ""`},
+		"userinfo":          {"http://user@www.example.com:" + strconv.Itoa(f.port) + "/app.js", "userinfo"},
+		"another scheme":    {"ftp://www.example.com:" + strconv.Itoa(f.port) + "/app.js", `scheme "ftp"`},
 	} {
+		u := tc.url
 		for kind, req := range map[string]egress.Request{"URL": egress.URL(u), "Script": egress.Script(u)} {
 			before := f.hits.Load()
 			res, err := f.client().Get(context.Background(), req)
-			if err != nil || !isRefused(res) {
-				t.Errorf("%s %s: %#v %v, want Refused", kind, name, res, err)
+			if r, ok := res.(egress.Refused); err != nil || !ok || !strings.Contains(r.Reason, tc.reason) {
+				t.Errorf("%s %s: %#v %v, want Refused naming %q", kind, name, res, err, tc.reason)
 			}
 			if f.hits.Load() != before {
 				t.Errorf("%s %s: a refused request reached the server", kind, name)

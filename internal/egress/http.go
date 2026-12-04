@@ -141,7 +141,7 @@ func ParseService(origin string) (Service, bool) {
 }
 
 // Request represents a permitted target request. Constructors restrict URL and path choices;
-// Script additionally requires a URL recorded in policy.
+// the policy decides whether its host, port and addresses may be contacted.
 type Request interface{ target() target }
 
 // requestKind is what a target request asks for. planHTTP's checks differ by kind.
@@ -165,6 +165,7 @@ type target struct {
 	sensitive    int        // kindSensitive: the index into Policy.SensitivePaths
 	pin          netip.Addr // if valid, the only address dialled
 	maxBody      int        // 0 means MaxTargetBody
+	invalid      string     // why the URL a URL or Script request named gives no target; "" if it does
 }
 
 // bodyCap is how much of the response body is read.
@@ -214,16 +215,17 @@ func Script(rawURL string) Request {
 	return req{t}
 }
 
-// urlTarget is the target an absolute URL names. A URL that cannot be parsed, is relative or has
-// userinfo gives the empty target, whose empty scheme the policy refuses.
+// urlTarget is the target an absolute URL names. A URL that cannot be parsed or has userinfo
+// gives a target the policy refuses for that reason; a relative one has an empty scheme, which
+// the policy refuses.
 func urlTarget(rawURL string) target {
 	u, err := url.Parse(rawURL)
 	if err != nil {
-		return target{}
+		return target{invalid: "unparsable URL"}
 	}
 	t, err := targetOf(u)
 	if err != nil {
-		return target{}
+		return target{invalid: err.Error()}
 	}
 	return t
 }
@@ -259,7 +261,11 @@ func Link(resp Response, href string) (Request, error) {
 	if err != nil {
 		return nil, err
 	}
-	if dnsname.Normalise(t.host) != dnsname.Normalise(resp.origin.host) {
+	host := dnsname.Normalise(t.host)
+	if lit, ok := input.IPLiteral(host); ok { // origin.host holds an address in its canonical form
+		host = lit.String()
+	}
+	if host != resp.origin.host {
 		return nil, errors.New("link is not on the same host as the page it was found on")
 	}
 	return req{t}, nil
@@ -347,10 +353,12 @@ func (p *Policy) planHTTP(tg target, public func(netip.Addr) bool) (httpPlan, Re
 	return httpPlan{host: host, uri: uri, addrs: addrs}, Refused{}, false
 }
 
-// shapeRefusal refuses a scheme other than http or https, a malformed host or port, and an
-// origin check that names an address.
+// shapeRefusal refuses a URL that gives no target, a scheme other than http or https, a
+// malformed host or port, and an origin check that names an address.
 func shapeRefusal(tg target, isIP bool) (Refused, bool) {
 	switch {
+	case tg.invalid != "":
+		return Refused{"invalid URL: " + tg.invalid}, true
 	case tg.scheme != "http" && tg.scheme != "https":
 		return Refused{"scheme " + strconv.Quote(tg.scheme) + " is not http or https"}, true
 	case tg.host == "" || tg.port < 1 || tg.port > 65535 || (!isIP && strings.ContainsAny(tg.host, "@/?#: \\[]%")):
@@ -505,7 +513,7 @@ func (e *Egress) dialFirst(addrs []netip.Addr, port int, deadline func() *time.T
 			d := targetDest(a, port)
 			err := e.relayLatched(d)
 			if err == nil {
-				if err := e.hostLimiter(a).Wait(ctx); err != nil {
+				if err := wait(ctx, e.hostLimiter(a)); err != nil {
 					return nil, err
 				}
 				deadline()
@@ -605,14 +613,21 @@ func (p *Policy) vetted(host string, public func(netip.Addr) bool) (out []netip.
 	return out, nonPublic
 }
 
+// classify is the NoService reason for a failed request or dial. The text it matches is the
+// failure's own, never a url.Error's, whose message holds the request URL: a path such as
+// "/tls:x" would otherwise make any failure look like a TLS one.
 func classify(err error) string {
 	var ne net.Error
 	var rh tls.RecordHeaderError
+	msg := err.Error()
+	if ue, ok := errors.AsType[*url.Error](err); ok && ue.Err != nil {
+		msg = ue.Err.Error()
+	}
 	switch {
 	case errors.Is(err, syscall.ECONNREFUSED):
 		return NoServiceRefused
-	case errors.As(err, &rh), strings.Contains(err.Error(), "tls:"), strings.Contains(err.Error(), "x509:"),
-		strings.Contains(err.Error(), "server gave HTTP response to HTTPS client"):
+	case errors.As(err, &rh), strings.Contains(msg, "tls:"), strings.Contains(msg, "x509:"),
+		strings.Contains(msg, "server gave HTTP response to HTTPS client"):
 		return NoServiceTLSFailed
 	case errors.Is(err, context.DeadlineExceeded), errors.As(err, &ne) && ne.Timeout():
 		return NoServiceTimeout
