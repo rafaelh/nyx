@@ -14,6 +14,7 @@ import (
 	"sync/atomic"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/rafaelh/nyx/internal/clierr"
 	"github.com/rafaelh/nyx/internal/egress"
@@ -94,8 +95,6 @@ func (g *guard) state(host string) *hostState {
 	return st
 }
 
-func (g *guard) isLatched(host string) bool { return g.state(host).latched.Load() }
-
 // latch suppresses the host for this call and warns once. A spent HackerTarget quota is silent:
 // reverse IP falls back to PTR records.
 func (g *guard) latch(host string) {
@@ -170,14 +169,18 @@ type asnEntry struct {
 
 // state shares per-call source guards, RDAP bootstrap, AS-name cache and warning deduplication.
 type state struct {
-	cfg    Config
-	guard  *guard
-	boot   ipsource.Bootstrap
-	htMu   sync.Mutex // Serialise HackerTarget so quota exhaustion is seen before the next request.
-	asnMu  sync.Mutex
-	asns   map[int]*asnEntry
-	warnMu sync.Mutex
-	warned map[string]bool
+	cfg   Config
+	guard *guard
+	boot  ipsource.Bootstrap
+	// bootRefused records, per address family (0 IPv6, 1 IPv4), that the bootstrap file of
+	// that family was refused with a 429. The two files are fetched separately, so a refusal of
+	// one does not stop lookups of the other family, whose file may already be cached.
+	bootRefused [2]atomic.Bool
+	htMu        sync.Mutex // Serialise HackerTarget so quota exhaustion is seen before the next request.
+	asnMu       sync.Mutex
+	asns        map[int]*asnEntry
+	warnMu      sync.Mutex
+	warned      map[string]bool
 }
 
 func newState(cfg Config) *state {
@@ -339,12 +342,20 @@ func (s *state) asName(ctx context.Context, asn int) (string, error) {
 
 // rdap asks for the registered netblock and its registrant.
 func (s *state) rdap(ctx context.Context, rec *Record, addr netip.Addr) *Failure {
-	if s.guard.isLatched(ipsource.BootstrapHost) { // the bootstrap remembers the refusal, with a longer message
+	refused := &s.bootRefused[0]
+	if addr.Is4() {
+		refused = &s.bootRefused[1]
+	}
+	if refused.Load() { // the bootstrap remembers the refusal, with a longer message
 		f := Failure{Source: SourceRDAP, Code: clierr.RateLimited, Message: latchedMessage, Transient: true}
 		return &f
 	}
 	reg, found, err := ipsource.Lookup(ctx, s.guard, &s.boot, addr, s.warnOnce)
 	if err != nil {
+		var limited *ipsource.RateLimitedError
+		if errors.As(err, &limited) && limited.Host == ipsource.BootstrapHost {
+			refused.Store(true)
+		}
 		f := s.httpFailure(ctx, SourceRDAP, err)
 		return &f
 	}
@@ -417,7 +428,8 @@ func cleanPTRName(n string) (string, bool) {
 		b.WriteByte(c)
 	}
 	out := b.String()
-	if strings.ContainsFunc(out, unicode.IsControl) {
+	// A decoded byte above 127 can leave invalid UTF-8, which IsControl never sees as a control.
+	if !utf8.ValidString(out) || strings.ContainsFunc(out, unicode.IsControl) {
 		return "", false
 	}
 	return out, out != ""

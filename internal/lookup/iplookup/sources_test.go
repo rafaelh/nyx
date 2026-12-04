@@ -619,6 +619,57 @@ func TestLatch_TheBootstrapHost(t *testing.T) {
 	}
 }
 
+// Decoded escapes that leave a control character or invalid UTF-8 reject the name.
+func TestCleanPTRName(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		in, want string
+		ok       bool
+	}{
+		{"host.example.org", "host.example.org", true},
+		{`a\032b.example.org`, "a b.example.org", true},
+		{`a\.b.example.org`, "a.b.example.org", true},
+		{`a\027b.example.org`, "", false},
+		{`a\155b.example.org`, "", false}, // 0x9b alone is invalid UTF-8, an 8-bit CSI
+		{`a\256b.example.org`, "", false},
+	} {
+		if got, ok := cleanPTRName(tc.in); got != tc.want || ok != tc.ok {
+			t.Errorf("cleanPTRName(%q) = %q, %v; want %q, %v", tc.in, got, ok, tc.want, tc.ok)
+		}
+	}
+}
+
+// A refused bootstrap file stops only its own address family: the other family's file is fetched
+// separately, so addresses of the other family whose file is already cached are still looked up.
+func TestLatch_TheBootstrapHostPerFamily(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, false, "rdap_org")
+	w.http.on(bootstrapURL6, 429, "")
+	w.http.on(bootstrapURL4, 200, bootstrapFile)
+	v4 := manyAddrs(80)
+	for _, a := range v4 {
+		// ARIN is serialised, so a short delay spaces the IPv4 addresses out well past the refusal.
+		w.http.set(arinBase+"ip/"+a, fakeReply{status: 200, body: rdapAnswer("8.8.4.0", "8.8.4.255", "Google LLC"), delay: 5 * time.Millisecond})
+	}
+	// Addresses start in order on 32 workers: the IPv6 address starts only once an IPv4 address
+	// has finished, so the IPv4 file is cached before the IPv6 file is refused, and the later
+	// IPv4 addresses start after the refusal.
+	const at = 33
+	addrs := append(append(slices.Clone(v4[:at]), "2001:4860:4860::8888"), v4[at:]...)
+	res := w.lookup(addrs...)
+	for i, r := range res {
+		if i == at {
+			if f, ok := failureOf(r.Record, SourceRDAP); !ok || f.Code != clierr.RateLimited {
+				t.Errorf("IPv6 failure = %+v (%v)", f, ok)
+			}
+			continue
+		}
+		if deref(r.Record.RDAPOrg) != "Google LLC" || len(r.Record.Failures) != 0 {
+			t.Errorf("%s: rdap_org %s, failures %+v", r.Record.Address, deref(r.Record.RDAPOrg), r.Record.Failures)
+		}
+	}
+}
+
 // A spent HackerTarget quota is silent and not a failure: that address and every later one take their
 // reverse IP names from the address's PTR records, as dig -x finds them. Only a failed PTR
 // query leaves them unknown, as a failure of that query.
