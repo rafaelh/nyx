@@ -16,7 +16,8 @@ func Prepare(s Section) Section { return index(groupRows(s)) }
 // groupRows fills sec's Grouped, GroupBy and Groups. A file the group table names, whose header
 // has its column, is grouped by that column: severity groups in the order high, medium, low, then
 // any other value, and other groups in the order their values first appear, then the current rows
-// with an empty value (GroupNone) and the old ones (GroupOld). Any other CSV with a header, and a
+// with an empty value (GroupNone) and the old ones (GroupOld; only in a file whose rows can be old,
+// as CurrentColumn says). Any other CSV with a header, and a
 // TXT file, is one GroupWhole group. A problem and a CSV with no header get no groups. Rows are
 // never reordered.
 func groupRows(sec Section) Section {
@@ -35,7 +36,7 @@ func groupRows(sec Section) Section {
 	}
 	sec.Grouped, sec.GroupBy = true, by
 
-	current := ColumnIndex(sec.Header, "current")
+	current := CurrentColumn(sec)
 	urlCol := -1
 	if rule.fromURL != "" {
 		urlCol = ColumnIndex(sec.Header, rule.fromURL)

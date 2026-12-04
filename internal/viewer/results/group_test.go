@@ -286,6 +286,17 @@ func TestGroupRows_AnOldCodeMentionIsNotRegrouped(t *testing.T) {
 	checkGrouped(t, groupRows(sec), "repository", valueGroup("acme/app", 0), oldGroup(1))
 }
 
+// A changes.csv row with an empty change is in (none) even when not current: its current says
+// whether a change still holds, so its rows are never old.
+func TestGroupRows_AChangeWithNoValueIsNeverOld(t *testing.T) {
+	t.Parallel()
+	sec := csvSection(t, "changes.csv", defaultHeader(t, "changes.csv"),
+		fields{"change": "gone", "kind": "hostname", "key": "a.example.com", "current": "false"},
+		fields{"change": "", "kind": "hostname", "key": "b.example.com", "current": "false"},
+	)
+	checkGrouped(t, groupRows(sec), "change", valueGroup("gone", 0), noneGroup(1))
+}
+
 // Severity groups are high, medium, low, then any other value, whatever order the file has.
 func TestGroupRows_SeverityGroupsAreHighMediumLowThenOther(t *testing.T) {
 	t.Parallel()
