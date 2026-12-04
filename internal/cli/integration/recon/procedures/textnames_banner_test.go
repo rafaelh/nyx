@@ -598,7 +598,7 @@ func TestOriginCheckNames_CapOfItsOwn(t *testing.T) {
 		t.Parallel()
 		x, front, checked := originCapWorld(t)
 		x.fill()
-		code := x.h.Recon("--authorised", "--rate-per-host", "1000", "--rate-per-source", "1000", "--rate-dns", "100000",
+		code := x.h.Recon("--rate-per-host", "1000", "--rate-per-source", "1000", "--rate-dns", "100000",
 			"--no-permutations", "--cidr", "198.51.100.0/24", "example.com")
 		if code != 0 {
 			t.Fatalf("exit %d\n%s", code, x.h.Stderr.String())
@@ -616,11 +616,11 @@ func TestOriginCheckNames_CapOfItsOwn(t *testing.T) {
 	})
 }
 
-// --- passive and unauthorised runs ---
+// --- passive runs ---
 
-// Under --passive, and without --authorised, the procedures that read responses and banners do
-// not run: nothing is contacted and no name in the fixtures is recorded.
-func TestTextNames_PassiveAndUnauthorisedReadNothing(t *testing.T) {
+// Under --passive the procedures that read responses and banners do not run: nothing is
+// contacted and no name in the fixtures is recorded.
+func TestTextNames_PassiveReadsNothing(t *testing.T) {
 	t.Parallel()
 	planted := []string{"front-page.example.com", "origin-text.example.com", "banner-text.example.com"}
 	readers := []string{"httpprobe", "crawl", "jsparse", "origincheck", "ports"}
@@ -630,10 +630,6 @@ func TestTextNames_PassiveAndUnauthorisedReadNothing(t *testing.T) {
 	}{
 		{"passive", "passive-only", func(p *pworld) int {
 			return p.run("--passive", "--cidr", "198.51.100.0/24", "--ports", "25")
-		}},
-		{"not authorised", "no authorisation", func(p *pworld) int {
-			p.fill()
-			return p.world.run("--rate-per-host", "1000", "--no-permutations", "--cidr", "198.51.100.0/24", "--ports", "25", "example.com")
 		}},
 	}
 	for _, c := range cases {

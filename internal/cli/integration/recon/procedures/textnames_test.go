@@ -775,7 +775,7 @@ func TestTextNames_HeaderOrderDecidesTheNamesNearTheCap(t *testing.T) {
 func (x *web) runPlain(args ...string) int {
 	x.t.Helper()
 	x.fill()
-	full := append([]string{"--authorised", "--rate-per-host", "1000", "--no-permutations",
+	full := append([]string{"--rate-per-host", "1000", "--no-permutations",
 		"--rate-per-source", "1000", "--rate-dns", "100000"}, args...)
 	return x.h.Recon(append(full, "example.com")...)
 }
@@ -954,7 +954,7 @@ func TestTextNames_InterruptedCrawl(t *testing.T) {
 		}
 	}()
 	code := x.h.ReconContext(ctx, "--json", "--rate-per-source", "1000", "--rate-dns", "100000",
-		"--authorised", "--rate-per-host", "1000", "--no-permutations", "example.com")
+		"--rate-per-host", "1000", "--no-permutations", "example.com")
 	if code != 130 {
 		t.Fatalf("exit %d, want 130 (interrupted during the crawl)\n%s", code, x.h.Stderr.String())
 	}

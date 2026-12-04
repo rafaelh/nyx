@@ -78,7 +78,7 @@ func newOriginFixture(t *testing.T) *originFixture {
 	f.pol = &egress.Policy{
 		Scope: fixture.Scope(t, "example.com").Resolutions(res).Netblocks("198.51.100.0/24").
 			Exclude("198.51.100.66", "admin.example.com").Build(),
-		Ack:          true,
+
 		Shared:       func(a netip.Addr) bool { return a == addr(sharedAddr) },
 		OwnerUnknown: func(a netip.Addr) bool { return a == addr(unknownAddr) },
 	}
@@ -180,10 +180,6 @@ func TestOriginCheck_Refusals(t *testing.T) {
 	f.pol.Passive = true
 	if res, _ := f.get("www.example.com", "https", netblockAddr); !isRefused(res) {
 		t.Error("--passive must refuse")
-	}
-	f.pol.Passive, f.pol.Ack = false, false
-	if res, _ := f.get("www.example.com", "https", netblockAddr); !isRefused(res) {
-		t.Error("an unacknowledged run must refuse")
 	}
 	if n := f.requests(); n != 0 {
 		t.Errorf("refused requests reached the server %d times", n)

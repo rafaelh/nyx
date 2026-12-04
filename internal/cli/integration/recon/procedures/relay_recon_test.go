@@ -151,13 +151,13 @@ func (rw *reconRelayWorld) prepare() {
 	}
 }
 
-// args are an authorised, active run's arguments for example.com.
+// args are an active run's arguments for example.com.
 func (rw *reconRelayWorld) args(jsonMode bool, extra ...string) []string {
 	var list []string
 	for _, p := range rw.sweepList {
 		list = append(list, strconv.Itoa(p))
 	}
-	args := []string{"--authorised", "--rate-per-host", "1000", "--rate-per-source", "1000", "--rate-dns", "100000",
+	args := []string{"--rate-per-host", "1000", "--rate-per-source", "1000", "--rate-dns", "100000",
 		"--no-permutations", "--ports", strings.Join(list, ",")}
 	if jsonMode {
 		args = append(args, "--json")

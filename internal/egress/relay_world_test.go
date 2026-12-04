@@ -118,7 +118,7 @@ func newRelayWorld(t *testing.T, c worldConfig) *relayWorld {
 	w.pol = &egress.Policy{
 		Scope: fixture.Scope(t, "example.com").Netblocks("192.0.2.0/24", "2001:db8::/32", "10.0.0.0/24", "127.0.0.1/32").
 			Resolutions(worldResolutions).Build(),
-		Ack:   true,
+
 		Ports: []int{22, 80, 443},
 	}
 	w.eg.SetPolicy(w.pol)

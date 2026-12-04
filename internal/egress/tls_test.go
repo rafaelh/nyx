@@ -44,7 +44,7 @@ func getTLS(t *testing.T, host string, port int) egress.HTTPResult {
 	eg := egress.New(egress.Options{RatePerHost: 1000, HTTPTimeout: 2 * time.Second, Now: func() time.Time { return tlsNow }, PublicRanges: testPublic})
 	eg.SetPolicy(&egress.Policy{
 		Scope: fixture.Scope(t, "example.com").Resolutions(rs).Build(),
-		Ack:   true, Ports: []int{port},
+		Ports: []int{port},
 	})
 	r, err := eg.Clients(true, nil).HTTP.Get(context.Background(), egress.Root(host, "https", port))
 	if err != nil {

@@ -286,8 +286,7 @@ nyx recon export -e acme --current --kind hostname --kind web_service --output h
 - **`--output <file>`** writes to the file instead, replacing it atomically: the lines go to a
   temporary file beside it, which is renamed into place, so a failed write leaves an existing
   file as it was. A write failure exits 1.
-- **Left out.** The authorisation acknowledgement, the netblock approval and the settings are not
-  exported, and an API key never is: any configured key value in the text is replaced with `****`.
+- **Left out.** The netblock approval and the settings are not exported, and an API key never is: any configured key value in the text is replaced with `****`.
   Text a target supplied (titles, banners) is sanitised as for console output.
 - **Reading only.** `export` takes no lock, so it works while a run is in progress and shows the
   state as of one moment, writes nothing to the engagement and makes no network requests, so it

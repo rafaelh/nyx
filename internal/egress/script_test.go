@@ -69,8 +69,8 @@ func TestScript_StillSubjectToHostPolicy(t *testing.T) {
 	}
 	build := func(passive bool) *egress.Policy {
 		return &egress.Policy{
-			Scope:   fixture.Scope(t, "example.com").Exclude("bad.example.com").Resolutions(res).Build(),
-			Ack:     true,
+			Scope: fixture.Scope(t, "example.com").Exclude("bad.example.com").Resolutions(res).Build(),
+
 			Passive: passive,
 			Ports:   []int{f.port},
 			Scripts: map[string]bool{
@@ -99,13 +99,6 @@ func TestScript_StillSubjectToHostPolicy(t *testing.T) {
 		if tc.refused && f.hits.Load() != before {
 			t.Errorf("%s: reached the server", name)
 		}
-	}
-	// No authorisation yet.
-	p := build(false)
-	p.Ack = false
-	f.eg.SetPolicy(p)
-	if r, _ := f.client().Get(context.Background(), egress.Script(scriptURL("www.example.com", f.port, "/a.js"))); !isRefused(r) {
-		t.Errorf("unauthorised: %#v", r)
 	}
 }
 

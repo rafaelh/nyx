@@ -274,7 +274,7 @@ func TestChanges_PassiveRunDoesNotReportTargetRecordsGone(t *testing.T) {
 		probe := clitest.NewSrc("httpprobe", clitest.Finds("p1", clitest.List(webSvc("https://h1.a.com", "h1.a.com"))))
 		probe.Kind = run.Target
 		h := clitest.New(t, crtsh, probe)
-		if code := h.Recon("a.com", "--authorised"); code != 0 {
+		if code := h.Recon("a.com"); code != 0 {
 			t.Fatal(h.Stderr.String())
 		}
 		args := []string{"-e", "a.com", "-x", "h1.a.com"}

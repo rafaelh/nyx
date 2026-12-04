@@ -206,7 +206,6 @@ func ProbePolicy(addr netip.Addr, hostnames []string, ports []int) *Policy {
 			Netblocks:   []netip.Prefix{netip.PrefixFrom(addr, addr.BitLen())},
 			Resolutions: res,
 		}),
-		Ack:   true,
 		Ports: ports,
 	}
 }

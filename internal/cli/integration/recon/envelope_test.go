@@ -133,7 +133,7 @@ func TestEnvelope_NotConfigured(t *testing.T) {
 	if code := h.Recon("a.com", "--json", "--skip", "skipme"); code != 0 {
 		t.Fatalf("exit %d\n%s", code, h.Stderr.String())
 	}
-	want := []report.ProcedureReason{{Procedure: "skipme", Reason: "skipped"}, {Procedure: "probe", Reason: "no authorisation"}, {Procedure: "keyed", Reason: "no key"}}
+	want := []report.ProcedureReason{{Procedure: "skipme", Reason: "skipped"}, {Procedure: "keyed", Reason: "no key"}}
 	if got := h.Envelope().Data.NotConfigured; !slices.Equal(got, want) {
 		t.Errorf("not_configured = %v, want %v", got, want)
 	}

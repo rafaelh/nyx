@@ -193,11 +193,11 @@ func nbGuardWarnings(t *testing.T, h *clitest.Harness) (events, meta []string) {
 	return events, meta
 }
 
-// nbRunCtx is x.run under ctx: an authorised, non-passive --json run for example.com.
+// nbRunCtx is x.run under ctx: a non-passive --json run for example.com.
 func nbRunCtx(ctx context.Context, x *web, args ...string) int {
 	x.t.Helper()
 	x.fill()
-	full := append([]string{"--json", "--rate-per-source", "1000", "--rate-dns", "100000", "--authorised", "--rate-per-host", "1000", "--no-permutations"}, args...)
+	full := append([]string{"--json", "--rate-per-source", "1000", "--rate-dns", "100000", "--rate-per-host", "1000", "--no-permutations"}, args...)
 	return x.h.ReconContext(ctx, append(full, "example.com")...)
 }
 
@@ -250,7 +250,7 @@ func TestInNetblock_PTRNameAndReverseIPRootEnterScope(t *testing.T) {
 			t.Errorf("%s was asked A %d and AAAA %d times, want once each", name, a, aaaa)
 		}
 	}
-	// With --authorised, each is probed at its in-netblock address, by name.
+	// Each is probed at its in-netblock address, by name.
 	if got := ptrSite.hostHeaders(); !slices.Contains(got, "ptr.other.org") {
 		t.Errorf("the site at 198.51.100.2 saw Host %v, want ptr.other.org", got)
 	}
@@ -655,7 +655,7 @@ func TestInNetblock_LeavesScope(t *testing.T) {
 	})
 }
 
-// --- authorisation ---
+// --- passive ---
 
 func TestInNetblock_EnteringScopeDoesNotRelaxThePassiveBoundary(t *testing.T) {
 	t.Parallel()
@@ -665,10 +665,6 @@ func TestInNetblock_EnteringScopeDoesNotRelaxThePassiveBoundary(t *testing.T) {
 		run  func(p *pworld) int
 	}{
 		{"passive", func(p *pworld) int { return p.run("--passive", "--cidr", nbBlock, "--ports", "8080") }},
-		{"not authorised", func(p *pworld) int {
-			p.fill()
-			return p.world.run("--rate-per-host", "1000", "--no-permutations", "--cidr", nbBlock, "--ports", "8080", "example.com")
-		}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()

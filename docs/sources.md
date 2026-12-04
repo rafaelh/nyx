@@ -170,7 +170,7 @@ root's name.
 
 Besides the names third-party sources return, nyx guesses names and keeps those that exist. Every
 guess is one A lookup through the configured resolvers (the public ones by default), so guessing runs
-under `--passive` and needs no `--authorised`; nothing is sent to the target's own servers but DNS lookups.
+under `--passive`; nothing is sent to the target's own servers but DNS lookups.
 
 - **What counts as found.** A guessed name counts only when its A lookup answers with a CNAME or an
   A address. A CNAME counts even when its target does not exist (a dangling CNAME is how a takeover
@@ -255,8 +255,8 @@ an organisation serves from its netblocks are probed and reported without promot
   which `resolve` does not repeat. It is probed, crawled, port-checked and checked for findings like
   any in-scope hostname, except that it gets no origin check, and identifiers seen only on its
   pages are not searched for. It is contacted only at its addresses inside the in-scope netblocks:
-  an address of its outside them is listed in `ips.csv` but never dialled for it. Without
-  `--authorised`, or under `--passive`, it is listed and resolved but not contacted.
+  an address of its outside them is listed in `ips.csv` but never dialled for it. Under
+  `--passive` it is listed and resolved but not contacted.
 - **Only the name.** Its registrable domain does not become a root: no source is asked about it, no
   name is guessed or learned under or beside it, its parents are not resolved, its NS, MX and TXT
   records are not asked for, it gives no `third-parties.csv` row, and names under its registrable
@@ -279,7 +279,7 @@ an organisation serves from its netblocks are probed and reported without promot
 
 The `dnsroot` procedure asks each input root for its NS, SOA, TXT, CAA and MX records and a list of
 SRV service names. The `dnsrecords` procedure asks the names below the roots, through the
-configured resolvers (the public ones by default), so it runs under `--passive` and needs no `--authorised`.
+configured resolvers (the public ones by default), so it runs under `--passive`.
 
 - **Which names.** Every in-scope hostname below an input root that resolve did not answer
   NXDOMAIN, that is not wildcard-only and that is not an alias (a name with a CNAME, which can own
@@ -370,8 +370,8 @@ found this way is resolved, probed and crawled like any other in-scope hostname.
   `nyx recon export --kind text_names` shows. Only a name strictly below a registrable domain under
   a public top-level domain is kept (`api.other.net`, not `other.net`, `e.target.value` or
   `www.corp.local`), the first 2,000 of them for each record.
-- **Authorisation.** The four web procedures and `ports` contact the target, so the responses and
-  banners are only received with `--authorised` and not under `--passive`. `banner-names` and
+- **Passive runs.** The four web procedures and `ports` contact the target, so the responses and
+  banners are not received under `--passive`. `banner-names` and
   `text-names` contact nothing and run under `--passive` too, reading the banners and names an
   earlier active run kept.
 - **A root added later.** A banner already kept is read again for a new root on the next run,

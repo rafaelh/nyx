@@ -6,7 +6,7 @@ import (
 	"github.com/rafaelh/nyx/internal/egress/egresstest/threatfeed"
 )
 
-// An authorised keyed recon run still sends nothing to threat-data source hosts.
+// An active keyed recon run still sends nothing to threat-data source hosts.
 func TestThreatHosts_ReconSendsThemNothing(t *testing.T) { // mutation target
 	t.Parallel()
 	x := newWebWith(t, riskProcedures...)

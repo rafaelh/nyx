@@ -13,29 +13,6 @@ import (
 	"github.com/rafaelh/nyx/internal/testkit"
 )
 
-// With the default registry the warning names exactly the procedures whose line
-// reads not-configured (no authorisation).
-func TestLog_AuthorisationWarningMatchesTheProcedureLines(t *testing.T) {
-	t.Parallel()
-	w := newWorldWith(t, "takeover", "sensitive-paths")
-	if code := w.run("example.com"); code != 0 {
-		t.Fatalf("exit %d", code)
-	}
-	var want []string
-	for _, e := range clitest.OfType(w.h.Events(), "procedure") {
-		if e.StringValue("state") == "not-configured" && e.StringValue("reason") == "no authorisation" && !slices.Contains(want, e.StringValue("name")) {
-			want = append(want, e.StringValue("name"))
-		}
-	}
-	if len(want) < 3 {
-		t.Fatalf("procedures left out = %v", want)
-	}
-	msgs := w.h.Messages("warning", "not authorised")
-	if len(msgs) != 1 || msgs[0] != "not authorised, so these procedures are left out: "+strings.Join(want, ", ")+"; --authorised confirms authorisation" {
-		t.Errorf("warning = %q for procedures %v", msgs, want)
-	}
-}
-
 // The otx and anubis procedures are gone; what they found stays.
 func TestLog_OTXAndAnubisAreRemoved(t *testing.T) {
 	t.Parallel()

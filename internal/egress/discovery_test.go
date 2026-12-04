@@ -189,7 +189,7 @@ func newTCPEnv(t *testing.T, cfg scope.Config, mutate func(*egress.Policy), dial
 	if cfg.Resolutions == nil {
 		cfg.Resolutions = map[string][]netip.Addr{}
 	}
-	p := &egress.Policy{Scope: scope.New(cfg), Ack: true, Ports: []int{port}}
+	p := &egress.Policy{Scope: scope.New(cfg), Ports: []int{port}}
 	if mutate != nil {
 		mutate(p)
 	}

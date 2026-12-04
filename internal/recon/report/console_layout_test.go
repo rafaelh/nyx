@@ -248,7 +248,7 @@ func TestConsoleWritesOnlyPaletteSequences(t *testing.T) {
 	evil := "x\x1b[2J\x1b]0;pwn\x07y\u202ez\nnext\r"
 	long := strings.Repeat("word ", 50)
 	events := []report.Event{
-		ev("run_start", map[string]any{"engagement": "eng", "scope": evil, "passive": true, "authorised": true}),
+		ev("run_start", map[string]any{"engagement": "eng", "scope": evil, "passive": true}),
 		ev("procedure", map[string]any{"name": "asn", "state": "running"}),
 		ev("procedure", map[string]any{"name": "asn", "state": "done", "jobs": 3, "failed": 1}),
 		ev("procedure", map[string]any{"name": "asn", "state": "done-previously"}),

@@ -22,7 +22,7 @@ func TestProbePolicy(t *testing.T) {
 	if p == nil {
 		t.Fatal("no policy")
 	}
-	if !p.Ack || p.Passive || p.Shared != nil || !slices.Equal(p.Ports, []int{80, 443}) || p.Scope == nil {
+	if p.Passive || p.Shared != nil || !slices.Equal(p.Ports, []int{80, 443}) || p.Scope == nil {
 		t.Errorf("policy = %+v", p)
 	}
 	for _, h := range []string{"a.example.com", "b.example.com"} {

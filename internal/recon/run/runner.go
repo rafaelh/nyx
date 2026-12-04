@@ -101,7 +101,6 @@ type Runner struct {
 	order []string
 
 	inputs input.Parsed
-	acked  bool                  // engagement authorisation, fixed at the start of Run
 	built  atomic.Pointer[Built] // the current scope, inventory and visibility; nil before the first build
 
 	// ranges caches the provider-range index at rangesVer. Rebuilding it after every procedure
@@ -247,12 +246,11 @@ func (r *Runner) Run(ctx context.Context) (Result, error) {
 	if r.inputs, err = eng.Inputs(); err != nil {
 		return Result{}, err
 	}
-	r.acked = eng.Acked()
 	start := map[string]any{
 		"engagement": filepath.Base(eng.Dir()),
 		"scope": fmt.Sprintf("%d roots, %d orgs, %d asns, %d cidrs, %d exclusions",
 			len(r.inputs.Roots), len(r.inputs.Orgs), len(r.inputs.ASNs), len(r.inputs.CIDRs), len(r.inputs.Exclusions)),
-		"passive": r.cfg.Passive, "authorised": r.acked,
+		"passive": r.cfg.Passive,
 	}
 	if r.cfg.Relay != "" {
 		start["relay"] = r.cfg.Relay
@@ -264,7 +262,6 @@ func (r *Runner) Run(ctx context.Context) (Result, error) {
 	for _, text := range r.cfg.StartWarnings {
 		r.warn("%s", text)
 	}
-	r.warnUnauthorised()
 	r.warnStaleEOLData()
 	if err := r.storeScopeSettings(); err != nil {
 		return Result{}, err
@@ -392,7 +389,7 @@ func (r *Runner) afterWork() error {
 // unchanged builds and updates only Policy.Scripts when scripts are the only changed input.
 func (r *Runner) buildScope() error {
 	eng := r.cfg.Engagement
-	// Inputs and authorisation are fixed, so only changes to the scope's source records can
+	// Inputs are fixed, so only changes to the scope's source records can
 	// invalidate this build.
 	sig := r.kindSig(scopeKinds)
 	if sig == r.scopeSig {
@@ -423,7 +420,7 @@ func (r *Runner) buildScope() error {
 		sensitivePaths = append(sensitivePaths, e.Path)
 	}
 	p := &egress.Policy{
-		Scope: sc, Ack: r.acked, Passive: r.cfg.Passive,
+		Scope: sc, Passive: r.cfg.Passive,
 		Ports: r.cfg.Settings.Ports, SensitivePaths: sensitivePaths,
 		Shared:       inv.Shared,
 		OwnerUnknown: func(a netip.Addr) bool { return !inv.OwnerKnown(a, sc) },
@@ -488,21 +485,14 @@ func (r *Runner) stat(procedure string) *procedureStats {
 	return r.stats[procedure]
 }
 
-const reasonNoAuthorisation = "no authorisation"
-
-// gateByRun checks --skip, --passive and authorisation without calling procedure code.
+// gateByRun checks --skip and --passive without calling procedure code.
 func (r *Runner) gateByRun(s Procedure) (bool, string) {
-	// An explicit --skip takes precedence over configuration and authorisation checks.
+	// An explicit --skip takes precedence over configuration checks.
 	if slices.Contains(r.cfg.Settings.Skip, s.Name()) {
 		return false, "skipped"
 	}
-	if s.Contact() == Target {
-		if r.cfg.Passive {
-			return false, "passive-only"
-		}
-		if !r.acked {
-			return false, reasonNoAuthorisation
-		}
+	if s.Contact() == Target && r.cfg.Passive {
+		return false, "passive-only"
 	}
 	return true, ""
 }
@@ -514,7 +504,7 @@ func (r *Runner) gate(s Procedure) (bool, string) {
 	if needsKey(s.Describe(), r.cfg.Settings) {
 		return false, ReasonNoKey
 	}
-	return s.Configured(Env{Settings: r.cfg.Settings, Passive: r.cfg.Passive, Authorised: r.acked})
+	return s.Configured(Env{Settings: r.cfg.Settings, Passive: r.cfg.Passive})
 }
 
 // warnStaleEOLData warns once when embedded end-of-life data is over twelve months old.
@@ -525,21 +515,6 @@ func (r *Runner) warnStaleEOLData() {
 		return
 	}
 	r.warn("the end-of-life software data in this build was taken on %s, over twelve months ago, so end-of-life findings may be missing or out of date; use a newer build", eol.DataDate())
-}
-
-// warnUnauthorised lists procedures blocked by missing authorisation in registry order. It runs
-// just after the header so even an interrupted run shows the warning, without calling procedure
-// configuration checks.
-func (r *Runner) warnUnauthorised() {
-	var names []string
-	for _, s := range r.cfg.Procedures {
-		if ok, reason := r.gateByRun(s); !ok && reason == reasonNoAuthorisation {
-			names = append(names, s.Name())
-		}
-	}
-	if len(names) > 0 {
-		r.warn("not authorised, so these procedures are left out: %s; --authorised confirms authorisation", strings.Join(names, ", "))
-	}
 }
 
 func (r *Runner) setState(name, state, reason string, jobs, failed int) {

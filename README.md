@@ -26,7 +26,7 @@ For tab completion, add `source <(nyx completion zsh)` to `~/.zshrc` (or
 ```sh
 nyx setup                              # store API keys and settings in the config file
 nyx recon example.com --passive        # third-party sources only; nothing at the target is contacted
-nyx recon example.com --authorised     # all procedures; confirms you are authorised to test the scope
+nyx recon example.com                  # all procedures, including contact with target-owned systems
 nyx recon -e example-com               # re-run or resume an existing engagement by name
 nyx cve CVE-2021-44228                 # look a CVE up in the NVD
 nyx ip 1.1.1.1                         # who runs an address, and what is known about it
@@ -43,8 +43,8 @@ shortcut, then press **F2** again to resume mouse controls.
 
 ## Documentation
 
-- [Passive boundary and authorisation](docs/passive-boundary.md): what targets and third parties
-  receive, `--passive`, `--authorised`
+- [Passive boundary](docs/passive-boundary.md): what targets and third parties receive, and
+  `--passive`
 - [Third-party sources](docs/sources.md): RDAP, Shodan per address, reverse IP, GitHub code search
 - [Abusive networks](docs/abusive-networks.md): Spamhaus DROP and ipapi.is data, and `nyx setup --update-threat-data`
 - [Ranked candidates](docs/candidates.md)

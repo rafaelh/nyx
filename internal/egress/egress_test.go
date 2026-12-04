@@ -136,7 +136,7 @@ func TestResolverHasNoZoneTransfer(t *testing.T) {
 func tcpPolicy(ports ...int) *egress.Policy {
 	return &egress.Policy{
 		Scope: scope.New(scope.Config{Netblocks: []netip.Prefix{netip.MustParsePrefix("127.0.0.0/8"), netip.MustParsePrefix("192.0.2.0/24")}}),
-		Ack:   true,
+
 		Ports: ports,
 	}
 }
@@ -207,12 +207,6 @@ func TestTCPPolicyRefusals(t *testing.T) {
 	eg.SetPolicy(p2)
 	res, err = tcp.Connect(context.Background(), addr("127.0.0.1"), 8080)
 	check("passive", res, err)
-
-	p3 := tcpPolicy(8080)
-	p3.Ack = false
-	eg.SetPolicy(p3)
-	res, err = tcp.Connect(context.Background(), addr("127.0.0.1"), 8080)
-	check("no ack", res, err)
 }
 
 // Addresses of excluded hosts and excluded CIDRs are refused; the guard reports it.
@@ -222,7 +216,7 @@ func TestTCPExclusions(t *testing.T) {
 	p := &egress.Policy{
 		Scope: fixture.Scope(t, "example.com").Netblocks("127.0.0.0/8").Exclude("admin.example.com", "127.0.0.9/32").
 			Resolve("admin.example.com", "127.0.0.5").Resolve("www.example.com", "127.0.0.5", "127.0.0.6").Build(),
-		Ack:      true,
+
 		Ports:    []int{8080},
 		Excluded: func(v, why string) { reported = append(reported, v+"|"+why) },
 	}
@@ -271,8 +265,8 @@ func newHTTPFixture(t *testing.T, opts egress.Options, h http.HandlerFunc) *http
 		"b.example.com":   {addr("127.0.0.1")},
 	}
 	f.pol = &egress.Policy{
-		Scope:          fixture.Scope(t, "example.com").Resolutions(res).Build(),
-		Ack:            true,
+		Scope: fixture.Scope(t, "example.com").Resolutions(res).Build(),
+
 		Ports:          []int{f.port},
 		SensitivePaths: []string{"/.git/HEAD", "/server-status"},
 	}
@@ -422,11 +416,6 @@ func TestHTTPPolicyRefusals(t *testing.T) {
 	f.pol.Passive = true
 	if res, _ := f.client().Get(context.Background(), egress.Root("www.example.com", "http", f.port)); !isRefused(res) {
 		t.Error("passive must refuse")
-	}
-	f.pol.Passive = false
-	f.pol.Ack = false
-	if res, _ := f.client().Get(context.Background(), egress.Root("www.example.com", "http", f.port)); !isRefused(res) {
-		t.Error("missing ack must refuse")
 	}
 	if f.hits.Load() != 0 {
 		t.Errorf("refused requests reached the server %d times", f.hits.Load())

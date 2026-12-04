@@ -33,10 +33,6 @@ func someFindings() *testkit.Procedure {
 	return testkit.Finder("s", testkit.Obs("hostname", "www.a.com"), findingObs("h", "high"), findingObs("m", "medium"), findingObs("l", "low"))
 }
 
-func targetProcedure(name string) *testkit.Procedure {
-	return &testkit.Procedure{ProcedureName: name, Kind: run.Target, JobsFn: func(run.View) []run.Job { return testkit.Keys("t", 1) }}
-}
-
 // summaryOnly says stdout holds the summary and nothing else.
 func summaryOnly(t *testing.T, h *clitest.Harness) {
 	t.Helper()
@@ -255,104 +251,6 @@ func TestLog_FailedJobIsDebugOnly(t *testing.T) {
 	}
 	for _, w := range h.LogMsgs("WARN") {
 		t.Errorf("WARN line %q", w)
-	}
-}
-
-// notAuthorisedWarnings are the WARN lines of the authorisation warning.
-func notAuthorisedWarnings(h *clitest.Harness) []string {
-	var out []string
-	for _, w := range h.LogMsgs("WARN") {
-		if strings.HasPrefix(w, "not authorised") {
-			out = append(out, w)
-		}
-	}
-	return out
-}
-
-// The authorisation warning names the procedures left out, once, before any procedure line.
-func TestLog_AuthorisationWarning(t *testing.T) {
-	t.Parallel()
-	const tail = "; --authorised confirms authorisation"
-	mk := func() []run.Procedure {
-		return []run.Procedure{testkit.Finder("src"), targetProcedure("probe"), targetProcedure("crawl2")}
-	}
-
-	t.Run("names the procedures, after the header and before any procedure line", func(t *testing.T) {
-		h := clitest.New(t, mk()...)
-		if code := h.Recon("a.com"); code != 0 {
-			t.Fatal(h.Stderr.String())
-		}
-		if got := notAuthorisedWarnings(h); len(got) != 1 || got[0] != "not authorised, so these procedures are left out: probe, crawl2"+tail {
-			t.Fatalf("warnings = %q", got)
-		}
-		lines := h.LogLines()
-		if !strings.HasPrefix(lines[0].Message, "nyx a.com") || lines[1].Level != "WARN" || !strings.HasPrefix(lines[2].Message, "src ") {
-			t.Errorf("order: %v", lines[:3])
-		}
-	})
-	t.Run("a procedure left out by --skip is not named", func(t *testing.T) {
-		h := clitest.New(t, mk()...)
-		h.Recon("a.com", "--skip", "crawl2")
-		if got := notAuthorisedWarnings(h); len(got) != 1 || got[0] != "not authorised, so these procedures are left out: probe"+tail {
-			t.Errorf("warnings = %q", got)
-		}
-		if !strings.Contains(h.Stderr.String(), "crawl2         not-configured (skipped)") {
-			t.Errorf("the skipped procedure's line:\n%s", h.Stderr.String())
-		}
-	})
-	t.Run("no line when nothing is left out for lack of authorisation", func(t *testing.T) {
-		for name, args := range map[string][]string{
-			"passive":    {"a.com", "--passive"},
-			"authorised": {"a.com", "--authorised"},
-			"all skip":   {"a.com", "--skip", "probe", "--skip", "crawl2"},
-		} {
-			h := clitest.New(t, mk()...)
-			h.Recon(args...)
-			if got := notAuthorisedWarnings(h); len(got) != 0 {
-				t.Errorf("%s: warnings = %q", name, got)
-			}
-		}
-	})
-	t.Run("an interrupted run still shows it", checkInterruptedRunWarns)
-	t.Run("every unauthorised run shows it; --authorised removes it", func(t *testing.T) {
-		h := clitest.New(t, mk()...)
-		h.Recon("a.com")
-		h.Recon("-e", "a.com")
-		if got := notAuthorisedWarnings(h); len(got) != 1 {
-			t.Errorf("second run: warnings = %q", got)
-		}
-		h.Recon("-e", "a.com", "--authorised")
-		if got := notAuthorisedWarnings(h); len(got) != 0 {
-			t.Errorf("after --authorised: warnings = %q", got)
-		}
-	})
-	t.Run("a warning event under --json", func(t *testing.T) {
-		h := clitest.New(t, mk()...)
-		h.Recon("a.com", "--json")
-		got := h.Messages("warning", "")
-		if len(got) != 1 || got[0] != "not authorised, so these procedures are left out: probe, crawl2"+tail {
-			t.Errorf("warning events = %q", got)
-		}
-	})
-}
-
-// checkInterruptedRunWarns checks that a run interrupted during its first
-// job still shows the authorisation warning.
-func checkInterruptedRunWarns(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	first := &testkit.Procedure{ProcedureName: "src", Kind: run.ThirdParty, JobsFn: func(run.View) []run.Job { return testkit.Keys("c", 1) },
-		RunFn: func(ctx context.Context, _ run.Job, _ egress.Clients) ([]run.Observation, error) {
-			cancel()
-			<-ctx.Done()
-			return nil, ctx.Err()
-		}}
-	h := clitest.New(t, first, targetProcedure("probe"))
-	if code := h.ReconContext(ctx, "a.com"); code != 130 {
-		t.Fatalf("exit %d", code)
-	}
-	if got := notAuthorisedWarnings(h); len(got) != 1 {
-		t.Errorf("warnings = %q", got)
 	}
 }
 

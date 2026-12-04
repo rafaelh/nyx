@@ -71,8 +71,8 @@ func TestDNSRecords_OutputDocsDescribeTheRest(t *testing.T) {
 func TestDNSRecords_SourcesDocsDescribeTheProcedure(t *testing.T) {
 	t.Parallel()
 	checkUnits(t, "sources.md's Records of every name", dnsDocsSection(t, "sources.md", "Records of every name"), []relayCheck{
-		{What: "that dnsrecords runs under --passive and needs no --authorised",
-			Match: relayWords("`dnsrecords`", "`--passive`", "no `--authorised`")},
+		{What: "that dnsrecords runs under --passive",
+			Match: relayWords("`dnsrecords`", "`--passive`")},
 		{What: "which names are asked: in-scope hostnames below a root, not NXDOMAIN, not wildcard-only, not an alias",
 			Match: relayWords("in-scope hostname below an input root", "nxdomain", "wildcard-only", "alias")},
 		{What: "that a candidate, an excluded name and a name in scope by its address are never asked",

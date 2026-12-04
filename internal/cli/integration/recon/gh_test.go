@@ -283,8 +283,8 @@ func interruptedRecon(t *testing.T) clitest.Failure {
 }
 
 // An interrupt while gh runs ends the run as an interrupted recon does, before the engagement
-// is opened: no job runs, a new engagement is not created, and an existing one stores neither
-// the new inputs nor --authorised.
+// is opened: no job runs, a new engagement is not created, and an existing one does not store
+// the new inputs.
 func TestGHSignIn_InterruptWhileGHRuns(t *testing.T) {
 	t.Parallel()
 	want := interruptedRecon(t)
@@ -330,7 +330,7 @@ func TestGHSignIn_InterruptWhileGHRuns(t *testing.T) {
 		}
 		p.Reset()
 		blockOn(h, gh)
-		f := h.Failed(h.Recon("--json", "-e", clitest.Engagement, "example.org", "--authorised"), 130, true)
+		f := h.Failed(h.Recon("--json", "-e", clitest.Engagement, "example.org"), 130, true)
 		if f.Message != want.Message || f.Code != want.Code || f.Hint != want.Hint {
 			t.Errorf("error = %+v, want today's interrupted recon %+v", f, want)
 		}
@@ -339,9 +339,6 @@ func TestGHSignIn_InterruptWhileGHRuns(t *testing.T) {
 		}
 		if roots := inputs(h, clitest.Engagement, "root"); !slices.Equal(roots, []string{"example.com"}) {
 			t.Errorf("roots = %v, want only the first run's", roots)
-		}
-		if _, ok := meta(h, clitest.Engagement, "ack_at"); ok {
-			t.Error("--authorised was stored by the interrupted run")
 		}
 	})
 }

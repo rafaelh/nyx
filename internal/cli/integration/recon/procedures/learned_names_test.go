@@ -641,10 +641,10 @@ func TestLearnedNames_Exclusions(t *testing.T) {
 
 // --- Passive, procedure and switch ---
 
-// Learning runs under --passive, and without --authorised.
-func TestLearnedNames_RunsPassiveAndUnauthorised(t *testing.T) {
+// Learning runs under --passive and in an active run.
+func TestLearnedNames_RunsPassiveAndActive(t *testing.T) {
 	t.Parallel()
-	for name, mode := range map[string][]string{"passive": {"--passive"}, "not authorised": nil} {
+	for name, mode := range map[string][]string{"passive": {"--passive"}, "active": nil} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			w, wl := learnBasic(t)

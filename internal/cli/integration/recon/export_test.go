@@ -68,7 +68,7 @@ func newExportWorld(t *testing.T) *exportWorld {
 	prefix := "198.51.100.0/24"
 	asnServer(t, h, &prefix)
 	w.h = h
-	if code := h.Recon("a.com", "--org", "Acme Corp", "--asn", "64500", "-x", "admin.a.com", "-x", "192.0.2.0/24", "--authorised"); code != 0 {
+	if code := h.Recon("a.com", "--org", "Acme Corp", "--asn", "64500", "-x", "admin.a.com", "-x", "192.0.2.0/24"); code != 0 {
 		t.Fatalf("run exit %d: %s", code, h.Stderr.String())
 	}
 	return w
@@ -261,7 +261,7 @@ func checkExportNothingElse(t *testing.T, stdout string, lines []clitest.ExLine)
 			t.Errorf("unknown kind in line %v", l)
 		}
 	}
-	for _, s := range []string{"ack_at", "netblock_approved", "concurrency", "authorised"} {
+	for _, s := range []string{"netblock_approved", "concurrency"} {
 		if strings.Contains(stdout, s) {
 			t.Errorf("the export mentions %q", s)
 		}
@@ -781,7 +781,7 @@ func newProducersWorld(t *testing.T) *producersWorld {
 	prefix := "198.51.100.0/24"
 	asnServer(t, h, &prefix)
 	w.h = h
-	if code := h.Recon("a.com", "--asn", "64500", "-x", producersRefused+"/32", "--authorised"); code != 0 {
+	if code := h.Recon("a.com", "--asn", "64500", "-x", producersRefused+"/32"); code != 0 {
 		t.Fatalf("run exit %d: %s", code, h.Stderr.String())
 	}
 	db := h.OpenDB("a.com")

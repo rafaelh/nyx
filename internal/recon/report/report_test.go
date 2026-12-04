@@ -155,7 +155,7 @@ func TestConsoleLevels(t *testing.T) {
 func TestConsoleMessageText(t *testing.T) {
 	t.Parallel()
 	c := plain(report.Info)
-	c.Emit(ev("run_start", map[string]any{"engagement": "eng", "scope": "1 roots", "passive": true, "authorised": true}))
+	c.Emit(ev("run_start", map[string]any{"engagement": "eng", "scope": "1 roots", "passive": true}))
 	c.Emit(ev("procedure", map[string]any{"name": "ports", "state": "not-configured", "reason": "passive-only"}))
 	c.Emit(ev("procedure", map[string]any{"name": "asn", "state": "done", "jobs": 3, "failed": 1}))
 	c.Emit(ev("procedure", map[string]any{"name": "dns", "state": "running"}))
@@ -165,7 +165,7 @@ func TestConsoleMessageText(t *testing.T) {
 		got = append(got, l[19:])
 	}
 	want := []string{
-		"nyx eng  1 roots  [passive-only]  [authorised]",
+		"nyx eng  1 roots  [passive-only]",
 		"ports          not-configured (passive-only)",
 		"asn            done (3 jobs, 1 failed)",
 		"dns            running",
@@ -177,7 +177,7 @@ func TestConsoleMessageText(t *testing.T) {
 
 	// Coloured logs restrict styling to designated chrome, badges and state words.
 	col := newCons(termStream(palette.TrueColor, 100), report.Info)
-	col.Emit(ev("run_start", map[string]any{"engagement": "eng", "scope": "1 roots", "passive": true, "authorised": true}))
+	col.Emit(ev("run_start", map[string]any{"engagement": "eng", "scope": "1 roots", "passive": true}))
 	col.Emit(ev("count", map[string]any{"category": "hosts", "n": 12}))
 	for l := range strings.SplitSeq(strings.TrimSpace(col.log.String()), "\n") {
 		prefix := l[:strings.LastIndex(l, "│ \x1b[0m")+len("│ \x1b[0m")]

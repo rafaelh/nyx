@@ -134,7 +134,7 @@ func TestAnalysisRerun_GuardWritesNoJobsRow(t *testing.T) {
 	var refused atomic.Bool
 	dialler := diallerProcedure(addr, &refused)
 	h := clitest.New(t, dialler)
-	if code := h.Recon("a.com", "--cidr", "198.51.100.0/24", "-x", addr+"/32", "--authorised"); code != 0 {
+	if code := h.Recon("a.com", "--cidr", "198.51.100.0/24", "-x", addr+"/32"); code != 0 {
 		t.Fatalf("run exit %d: %s", code, h.Stderr.String())
 	}
 	if !refused.Load() {

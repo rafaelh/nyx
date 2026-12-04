@@ -30,8 +30,8 @@ func (*Ports) Describe() run.Description {
 	return run.Description{Does: "TCP handshakes to the configured ports, keeping any banner sent unprompted"}
 }
 
-// Configured is false with no ports to check. Passive mode and the
-// authorisation are gated by the runner for every Target procedure.
+// Configured is false with no ports to check. Passive mode is gated by the
+// runner for every Target procedure.
 func (*Ports) Configured(e run.Env) (bool, string) {
 	if len(e.Settings.Ports) == 0 {
 		return false, "no ports"

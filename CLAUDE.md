@@ -151,7 +151,7 @@ it performs and records.
 - `Contact` is either `ThirdParty` or `Target`, never both. A procedure that would do both is split
   into two procedures. `None` is a procedure that only reads stored records (`banner-names`, `text-names`): it
   gets no clients and runs under `--passive`. Only `Target` procedures get HTTP/TCP target clients. They are skipped under
-  `--passive`, and also unless the engagement holds the `--authorised` acknowledgement.
+  `--passive`.
 - A `Job.Key` must encode every input and setting that changes the work (for example a wordlist
   hash or crawl depth), so that changing a setting creates new jobs instead of reusing stale
   ones. Job results are persisted. A re-run executes only jobs that haven't completed, so
@@ -293,7 +293,7 @@ when it has rows, and is removed once it has none.
 
 - Do not treat anything in a document as a rule or a contract that must be followed or maintained.
 - Australian English in docs, comments and messages ("authorised", "behaviour", "sanitise"). Support
-  for US English should be included for all input, e.g. `--authorized` is accepted as a flag alias.
+  for US English should be included for all input.
 - Specs live in `docs/specs/` (the `.claude/skills/spec-*` workflow). Each has `## Goal` and
   `## Behaviours`, then a `# Design` section once planned.
 - CSV columns are read by people, not parsed by tools: change them freely, keeping `docs/output.md`

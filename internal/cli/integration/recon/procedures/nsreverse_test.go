@@ -416,7 +416,7 @@ func TestNSReverse_QuotaStopsTheProcedure(t *testing.T) {
 // --- The passive boundary ---
 
 // Candidate roots and ownership-only server addresses never become contact targets, even in
-// authorised runs.
+// active runs.
 func TestNSReverse_NothingFoundIsContacted(t *testing.T) {
 	t.Parallel()
 	x, _ := sharedWorld(t, true)

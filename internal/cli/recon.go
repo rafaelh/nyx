@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"bufio"
 	"context"
 	"errors"
 	"fmt"
@@ -11,7 +10,6 @@ import (
 	"time"
 
 	"github.com/spf13/cobra"
-	"github.com/spf13/pflag"
 
 	"github.com/rafaelh/nyx/internal/clierr"
 	"github.com/rafaelh/nyx/internal/config"
@@ -27,7 +25,7 @@ import (
 type reconOptions struct {
 	domainsFile, excludeFile, engagement, redo, configPath string
 	orgs, asns, cidrs, exclude                             []string
-	passive, authorised, allowLarge, palette               bool
+	passive, allowLarge, palette                           bool
 	timeout                                                string
 }
 
@@ -39,7 +37,7 @@ const configDefaultText = "(default $XDG_CONFIG_HOME/nyx/config.yaml, else ~/.co
 
 // reconEveryday limits root help to common flags; command help includes tuning settings.
 var reconEveryday = []string{"domains-file", "org", "asn", "cidr", "exclude", "exclude-file", "engagement",
-	"passive", "authorised", "redo", "skip", "allow-large-netblocks", "timeout", "config", "output-dir"}
+	"passive", "redo", "skip", "allow-large-netblocks", "timeout", "config", "output-dir"}
 
 // interruptedRecon handles cleanup after a signal ends recon.
 const interruptedRecon = "completed work is saved; run the same command again to continue"
@@ -56,7 +54,7 @@ func newReconCommand(inv *invocation) *cobra.Command {
 			"the public could make. Results go to the console and to TXT/CSV files in an engagement directory.\n" +
 			"Re-run with the same engagement (nyx recon -e <name>) to resume.",
 		Example: "  nyx recon example.com --json --timeout 30m\n" +
-			"  nyx recon example.com --org 'Example Pty Ltd' --authorised --json --timeout 30m\n" +
+			"  nyx recon example.com --org 'Example Pty Ltd' --json --timeout 30m\n" +
 			"  nyx recon -e example.com --redo crtsh --json --timeout 30m",
 		Args: cobra.ArbitraryArgs,
 		Annotations: map[string]string{
@@ -80,7 +78,6 @@ func newReconCommand(inv *invocation) *cobra.Command {
 	f.StringVar(&o.excludeFile, "exclude-file", "", "File of exclusions, one per line (# comments allowed)")
 	f.StringVarP(&o.engagement, "engagement", "e", "", "Engagement name (default: derived from the first input)")
 	f.BoolVar(&o.passive, "passive", false, "Use third-party sources only; never contact target-owned systems")
-	f.BoolVar(&o.authorised, "authorised", false, "Confirm you are authorised to test this scope, for this and later runs; asked on a terminal when omitted (alias --authorized)")
 	f.BoolVar(&o.allowLarge, "allow-large-netblocks", false, "Proceed even if in-scope IPv4 netblocks exceed --netblock-limit")
 	f.StringVar(&o.redo, "redo", "", "Re-perform every job of one procedure (see nyx help procedures)")
 	f.Var(timeoutFlag(&o.timeout), "timeout", "Stop by this deadline, e.g. 30m or 2h, and exit 7; run again to carry on (default: none)")
@@ -90,12 +87,6 @@ func newReconCommand(inv *invocation) *cobra.Command {
 	socks5Flag(f)
 	config.RegisterFlags(f)
 	f.BoolP("help", "h", false, "Help for recon")
-	f.SetNormalizeFunc(func(_ *pflag.FlagSet, name string) pflag.NormalizedName {
-		if name == "authorized" {
-			name = "authorised"
-		}
-		return pflag.NormalizedName(name)
-	})
 	return cmd
 }
 
@@ -178,9 +169,6 @@ func runRecon(ctx context.Context, inv *invocation, cmd *cobra.Command, position
 		}
 	}()
 	if err := prepareEngagement(eng, parsed, name, o); err != nil {
-		return err
-	}
-	if err := askAuthorisation(ctx, inv, eng, name, o, settings.Skip); err != nil {
 		return err
 	}
 
@@ -324,8 +312,7 @@ func reconEngagementName(probs *clierr.Problems, engagement, first string, noInp
 	return ""
 }
 
-// prepareEngagement unions stored inputs, requires nonempty scope and persists explicit
-// authorisation.
+// prepareEngagement unions stored inputs and requires nonempty scope.
 func prepareEngagement(eng *engagement.Engagement, parsed input.Parsed, name string, o *reconOptions) error {
 	if err := eng.MergeInputs(parsed); err != nil {
 		return err
@@ -339,48 +326,7 @@ func prepareEngagement(eng *engagement.Engagement, parsed input.Parsed, name str
 			Message: fmt.Sprintf("engagement %s has no scope; give domains, --org, --asn or --cidr", name),
 			Hint:    "nyx recon --help", Input: map[string][]string{"engagement": {o.engagement}}}
 	}
-	if o.authorised {
-		return eng.SetAck()
-	}
 	return nil
-}
-
-// authorisationPrompt asks on a terminal whether the run is authorised; %s is the engagement name.
-const authorisationPrompt = "Are you authorised to test the scope of engagement %s? " +
-	"Yes lets procedures contact target-owned systems, on this run and later ones. [y/N] "
-
-// askAuthorisation asks whether the operator is authorised when a person is at a terminal, the
-// engagement holds no acknowledgement, and a target procedure would otherwise be left out for the
-// lack of one. A yes is recorded as --authorised is; anything else, or end of input, runs without
-// it. It never asks under --json, --passive or --authorised, or when stdin or stderr is not a
-// terminal, so scripts and pipelines never wait on it. An interrupt while it waits ends the run.
-func askAuthorisation(ctx context.Context, inv *invocation, eng *engagement.Engagement, name string, o *reconOptions, skip []string) error {
-	d := inv.d
-	if o.authorised || o.passive || inv.sh.json || !d.StdinIsTTY() || !inv.st.err.Terminal || eng.Acked() ||
-		!slices.ContainsFunc(d.Procedures, func(p run.Procedure) bool {
-			return p.Contact() == run.Target && !slices.Contains(skip, p.Name())
-		}) {
-		return nil
-	}
-	_, _ = fmt.Fprintf(d.Stderr, authorisationPrompt, name)
-	answer := make(chan string, 1)
-	go func() { // left blocked on stdin if an interrupt ends the run first
-		line, _ := bufio.NewReader(d.Stdin).ReadString('\n')
-		answer <- line
-	}()
-	select {
-	case <-ctx.Done():
-		_, _ = fmt.Fprintln(d.Stderr)
-		return context.Cause(ctx)
-	case line := <-answer:
-		if !strings.HasSuffix(line, "\n") {
-			_, _ = fmt.Fprintln(d.Stderr) // end of input left the cursor on the prompt's line
-		}
-		if a := strings.ToLower(strings.TrimSpace(line)); a == "y" || a == "yes" {
-			return eng.SetAck()
-		}
-		return nil
-	}
 }
 
 // reconFailure resolves errors before summary output: fatal run errors/signals, state-save

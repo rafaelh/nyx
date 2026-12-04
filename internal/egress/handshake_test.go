@@ -213,8 +213,6 @@ func TestHandshakeRefusals(t *testing.T) {
 	srv := startProbeTLSServer(t, &tls.Config{Certificates: []tls.Certificate{selfSignedCert(t, "srv.example.com")}})
 	good := func() *egress.Policy { return tcpPolicy(srv.port) }
 
-	noAck := good()
-	noAck.Ack = false
 	passive := good()
 	passive.Passive = true
 	cases := []struct {
@@ -224,7 +222,6 @@ func TestHandshakeRefusals(t *testing.T) {
 		port   int
 	}{
 		{"no policy", nil, "127.0.0.1", srv.port},
-		{"no authorisation", noAck, "127.0.0.1", srv.port},
 		{"passive", passive, "127.0.0.1", srv.port},
 		{"port not in the policy", tcpPolicy(srv.port + 1), "127.0.0.1", srv.port},
 		{"address not eligible", good(), "8.8.8.8", srv.port},
@@ -246,8 +243,6 @@ func TestHandshakeRefusals(t *testing.T) {
 func TestHandshakeRefusalsOpenNoConnection(t *testing.T) {
 	t.Parallel()
 	srv := startProbeTLSServer(t, &tls.Config{Certificates: []tls.Certificate{selfSignedCert(t, "srv.example.com")}})
-	noAck := tcpPolicy(srv.port)
-	noAck.Ack = false
 	ineligible := tcpPolicy(srv.port) // outside the allowed netblocks
 	unlisted := tcpPolicy(srv.port + 1)
 	opts := handshakeOpts()
@@ -255,7 +250,7 @@ func TestHandshakeRefusalsOpenNoConnection(t *testing.T) {
 	for name, c := range map[string]struct {
 		p    *egress.Policy
 		addr string
-	}{"no ack": {noAck, "127.0.0.1"}, "ineligible": {ineligible, "8.8.8.8"}, "unlisted port": {unlisted, "127.0.0.1"}} {
+	}{"ineligible": {ineligible, "8.8.8.8"}, "unlisted port": {unlisted, "127.0.0.1"}} {
 		_, _ = handshakeClient(t, opts, c.p).Handshake(context.Background(), addr(c.addr), srv.port, "srv.example.com")
 		time.Sleep(50 * time.Millisecond)
 		if n := srv.conns.Load(); n != 0 {

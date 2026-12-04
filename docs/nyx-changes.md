@@ -162,7 +162,7 @@ otherwise.
 
 ### 8. Machine-readable progress
 
-**Why.** Full authorised runs take 35 minutes or more. The orchestrator needs to tell a slow run from
+**Why.** Full active runs take 35 minutes or more. The orchestrator needs to tell a slow run from
 a stuck one without parsing terminal output.
 
 **Change.** If nyx doesn't already have one, add `--progress=jsonl`. It writes one JSON object per
@@ -192,12 +192,11 @@ No change is needed in nyx for these.
 - **Deadlines.** The runner passes `--timeout` a few minutes below the sandbox's wall-clock limit, so
   nyx writes its files and exits 7 (partial) before the sandbox stops it. If `SIGTERM` arrives
   anyway, nyx exits 143 and the next run resumes.
-- **Confirmations.** `--authorised` and `--allow-large-netblocks` avoid any prompt. The authorisation
-  is remembered per engagement.
+- **Confirmations.** `--allow-large-netblocks` avoids the only prompt.
 - **State.** The engagement directory, including `.nyx/`, is saved as an artifact after each run and
   restored into the next run for the same scope.
 - **Job types.** `skip` and `--redo` define cheaper and fuller jobs, such as a daily `--passive` run
-  and a weekly `--authorised` run.
+  and a weekly active run.
 - **Rates.** `rate.dns`, `rate.per_host`, `rate.per_source` and `concurrency` are set from the run's
   rate profile. The egress services enforce global limits as well.
 - **Threat data.** It's refreshed at build time with `make threat-data`, so nothing is downloaded at

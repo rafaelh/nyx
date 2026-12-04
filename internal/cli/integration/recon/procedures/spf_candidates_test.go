@@ -505,7 +505,7 @@ func spfAddrs(prefixes []netip.Prefix) []string {
 }
 
 // After a run that lists SPF candidates, no lookup names an address in them and nothing in them
-// is connected to, passive or authorised.
+// is connected to, passive or active.
 func TestSPFCandidates_NothingInThemIsContacted(t *testing.T) {
 	t.Parallel()
 	const rootSPF = "v=spf1 ip4:192.0.3.0/28 ip4:198.51.101.7 ip6:2a00:1450:4000::/126 -all"
@@ -537,7 +537,7 @@ func TestSPFCandidates_NothingInThemIsContacted(t *testing.T) {
 		check(t, w)
 	})
 
-	t.Run("authorised", func(t *testing.T) {
+	t.Run("active", func(t *testing.T) {
 		t.Parallel()
 		p := newPorts(t)
 		p.names("mail.example.com")

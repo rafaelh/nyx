@@ -167,7 +167,7 @@ func TestTree_RootHelpIsTheWholeReference(t *testing.T) {
 		"Example: nyx recon ", "Example: nyx recon export ",
 		// recon's everyday flags.
 		"-d, --domains-file", "--org", "--asn", "--cidr", "-x, --exclude", "--exclude-file", "-e, --engagement",
-		"--passive", "--authorised", "--redo", "--skip", "--allow-large-netblocks", "--config", "--output-dir",
+		"--passive", "--redo", "--skip", "--allow-large-netblocks", "--config", "--output-dir",
 		// The shared flags, and where they may go.
 		"-J, --json", "-q, --quiet", "--debug", "before the command",
 		// export's flags.
@@ -336,14 +336,13 @@ func TestTree_FlagBeforeTheCommand(t *testing.T) { //nolint:paralleltest // it c
 	}
 }
 
-// A flag must be spelt in full; --authorized is the one alias.
+// A flag must be spelt in full.
 func TestTree_FlagsAreSpeltInFull(t *testing.T) { //nolint:paralleltest // it changes the working directory, which a parallel test cannot
 	for _, c := range []struct {
 		args       []string
 		flag, hint string
 	}{
 		{[]string{"recon", "a.com", "--pass"}, "--pass", "nyx recon --help"},
-		{[]string{"recon", "a.com", "--authoris"}, "--authoris", "nyx recon --help"},
 		{[]string{"recon", "a.com", "--jso"}, "--jso", "nyx recon --help"},
 		{[]string{"recon", "export", "-e", "a.com", "--cur"}, "--cur", "nyx recon export --help"},
 	} {
@@ -358,10 +357,5 @@ func TestTree_FlagsAreSpeltInFull(t *testing.T) { //nolint:paralleltest // it ch
 		}
 		h.Untouched()
 		cwd()
-	}
-	st := testkit.AckProcedure()
-	h := clitest.New(t, st)
-	if code := h.Recon("a.com", "--authorized"); code != 0 || len(st.Executed()) != 3 {
-		t.Errorf("--authorized: exit %d, executed %v", code, st.Executed())
 	}
 }

@@ -1,5 +1,5 @@
 // Package engagement recognises engagement directories and manages their single-run lock, scope
-// inputs, authorisation and netblock approval.
+// inputs and netblock approval.
 package engagement
 
 import (
@@ -236,14 +236,6 @@ func ParseInputs(rows []store.Input) input.Parsed {
 		}
 	}
 	return p
-}
-
-// Acked reports whether the operator's authorisation has been recorded.
-func (e *Engagement) Acked() bool { _, ok := e.st.Meta("ack_at"); return ok }
-
-// SetAck records the authorisation acknowledgement.
-func (e *Engagement) SetAck() error {
-	return e.st.SetMeta("ack_at", e.clock().UTC().Format(time.RFC3339))
 }
 
 // NetblockApproved is the IPv4 address count the operator approved (0 if none).

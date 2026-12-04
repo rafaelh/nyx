@@ -495,12 +495,12 @@ func (x *web) fillOne(ip string, port int) {
 	}
 }
 
-// run executes nyx for example.com as an authorised, non-passive run.
+// run executes nyx for example.com as a non-passive run.
 // Permutations are off unless a test sets x.perms.
 func (x *web) run(args ...string) int {
 	x.t.Helper()
 	x.fill()
-	full := append([]string{"--authorised", "--rate-per-host", "1000"}, args...)
+	full := append([]string{"--rate-per-host", "1000"}, args...)
 	if !x.perms {
 		full = append(full, "--no-permutations")
 	}

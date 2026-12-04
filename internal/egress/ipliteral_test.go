@@ -69,7 +69,7 @@ func newIPFixture(t *testing.T, tlsServer bool, blocks []string, excl []string, 
 	f.eg = egress.New(egress.Options{RatePerHost: 1000, HTTPTimeout: 2 * time.Second, ConnectTimeout: time.Second, DialMap: dm, PublicRanges: testPublic})
 	f.eg.SetPolicy(&egress.Policy{
 		Scope: fixture.Scope(t, "example.com").Netblocks(blocks...).Exclude(excl...).Build(),
-		Ack:   true, Ports: ports,
+		Ports: ports,
 	})
 	return f
 }
@@ -170,7 +170,7 @@ func TestHostnameStillSendsSNI(t *testing.T) {
 	f := newIPFixture(t, true, nil, nil, []int{8443}, "203.0.113.5:8443")
 	f.eg.SetPolicy(&egress.Policy{
 		Scope: fixture.Scope(t, "example.com").Resolve("a.example.com", "203.0.113.5").Build(),
-		Ack:   true, Ports: []int{8443},
+		Ports: []int{8443},
 	})
 	if _, ok := f.get(t, egress.Root("a.example.com", "https", 8443)).(egress.Response); !ok {
 		t.Fatal("https to a hostname failed")
@@ -211,12 +211,11 @@ func TestIPLiteralGateStillApplies(t *testing.T) {
 	f := newIPFixture(t, false, []string{"198.51.100.0/24"}, nil, []int{8080}, "198.51.100.7:8080")
 	for name, mod := range map[string]func(*egress.Policy){
 		"passive":        func(p *egress.Policy) { p.Passive = true },
-		"no authorised":  func(p *egress.Policy) { p.Ack = false },
 		"port not asked": func(p *egress.Policy) { p.Ports = nil },
 	} {
 		pol := &egress.Policy{
 			Scope: fixture.Scope(t).Netblocks("198.51.100.0/24").Build(),
-			Ack:   true, Ports: []int{8080},
+			Ports: []int{8080},
 		}
 		mod(pol)
 		f.eg.SetPolicy(pol)

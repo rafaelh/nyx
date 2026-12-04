@@ -273,9 +273,6 @@ func (c *Console) message(ev Event) (msg []layout.Span) {
 		if p, _ := f["passive"].(bool); p {
 			m += "  [passive-only]"
 		}
-		if a, _ := f["authorised"].(bool); a {
-			m += "  [authorised]"
-		}
 		if relay := str(f, "relay"); relay != "" {
 			m += "  via SOCKS5 relay " + relay
 		}

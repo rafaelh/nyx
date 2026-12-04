@@ -1,4 +1,4 @@
-# Passive boundary and authorisation
+# Passive boundary
 
 ## Passive boundary
 
@@ -130,8 +130,7 @@ credentials, uses another method, or requests another path. It sends them to:
   you gave as an address or in a CIDR, or that this machine's resolver or `dns.local_resolver` gave,
   is contacted.
 
-Passing `--active` is the confirmation that you may do this: it takes no `--authorised` (see
-[Authorisation acknowledgement](#authorisation-acknowledgement)). Unlike recon, `nyx ip --active`
+`nyx ip` contacts the addresses you gave it only with `--active`. Unlike recon, `nyx ip --active`
 connects to the ports that InternetDB reports for the address, as well as its built-in list.
 
 Under `--active`, three lookups go to this machine's own resolver rather than the configured
@@ -270,32 +269,10 @@ without a relay, and is always present. The username and password never appear i
 
 ## Passive-only mode
 
-`--passive` restricts a run to third-party sources. The procedures that contact target-owned systems
+Without `--passive`, every recon run includes the procedures that contact target-owned systems;
+nothing else turns them on. `--passive` restricts a run to third-party sources. The procedures that contact target-owned systems
 (`httpprobe`, `crawl`, `jsparse`, `sensitive-paths`, `origincheck`, `ports` and `takeover`'s HTTP fingerprinting) are
 shown as `not-configured (passive-only)`. Takeover findings that DNS evidence alone supports are
 still reported. `banner-names` and `text-names` contact nothing and still run, reading the hostnames
 below each root in the banners and web text an earlier active run kept. The restriction applies to that run only; a later run without `--passive` performs
 the skipped jobs.
-
-## Authorisation acknowledgement
-
-Before any procedure that contacts target-owned systems, nyx requires you to confirm you are
-authorised to test the engagement's scope, with `--authorised` (`--authorized` also works).
-
-- Without `--authorised`, when stdin and stderr are both terminals, nyx asks on stderr whether you
-  are authorised to test the engagement's scope (`[y/N]`). `y` or `yes` records the confirmation
-  exactly as `--authorised` does; anything else, or end of input, runs without it. Ctrl-C at the
-  question ends the run as any interrupt does. It doesn't ask under `--json`, `--passive` or
-  `--authorised`, when the engagement already holds the confirmation, when every procedure that
-  contacts the target is left out by `--skip`, or when stdin or stderr is not a terminal, so
-  scripts and pipelines never wait on it.
-- The confirmation is remembered per engagement, so later runs need not repeat it.
-- Without it, those procedures are shown as `not-configured (no authorisation)`, and the run writes one
-  warning right after its header that names them and says that `--authorised` confirms
-  authorisation. It names exactly the procedures shown that way, so a procedure left out by `--skip` is not
-  named, and there is no warning under `--passive` or when no procedure is left out. It appears on every
-  run until authorisation is confirmed. Under `--json` it is in the envelope's `meta.warnings` and not
-  on stderr.
-- The acknowledgement applies to recon only. `nyx ip` has no engagement to remember it in, and no
-  `--authorised` flag: passing `--active` is the confirmation that you may connect to the addresses
-  you gave it. Without `--active` it never contacts them.

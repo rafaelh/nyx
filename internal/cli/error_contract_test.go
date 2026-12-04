@@ -381,134 +381,27 @@ func TestContract_PanicInAJobFailsOnlyThatJob(t *testing.T) {
 	}
 }
 
-// Recon doesn't prompt for authorisation when stdin is not a terminal. Explicit acknowledgement
-// enables and persists target contact.
-func TestContract_NoPrompt(t *testing.T) {
+// Target procedures run without any acknowledgement: no flag, no prompt on a terminal, no
+// warning, and every later run of the engagement does the same.
+func TestContract_TargetContactNeedsNoAcknowledgement(t *testing.T) {
 	t.Parallel()
 	st := testkit.AckProcedure()
 	h := clitest.New(t, st)
-	h.StdoutTTY, h.StderrTTY = true, true
-	h.SetEnv("NO_COLOR", "1") // terminals, with plain lines to read
-	h.SetEnv("COLUMNS", "60") // the warning is wider than that, so it wraps; logLines folds it back
-	if code := h.Recon("a.com"); code != 0 {
-		t.Fatalf("exit %d\n%s", code, h.Stderr.String())
+	h.StdinTTY, h.StdoutTTY, h.StderrTTY = true, true, true
+	h.SetEnv("NO_COLOR", "1")
+	h.Stdin = strings.NewReader("n\n")
+	if code := h.Recon("a.com"); code != 0 || len(st.Executed()) != 3 {
+		t.Fatalf("exit %d, executed %v\n%s", code, st.Executed(), h.Stderr.String())
 	}
-	if strings.Contains(h.Stderr.String(), "[y/N]") || strings.Contains(h.Stderr.String(), "Confirm") {
+	if strings.Contains(h.Stderr.String(), "[y/N]") {
 		t.Errorf("a prompt: %q", h.Stderr.String())
 	}
-	if !slices.ContainsFunc(h.LogLines(), func(l clitest.LogLine) bool { return strings.Contains(l.Message, "not-configured (no authorisation)") }) {
-		t.Errorf("the procedure is not not-configured (no authorisation):\n%s", h.Stderr.String())
-	}
-	if w := h.LogMsgs("WARN"); len(w) != 1 || !strings.Contains(w[0], "--authorised") {
+	if w := h.LogMsgs("WARN"); len(w) != 0 {
 		t.Errorf("WARN lines %q", w)
-	}
-	if strings.Count(h.Stderr.String(), "\n"+strings.Repeat(" ", 19)) == 0 {
-		t.Errorf("the warning did not wrap, so the folding of logLines was not needed:\n%s", h.Stderr.String())
-	}
-	if len(st.Executed()) != 0 || h.Network() != 0 {
-		t.Errorf("the target procedure ran: %v", st.Executed())
-	}
-	if code := h.Recon("-e", "a.com", "--authorised"); code != 0 || len(st.Executed()) != 3 {
-		t.Fatalf("--authorised: exit %d, executed %v", code, st.Executed())
 	}
 	st.Reset()
 	if code := h.Recon("-e", "a.com", "b.com"); code != 0 || !slices.Equal(st.Executed(), []string{"r:b.com"}) {
-		t.Errorf("a later run without --authorised: exit %d, executed %v", code, st.Executed())
-	}
-}
-
-// On a terminal, recon without --authorised asks whether the run is authorised. Yes is remembered
-// as --authorised is; no, or end of input, runs without target contact.
-func TestContract_AuthorisationPrompt(t *testing.T) {
-	t.Parallel()
-	for _, tc := range []struct {
-		name, answer string
-		executed     int
-	}{{"yes", "y\n", 3}, {"Yes word", " YES \n", 3}, {"no", "n\n", 0}, {"empty", "\n", 0}, {"end of input", "", 0}} {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			st := testkit.AckProcedure()
-			h := clitest.New(t, st)
-			h.StdinTTY, h.StderrTTY = true, true
-			h.SetEnv("NO_COLOR", "1")
-			h.Stdin = strings.NewReader(tc.answer)
-			if code := h.Recon("a.com"); code != 0 {
-				t.Fatalf("exit %d\n%s", code, h.Stderr.String())
-			}
-			if !strings.Contains(h.Stderr.String(), "Are you authorised to test the scope of engagement a.com?") {
-				t.Errorf("no prompt: %q", h.Stderr.String())
-			}
-			if len(st.Executed()) != tc.executed {
-				t.Fatalf("executed %v, want %d jobs", st.Executed(), tc.executed)
-			}
-			if w := h.LogMsgs("WARN"); (len(w) == 0) != (tc.executed > 0) {
-				t.Errorf("WARN lines %q", w)
-			}
-			st.Reset()
-			h.Stdin = strings.NewReader("")
-			if code := h.Recon("-e", "a.com"); code != 0 {
-				t.Fatalf("second run: exit %d\n%s", code, h.Stderr.String())
-			}
-			if asked := strings.Contains(h.Stderr.String(), "[y/N]"); asked != (tc.executed == 0) {
-				t.Errorf("second run asked %v: %q", asked, h.Stderr.String())
-			}
-		})
-	}
-}
-
-// An interrupt while the prompt waits ends the run with exit 130 and runs no procedure.
-func TestContract_AuthorisationPromptInterrupted(t *testing.T) {
-	t.Parallel()
-	st := testkit.AckProcedure()
-	h := clitest.New(t, st)
-	h.StdinTTY, h.StderrTTY = true, true
-	h.Signals = make(chan os.Signal, 1)
-	h.Stdin = interruptingReader{h.Signals}
-	if code := h.Recon("a.com"); code != 130 {
-		t.Fatalf("exit %d, want 130\n%s", code, h.Stderr.String())
-	}
-	if len(st.Executed()) != 0 {
-		t.Errorf("executed %v", st.Executed())
-	}
-}
-
-// interruptingReader sends an interrupt when read and then waits forever, as a person at the
-// prompt who presses Ctrl-C does.
-type interruptingReader struct{ signals chan os.Signal }
-
-func (r interruptingReader) Read([]byte) (int, error) {
-	r.signals <- os.Interrupt
-	select {}
-}
-
-// The authorisation prompt is not shown under --json, --passive or --authorised, when stderr is
-// not a terminal, or when no target procedure would run.
-func TestContract_AuthorisationPromptSkipped(t *testing.T) {
-	t.Parallel()
-	for _, tc := range []struct {
-		name      string
-		args      []string
-		stderrTTY bool
-	}{
-		{"json", []string{"--json"}, true},
-		{"passive", []string{"--passive"}, true},
-		{"authorised", []string{"--authorised"}, true},
-		{"stderr not a terminal", nil, false},
-		{"target procedure skipped", []string{"--skip", "probe"}, true},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			h := clitest.New(t, testkit.AckProcedure())
-			h.StdinTTY, h.StderrTTY = true, tc.stderrTTY
-			h.SetEnv("NO_COLOR", "1")
-			h.Stdin = strings.NewReader("y\n")
-			if code := h.Recon(append([]string{"a.com"}, tc.args...)...); code != 0 {
-				t.Fatalf("exit %d\n%s", code, h.Stderr.String())
-			}
-			if strings.Contains(h.Stderr.String(), "[y/N]") {
-				t.Errorf("a prompt: %q", h.Stderr.String())
-			}
-		})
+		t.Errorf("a later run: exit %d, executed %v", code, st.Executed())
 	}
 }
 

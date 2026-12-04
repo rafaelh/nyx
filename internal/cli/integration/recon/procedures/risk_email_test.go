@@ -291,7 +291,7 @@ func TestEmail_SubdomainRootUsesOrgPolicy(t *testing.T) {
 			x.dns.TXT("_dmarc.example.com", tc.dmarc)
 			x.dns.TXT("_mta-sts.sub.example.com", "v=STSv1; id=1")
 			x.fill()
-			if code := x.world.run("--authorised", "--no-permutations", "-e", "subtest", "sub.example.com"); code != 0 {
+			if code := x.world.run("--no-permutations", "-e", "subtest", "sub.example.com"); code != 0 {
 				t.Fatalf("exit %d", code)
 			}
 			got := col(current(x.table("subtest", "risk-email.csv")), "type")

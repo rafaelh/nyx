@@ -122,7 +122,7 @@ func TestHelp(t *testing.T) {
 	for _, w := range []string{
 		"--ports", "37,53,79-81,443", "--risky-ports", "21,23,445,1433", "--concurrency", "10", "--rate-per-host", "--rate-per-source", "--rate-dns", "50",
 		"--crawl-depth", "--crawl-pages", "100", "--output-dir", "--netblock-limit", "4096", "--wordlist", "--sensitive-paths", config.BuiltinSensitivePathsLabel(), "--storage-max-names", "--cert-expiry-days",
-		"config.yaml", ".config/nyx", "keys.<source>", "--redo", "--passive", "--authorised", "--json",
+		"config.yaml", ".config/nyx", "keys.<source>", "--redo", "--passive", "--json",
 	} {
 		if !strings.Contains(help, w) {
 			t.Errorf("help missing %q", w)
@@ -590,7 +590,7 @@ func TestPassive(t *testing.T) {
 	target := &testkit.Procedure{ProcedureName: "probe", Kind: run.Target, JobsFn: func(v run.View) []run.Job { return testkit.Keys("p", 3) }}
 	third := &testkit.Procedure{ProcedureName: "third", Kind: run.ThirdParty, JobsFn: func(v run.View) []run.Job { return testkit.Keys("t", 2) }}
 	h := clitest.New(t, third, target)
-	if code := h.Recon("a.com", "--passive", "--authorised", "--json"); code != 0 {
+	if code := h.Recon("a.com", "--passive", "--json"); code != 0 {
 		t.Fatal(h.Stderr.String())
 	}
 	if len(target.Executed()) != 0 || len(third.Executed()) != 2 {
@@ -602,30 +602,6 @@ func TestPassive(t *testing.T) {
 	}
 	if h.Network() != 0 {
 		t.Error("traffic during passive run")
-	}
-}
-
-func TestAckFlag(t *testing.T) {
-	t.Parallel()
-	for _, flag := range []string{"--authorised", "--authorized"} {
-		st := testkit.AckProcedure()
-		h := clitest.New(t, st)
-		if code := h.Recon("a.com", flag); code != 0 {
-			t.Fatal(h.Stderr.String())
-		}
-		if len(st.Executed()) != 3 {
-			t.Errorf("%s: executed %v", flag, st.Executed())
-		}
-	}
-	st := testkit.AckProcedure()
-	h := clitest.New(t, st)
-	h.Recon("a.com", "--authorised", "--passive")
-	if _, ok := meta(h, "a.com", "ack_at"); !ok {
-		t.Error("--authorised --passive must store the ack")
-	}
-	h.Recon("-e", "a.com")
-	if len(st.Executed()) != 3 {
-		t.Errorf("stored ack should let the next non-passive run proceed: %v", st.Executed())
 	}
 }
 
@@ -840,7 +816,7 @@ func checkProcedureStates(t *testing.T, evs []clitest.Event) {
 	t.Helper()
 	want := map[string][2]string{ // state, reason
 		"failing": {"failed", ""}, "partial": {"done", ""}, "nokey": {"not-configured", "no key"},
-		"empty": {"done", ""}, "probe": {"not-configured", "no authorisation"}, "prev": {"done", ""},
+		"empty": {"done", ""}, "probe": {"done", ""}, "prev": {"done", ""},
 	}
 	for name, w := range want {
 		s := clitest.LastState(evs, name)
@@ -1027,7 +1003,7 @@ func TestInvalidInputsTouchNothing(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			h := clitest.New(t, st)
 			st.Reset()
-			code := h.Recon(append(c.args, "--authorised")...)
+			code := h.Recon(c.args...)
 			if code != 2 {
 				t.Errorf("exit %d, stderr %q", code, h.Stderr.String())
 			}

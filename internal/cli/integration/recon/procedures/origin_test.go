@@ -333,7 +333,7 @@ func TestOrigin_ConsoleLine(t *testing.T) {
 	x.hist.set(originWWW, "a", histRec{histInNet, "2023-01-01", "2024-02-02"})
 	x.historicalOrigin()
 	x.fill()
-	code := x.h.Recon("--authorised", "--rate-per-host", "1000", "--rate-per-source", "1000", "--rate-dns", "100000",
+	code := x.h.Recon("--rate-per-host", "1000", "--rate-per-source", "1000", "--rate-dns", "100000",
 		"--no-permutations", "--cidr", "198.51.100.0/24", "example.com")
 	if code != 0 {
 		t.Fatalf("exit %d", code)

@@ -142,7 +142,7 @@ func TestHelp_ParagraphsReflow(t *testing.T) {
 	}
 
 	const proceduresFooter = "Third-party procedures ask public sources and the configured resolvers (the public ones by default), and run under --passive. Target procedures contact the target's own systems: " +
-		"they are skipped under --passive, and unless --authorised has confirmed, on this run or an earlier one, that you are authorised. " +
+		"they are skipped under --passive. " +
 		"A procedure with no contact reads only what nyx already stored and runs under --passive. " +
 		"A procedure with a KEY needs keys.<KEY>: without it the procedure is not-configured, or left out of the run's output when its source has no free plan. A key in brackets is optional. With keys.github empty, the github procedure uses the sign-in of the gh CLI instead. " +
 		"--redo <procedure> performs every job of one procedure again, and --skip <procedure> turns one off, except the procedures marked *, which other procedures' safety depends on."
@@ -199,11 +199,12 @@ func TestHelp_ValueListsWrapAfterCommas(t *testing.T) {
 // Usage and example lines are never broken, even when they run past the width.
 func TestHelp_UsageAndExamplesNeverWrap(t *testing.T) {
 	t.Parallel()
-	const longExample = "  nyx recon example.com --org 'Example Pty Ltd' --authorised --json --timeout 30m"
-	if len(longExample) <= 80 {
-		t.Fatal("the example no longer runs past 80 columns")
+	const longExample = "  nyx recon example.com --org 'Example Pty Ltd' --json --timeout 30m"
+	const width = 60
+	if len(longExample) <= width {
+		t.Fatalf("the example no longer runs past %d columns", width)
 	}
-	recon := textLines(helpOn(t, palette.None, 80, "recon", "--help"))
+	recon := textLines(helpOn(t, palette.None, width, "recon", "--help"))
 	for _, want := range []string{longExample, "  nyx recon example.com --json --timeout 30m", "  nyx recon [domain...] [flags]"} {
 		if !slices.Contains(recon, want) {
 			t.Errorf("recon --help lacks the unbroken line %q", want)
@@ -217,7 +218,7 @@ func TestHelp_UsageAndExamplesNeverWrap(t *testing.T) {
 	}
 	// A line of a table or paragraph is held to the width, which only these lines may pass.
 	d := palette.TrueColor
-	if got := helpOn(t, d, 80, "recon", "--help"); !strings.Contains(got, "  "+d.Text(palette.Semantic, "example", strings.TrimPrefix(longExample, "  "))+"\n") {
+	if got := helpOn(t, d, width, "recon", "--help"); !strings.Contains(got, "  "+d.Text(palette.Semantic, "example", strings.TrimPrefix(longExample, "  "))+"\n") {
 		t.Error("coloured recon --help breaks the example")
 	}
 }

@@ -368,7 +368,7 @@ func TestListsSensitive_ConsoleCount(t *testing.T) {
 	x, _ := twoServices(t)
 	x.fill()
 	file := x.pathsFile(tierPathsYAML)
-	code := x.h.Recon("--authorised", "--rate-per-host", "1000", "--rate-per-source", "1000", "--rate-dns", "100000",
+	code := x.h.Recon("--rate-per-host", "1000", "--rate-per-source", "1000", "--rate-dns", "100000",
 		"--no-permutations", "--crawl-pages", "0", "--sensitive-paths", file, "--sensitive-path-max-requests", "3", "example.com")
 	if code != 0 {
 		t.Fatalf("exit %d\n%s", code, x.h.Stdout.String())

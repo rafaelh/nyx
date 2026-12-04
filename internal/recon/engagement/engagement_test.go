@@ -128,20 +128,17 @@ func TestMergeInputs(t *testing.T) {
 	}
 }
 
-func TestAckAndApproval(t *testing.T) {
+func TestNetblockApproval(t *testing.T) {
 	t.Parallel()
 	e, _ := open(t, t.TempDir())
 	defer e.Close()
-	if e.Acked() || e.NetblockApproved() != 0 {
+	if e.NetblockApproved() != 0 {
 		t.Fatal("fresh engagement")
-	}
-	if err := e.SetAck(); err != nil {
-		t.Fatal(err)
 	}
 	if err := e.SetNetblockApproved(9999); err != nil {
 		t.Fatal(err)
 	}
-	if !e.Acked() || e.NetblockApproved() != 9999 {
+	if e.NetblockApproved() != 9999 {
 		t.Error("not stored")
 	}
 }

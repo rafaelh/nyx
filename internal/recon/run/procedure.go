@@ -114,9 +114,8 @@ func Warnf(ctx context.Context, format string, a ...any) {
 
 // Env supplies the settings and permissions used to decide whether a procedure can run.
 type Env struct {
-	Settings   config.Settings
-	Passive    bool
-	Authorised bool
+	Settings config.Settings
+	Passive  bool
 }
 
 // Key returns the configured API key for a source; see config.Settings.Key.

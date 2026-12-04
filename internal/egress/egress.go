@@ -26,7 +26,7 @@ import (
 // stored state itself.
 type Policy struct {
 	Scope          *scope.Scope
-	Ack, Passive   bool
+	Passive        bool
 	Ports          []int
 	SensitivePaths []string
 	// Scripts lists normalised script URLs recorded by crawling. Script requests also pass
@@ -70,16 +70,13 @@ func (p *Policy) portAllowed(port int, alsoWeb bool) bool {
 	return (alsoWeb && (port == 80 || port == 443)) || slices.Contains(p.Ports, port)
 }
 
-// targetRefusal requires an installed policy, active mode and acknowledged target contact for
-// every target client.
+// targetRefusal requires an installed policy and active mode for every target client.
 func (p *Policy) targetRefusal() (Refused, bool) {
 	switch {
 	case p == nil || p.Scope == nil:
 		return Refused{"no policy"}, true
 	case p.Passive:
 		return Refused{"passive-only"}, true
-	case !p.Ack:
-		return Refused{"no authorisation"}, true
 	}
 	return Refused{}, false
 }
@@ -311,8 +308,8 @@ func (e *Egress) DNSWithTimeout(timeout time.Duration) Resolver {
 	return &resolver{e: e, timeout: timeout}
 }
 
-// Clients selects source clients and grants target clients only when authorised by procedure
-// contact type.
+// Clients selects source clients, and grants target clients only to a procedure that contacts
+// the target.
 func (e *Egress) Clients(target bool, sources []string) Clients {
 	c := Clients{
 		DNS:        &resolver{e: e},
