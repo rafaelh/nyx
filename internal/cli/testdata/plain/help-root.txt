@@ -53,7 +53,7 @@ recon flags:
       --timeout duration        Stop by this deadline, e.g. 30m or 2h, and exit 7; run again to carry on (default: none)
       --config string           Config file (default $XDG_CONFIG_HOME/nyx/config.yaml, else ~/.config/nyx/config.yaml)
       --output-dir string       Directory in which engagement directories are created (default ".")
-Procedures accepted by --redo and --skip: crtsh, shodan, providerranges, resolve, wildcard, httpprobe, ports
+Procedures accepted by --redo and --skip: crtsh, shodan, providerranges, resolve, wildcard, httpprobe, ports, banner-names
 Procedures --skip refuses: providerranges, resolve, wildcard
 Tuning settings (rates, limits, ports, lists and the rest) are listed by nyx recon --help.
 

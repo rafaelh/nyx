@@ -16,8 +16,9 @@ import (
 
 // --- registration ---
 
-// The procedure runs after crawl (and after the Target procedures that follow it), so a long sweep
-// does not delay probing of hostnames.
+// The procedure is the last that makes contact, after crawl (and after the Target procedures that
+// follow it), so a long sweep does not delay probing of hostnames. banner-names, which contacts
+// nothing, follows it, so the banners a pass keeps are read in the same pass.
 func TestPorts_RegisteredAfterCrawl(t *testing.T) {
 	t.Parallel()
 	var names []string
@@ -25,12 +26,15 @@ func TestPorts_RegisteredAfterCrawl(t *testing.T) {
 		names = append(names, s.Name())
 	}
 	n := len(names)
-	if n < 2 || names[n-1] != "ports" || slices.Index(names, "crawl") > n-2 || slices.Index(names, "crawl") < 0 {
-		t.Errorf("procedure order ends %v, want ports last, after crawl", names[max(0, n-4):])
+	if n < 3 || names[n-2] != "ports" || names[n-1] != "banner-names" || slices.Index(names, "crawl") < 0 {
+		t.Errorf("procedure order ends %v, want ports then banner-names last, after crawl", names[max(0, n-4):])
 	}
 	for _, s := range clitest.DefaultProcedureList() {
 		if s.Name() == "ports" && s.Contact() != run.Target {
 			t.Error("ports must be a Target procedure, so passive mode and the ack gate it")
+		}
+		if s.Name() == "banner-names" && s.Contact() != run.None {
+			t.Error("banner-names must contact nothing, so it gets no clients")
 		}
 	}
 }

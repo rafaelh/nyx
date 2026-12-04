@@ -32,10 +32,10 @@ Confirm each with `/code-review` before fixing.
 
 ## Design changes
 
-- **Banner names under a root added later need `--redo ports`,** which connects to every port
-  again. The banner is stored in `open_port`, so an analysis could read it without contact; it
-  would have to write `hostname`, which other analyses read, and the four web procedures have the
-  same `--redo` limit.
+- **Web text under a root added later needs `--redo`** of `httpprobe`, `crawl`, `jsparse` or
+  `origincheck`, which requests every page again. Banners no longer have this limit (the
+  `banner-names` procedure reads the stored `open_port` banners); the web procedures would need
+  the response text stored to do the same.
 
 - **Scope build.** Separate the egress Policy from the scope build, and derive `scopeKinds` from a
   table.

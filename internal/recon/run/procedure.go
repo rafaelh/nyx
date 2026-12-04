@@ -29,6 +29,9 @@ type Contact int
 const (
 	ThirdParty Contact = iota
 	Target
+	// None is a procedure that only reads records already stored, such as the banners ports
+	// kept. It gets no clients and, like a third-party procedure, runs under --passive.
+	None
 )
 
 // Job is a resumable unit of work. Key includes the inputs and settings that affect its

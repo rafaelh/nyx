@@ -149,7 +149,8 @@ other settings.
 A procedure is one concrete way of carrying out a technique, and a job is one resumable unit of work
 it performs and records.
 - `Contact` is either `ThirdParty` or `Target`, never both. A procedure that would do both is split
-  into two procedures. Only `Target` procedures get HTTP/TCP target clients. They are skipped under
+  into two procedures. `None` is a procedure that only reads stored records (`banner-names`): it
+  gets no clients and runs under `--passive`. Only `Target` procedures get HTTP/TCP target clients. They are skipped under
   `--passive`, and also unless the engagement holds the `--authorised` acknowledgement.
 - A `Job.Key` must encode every input and setting that changes the work (for example a wordlist
   hash or crawl depth), so that changing a setting creates new jobs instead of reusing stale

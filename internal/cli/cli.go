@@ -193,6 +193,7 @@ func withDefaults(d Deps) Deps {
 // netblockowner follows to supply abuse-check evidence. Storage follows crawling,
 // identifier-pivot follows web identifier collection, and origincheck follows DNS history and
 // web probing. dnshistory follows reverseip so both can use earlier address/name discoveries.
+// banner-names follows ports, so the banners a pass's sweep keeps are read in the same pass.
 func defaultProcedures() []run.Procedure {
 	sub := subdomains.New() // crtsh, wayback, commoncrawl, virustotal, securitytrails, hackertarget, urlscan, certspotter, censys, chaos
 	procedures := []run.Procedure{asn.New(), orgpivot.NewOrgASN(), orgpivot.NewCTOrg(), orgpivot.NewWhoisXML()}
@@ -201,7 +202,7 @@ func defaultProcedures() []run.Procedure {
 		github.New(), shodan.New(), shodan.NewDNS(), providerranges.New(),
 		dns.NewResolve(), dns.NewWildcard(nil), dns.NewPermutations(), dns.NewLearnedNames(), dns.NewDNSRecords(), dns.NewRDNS(), dns.NewInNetblock(), dns.NewIPOwner(), dns.NewNetblockOwner(), dns.NewDNSRoot(), rdap.New(), shodan.NewHost(), reverseip.New(),
 		dnshistory.New(), risk.NewEmail(), nsreverse.New(), web.NewProbe(), web.NewCrawl(), web.NewJSParse(), shodan.NewPivot(),
-		risk.NewStorage(), risk.NewTakeover(), risk.NewSensitivePaths(), web.NewOriginCheck(), ports.New())
+		risk.NewStorage(), risk.NewTakeover(), risk.NewSensitivePaths(), web.NewOriginCheck(), ports.New(), ports.NewBannerNames())
 }
 
 // streams holds terminal capabilities for stdout and stderr. Colour depth is fixed per

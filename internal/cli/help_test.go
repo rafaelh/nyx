@@ -135,10 +135,7 @@ func TestHelp_ProceduresTopic(t *testing.T) {
 		} else {
 			last = at
 		}
-		contact := "third party"
-		if s.Contact() == run.Target {
-			contact = "target"
-		}
+		contact := map[run.Contact]string{run.ThirdParty: "third party", run.Target: "target", run.None: "none"}[s.Contact()]
 		f := strings.Fields(strings.Replace(row, contact, "", 1))
 		if !strings.Contains(row, "  "+contact+"  ") || len(f) < 3 {
 			t.Errorf("%s: row %q lacks its contact (%s) or what it does", s.Name(), row, contact)

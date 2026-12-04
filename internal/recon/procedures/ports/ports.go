@@ -11,10 +11,8 @@ import (
 
 	"github.com/rafaelh/nyx/internal/config"
 	"github.com/rafaelh/nyx/internal/egress"
-	"github.com/rafaelh/nyx/internal/knowledge/dnsname"
 	"github.com/rafaelh/nyx/internal/recon/kinds"
 	"github.com/rafaelh/nyx/internal/recon/run"
-	"github.com/rafaelh/nyx/internal/scope"
 )
 
 // Ports completes a TCP handshake to every port-eligible address on every
@@ -29,7 +27,7 @@ func (*Ports) Contact() run.Contact { return run.Target }
 func (*Ports) Sources() []string    { return nil }
 
 func (*Ports) Describe() run.Description {
-	return run.Description{Does: "TCP handshakes to the configured ports, keeping any banner sent unprompted and the hostnames it names"}
+	return run.Description{Does: "TCP handshakes to the configured ports, keeping any banner sent unprompted"}
 }
 
 // Configured is false with no ports to check. Passive mode and the
@@ -50,7 +48,6 @@ func (*Ports) Workers(s config.Settings) int { return s.PortConcurrency }
 type portCheck struct {
 	ap       netip.AddrPort
 	reported bool
-	sc       *scope.Scope // which names in a banner are taken
 }
 
 // recheckSuffix marks the job that settles a port a third party reported after
@@ -65,7 +62,7 @@ const recheckSuffix = "|reported"
 // the reported port. Reports therefore cannot cause a third connection attempt.
 func (*Ports) Jobs(ctx context.Context, v run.View) iter.Seq2[run.Job, error] {
 	return func(yield func(run.Job, error) bool) {
-		addrs, sc := eligible(ctx, v), v.Scope()
+		addrs := eligible(ctx, v)
 		reported := map[netip.AddrPort]bool{}
 		for _, rec := range v.Records(kinds.ReportedPort) {
 			if ap, ok := kinds.ParsePortKey(rec.Key); ok {
@@ -85,11 +82,11 @@ func (*Ports) Jobs(ctx context.Context, v run.View) iter.Seq2[run.Job, error] {
 				}
 				ap := netip.AddrPortFrom(a, uint16(port))
 				key := ap.String()
-				if !yield(run.Job{Key: key, Input: portCheck{ap, reported[ap], sc}}, nil) {
+				if !yield(run.Job{Key: key, Input: portCheck{ap, reported[ap]}}, nil) {
 					return
 				}
 				if reported[ap] && !settled[ap] && v.Done(key) &&
-					!yield(run.Job{Key: key + recheckSuffix, Input: portCheck{ap, true, sc}}, nil) {
+					!yield(run.Job{Key: key + recheckSuffix, Input: portCheck{ap, true}}, nil) {
 					return
 				}
 			}
@@ -152,9 +149,10 @@ func (*Ports) Run(ctx context.Context, c run.Job, e egress.Clients) ([]run.Obser
 	}
 	switch r := res.(type) {
 	case egress.Open:
-		return append([]run.Observation{kinds.OpenPort.Obs(kinds.OpenPortAttrs{
+		// The hostnames the banner names are banner-names' to read, from this record.
+		return []run.Observation{kinds.OpenPort.Obs(kinds.OpenPortAttrs{
 			IP: ap.Addr().String(), Port: int(ap.Port()), Banner: kinds.EncodeBanner(string(r.Banner)),
-		})}, bannerNames(r.Banner, in.sc)...), nil
+		})}, nil
 	case egress.Closed:
 		return outcome(kinds.PortClosed), nil
 	case egress.Filtered:
@@ -163,21 +161,4 @@ func (*Ports) Run(ctx context.Context, c run.Job, e egress.Clients) ([]run.Obser
 		return nil, fmt.Errorf("%s refused: %s", c.Key, r.Reason)
 	}
 	return nil, fmt.Errorf("%s: unexpected result %T", c.Key, res)
-}
-
-// bannerNames takes the names below an input root that a banner spells, whichever names its
-// address serves (a banner has no host of its own). A banner that filled egress.MaxBanner may
-// have been cut, so a name running into its end is left out. There is no cap: a banner is at most
-// egress.MaxBanner bytes, and the shortest name below a root takes about seven with its
-// separator, so one cannot hold the 1,000 names a web service may give.
-func bannerNames(banner []byte, sc *scope.Scope) []run.Observation {
-	var out []run.Observation
-	seen := map[string]bool{}
-	for n := range dnsname.HostnamesIn(banner, dnsname.Raw, len(banner) == egress.MaxBanner) {
-		if r := sc.RootOf(n); r != "" && r != n && !seen[n] {
-			seen[n] = true
-			out = append(out, kinds.Hostname.Obs(n, kinds.HostnameAttrs{}))
-		}
-	}
-	return out
 }

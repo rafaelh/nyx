@@ -73,9 +73,10 @@ func HelpOff(t *testing.T, args ...string) string {
 }
 
 // helpProcedures picks representative real procedures, in registry order, so golden help does not
-// change with every registry addition: unkeyed and keyed third parties, required ones and targets.
+// change with every registry addition: unkeyed and keyed third parties, required ones, targets and
+// one with no contact.
 func HelpProcedures() []run.Procedure {
-	keep := []string{"crtsh", "shodan", "providerranges", "resolve", "wildcard", "httpprobe", "ports"}
+	keep := []string{"crtsh", "shodan", "providerranges", "resolve", "wildcard", "httpprobe", "ports", "banner-names"}
 	return slices.DeleteFunc(DefaultProcedureList(), func(s run.Procedure) bool { return !slices.Contains(keep, s.Name()) })
 }
 

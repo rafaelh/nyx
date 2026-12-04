@@ -62,7 +62,9 @@ func (r *Runner) newProcedureRun(ctx context.Context, s Procedure) (*procedureRu
 	}
 	sr := &procedureRun{r: r, ctx: withWarner(ctx, r.warn), s: s, name: name, done: done,
 		redoPending: slices.Contains(pend, name)}
-	sr.clients = r.cfg.Egress.Clients(s.Contact() == Target, s.Sources())
+	if s.Contact() != None {
+		sr.clients = r.cfg.Egress.Clients(s.Contact() == Target, s.Sources())
+	}
 	sr.view = r.built.Load().view(r)
 	sr.view.done = done
 

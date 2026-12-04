@@ -126,9 +126,9 @@ func TestBannerNames_AddressThatServesAHostname(t *testing.T) {
 	if srv.conns.Load() != 1 {
 		t.Fatalf("the SMTP port was contacted %d times, want 1", srv.conns.Load())
 	}
-	wantTaken(t, p.web, "ports", "mx1.example.com")
-	if got := p.observedBy("hostname", "ports"); !slices.Contains(got, "app.example.com") {
-		t.Errorf("ports did not observe app.example.com, which its address already serves: %v", got)
+	wantTaken(t, p.web, "banner-names", "mx1.example.com")
+	if got := p.observedBy("hostname", "banner-names"); !slices.Contains(got, "app.example.com") {
+		t.Errorf("banner-names did not observe app.example.com, which its address already serves: %v", got)
 	}
 }
 
@@ -145,7 +145,7 @@ func TestBannerNames_AddressThatServesNoHostname(t *testing.T) {
 	if r := clitest.Find(p.table(clitest.Engagement, "ips.csv"), "ip", "198.51.100.1"); r != nil && r["hostnames"] != "" {
 		t.Errorf("precondition: the address serves no hostname, but ips.csv has %v", r)
 	}
-	wantTaken(t, p.web, "ports", "relay.example.com")
+	wantTaken(t, p.web, "banner-names", "relay.example.com")
 }
 
 // The banner read by the job that settles a port a third party reported is read like any other.
@@ -164,7 +164,7 @@ func TestBannerNames_ReportedRecheck(t *testing.T) {
 	if !slices.Contains(p.checked(), appHost+":25|reported") || srv.conns.Load() != 1 {
 		t.Fatalf("precondition: one recheck of the reported port; jobs %v, connections %d", p.checked(), srv.conns.Load())
 	}
-	wantTaken(t, p.web, "ports", "recheck.example.com")
+	wantTaken(t, p.web, "banner-names", "recheck.example.com")
 }
 
 // A banner only Shodan reports is not searched.
@@ -201,7 +201,7 @@ func TestBannerNames_FoundNameIsProbed(t *testing.T) {
 	portal := p.plain("203.0.113.41", 80, page("<title>Portal</title>"))
 	p.sweep([]int{25})
 
-	wantTaken(t, p.web, "ports", "portal.example.com")
+	wantTaken(t, p.web, "banner-names", "portal.example.com")
 	if portal.hits() == 0 {
 		t.Error("the web service of a name found in a banner was never probed")
 	}
@@ -237,7 +237,7 @@ func TestBannerNames_ReadingSendsNothing(t *testing.T) {
 		rel := p.serve("198.51.100.1", 25, relay)
 		p.sweep([]int{25}, "--cidr", "198.51.100.1/32")
 		r := result{seq: p.sequence(), conns: int64(srv.conns.Load() + rel.conns.Load()), bytes: srv.bytes.Load() + rel.bytes.Load(),
-			portsHostnames: p.observedBy("hostname", "ports")}
+			portsHostnames: p.observedBy("hostname", "banner-names")}
 		if canary != nil {
 			r.canary = canary.conns.Load()
 		}
@@ -258,7 +258,7 @@ func TestBannerNames_ReadingSendsNothing(t *testing.T) {
 	}
 	for _, n := range []string{"mx1.example.com", "mx2.example.com", "relay.example.com"} {
 		if !slices.Contains(named.portsHostnames, n) {
-			t.Errorf("ports did not take %s: %v", n, named.portsHostnames)
+			t.Errorf("banner-names did not take %s: %v", n, named.portsHostnames)
 		}
 	}
 }
@@ -271,7 +271,7 @@ func TestBannerNames_NameUnderNoRootIsIgnored(t *testing.T) {
 	p.serve(appHost, 25, "220 inbound.example.com ESMTP; relaying for mail.other.net\r\n")
 	p.sweep([]int{25})
 
-	wantTaken(t, p.web, "ports", "inbound.example.com")
+	wantTaken(t, p.web, "banner-names", "inbound.example.com")
 	wantNotRecorded(t, p.web, "mail.other.net")
 }
 
@@ -289,7 +289,7 @@ func TestBannerNames_NameAtTheCutIsNotTaken(t *testing.T) {
 	if got := storedBanner(t, p.web, appHost+":25"); got != banner {
 		t.Fatalf("precondition: the banner read is the first 1,024 bytes; got %d bytes ending %q", len(got), got[max(0, len(got)-30):])
 	}
-	wantTaken(t, p.web, "ports", "early.example.com")
+	wantTaken(t, p.web, "banner-names", "early.example.com")
 	if slices.Contains(hostnameKeys(p.web), "cutname.example.com") || slices.Contains(p.lines(clitest.Engagement, "subdomains.txt"), "cutname.example.com") {
 		t.Error("the name that runs up to the end of a full banner was taken")
 	}
@@ -331,7 +331,7 @@ func TestBannerNames_BannerInSeveralSegments(t *testing.T) {
 	if got, want := storedBanner(t, p.web, appHost+":25"), "220-api.example.community.example.com ESMTP\r\n220 late.example.com\r\n"; got != want {
 		t.Fatalf("banner = %q, want %q", got, want)
 	}
-	wantTaken(t, p.web, "ports", "late.example.com")
+	wantTaken(t, p.web, "banner-names", "late.example.com")
 	if slices.Contains(hostnameKeys(p.web), "api.example.com") {
 		t.Error("the part of a name in the first segment was taken as a name")
 	}
@@ -363,8 +363,8 @@ func TestBannerNames_PermutationOnlyNameInABannerBecomesASeed(t *testing.T) {
 		if srv.conns.Load() != 1 {
 			t.Fatalf("precondition: the permutation's address was swept once, got %d", srv.conns.Load())
 		}
-		if got := p.observedBy("hostname", "ports"); !slices.Contains(got, "api-dev.example.com") {
-			t.Errorf("ports did not observe api-dev.example.com from its banner: %v", got)
+		if got := p.observedBy("hostname", "banner-names"); !slices.Contains(got, "api-dev.example.com") {
+			t.Errorf("banner-names did not observe api-dev.example.com from its banner: %v", got)
 		}
 		if !seeded(p.web) {
 			t.Errorf("api-dev.example.com did not become a seed; permutations jobs %v", p.completedKeys("permutations"))
@@ -394,6 +394,67 @@ func TestBannerNames_PermutationOnlyNameInABannerBecomesASeed(t *testing.T) {
 			}
 		}
 	})
+}
+
+// currentHostname reports whether name is a current hostname record.
+func currentHostname(x *web, name string) bool {
+	x.t.Helper()
+	return len(clitest.QueryStrings(x.t, x.h.OpenDB(clitest.Engagement),
+		"SELECT key FROM records WHERE kind='hostname' AND key=? AND current=1", name)) == 1
+}
+
+// A root added after a port was opened gets the names below it in the port's stored banner, on an
+// active run and a passive one alike, without the port being connected to again.
+func TestBannerNames_RootAddedLater(t *testing.T) {
+	t.Parallel()
+	for _, passive := range []bool{false, true} {
+		t.Run(fmt.Sprintf("passive=%v", passive), func(t *testing.T) {
+			t.Parallel()
+			p := newPorts(t)
+			p.app()
+			srv := p.serve(appHost, 25, "220 mx1.example.com ESMTP; relay mx.example.org\r\n")
+			p.sweep([]int{25})
+			wantTaken(t, p.web, "banner-names", "mx1.example.com")
+			wantNotRecorded(t, p.web, "mx.example.org")
+
+			args := []string{"-e", clitest.Engagement, "example.org"}
+			if passive {
+				args = append(args, "--passive")
+			}
+			p.sweep([]int{25}, args...)
+			if n := srv.conns.Load(); n != 1 {
+				t.Errorf("the port was contacted %d times, want once", n)
+			}
+			wantTaken(t, p.web, "banner-names", "mx.example.org")
+			if got := p.observedBy("hostname", "ports"); len(got) != 0 {
+				t.Errorf("ports observed hostnames itself: %v", got)
+			}
+		})
+	}
+}
+
+// A banner that changed when the port was checked again replaces the names read from the old one.
+func TestBannerNames_ChangedBannerRetiresItsNames(t *testing.T) {
+	t.Parallel()
+	p := newPorts(t)
+	p.app()
+	p.serve(appHost, 25, "220 old-mx.example.com ESMTP\r\n")
+	p.sweep([]int{25})
+	if !currentHostname(p.web, "old-mx.example.com") {
+		t.Fatal("precondition: the first banner's name is current")
+	}
+
+	p.serve(appHost, 25, "220 new-mx.example.com ESMTP\r\n")
+	p.sweep([]int{25}, "--redo", "ports")
+	if got := storedBanner(t, p.web, appHost+":25"); !strings.Contains(got, "new-mx") {
+		t.Fatalf("precondition: the banner was read again, got %q", got)
+	}
+	if !currentHostname(p.web, "new-mx.example.com") {
+		t.Error("the new banner's name is not current")
+	}
+	if currentHostname(p.web, "old-mx.example.com") {
+		t.Error("the old banner's name is still current")
+	}
 }
 
 // --- the origin-check answer ---

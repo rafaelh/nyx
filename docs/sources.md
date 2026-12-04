@@ -317,7 +317,8 @@ found this way is resolved, probed and crawled like any other in-scope hostname.
   `crawl` (pages of any type and status, same-origin redirect hops, `/robots.txt`, `/sitemap.xml`
   and sitemap indexes), `jsparse` (every answer to a script URL, a redirect, an error page or
   markup included) and `origincheck` receive, headers and body, and every banner `ports` reads
-  from an open port, whichever hostnames its address serves. Only the part nyx already reads is
+  from an open port, whichever hostnames its address serves. The `banner-names` procedure reads
+  the banners from the records `ports` keeps, so it sends nothing at all. Only the part nyx already reads is
   searched: a body past its size limit (1 MiB, or 4 MiB for a script) is not, and a name that runs
   up to the point a limit cut, or to the end of a banner that filled its 1,024 bytes, is left
   out. A banner sent in several pieces is read whole: `ports` keeps reading until the service has
@@ -364,8 +365,11 @@ found this way is resolved, probed and crawled like any other in-scope hostname.
   own, and a banner is too short to reach it.
 - **Kept as records.** Each name taken from a web service is kept as a `text_hostname` record of
   the service, which `nyx recon export --kind text_hostname` shows; it has no output file.
-- **Authorisation.** All five procedures contact the target, so the reading needs `--authorised`
-  and is off under `--passive`.
-- **A root added later.** A response already read is not read again for a new root: that takes
-  `--redo` of the procedure (`--redo crawl`, say), and `--redo ports` connects to every port
-  again.
+- **Authorisation.** The four web procedures and `ports` contact the target, so the responses and
+  banners are only received with `--authorised` and not under `--passive`. `banner-names` contacts
+  nothing and runs under `--passive` too, reading the banners an earlier active run kept.
+- **A root added later.** A banner already kept is read again for a new root on the next run,
+  passive or not, without connecting to the port again; a banner that changes when `--redo ports`
+  reads it again replaces the names read from the old one. A web response already read is not
+  read again for a new root: that takes `--redo` of the procedure (`--redo crawl`, say), as nyx
+  does not keep the responses.
