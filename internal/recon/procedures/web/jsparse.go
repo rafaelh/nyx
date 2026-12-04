@@ -68,9 +68,9 @@ type scriptInput struct {
 
 // Jobs selects current scripts on eligible probe hosts or in-scope IPs, excluding SaaS.
 // Per-origin caps prefer already-read scripts so newly sorted URLs cannot evict existing work.
-// Parser version is keyed; scope is not, so taking names under newly added roots needs
-// --redo jsparse. A script's names count against the origin that serves it, whichever pages
-// reference it.
+// Parser version is keyed; scope is not: the names under a root added later are text-names' to
+// take, from the record each job keeps. A script's names count against the origin that serves
+// it, whichever pages reference it.
 func (*JSParse) Jobs(ctx context.Context, v run.View) iter.Seq2[run.Job, error] {
 	return func(yield func(run.Job, error) bool) {
 		taken := v.TextHostnames()
@@ -148,7 +148,8 @@ func (*JSParse) Run(ctx context.Context, chk run.Job, e egress.Clients) ([]run.O
 	in := chk.Input.(scriptInput)
 	obs := []run.Observation{kinds.ScriptParsed.Obs(in.url)}
 	scriptHost := weburl.HostOfURL(in.url)
-	names, keep := &textNames{}, takeable(in.sc, scriptHost)
+	names, keep := &textNames{later: laterRule(in.sc, scriptHost)}, takeable(in.sc, scriptHost)
+	in.unit.later = laterKey("jsparse", chk.Key)
 	resp, ok, err := fetchScript(ctx, e, in.url, scriptHost, func(r egress.Response) { names.read(r, keep) })
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", chk.Key, err)

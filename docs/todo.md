@@ -32,11 +32,6 @@ Confirm each with `/code-review` before fixing.
 
 ## Design changes
 
-- **Web text under a root added later needs `--redo`** of `httpprobe`, `crawl`, `jsparse` or
-  `origincheck`, which requests every page again. Banners no longer have this limit (the
-  `banner-names` procedure reads the stored `open_port` banners); the web procedures would need
-  the response text stored to do the same.
-
 - **Scope build.** Separate the egress Policy from the scope build, and derive `scopeKinds` from a
   table.
 

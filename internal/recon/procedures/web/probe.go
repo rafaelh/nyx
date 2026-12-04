@@ -57,6 +57,7 @@ type probeInput struct {
 	// shared says the host is on shared provider infrastructure, where a certificate that does
 	// not name the host is the provider's own: see certAttrs.
 	shared bool
+	job    string // the job's key, set by Run, which keys its text_names record
 }
 
 // Jobs starts with hostname ports 80/443, detects protocols on other bannerless open ports,
@@ -180,6 +181,7 @@ func sharedAddressJobs(v run.View, emit probeEmit) {
 // HTTPS then HTTP unless the connection itself was refused.
 func (p *Probe) Run(ctx context.Context, c run.Job, e egress.Clients) ([]run.Observation, error) {
 	in := c.Input.(probeInput)
+	in.job = c.Key
 	schemes := []string{in.scheme}
 	if in.scheme == "" {
 		schemes = []string{"https", "http"}
@@ -292,16 +294,18 @@ func (p *Probe) service(ctx context.Context, in probeInput, scheme string, first
 	}
 	ids.add(kinds.IdentifierFavicon, hash)
 	out := append([]run.Observation{kinds.WebService.Obs(attrs.URL, attrs), kinds.WebPosture.Obs(attrs.URL, posture(in.host, chain))}, obs.list...)
-	return append(out, commitText(ctx, chainNames(in, chain, obs), serviceUnit(attrs.URL, in.taken))...), nil
+	unit := serviceUnit(attrs.URL, in.taken)
+	unit.later = laterKey(p.Name(), in.job)
+	return append(out, commitText(ctx, chainNames(in, chain, obs), unit)...), nil
 }
 
 // chainNames reads the names in every response of the chain, the favicon's left out. A redirect
 // target or certificate name the job already observed is taken outside the cap, so it does not
-// use a place.
+// use a place, and is not kept for a root added later either.
 func chainNames(in probeInput, chain []*hop, obs *obsSet) *textNames {
-	base := takeable(in.sc, in.host)
+	base, later := takeable(in.sc, in.host), laterRule(in.sc, in.host)
 	keep := func(n string) bool { return base(n) && !obs.has(kinds.Hostname, n) }
-	c := &textNames{}
+	c := &textNames{later: func(n string) bool { return later(n) && !obs.has(kinds.Hostname, n) }}
 	for _, h := range chain {
 		c.read(h.resp, keep)
 	}

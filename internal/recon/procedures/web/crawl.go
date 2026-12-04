@@ -105,7 +105,8 @@ type crawler struct {
 
 	ids *identifierSet // the identifiers the scanned pages name
 
-	// names gathers the hostnames in every response, links included; keep is which are taken.
+	// names gathers the hostnames in every response, links included; keep is which are taken,
+	// and names.later which are kept for a root added later.
 	names textNames
 	keep  func(string) bool
 }
@@ -120,7 +121,9 @@ type storageRef struct {
 // Run fails only when the root fetch errors; other page failures are skipped.
 func (*Crawl) Run(ctx context.Context, chk run.Job, e egress.Clients) ([]run.Observation, error) {
 	in := chk.Input.(crawlInput)
+	in.unit.later = laterKey("crawl", chk.Key)
 	c := &crawler{ctx: ctx, in: in, e: e, visited: map[string]bool{in.start: true}, recorded: map[string]int{}, storage: map[string]*storageRef{}, scripts: map[string]bool{}, ids: newIdentifierSet(in.origin, in.host, newObsSet()), keep: takeable(in.sc, in.host)}
+	c.names.later = laterRule(in.sc, in.host)
 	c.record(in.start)
 	root, scan, err := c.fetchPage(egress.Root(in.host, in.scheme, in.port), in.start)
 	if err != nil {

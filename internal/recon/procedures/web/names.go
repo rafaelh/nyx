@@ -21,6 +21,9 @@ const (
 	maxTextNames = 1000
 	// maxLeftOut is how many distinct names left out by the cap are counted exactly.
 	maxLeftOut = 10000
+	// maxLaterNames is how many distinct names under no root one job keeps for the text-names
+	// procedure to read when a root is added.
+	maxLaterNames = 2000
 )
 
 // textNames is a job-local ordered set of the distinct names read from a job's responses,
@@ -32,6 +35,12 @@ type textNames struct {
 	seen  map[string]bool // the names in names
 	over  bool            // a new name came past the bound
 	kept  map[string]bool // the names commitText took
+
+	// later, when set, picks the names keep did not let through that a root added later could
+	// take (laterRule). They are kept in laterNames, in the order first read, up to maxLaterNames.
+	later      func(string) bool
+	laterNames []string
+	laterSeen  map[string]bool
 }
 
 // add adds a name not yet in the set, and reports whether the caller may go on scanning: false
@@ -53,6 +62,18 @@ func (c *textNames) add(name string) bool {
 	c.seen[name] = true
 	c.names = append(c.names, name)
 	return true
+}
+
+// addLater keeps a name keep did not let through when later lets it through and there is room.
+func (c *textNames) addLater(name string) {
+	if c.later == nil || c.laterSeen[name] || len(c.laterNames) == maxLaterNames || !c.later(name) {
+		return
+	}
+	if c.laterSeen == nil {
+		c.laterSeen = map[string]bool{}
+	}
+	c.laterSeen[name] = true
+	c.laterNames = append(c.laterNames, name)
 }
 
 // leftOut reports whether the cap left name out of what the job took, once commitText has run: a
@@ -86,12 +107,18 @@ func (c *textNames) read(resp egress.Response, keep func(string) bool) {
 	readText(c, resp.Body, resp.Truncated, keep)
 }
 
-// readText adds the names in text that keep lets through, cut saying a size limit cut the text,
-// and reports whether the caller may go on scanning.
+// readText adds the names in text that keep lets through, and keeps the others for later, cut
+// saying a size limit cut the text. It reports whether the caller may go on scanning.
 func readText[T ~string | ~[]byte](c *textNames, text T, cut bool, keep func(string) bool) bool {
 	for n := range dnsname.HostnamesIn(text, dnsname.Markup, cut) {
-		if !c.seen[n] && keep(n) && !c.add(n) {
-			return false
+		switch {
+		case c.seen[n]:
+		case keep(n):
+			if !c.add(n) {
+				return false
+			}
+		default:
+			c.addLater(n)
 		}
 	}
 	return true
@@ -106,6 +133,17 @@ func takeable(sc *scope.Scope, self string) func(string) bool {
 	return func(n string) bool {
 		r := sc.RootOf(n)
 		return r != "" && r != n && n != self
+	}
+}
+
+// laterRule is the rule for which names are kept for a root added later: a name under no input
+// root, other than the responding host's own name, that a registrable root could have below it
+// (dnsname.BelowPublicDomain, which leaves out the property chains of scripts). A name under no
+// root today is left out by takeable, so the two never keep the same name.
+func laterRule(sc *scope.Scope, self string) func(string) bool {
+	self = dnsname.Normalise(self)
+	return func(n string) bool {
+		return n != self && sc.RootOf(n) == "" && dnsname.BelowPublicDomain(n)
 	}
 }
 
@@ -194,10 +232,19 @@ type textUnit struct {
 	per    string   // what the cap is per, for the warning
 	taken  []string // the names already taken from it
 	record bool     // store text_hostname records, so later runs count the names
+	// later is the key of the text_names record that keeps the names under no root the job read
+	// ("<procedure>|<job key>"), or "" to keep none.
+	later string
 }
 
-// perService is what a web service's cap is per, for the warning.
-const perService = "one web service"
+// What a cap is per, for the warning.
+const (
+	perService  = "one web service"
+	perResponse = "one origin-check response"
+)
+
+// laterKey is the key of the text_names record of a job of procedure.
+func laterKey(procedure, jobKey string) string { return procedure + "|" + jobKey }
 
 // serviceUnit is the unit of a web service, whose cap spans its probe, its crawl and the scripts
 // it serves over the engagement.
@@ -207,13 +254,17 @@ func serviceUnit(origin string, taken map[string][]string) textUnit {
 
 // commitText admits a finished job's names into its unit's budget for this run and returns the
 // observations of the names taken: a hostname for each, and the text_hostname that counts it
-// against a web service in later runs. It records the names taken in c, for leftOut.
+// against a web service in later runs. It records the names taken in c, for leftOut. When u has a
+// later key, the names kept for a root added later are a text_names record under it.
 func commitText(ctx context.Context, c *textNames, u textUnit) []run.Observation {
+	var out []run.Observation
+	if u.later != "" && len(c.laterNames) > 0 {
+		out = append(out, kinds.TextNames.Obs(u.later, kinds.TextNamesAttrs{Unit: u.name, Service: u.record, Names: c.laterNames}))
+	}
 	if len(c.names) == 0 && !c.over {
-		return nil
+		return out
 	}
 	b := run.PerRun(ctx, budgetKey{u.name}, func() *textBudget { return budgetOf(u) })
-	var out []run.Observation
 	kept := b.admit(c.names, c.over)
 	c.kept = make(map[string]bool, len(kept))
 	for _, n := range kept {

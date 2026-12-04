@@ -77,9 +77,9 @@ func (*OriginCheck) Run(ctx context.Context, c run.Job, e egress.Clients) ([]run
 				a.CertNamesHost = r.PeerCerts[0].VerifyHostname(p.Host) == nil
 			}
 			// The answer's names have a cap of their own, not the fronted service's.
-			var names textNames
+			names := textNames{later: laterRule(in.sc, p.Host)}
 			names.read(r, takeable(in.sc, p.Host))
-			unit := textUnit{name: fmt.Sprintf("origincheck of %s at %s", p.Host, p.Addr), per: "one origin-check response"}
+			unit := textUnit{name: fmt.Sprintf("origincheck of %s at %s", p.Host, p.Addr), per: perResponse, later: laterKey("origincheck", c.Key)}
 			return append([]run.Observation{kinds.OriginCheck.Obs(a)}, commitText(ctx, &names, unit)...), nil
 		case egress.NoService:
 			if scheme == "https" && r.Reason != egress.NoServiceTLSFailed {

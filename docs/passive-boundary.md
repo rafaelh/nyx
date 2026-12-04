@@ -273,7 +273,8 @@ without a relay, and is always present. The username and password never appear i
 `--passive` restricts a run to third-party sources. The procedures that contact target-owned systems
 (`httpprobe`, `crawl`, `jsparse`, `sensitive-paths`, `origincheck`, `ports` and `takeover`'s HTTP fingerprinting) are
 shown as `not-configured (passive-only)`. Takeover findings that DNS evidence alone supports are
-still reported. The restriction applies to that run only; a later run without `--passive` performs
+still reported. `banner-names` and `text-names` contact nothing and still run, reading the hostnames
+below each root in the banners and web text an earlier active run kept. The restriction applies to that run only; a later run without `--passive` performs
 the skipped jobs.
 
 ## Authorisation acknowledgement

@@ -57,6 +57,28 @@ func TestETLDPlusOne(t *testing.T) {
 	}
 }
 
+// A name is below a public domain when it is strictly below its registrable domain and its
+// top-level domain is an ICANN one: script property chains are not.
+func TestBelowPublicDomain(t *testing.T) {
+	t.Parallel()
+	for name, want := range map[string]bool{
+		"api.example.com":          true,
+		"a.b.example.co.uk":        true,
+		"app.tenant.herokuapp.com": true,  // a private suffix under an ICANN TLD
+		"example.com":              false, // a registrable domain is a root itself, never below one
+		"example.co.uk":            false,
+		"co.uk":                    false,
+		"e.target.value":           false, // not a TLD
+		"this.props.children":      false,
+		"www.corp.local":           false, // not on the list
+		"com":                      false,
+	} {
+		if got := dnsname.BelowPublicDomain(name); got != want {
+			t.Errorf("BelowPublicDomain(%s) = %v, want %v", name, got, want)
+		}
+	}
+}
+
 // Generation stays deterministic, unique, valid and capped, excluding the seed itself.
 func TestPermute(t *testing.T) {
 	t.Parallel()

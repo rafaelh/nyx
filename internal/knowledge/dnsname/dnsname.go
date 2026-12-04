@@ -69,6 +69,20 @@ func ETLDPlusOne(name string) (string, bool) {
 	return d, err == nil
 }
 
+// BelowPublicDomain reports whether a normalised name is strictly below its registrable domain
+// and ends in a top-level domain on the ICANN part of the public suffix list: a name some
+// registrable input root could have below it. In script text this leaves out most property
+// chains (e.target.value) while keeping a name such as api.example.com.
+func BelowPublicDomain(name string) bool {
+	d, ok := ETLDPlusOne(name)
+	if !ok || d == name {
+		return false
+	}
+	tld := name[strings.LastIndexByte(name, '.')+1:]
+	_, icann := publicsuffix.PublicSuffix(tld)
+	return icann
+}
+
 // Registrable falls back to the normalised name for public suffixes and single labels.
 func Registrable(name string) string {
 	if d, ok := ETLDPlusOne(name); ok {

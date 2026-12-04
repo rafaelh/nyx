@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/rafaelh/nyx/internal/egress"
+	"github.com/rafaelh/nyx/internal/knowledge/dnsname"
 	"github.com/rafaelh/nyx/internal/recon/run"
 )
 
@@ -101,6 +102,41 @@ func TestTextNames_BoundSetsOver(t *testing.T) {
 
 // underExample lets through the names below example.com.
 func underExample(n string) bool { return strings.HasSuffix(n, ".example.com") }
+
+// The names keep does not take and later lets through are kept for a root added later: once
+// each, in the order first read, never a name that was taken, and up to maxLaterNames.
+func TestTextNames_KeepsNamesForLater(t *testing.T) {
+	t.Parallel()
+	later := func(n string) bool { return !underExample(n) && dnsname.BelowPublicDomain(n) }
+	c := textNames{later: later}
+	c.read(egress.Response{Status: 200, Body: []byte(
+		`api.other.net e.target.value www.example.com cdn.other.org api.other.net this.props.children other.net`)}, underExample)
+	if want := []string{"www.example.com"}; !slices.Equal(c.names, want) {
+		t.Errorf("names = %v, want %v", c.names, want)
+	}
+	if want := []string{"api.other.net", "cdn.other.org"}; !slices.Equal(c.laterNames, want) {
+		t.Errorf("laterNames = %v, want %v", c.laterNames, want)
+	}
+
+	var many []string
+	for i := range maxLaterNames + 5 {
+		many = append(many, fmt.Sprintf("h%05d.other.net", i))
+	}
+	full := textNames{later: later}
+	full.read(egress.Response{Status: 200, Body: []byte(strings.Join(many, " ") + " late.example.com")}, underExample)
+	if len(full.laterNames) != maxLaterNames || full.laterNames[maxLaterNames-1] != many[maxLaterNames-1] {
+		t.Errorf("kept %d names for later, want the first %d", len(full.laterNames), maxLaterNames)
+	}
+	if !slices.Equal(full.names, []string{"late.example.com"}) {
+		t.Errorf("a full later list stopped the names being taken: %v", full.names)
+	}
+
+	var none textNames
+	none.read(egress.Response{Status: 200, Body: []byte("api.other.net")}, underExample)
+	if len(none.laterNames) != 0 {
+		t.Errorf("a collector without a later rule kept %v", none.laterNames)
+	}
+}
 
 // A response is read header values first, by sorted header key, then the body; the names of
 // headers are not read.

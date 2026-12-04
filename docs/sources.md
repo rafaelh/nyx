@@ -364,12 +364,23 @@ found this way is resolved, probed and crawled like any other in-scope hostname.
   left out in that run, or "more than 10,000". An `origincheck` response has a cap of 1,000 of its
   own, and a banner is too short to reach it.
 - **Kept as records.** Each name taken from a web service is kept as a `text_hostname` record of
-  the service, which `nyx recon export --kind text_hostname` shows; it has no output file.
+  the service, which `nyx recon export --kind text_hostname` shows; it has no output file. The
+  names a web response spells that are under no input root are kept too, for a root added later:
+  one `text_names` record for each probe, crawl, script and origin check, which
+  `nyx recon export --kind text_names` shows. Only a name strictly below a registrable domain under
+  a public top-level domain is kept (`api.other.net`, not `other.net`, `e.target.value` or
+  `www.corp.local`), the first 2,000 of them for each record.
 - **Authorisation.** The four web procedures and `ports` contact the target, so the responses and
-  banners are only received with `--authorised` and not under `--passive`. `banner-names` contacts
-  nothing and runs under `--passive` too, reading the banners an earlier active run kept.
+  banners are only received with `--authorised` and not under `--passive`. `banner-names` and
+  `text-names` contact nothing and run under `--passive` too, reading the banners and names an
+  earlier active run kept.
 - **A root added later.** A banner already kept is read again for a new root on the next run,
   passive or not, without connecting to the port again; a banner that changes when `--redo ports`
-  reads it again replaces the names read from the old one. A web response already read is not
-  read again for a new root: that takes `--redo` of the procedure (`--redo crawl`, say), as nyx
-  does not keep the responses.
+  reads it again replaces the names read from the old one. The `text-names` procedure does the
+  same for the web responses, from the names they kept: a name below the new root is taken on the
+  next run without the page or script being requested again, and counts against the cap of the
+  service (or origin-check answer) that gave it, as if it had been taken when the response was
+  read. A response read again that no longer names it replaces the names taken from the old one.
+  A name the web responses did not keep (one past the first 2,000, or under a top-level domain
+  not on the public list, such as `.local`) still takes `--redo` of the procedure that read it
+  (`--redo crawl`, say), as nyx does not keep the responses themselves.
