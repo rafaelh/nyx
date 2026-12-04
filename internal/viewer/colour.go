@@ -116,12 +116,50 @@ func roleOfContent(v string) string {
 	return ""
 }
 
-// paint is s in a Viewer role; an empty role is plain.
+// separators are the characters drawn in a role's -sep tint within a value of the role: the
+// punctuation between an address's, a hostname's, a URL's or a date's parts, and the separator
+// between a list's entries.
+var separators = map[string]string{
+	"host":    ".;,",
+	"address": ".:/;,-",
+	"url":     ":/.?&=#;,",
+	"date":    "-:;,",
+	"number":  ";,",
+}
+
+// paint is s in a Viewer role, its separators in the role's -sep tint; an empty role is plain.
 func (m *model) paint(role, s string) layout.Span {
 	if role == "" {
 		return screen.Plain(s)
 	}
-	return screen.PaintIn(m.o.Depth, palette.Viewer, role, s)
+	seps, ok := separators[role]
+	if !ok {
+		return screen.PaintIn(m.o.Depth, palette.Viewer, role, s)
+	}
+	d := m.o.Depth
+	return layout.Span{Text: s, Style: func(t string) string { return splitSeps(t, seps, d, role) }}
+}
+
+// splitSeps draws t in role, each run of the characters in seps in role's -sep tint.
+func splitSeps(t, seps string, d palette.Depth, role string) string {
+	if d == palette.None {
+		return t
+	}
+	var b strings.Builder
+	for len(t) > 0 {
+		isSep := strings.ContainsRune(seps, rune(t[0]))
+		n := strings.IndexFunc(t, func(r rune) bool { return strings.ContainsRune(seps, r) != isSep })
+		if n < 0 {
+			n = len(t)
+		}
+		name := role
+		if isSep {
+			name += "-sep"
+		}
+		b.WriteString(d.Text(palette.Viewer, name, t[:n]))
+		t = t[n:]
+	}
+	return b.String()
 }
 
 // bold is s in a Viewer role, and bold.

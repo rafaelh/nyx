@@ -151,3 +151,54 @@ func TestFormulaQuote_RoundTrips(t *testing.T) {
 		}
 	}
 }
+
+// A key is one column's value, an address and port joined (an IPv6 address in brackets), or a
+// value less another's at its end, lower-cased; empty when a column it needs is.
+func TestKey_Of(t *testing.T) {
+	t.Parallel()
+	row := map[string]string{
+		"root": "Example.COM", "ip": "192.0.2.7", "ip6": "2001:db8::1", "port": "22",
+		"url": "https://a.example.com:443/.git/config", "path": "/.git/config",
+	}
+	get := func(name string) string { return row[name] }
+	for _, c := range []struct {
+		key  schema.Key
+		want string
+	}{
+		{schema.Key{Column: "root"}, "example.com"},
+		{schema.Key{Column: "ip", Port: "port"}, "192.0.2.7:22"},
+		{schema.Key{Column: "ip6", Port: "port"}, "[2001:db8::1]:22"},
+		{schema.Key{Column: "ip", Port: "none"}, ""},
+		{schema.Key{Column: "url", Less: "path"}, "https://a.example.com:443"},
+		{schema.Key{Column: "none"}, ""},
+	} {
+		if got := c.key.Of(get); got != c.want {
+			t.Errorf("%+v.Of = %q, want %q", c.key, got, c.want)
+		}
+	}
+}
+
+// Every link names a category with a risk file, the file's own columns for its rows' key and the
+// risk file's for the findings'.
+func TestFiles_LinkTheirFindings(t *testing.T) {
+	t.Parallel()
+	for _, f := range schema.Files() {
+		for _, ln := range f.Findings {
+			risk, ok := schema.Lookup(schema.RiskFile(ln.Category))
+			if !ok {
+				t.Errorf("%s links findings of %q, which has no risk file", f.Name, ln.Category)
+				continue
+			}
+			for _, c := range ln.Row.Columns() {
+				if !slices.Contains(f.Names(), c) {
+					t.Errorf("%s links %s findings by its column %q, which it lacks", f.Name, ln.Category, c)
+				}
+			}
+			for _, c := range ln.Finding.Columns() {
+				if !slices.Contains(risk.Names(), c) {
+					t.Errorf("%s links %s findings by their column %q, which %s lacks", f.Name, ln.Category, c, risk.Name)
+				}
+			}
+		}
+	}
+}

@@ -161,6 +161,7 @@ func prefix(d palette.Depth, role string) string {
 // stylesAt gives, for each place text is drawn as a whole cell in raw, the escape sequence in
 // force there: "" when it is drawn plain.
 func stylesAt(raw, text string) []string {
+	raw = joinSeps(raw)
 	locs := fixture.SGR.FindAllStringIndex(raw, -1)
 	var out []string
 	for i := 0; ; {
@@ -186,6 +187,26 @@ func stylesAt(raw, text string) []string {
 			out = append(out, style)
 		}
 	}
+}
+
+// joinSeps folds back into its value each run of separators drawn in the -sep tint of the
+// value's role, at any depth, so that a value is one span again.
+func joinSeps(raw string) string {
+	// At 16 colours two roles can share a -sep code, so every run between two parts of a value
+	// is folded before any run that ends one.
+	for _, last := range []bool{false, true} {
+		for _, d := range colourDepths {
+			for role, seps := range separators {
+				ss, after := roleStart(d, palette.Viewer, role+"-sep"), roleStart(d, palette.Viewer, role)
+				if last {
+					after = ""
+				}
+				re := regexp.MustCompile(regexp.QuoteMeta("\x1b[0m"+ss) + "([" + regexp.QuoteMeta(seps) + "]+)" + regexp.QuoteMeta("\x1b[0m"+after))
+				raw = re.ReplaceAllString(raw, "${1}"+map[bool]string{true: "\x1b[0m"}[last])
+			}
+		}
+	}
+	return raw
 }
 
 // checkCell checks that text is drawn in role in raw, or plain when role is "".
@@ -290,8 +311,8 @@ func checkGroupHeading(t *testing.T, d palette.Depth, plain, raw, value, role, w
 // drawn once in the row.
 func sampleRow(file string, cols []string, fi int) map[string]string {
 	over := map[string]map[string]string{
-		"scope.csv":       {"type": "hostname", "value": "scope-value.example.com"},
-		"candidates.csv":  {"type": "root", "value": "candidate-value.example.com", "confidence": "medium"},
+		"scope.csv":      {"type": "hostname", "value": "scope-value.example.com"},
+		"candidates.csv": {"type": "root", "value": "candidate-value.example.com", "confidence": "medium"},
 		// A name of its own, so that no sample finding names it and tags its group heading.
 		"resolutions.csv": {"type": "AAAA", "value": "2001:db8::53", "name": "resolved.example.com"},
 		"changes.csv":     {"kind": "netblock", "key": "203.0.113.0/24"},
@@ -534,6 +555,47 @@ func TestColour_StatusByClass(t *testing.T) {
 				continue
 			}
 			checkGroupHeading(t, d, plain, raw, c.host+".example.com", "host", fmt.Sprint("depth ", int(d), " host"))
+		}
+	}
+}
+
+// The separators within an address, a hostname, a URL, a date and a list of numbers are drawn
+// in a lighter tint of the value's role, and the parts between them in the role.
+func TestColour_SeparatorsTakeTheirRolesLighterTint(t *testing.T) {
+	t.Parallel()
+	ips := csvFile("ips.csv", dated("ip", "hostnames", "registrant_netblock"),
+		current("192.0.2.1", "www.example.com", "2001:db8::/32"))
+	ports := csvFile("open-ports.csv", dated("ip", "port"), current("192.0.2.9", "22;443"))
+	urls := csvFile("urls.csv", dated("url", "host"), current("https://a.io/x?y=1", "a.io"))
+	d := palette.TrueColor
+	h := open(t, build(tabs{"Hosts": {ips}, "Services": {ports}, "Web": {urls}}), atDepth(d))
+	in := func(role, s string) string { return d.Text(palette.Viewer, role, s) }
+	cases := []struct {
+		tab, row string
+		want     []string
+	}{
+		{"Hosts", "192.0.2.1", []string{
+			in("address", "192") + in("address-sep", ".") + in("address", "0") + in("address-sep", ".") + in("address", "2") + in("address-sep", ".") + in("address", "1"),
+			in("host", "www") + in("host-sep", ".") + in("host", "example") + in("host-sep", ".") + in("host", "com"),
+			in("address", "2001") + in("address-sep", ":") + in("address", "db8") + in("address-sep", "::/") + in("address", "32"),
+			in("date", "2026") + in("date-sep", "-"),
+		}},
+		{"Services", "22", []string{in("number", "22") + in("number-sep", ";") + in("number", "443")}},
+		{"Web", "https://a.io/x?y=1", []string{
+			in("url", "https") + in("url-sep", "://") + in("url", "a") + in("url-sep", ".") + in("url", "io") + in("url-sep", "/") + in("url", "x") + in("url-sep", "?") + in("url", "y") + in("url-sep", "=") + in("url", "1"),
+		}},
+	}
+	for _, c := range cases {
+		h.toTab(c.tab)
+		i := h.find(c.row)
+		if i < 0 {
+			t.Fatalf("no line holds %s:\n%s", c.row, h.bodyText())
+		}
+		raw := h.rawBody()[i]
+		for _, w := range c.want {
+			if !strings.Contains(raw, w) {
+				t.Errorf("%s: %q does not hold %q", c.tab, raw, w)
+			}
 		}
 	}
 }

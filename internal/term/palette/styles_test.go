@@ -7,11 +7,11 @@ func TestDepthTables(t *testing.T) {
 	t.Parallel()
 	want256 := map[string][2]int{
 		"DEBUG": {146, 236}, "INFO": {111, 236}, "WARN": {222, 236}, "ERROR": {210, 236},
-		"CRIT": {255, 131}, "PASS": {150, 235}, "DRY RUN": {116, 236}, "MEDIUM": {216, 236},
+		"CRIT": {255, 131}, "PASS": {150, 235}, "DRY RUN": {116, 236}, "MEDIUM": {223, 130},
 	}
 	want16 := map[string][2]int{
 		"DEBUG": {37, 40}, "INFO": {94, 40}, "WARN": {93, 40}, "ERROR": {91, 40},
-		"CRIT": {97, 41}, "PASS": {92, 40}, "DRY RUN": {96, 40}, "MEDIUM": {33, 40},
+		"CRIT": {97, 41}, "PASS": {92, 40}, "DRY RUN": {96, 40}, "MEDIUM": {30, 43},
 	}
 	if len(styles) != len(want256) {
 		t.Fatalf("%d base styles, want %d", len(styles), len(want256))

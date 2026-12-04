@@ -28,6 +28,14 @@ func risk(category string, columns ...Column) File {
 	return File{Name: RiskFile(category), Format: CSV, Tab: TabFindings, Columns: columns, GroupBy: "severity"}
 }
 
+// link links a file's rows to the findings of category whose finding key equals the row's.
+func link(category string, row, finding Key) Link {
+	return Link{Category: category, Row: row, Finding: finding}
+}
+
+// col is the key that is one column's value.
+func col(name string) Key { return Key{Column: name} }
+
 // tabs are every file, by tab, in the order nyx view shows them and nyx recon writes them.
 var tabs = []Tab{
 	{Name: TabScope, Files: []File{
@@ -45,8 +53,12 @@ var tabs = []Tab{
 		{Name: "ips.csv", Columns: []Column{
 			c("ip"), c("asn"), c("owner"), l("provider"), l("service"), c("in_scope"), c("port_eligible"), l("hostnames"),
 			c("registrant"), c("registrant_netblock"), c("registry"), l("srv_ports"),
+		}, Findings: []Link{
+			link("abusive-network", col("ip"), col("ip")),
+			link("origin-exposure", col("ip"), col("address")),
 		}},
-		{Name: "provider-hosts.csv", Columns: []Column{c("hostname"), l("provider"), l("service"), c("evidence"), c("cname"), c("resolves")}},
+		{Name: "provider-hosts.csv", Columns: []Column{c("hostname"), l("provider"), l("service"), c("evidence"), c("cname"), c("resolves")},
+			Findings: []Link{link("takeover", col("hostname"), col("target"))}},
 	}},
 	{Name: TabWeb, Files: []File{
 		{Name: "web-services.csv", Columns: []Column{
@@ -54,18 +66,26 @@ var tabs = []Tab{
 			c("final_url"), c("tls_subject"), l("tls_sans"), c("tls_issuer"), c("tls_expiry"), c("tls_version"), c("tls_cipher"), c("tls_trust"),
 			c("hsts"), l("insecure_cookies"), c("directory_listing"), l("version_disclosure"), l("analytics_ids"), l("pixel_ids"),
 			l("favicon_hash"), l("copyright"),
-		}, GroupBy: "host", GroupFromURL: "url"},
+		}, GroupBy: "host", GroupFromURL: "url", Findings: []Link{
+			link("web-posture", col("url"), col("url")),
+			link("certificates", col("url"), col("url")),
+			link("eol-software", col("url"), col("target")),
+			link("sensitive-paths", col("url"), Key{Column: "url", Less: "path"}),
+		}},
 		{Name: "urls.csv", Columns: []Column{
-			c("url"), c("host"), c("status"), {Name: "found_by", Sep: ","},
+			c("url"), c("host"), c("status"), c("title"), {Name: "found_by", Sep: ","},
 		}, GroupBy: "host", GroupFromURL: "url"},
 	}},
 	{Name: TabServices, Files: []File{
 		{Name: "open-ports.csv", Columns: []Column{
 			c("ip"), c("port"), c("banner"), l("hostnames"), l("source"), c("confirmed"), c("shodan_last_seen"), c("product"), c("version"),
-		}, GroupBy: "ip"},
+		}, GroupBy: "ip", Findings: []Link{
+			link("ports", Key{Column: "ip", Port: "port"}, Key{Column: "ip", Port: "port"}),
+			link("eol-software", Key{Column: "ip", Port: "port"}, col("target")),
+		}},
 		{Name: "email-posture.csv", Columns: []Column{
 			c("root"), l("mx"), c("spf"), c("spf_lookups"), c("dmarc"), c("dmarc_policy"), l("dkim_selectors"), c("mta_sts"), l("mx_self_hosted"),
-		}},
+		}, Findings: []Link{link("email", col("root"), col("root"))}},
 	}},
 	{Name: TabThirdParties, Files: []File{
 		{Name: "third-parties.csv", Columns: []Column{c("root"), c("mechanism"), c("domain"), c("provider"), c("depth")}, GroupBy: "root"},

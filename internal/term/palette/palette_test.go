@@ -104,7 +104,7 @@ func TestValueBadge(t *testing.T) {
 	if got, want := palette.TrueColor.Value(palette.Severity, "high"), "\x1b[38;2;240;138;146;48;2;74;34;38m high     \x1b[0m"; got != want {
 		t.Errorf("high = %q, want %q", got, want)
 	}
-	if got, want := palette.TrueColor.Value(palette.Severity, "medium"), "\x1b[38;2;240;180;124;48;2;69;48;28m medium   \x1b[0m"; got != want {
+	if got, want := palette.TrueColor.Value(palette.Severity, "medium"), "\x1b[38;2;255;224;192;48;2;160;92;30m medium   \x1b[0m"; got != want {
 		t.Errorf("medium = %q, want %q", got, want)
 	}
 	if got, want := palette.TrueColor.Value(palette.Severity, "low"), "\x1b[38;2;236;208;143;48;2;61;52;32m low      \x1b[0m"; got != want {
@@ -209,7 +209,9 @@ func TestBadgeText(t *testing.T) {
 		{palette.TrueColor, palette.Severity, "CRITICAL", "T", "\x1b[1;38;2;246;246;246;48;2;163;52;60mT\x1b[0m"},
 		{palette.Color256, palette.Severity, "CRITICAL", "T", "\x1b[1;38;5;255;48;5;131mT\x1b[0m"},
 		{palette.Color16, palette.Severity, "CRITICAL", "T", "\x1b[1;97;41mT\x1b[0m"},
-		{palette.Color16, palette.Severity, "MEDIUM", "T", "\x1b[33;40mT\x1b[0m"},
+		{palette.Color16, palette.Severity, "MEDIUM", "T", "\x1b[30;43mT\x1b[0m"},
+		{palette.Color256, palette.Severity, "MEDIUM", "T", "\x1b[38;5;223;48;5;130mT\x1b[0m"},
+		{palette.TrueColor, palette.Severity, "MEDIUM", "T", "\x1b[38;2;255;224;192;48;2;160;92;30mT\x1b[0m"},
 		{palette.Color16, palette.Severity, "LOW", "T", "\x1b[93;40mT\x1b[0m"},
 		{palette.Color16, palette.Severity, "INFO", "T", "\x1b[94;40mT\x1b[0m"},
 		{palette.TrueColor, palette.Severity, "NONE", "T", "\x1b[38;2;169;177;198;48;2;42;47;58mT\x1b[0m"},

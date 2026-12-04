@@ -8,8 +8,8 @@ import (
 	"github.com/rafaelh/nyx/internal/recon/output/schema"
 )
 
-// Finding is a current row of a risk file, as the Hosts tab shows it beside a host or an address
-// the row names.
+// Finding is a current row of a risk file, as nyx view shows it beside a host or an address the
+// row names, or in the detail of a row it is about.
 type Finding struct {
 	Severity string // the row's severity: high, medium, low, or as written
 	What     string // the file's category, then the row's type: "takeover dangling-alias"
@@ -18,12 +18,39 @@ type Finding struct {
 	Detail string
 }
 
-// Findings are the current findings by the lower-cased host or address they name, each host's
-// in the order they were read.
-type Findings map[string][]Finding
+// Findings are the current findings, by the host or address they name and by the rows of other
+// files they are about, each in the order they were read.
+type Findings struct {
+	hosts map[string][]Finding // by lower-cased host or address
+	keys  map[linkKey][]Finding
+}
+
+// linkKey is a finding's key, as a link's Finding makes it from a risk file's row.
+type linkKey struct {
+	category string
+	by       schema.Key
+	value    string
+}
 
 // Of are the findings that name host, whatever its case.
-func (f Findings) Of(host string) []Finding { return f[strings.ToLower(host)] }
+func (f Findings) Of(host string) []Finding { return f.hosts[strings.ToLower(host)] }
+
+// About are the findings about row of sec: those each of the links its file's schema declares
+// matches, in the order of the links.
+func (f Findings) About(sec Section, row []Cell) []Finding {
+	file, ok := schema.Lookup(sec.File)
+	if !ok || sec.Format != CSV {
+		return nil
+	}
+	value := func(name string) string { return CellAt(row, ColumnIndex(sec.Header, name)).Text }
+	var out []Finding
+	for _, ln := range file.Findings {
+		if k := ln.Row.Of(value); k != "" {
+			out = append(out, f.keys[linkKey{ln.Category, ln.Finding, k}]...)
+		}
+	}
+	return out
+}
 
 // Worst is the highest of fs's severities, or the first finding's when none is high, medium or
 // low; "" when there are none.
@@ -36,35 +63,67 @@ func Worst(fs []Finding) string {
 	}).Severity
 }
 
-// FindingsOf are the current findings of the risk files in tabs, by each host and address they
-// name: the values of a row's host and address columns (each item of a list) and the hosts of its
-// URL columns, as the output schema types them. A row no longer current names nothing.
+// FindingsOf are the current findings of the risk files in tabs. By host, they are those that
+// name it: the values of a row's host and address columns (each item of a list) and the hosts of
+// its URL columns, as the output schema types them. By row, they are those the links of the row's
+// file match (About). A row no longer current names nothing and is about nothing.
 func FindingsOf(tabs []Tab) Findings {
-	out := Findings{}
+	out := Findings{hosts: map[string][]Finding{}, keys: map[linkKey][]Finding{}}
+	keys := findingKeys()
 	for _, t := range tabs {
 		for _, sec := range t.Sections {
-			if !schema.IsRiskFile(sec.File) || sec.Problem != "" || sec.Format != CSV {
-				continue
-			}
-			for _, row := range sec.Rows {
-				if IsOld(sec, row) {
-					continue
-				}
-				f := findingOf(sec, row)
-				for _, h := range namedHosts(sec, row) {
-					out[h] = append(out[h], f)
-				}
+			if schema.IsRiskFile(sec.File) && sec.Problem == "" && sec.Format == CSV {
+				out.add(sec, keys[categoryOf(sec.File)])
 			}
 		}
 	}
 	return out
 }
 
+// add adds the current findings of the risk file sec, by the hosts they name and by each of keys,
+// the keys the links of its category make.
+func (f Findings) add(sec Section, keys []schema.Key) {
+	category := categoryOf(sec.File)
+	for _, row := range sec.Rows {
+		if IsOld(sec, row) {
+			continue
+		}
+		fd := findingOf(sec, row)
+		for _, h := range namedHosts(sec, row) {
+			f.hosts[h] = append(f.hosts[h], fd)
+		}
+		value := func(name string) string { return CellAt(row, ColumnIndex(sec.Header, name)).Text }
+		for _, by := range keys {
+			if k := by.Of(value); k != "" {
+				lk := linkKey{category, by, k}
+				f.keys[lk] = append(f.keys[lk], fd)
+			}
+		}
+	}
+}
+
+// findingKeys are, by category, the distinct keys the schema's links make of its findings.
+func findingKeys() map[string][]schema.Key {
+	out := map[string][]schema.Key{}
+	for _, f := range schema.Files() {
+		for _, ln := range f.Findings {
+			if !slices.Contains(out[ln.Category], ln.Finding) {
+				out[ln.Category] = append(out[ln.Category], ln.Finding)
+			}
+		}
+	}
+	return out
+}
+
+// categoryOf is the category of the risk file called file.
+func categoryOf(file string) string {
+	return strings.TrimSuffix(strings.TrimPrefix(file, schema.RiskPrefix), schema.RiskSuffix)
+}
+
 // findingOf is row of the risk file sec as a finding.
 func findingOf(sec Section, row []Cell) Finding {
 	at := func(name string) string { return CellAt(row, ColumnIndex(sec.Header, name)).Text }
-	category := strings.TrimSuffix(strings.TrimPrefix(sec.File, schema.RiskPrefix), schema.RiskSuffix)
-	f := Finding{Severity: at("severity"), What: strings.TrimSpace(category + " " + at("type")), Detail: at("detail")}
+	f := Finding{Severity: at("severity"), What: strings.TrimSpace(categoryOf(sec.File) + " " + at("type")), Detail: at("detail")}
 	if ColumnIndex(sec.Header, "detail") >= 0 {
 		return f
 	}

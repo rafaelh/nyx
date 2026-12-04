@@ -77,7 +77,7 @@ func (d *calc) dnsTakeovers(ev evidenceSet) {
 
 // danglingAliases: a name whose alias leaves the input roots and leads to no address, once
 // resolve has found that out. Nothing shows the target can be claimed, so it is a stale record
-// and low; a name dnsTakeovers already reports is left to it.
+// and medium; a name dnsTakeovers already reports is left to it.
 func (d *calc) danglingAliases(ev evidenceSet) {
 	unresolved := map[string]bool{} // answered with no address; a SERVFAIL is no answer
 	for _, r := range d.current(kinds.Unresolved) {

@@ -77,8 +77,8 @@ func (*Crawl) Jobs(ctx context.Context, v run.View) iter.Seq2[run.Job, error] {
 }
 
 type recordedURL struct {
-	url, host string
-	status    int
+	url, host, title string
+	status           int
 }
 
 type queued struct {
@@ -204,6 +204,10 @@ func (c *crawler) scan(resp egress.Response, depth int) {
 	if !ok {
 		return
 	}
+	pageURL, _ := weburl.NormaliseURL(resp.URL())
+	if i, ok := c.recorded[pageURL]; ok {
+		c.urls[i].title = pg.title()
+	}
 	c.ids.source(resp.Body)
 	if depth == 0 { // the root page
 		c.ids.add(kinds.IdentifierCopyright, pg.copyright())
@@ -230,7 +234,6 @@ func (c *crawler) scan(resp egress.Response, depth int) {
 	for _, h := range l.record {
 		handle(h, false)
 	}
-	pageURL, _ := weburl.NormaliseURL(resp.URL())
 	for _, r := range l.refs {
 		abs, ok := resolveURL(base, r.url)
 		if !ok {
@@ -317,7 +320,7 @@ func (c *crawler) observations() []run.Observation {
 	var out []run.Observation
 	for _, u := range c.urls {
 		if !c.names.leftOut(u.host, c.keep) {
-			out = append(out, kinds.URL.Obs(u.url, kinds.URLAttrs{URL: u.url, Host: u.host, Status: u.status}))
+			out = append(out, kinds.URL.Obs(u.url, kinds.URLAttrs{URL: u.url, Host: u.host, Status: u.status, Title: u.title}))
 		}
 	}
 	out = append(out, text...)

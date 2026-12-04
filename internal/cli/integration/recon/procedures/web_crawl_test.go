@@ -33,7 +33,7 @@ func crawlFixture(t *testing.T) (*web, *site) {
 	x.host("a.example.com", "203.0.113.5")
 	s := x.plain("203.0.113.5", 80, routes(map[string]http.HandlerFunc{
 		"/":                  page(crawlRootHTML),
-		"/p1":                page(`<a href="/p1/deeper">d</a>`),
+		"/p1":                page("<title>  Page\n\tone </title><a href=\"/p1/deeper\">d</a>"),
 		"/p1/deeper":         page(`<a href="/p1/deeper/deepest">dd</a>`),
 		"/p1/deeper/deepest": page("end"),
 		"/p2":                page("p2"), "/p3": page("p3"), "/frame": page("frame"), "/area": page("area"),
@@ -84,6 +84,15 @@ func TestCrawl_FetchesAndRecords(t *testing.T) {
 		r := clitest.Find(rows, "url", url)
 		if r == nil || r["status"] != status || !strings.Contains(r["found_by"], "crawl") {
 			t.Errorf("%s = %v, want status %q found by crawl", url, r, status)
+		}
+	}
+	// A fetched HTML page's title is recorded with its URL, whitespace collapsed; a page with
+	// none, or a URL never fetched, has an empty title.
+	for url, title := range map[string]string{
+		"http://a.example.com/p1": "Page one", "http://a.example.com/p2": "", "http://a.example.com/app.js": "",
+	} {
+		if r := clitest.Find(rows, "url", url); r == nil || r["title"] != title {
+			t.Errorf("%s = %v, want title %q", url, r, title)
 		}
 	}
 	for _, u := range x.urlSet() {

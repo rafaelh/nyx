@@ -174,7 +174,7 @@ func (m *model) line(t *tabView, i int) string {
 		return screen.Fit(m.headerRow(sec, t.layouts[r.section]), m.width)
 	case kindText:
 		text := sec.Rows[r.row][0]
-		tag, tagW := m.findingTag(t.findings.Of(text.Text))
+		tag, tagW := m.findingTag(t.hostFindings(text.Text))
 		shown, _ := cut(text.Text, text.Width, max(rowW-tagW, 1))
 		return screen.Fit(append(screen.Line{pointer, screen.Plain(pad(rowCol - 1)), screen.Plain(shown)}, tag...), m.width)
 	case kindDetail:

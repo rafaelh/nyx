@@ -100,7 +100,7 @@ func TestSeverityTable(t *testing.T) {
 	t.Parallel()
 	want := map[string]string{
 		"takeover/dns-nxdomain":          "high",
-		"takeover/dangling-alias":        "low",
+		"takeover/dangling-alias":        "medium",
 		"takeover/http-fingerprint":      "high",
 		"takeover/storage-missing":       "high",
 		"takeover/storage-missing-link":  "low",
@@ -510,7 +510,7 @@ func TestTakeoverDNS(t *testing.T) {
 		}
 	})
 	// A provider not marked nxdomain, or one no entry lists, cannot be claimed that way: the alias
-	// is a stale record, reported low.
+	// is a stale record, reported medium.
 	t.Run("dangling alias that is not claimable", func(t *testing.T) {
 		f := newFixture()
 		f.host("blog.example.com")
@@ -523,7 +523,7 @@ func TestTakeoverDNS(t *testing.T) {
 		f.cname("shop.example.com", "acme.cloudapp.net")
 		f.add(rec("unresolved", "shop.example.com", "rcode", "NXDOMAIN"))
 		got := f.derive(t)
-		wantSet(t, got, "takeover/dangling-alias=low", "takeover/dangling-alias=low", "takeover/dns-nxdomain=high")
+		wantSet(t, got, "takeover/dangling-alias=medium", "takeover/dangling-alias=medium", "takeover/dns-nxdomain=high")
 		for _, g := range got {
 			if g.Target != "mail-test.example.com" {
 				continue

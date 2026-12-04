@@ -223,11 +223,12 @@ type HTTPPortAttrs struct {
 }
 
 // URLAttrs describes a crawled, redirected or archived URL. Status is present only after
-// fetching it.
+// fetching it, and Title only when the crawl read an HTML page with a <title> there.
 type URLAttrs struct {
 	URL    string `json:"url"`
 	Host   string `json:"host"`
 	Status int    `json:"status,omitempty"`
+	Title  string `json:"title,omitempty"`
 }
 
 // Ports.

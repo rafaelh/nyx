@@ -2,6 +2,7 @@ package viewer
 
 import (
 	"iter"
+	"slices"
 	"strconv"
 
 	"github.com/rafaelh/nyx/internal/term/screen"
@@ -69,9 +70,11 @@ type tabView struct {
 	sections  []results.Section
 	foldNames []string // per section, the name its folds are kept by (foldName)
 	empty     bool     // the tab holds no files, and was read
-	// findings are the current findings by the host they name, shown beside a group heading or a
-	// TXT line that is that host and in the detail of the group's rows; nil outside the Hosts tab.
+	// findings are the current findings. In the Hosts tab (tagHosts), those that name a host are
+	// shown beside a group heading or a TXT line that is that host and in the detail of the
+	// group's rows; in any tab, a row's detail ends with the findings about it (rowFindings).
 	findings results.Findings
+	tagHosts bool
 
 	shapes      []secShape        // per section, made when the tab is; empty for a TXT file or a problem
 	layouts     []secLayout       // per section, at width
@@ -280,7 +283,7 @@ func (t *tabView) addRows(add func(ref), si, gi int) {
 		}
 		dl, ok := t.details[key]
 		if !ok {
-			dl = detailLines(sec, ly, sec.Rows[ri], t.width, t.groupFindings(si, gi))
+			dl = detailLines(sec, ly, sec.Rows[ri], t.width, t.rowFindings(si, gi, ri))
 			t.details[key] = dl
 		}
 		for di := range dl {
@@ -290,13 +293,34 @@ func (t *tabView) addRows(add func(ref), si, gi int) {
 }
 
 // groupFindings are the findings that name the value of group gi of section si; none for a
-// group with no value.
+// group with no value, or outside the Hosts tab.
 func (t *tabView) groupFindings(si, gi int) []results.Finding {
 	g := t.sections[si].Groups[gi]
-	if t.findings == nil || g.Kind != results.GroupValue {
+	if !t.tagHosts || g.Kind != results.GroupValue {
 		return nil
 	}
 	return t.findings.Of(g.Value.Text)
+}
+
+// hostFindings are the findings that name host, in the Hosts tab; none in any other.
+func (t *tabView) hostFindings(host string) []results.Finding {
+	if !t.tagHosts {
+		return nil
+	}
+	return t.findings.Of(host)
+}
+
+// rowFindings are the findings the detail of row ri, in group gi of section si, ends with: those
+// of its group (groupFindings), then those about the row (results.Findings.About) not among them.
+func (t *tabView) rowFindings(si, gi, ri int) []results.Finding {
+	sec := t.sections[si]
+	fs := t.groupFindings(si, gi)
+	for _, f := range t.findings.About(sec, sec.Rows[ri]) {
+		if !slices.Contains(fs, f) {
+			fs = append(fs, f)
+		}
+	}
+	return fs
 }
 
 // identOf is the identity of the selectable line r.

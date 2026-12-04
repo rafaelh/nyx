@@ -372,7 +372,7 @@ func urlRows(s Snapshot) []Row {
 			if a.Status != 0 { // fetched
 				status = strconv.Itoa(a.Status)
 			}
-			rows = append(rows, recordRow(r, r.Key, a.Host, status, urlsFile.Join("found_by", r.Producers)))
+			rows = append(rows, recordRow(r, r.Key, a.Host, status, a.Title, urlsFile.Join("found_by", r.Producers)))
 		}
 	}
 	return rows

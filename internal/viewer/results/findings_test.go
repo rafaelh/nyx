@@ -74,3 +74,56 @@ func TestWorst_IsTheHighestSeverity(t *testing.T) {
 		}
 	}
 }
+
+// A row's findings are those its file's links match: by one column, by address and port, and by a
+// URL less its path, whatever their case; a finding no longer current, or of a category the link
+// does not name, is about no row.
+func TestFindings_AboutMatchesTheLinks(t *testing.T) {
+	t.Parallel()
+	risk := func(file string, rows ...fields) Section {
+		return csvSection(t, file, defaultHeader(t, file), rows...)
+	}
+	fs := FindingsOf([]Tab{{Name: "Findings", Sections: []Section{
+		risk("risk-email.csv",
+			fields{"severity": "medium", "root": "Example.com", "type": "dmarc-missing", "detail": "no DMARC record", "current": "true"},
+			fields{"severity": "high", "root": "example.com", "type": "spf-missing", "current": "false"}),
+		risk("risk-ports.csv",
+			fields{"severity": "high", "ip": "192.0.2.7", "port": "23", "current": "true"}),
+		risk("risk-eol-software.csv",
+			fields{"severity": "high", "target": "192.0.2.7:22", "type": "eol", "product": "OpenSSH", "current": "true"},
+			fields{"severity": "medium", "target": "https://a.example.com:443", "type": "eol", "product": "PHP", "current": "true"}),
+		risk("risk-web-posture.csv",
+			fields{"severity": "low", "url": "https://a.example.com:443", "type": "missing-hsts", "detail": "no HSTS", "current": "true"}),
+		risk("risk-sensitive-paths.csv",
+			fields{"severity": "high", "url": "https://a.example.com:443/.git/config", "path": "/.git/config", "current": "true"}),
+		risk("risk-abusive-network.csv",
+			fields{"severity": "medium", "ip": "192.0.2.7", "type": "drop-network", "current": "true"}),
+	}}})
+	whats := func(file string, row fields) []string {
+		sec := csvSection(t, file, defaultHeader(t, file), row)
+		var out []string
+		for _, f := range fs.About(sec, sec.Rows[0]) {
+			out = append(out, f.Severity+" "+f.What)
+		}
+		return out
+	}
+	for _, c := range []struct {
+		file string
+		row  fields
+		want []string
+	}{
+		{"email-posture.csv", fields{"root": "example.com"}, []string{"medium email dmarc-missing"}},
+		{"email-posture.csv", fields{"root": "example.org"}, nil},
+		{"open-ports.csv", fields{"ip": "192.0.2.7", "port": "23"}, []string{"high ports"}},
+		{"open-ports.csv", fields{"ip": "192.0.2.7", "port": "22"}, []string{"high eol-software eol"}},
+		{"web-services.csv", fields{"url": "https://A.example.com:443", "host": "a.example.com"}, []string{
+			"low web-posture missing-hsts", "medium eol-software eol", "high sensitive-paths",
+		}},
+		{"ips.csv", fields{"ip": "192.0.2.7"}, []string{"medium abusive-network drop-network"}},
+		{"resolutions.csv", fields{"name": "example.com"}, nil}, // its file links none
+	} {
+		if got := whats(c.file, c.row); !slices.Equal(got, c.want) {
+			t.Errorf("About(%s %v) = %q, want %q", c.file, c.row, got, c.want)
+		}
+	}
+}

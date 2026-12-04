@@ -251,9 +251,7 @@ func (m *model) onRead(msg readDone) {
 	tabs := make([]*tabView, 0, len(msg.res.Tabs))
 	for _, t := range msg.res.Tabs {
 		tv := newTabView(t, true, n)
-		if t.Name == schema.TabHosts {
-			tv.findings = found
-		}
+		tv.findings, tv.tagHosts = found, t.Name == schema.TabHosts
 		if o := old[t.Name]; o != nil {
 			if o.stale {
 				o.reflow() // so that its selection is the one it would show

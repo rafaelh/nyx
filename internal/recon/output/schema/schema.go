@@ -66,9 +66,60 @@ type File struct {
 	// GroupFromURL, when set, names a URL column whose host stands in for an empty GroupBy value
 	// (a row no longer current loses its host but keeps its URL).
 	GroupBy, GroupFromURL string
+	// Findings link the file's rows to the findings about them: nyx view ends a row's detail
+	// with the current findings each link matches.
+	Findings []Link
 	// NeverOld marks a file whose current column says whether a row still holds rather than
 	// whether it is a record no longer current, so no row of it is old.
 	NeverOld bool
+}
+
+// Link matches a file's rows to the findings of one category: a finding is about a row when the
+// key Finding makes from the risk file's row equals the key Row makes from the file's, ignoring
+// case.
+type Link struct {
+	Category     string
+	Row, Finding Key
+}
+
+// Key is how a key is made from a row's columns: the value of Column, joined with Port's as
+// address:port (an IPv6 address in brackets) when Port is set, or with Less's value cut from its
+// end when Less is set. It is empty when Column's value is, or Port's when Port is set.
+type Key struct {
+	Column, Port, Less string
+}
+
+// Columns are the columns k reads.
+func (k Key) Columns() []string {
+	out := []string{k.Column}
+	for _, c := range []string{k.Port, k.Less} {
+		if c != "" {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+// Of is the key of a row whose column called name holds value(name).
+func (k Key) Of(value func(name string) string) string {
+	v := value(k.Column)
+	if v == "" {
+		return ""
+	}
+	switch {
+	case k.Port != "":
+		port := value(k.Port)
+		if port == "" {
+			return ""
+		}
+		if strings.Contains(v, ":") {
+			v = "[" + v + "]"
+		}
+		v += ":" + port
+	case k.Less != "":
+		v = strings.TrimSuffix(v, value(k.Less))
+	}
+	return strings.ToLower(v)
 }
 
 // Names are the file's column names, in order, without the RunColumns.

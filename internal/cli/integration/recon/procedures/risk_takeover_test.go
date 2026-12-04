@@ -10,7 +10,7 @@ import (
 )
 
 // Dangling claimable CNAMEs produce high takeover findings using DNS evidence alone. An alias
-// that dangles into a provider whose names cannot be claimed is a low dangling alias.
+// that dangles into a provider whose names cannot be claimed is a medium dangling alias.
 func TestTakeover_DNSTakeoverPassive(t *testing.T) {
 	t.Parallel()
 	x := newRisk(t, "storage", "takeover", "sensitive-paths")
@@ -30,12 +30,12 @@ func TestTakeover_DNSTakeoverPassive(t *testing.T) {
 		t.Errorf("row = %v", r)
 	}
 	stale := clitest.Find(rows, "target", "blog.example.com")
-	if stale == nil || stale["type"] != "dangling-alias" || stale["severity"] != "low" || stale["cname"] != "gone.cloudfront.net" ||
+	if stale == nil || stale["type"] != "dangling-alias" || stale["severity"] != "medium" || stale["cname"] != "gone.cloudfront.net" ||
 		stale["detail"] != "blog.example.com is an alias of gone.cloudfront.net, which leads to no address" {
 		t.Errorf("row = %v", stale)
 	}
-	if got := x.summaryTargets(); !slices.Equal(got, []string{"shop.example.com=high"}) {
-		t.Errorf("summary = %v (a CloudFront CNAME that dangles is not a claimable provider)", got)
+	if got := x.summaryTargets(); !slices.Equal(got, []string{"blog.example.com=medium", "shop.example.com=high"}) {
+		t.Errorf("summary = %v (a CloudFront CNAME that dangles is a medium dangling alias, not a takeover)", got)
 	}
 	for _, name := range []string{"takeover", "sensitive-paths"} {
 		st := x.state(name)

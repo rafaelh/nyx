@@ -38,7 +38,8 @@ func Detect(isTerminal bool, getenv func(string) string) Depth {
 }
 
 // badgeStyle defines 24-bit, 256-colour and fixed 16-colour variants. The 16-colour variant
-// uses a bright hue on black to keep badges distinct instead of mapping most to grey.
+// uses a bright hue on black to keep badges distinct instead of mapping most to grey, except
+// CRIT and MEDIUM, which keep their coloured backgrounds.
 type badgeStyle struct {
 	fgStyle
 	Name  string
@@ -72,7 +73,8 @@ var styles = []badgeStyle{
 	base("CRIT", [3]uint8{246, 246, 246}, [3]uint8{163, 52, 60}, true, 97, 41),
 	base("PASS", [3]uint8{168, 211, 138}, [3]uint8{36, 54, 31}, false, 92, 40),
 	base("DRY RUN", [3]uint8{143, 214, 227}, [3]uint8{29, 58, 64}, false, 96, 40),
-	base("MEDIUM", [3]uint8{240, 180, 124}, [3]uint8{69, 48, 28}, false, 33, 40),
+	// MEDIUM is peach on a muted orange (xterm 223 on 130), black on yellow at 16 colours.
+	base("MEDIUM", [3]uint8{255, 224, 192}, [3]uint8{160, 92, 30}, false, 30, 43),
 }
 
 func styleNamed(name string) badgeStyle {
@@ -292,7 +294,10 @@ var fgGroups = []fgGroup{
 	// Viewer roles colour what nyx view shows. Heading, header and severity-high are drawn bold
 	// by the viewer. Severity takes Dracula Classic's red, orange and cyan; at 16 colours their
 	// codes (91, 33 and 36) differ, and the confidence levels use none of them. Heading and
-	// faint are setup's name and faint.
+	// faint are setup's name and faint. A role ending -sep colours the separators within a value
+	// of the role before it (an address's dots and colons, a hostname's dots, a URL's punctuation)
+	// in a lighter tint of the role's colour, halfway to white; at 16 colours it takes the role's
+	// bright code, or bright white when the role's is already bright.
 	{Viewer, []fgEntry{
 		{"heading", fgOnly([3]uint8{128, 255, 234}, 96)},
 		{"header", fgOnly([3]uint8{248, 248, 242}, 37)},
@@ -303,8 +308,11 @@ var fgGroups = []fgGroup{
 		{"confidence-medium", violet},
 		{"confidence-low", lavender},
 		{"host", fgOnly([3]uint8{130, 170, 255}, 94)},
+		{"host-sep", fgOnly([3]uint8{193, 213, 255}, 97)},
 		{"address", fgOnly([3]uint8{255, 121, 198}, 35)},
+		{"address-sep", fgOnly([3]uint8{255, 188, 227}, 95)},
 		{"url", fgOnly([3]uint8{128, 222, 245}, 96)},
+		{"url-sep", fgOnly([3]uint8{192, 239, 250}, 97)},
 		{"status-2xx", fgOnly(green, 32)},
 		{"status-3xx", fgOnly([3]uint8{130, 170, 255}, 34)},
 		{"status-4xx", fgOnly([3]uint8{255, 184, 108}, 33)},
@@ -312,7 +320,9 @@ var fgGroups = []fgGroup{
 		{"yes", fgOnly(green, 32)},
 		{"no", fgOnly([3]uint8{255, 85, 85}, 31)},
 		{"date", fgOnly([3]uint8{169, 177, 198}, 37)},
+		{"date-sep", fgOnly([3]uint8{212, 216, 227}, 97)},
 		{"number", fgOnly(example, 93)},
+		{"number-sep", fgOnly([3]uint8{255, 229, 192}, 97)},
 		{"faint", faint},
 	}},
 }

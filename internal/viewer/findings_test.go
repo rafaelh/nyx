@@ -98,3 +98,60 @@ func TestFindings_RowDetailShowsTheFindings(t *testing.T) {
 	i = openDetail(t, h, "Hosts", "192.0.2.30", 10)
 	mustNotHave(t, strings.Join(detail(h, i, 10), "\n"), "finding:")
 }
+
+// Outside the Hosts tab, a row's detail ends with the current findings about it, as its file's
+// links match them: an email-posture.csv row the email findings of its root and no finding of
+// another category, an open-ports.csv row the ports findings of its address and port. The
+// Services tab tags no host.
+func TestFindings_RowDetailShowsTheFindingsAboutIt(t *testing.T) {
+	t.Parallel()
+	const d = palette.TrueColor
+	res := build(tabs{
+		"Services": {
+			csvFile("open-ports.csv", dated("ip", "port", "banner", "hostnames"),
+				current("192.0.2.20", "23", "telnetd", "example.com"),
+				current("192.0.2.20", "443", "", "example.com")),
+			csvFile("email-posture.csv", dated("root", "mx", "spf", "dmarc", "dmarc_policy"),
+				current("example.com", "mx.example.com", "present", "absent", ""),
+				current("example.org", "mx.example.org", "present", "present", "reject")),
+		},
+		"Findings": {
+			csvFile("risk-email.csv", dated("severity", "root", "type", "detail"),
+				current("medium", "example.com", "dmarc-missing", "no DMARC record at _dmarc.example.com"),
+				notCurrent("high", "example.com", "spf-missing", "no SPF record")),
+			csvFile("risk-ports.csv", dated("severity", "ip", "port", "banner", "hostnames", "confirmed"),
+				current("high", "192.0.2.20", "23", "", "example.com", "yes")),
+			csvFile("risk-web-posture.csv", dated("severity", "url", "type", "detail"),
+				current("medium", "https://example.com", "missing-hsts", "no HSTS")),
+		},
+	})
+	h := open(t, res, atSize(120, 40), atDepth(d))
+	h.toTab("Services")
+	mustNotHave(t, h.bodyText(), "(finding", "findings)")
+
+	i := openDetail(t, h, "Services", "mx.example.com", 8)
+	got := strings.Join(detail(h, i, 8), "\n")
+	for _, want := range []string{"root: example.com", "finding: medium email dmarc-missing", "no DMARC record at _dmarc.example.com"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("the detail lacks %q:\n%s", want, got)
+		}
+	}
+	mustNotHave(t, got, "spf-missing", "ports", "missing-hsts")
+	at := h.find("finding: medium email")
+	checkCell(t, d, h.rawBody()[at], "medium email dmarc-missing", "severity-medium", "the finding")
+
+	// A root no finding names shows none.
+	h.press("enter")
+	i = openDetail(t, h, "Services", "mx.example.org", 8)
+	mustNotHave(t, strings.Join(detail(h, i, 8), "\n"), "finding:")
+	h.press("enter")
+	h.press("home")
+
+	i = openDetail(t, h, "Services", "telnetd", 10)
+	if got := strings.Join(detail(h, i, 10), "\n"); !strings.Contains(got, "finding: high ports") {
+		t.Errorf("the detail of port 23 lacks its finding:\n%s", got)
+	}
+	h.press("enter")
+	i = openDetail(t, h, "Services", "443", 10)
+	mustNotHave(t, strings.Join(detail(h, i, 10), "\n"), "finding:")
+}

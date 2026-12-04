@@ -25,8 +25,11 @@ var viewerRoles = []struct {
 	{"confidence-medium", "95"},
 	{"confidence-low", "37"},
 	{"host", "94"},
+	{"host-sep", "97"},
 	{"address", "35"},
+	{"address-sep", "95"},
 	{"url", "96"},
+	{"url-sep", "97"},
 	{"status-2xx", "32"},
 	{"status-3xx", "34"},
 	{"status-4xx", "33"},
@@ -34,7 +37,9 @@ var viewerRoles = []struct {
 	{"yes", "32"},
 	{"no", "31"},
 	{"date", "37"},
+	{"date-sep", "97"},
 	{"number", "93"},
+	{"number-sep", "97"},
 	{"faint", "90"},
 }
 
@@ -94,6 +99,22 @@ func TestViewer_SeverityIsDraculaRedOrangeAndCyan(t *testing.T) {
 		"severity-high":   "\x1b[38;2;255;85;85mx\x1b[0m",   // #FF5555
 		"severity-medium": "\x1b[38;2;255;184;108mx\x1b[0m", // #FFB86C
 		"severity-low":    "\x1b[38;2;139;233;253mx\x1b[0m", // #8BE9FD
+	} {
+		if got := palette.TrueColor.Text(palette.Viewer, name, "x"); got != want {
+			t.Errorf("%s at 24 bits = %q, want %q", name, got, want)
+		}
+	}
+}
+
+// A separator is a lighter tint of its role's colour, halfway to white.
+func TestViewer_SeparatorShades(t *testing.T) {
+	t.Parallel()
+	for name, want := range map[string]string{
+		"address-sep": "\x1b[38;2;255;188;227mx\x1b[0m", // #FFBCE3, from address #FF79C6
+		"host-sep":    "\x1b[38;2;193;213;255mx\x1b[0m", // #C1D5FF, from host #82AAFF
+		"url-sep":     "\x1b[38;2;192;239;250mx\x1b[0m", // #C0EFFA, from url #80DEF5
+		"date-sep":    "\x1b[38;2;212;216;227mx\x1b[0m", // #D4D8E3, from date #A9B1C6
+		"number-sep":  "\x1b[38;2;255;229;192mx\x1b[0m", // #FFE5C0, from number #FFCA80
 	} {
 		if got := palette.TrueColor.Text(palette.Viewer, name, "x"); got != want {
 			t.Errorf("%s at 24 bits = %q, want %q", name, got, want)
