@@ -25,9 +25,6 @@ Confirm each with `/code-review` before fixing.
 
 ## Design changes
 
-- **Consolidate `dnsname`.** Rename `input.NormaliseHost` to `dnsname.Normalise` (about 30 files),
-  and move the SRV/MX writer next to its parser.
-
 - **Provider "fronts a site" rule.** Give the provider data its own rule.
 
 - **Numeric port order.** Sort httpprobe's `openPorts` with `AddrPort.Compare`. Changes the order users see

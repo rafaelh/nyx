@@ -158,7 +158,7 @@ func mxHosts(ctx context.Context, e egress.Clients, root string) ([]string, erro
 		if a.Type != "MX" {
 			continue
 		}
-		if _, host, ok := strings.Cut(a.Value, " "); ok && host != "." && host != "" {
+		if host, ok := dnsname.MX(a.Value); ok {
 			hosts = append(hosts, host)
 		}
 	}

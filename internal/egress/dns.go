@@ -307,17 +307,9 @@ func rdata(rr dns.RR) string {
 	case *dns.SOA:
 		return dnsname.Normalise(v.Ns) + " " + mailbox(v.Mbox)
 	case *dns.MX:
-		host := "."
-		if v.Mx != "." {
-			host = dnsname.Normalise(v.Mx)
-		}
-		return fmt.Sprintf("%d %s", v.Preference, host)
+		return dnsname.MXValue(v.Preference, v.Mx)
 	case *dns.SRV:
-		host := "."
-		if v.Target != "." {
-			host = dnsname.Normalise(v.Target)
-		}
-		return fmt.Sprintf("%d %d %d %s", v.Priority, v.Weight, v.Port, host)
+		return dnsname.SRVValue(v.Priority, v.Weight, v.Port, v.Target)
 	}
 	parts := strings.SplitN(rr.String(), "\t", 5)
 	if len(parts) == 5 {

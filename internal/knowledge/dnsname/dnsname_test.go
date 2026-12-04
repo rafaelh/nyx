@@ -537,3 +537,37 @@ func within(t *testing.T, limit time.Duration, f func()) {
 		t.Fatalf("not finished after %v", limit)
 	}
 }
+
+// The MX and SRV writers normalise the host, keep the null host, and write what the parsers read
+// back; the parsers reject the null host and malformed values.
+func TestMXAndSRVValues(t *testing.T) {
+	t.Parallel()
+	if got := dnsname.MXValue(10, "Mail.Example.com."); got != "10 mail.example.com" {
+		t.Errorf("MXValue = %q", got)
+	}
+	if got := dnsname.MXValue(0, "."); got != "0 ." {
+		t.Errorf("null MXValue = %q", got)
+	}
+	if got := dnsname.SRVValue(1, 2, 5060, "SIP.Example.com."); got != "1 2 5060 sip.example.com" {
+		t.Errorf("SRVValue = %q", got)
+	}
+	if got := dnsname.SRVValue(0, 0, 0, "."); got != "0 0 0 ." {
+		t.Errorf("null SRVValue = %q", got)
+	}
+	if host, ok := dnsname.MX(dnsname.MXValue(10, "mail.example.com")); !ok || host != "mail.example.com" {
+		t.Errorf("MX round trip = %q %v", host, ok)
+	}
+	if port, target, ok := dnsname.SRV(dnsname.SRVValue(1, 2, 5060, "sip.example.com")); !ok || port != 5060 || target != "sip.example.com" {
+		t.Errorf("SRV round trip = %d %q %v", port, target, ok)
+	}
+	for _, v := range []string{"0 .", "", "mail.example.com", "x mail.example.com", "70000 mail.example.com", "10 a b"} {
+		if host, ok := dnsname.MX(v); ok {
+			t.Errorf("MX(%q) = %q, want rejected", v, host)
+		}
+	}
+	for _, v := range []string{"0 0 0 .", "", "1 2 port sip.example.com", "1 2 70000 sip.example.com", "1 2 3"} {
+		if _, target, ok := dnsname.SRV(v); ok {
+			t.Errorf("SRV(%q) = %q, want rejected", v, target)
+		}
+	}
+}

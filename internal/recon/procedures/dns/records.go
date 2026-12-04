@@ -238,7 +238,7 @@ func recordObservations(in recordInput, answers []egress.Answer) []run.Observati
 			if in.mxByEmail {
 				mechanism = "" // email writes a root's, with its own filter
 			}
-			if _, host, _ := strings.Cut(v, " "); host != "." { // the null MX names no host
+			if host, ok := dnsname.MX(v); ok { // the null MX names no host
 				obs = append(obs, in.target(mechanism, host)...)
 			}
 		case "SOA":

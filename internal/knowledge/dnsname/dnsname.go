@@ -1,5 +1,5 @@
-// Package dnsname supplies pure helpers for reverse names, zones, registrable roots, SRV
-// records and name generation.
+// Package dnsname supplies pure helpers for reverse names, zones, registrable roots, MX and SRV
+// record values and name generation.
 package dnsname
 
 import (
@@ -46,8 +46,33 @@ func Normalise(h string) string {
 	return strings.TrimSuffix(strings.ToLower(strings.TrimSpace(h)), ".")
 }
 
-// SRV parses "priority weight port target" and rejects malformed records or the null target
-// ".", which means no service.
+// MXValue writes an MX record's value as "preference host", the form MX parses. The host is
+// normalised, and the null host "." (no mail accepted) is kept.
+func MXValue(preference uint16, host string) string {
+	return fmt.Sprintf("%d %s", preference, recordHost(host))
+}
+
+// MX parses "preference host", the form MXValue writes, and rejects malformed records or the
+// null host ".", which means the domain accepts no mail.
+func MX(value string) (host string, ok bool) {
+	f := strings.Fields(value)
+	if len(f) != 2 || f[1] == "." {
+		return "", false
+	}
+	if _, err := strconv.ParseUint(f[0], 10, 16); err != nil {
+		return "", false
+	}
+	return f[1], true
+}
+
+// SRVValue writes an SRV record's value as "priority weight port target", the form SRV parses.
+// The target is normalised, and the null target "." (no service) is kept.
+func SRVValue(priority, weight, port uint16, target string) string {
+	return fmt.Sprintf("%d %d %d %s", priority, weight, port, recordHost(target))
+}
+
+// SRV parses "priority weight port target", the form SRVValue writes, and rejects malformed
+// records or the null target ".", which means no service.
 func SRV(value string) (port uint16, target string, ok bool) {
 	f := strings.Fields(value)
 	if len(f) != 4 || f[3] == "." {
@@ -58,6 +83,14 @@ func SRV(value string) (port uint16, target string, ok bool) {
 		return 0, "", false
 	}
 	return uint16(p), f[3], true
+}
+
+// recordHost normalises a record's host name, keeping the root "." that a null MX or SRV names.
+func recordHost(h string) string {
+	if h == "." {
+		return h
+	}
+	return Normalise(h)
 }
 
 // Under compares normalised names on label boundaries, including equality.

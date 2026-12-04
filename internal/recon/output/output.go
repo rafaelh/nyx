@@ -15,6 +15,7 @@ import (
 	"strings"
 
 	"github.com/rafaelh/nyx/internal/atomicfile"
+	"github.com/rafaelh/nyx/internal/knowledge/dnsname"
 	"github.com/rafaelh/nyx/internal/recon/analysis/findings"
 	"github.com/rafaelh/nyx/internal/recon/inventory"
 	"github.com/rafaelh/nyx/internal/recon/kinds"
@@ -456,7 +457,7 @@ func resolutionRows(s Snapshot) []Row {
 			selfHosted = yesNo(s.Inv.SelfHosted(a.Value, s.Scope))
 		}
 		at[r.Key] = len(rows)
-		if _, host, ok := strings.Cut(a.Value, " "); a.Type == "MX" && ok {
+		if host, ok := dnsname.MX(a.Value); ok && a.Type == "MX" {
 			// A claim of a mail host holds the host without its preference. Several preferences
 			// can name one host: keep a current row over one no longer current.
 			claim := kinds.DNSClaim.Key(kinds.DNSClaimAttrs{Name: a.Name, Type: a.Type, Value: host})
