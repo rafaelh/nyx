@@ -64,8 +64,11 @@ viewer
   confidence-medium
   confidence-low
   host
+  host-sep
   address
+  address-sep
   url
+  url-sep
   status-2xx
   status-3xx
   status-4xx
@@ -73,7 +76,9 @@ viewer
   yes
   no
   date
+  date-sep
   number
+  number-sep
   faint
 log lines
 09:00:00 | DEBUG | a sample DEBUG message
