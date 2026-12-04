@@ -51,7 +51,7 @@ func noRepeats(t *testing.T, names []string) {
 func TestLearnNames_Order(t *testing.T) {
 	t.Parallel()
 	hosts := under("example.com", "api.b.example.com", "api.c.example.com", "staging.a.example.com", "www.example.com")
-	got := learnNames(hosts, []string{"example.com"}, anyZone, knownOrParent(hosts))
+	got := slices.Collect(learnNames(hosts, []string{"example.com"}, anyZone, knownOrParent(hosts)))
 	want := []string{
 		// api is the first label of names in two zones.
 		"api.a.example.com", "api.example.com",
@@ -72,7 +72,7 @@ func TestLearnNames_Order(t *testing.T) {
 func TestLearnNames_SiblingZones(t *testing.T) {
 	t.Parallel()
 	hosts := under("example.com", "staging.a.example.com", "api.b.example.com")
-	got := learnNames(hosts, []string{"example.com"}, anyZone, knownOrParent(hosts))
+	got := slices.Collect(learnNames(hosts, []string{"example.com"}, anyZone, knownOrParent(hosts)))
 	noRepeats(t, got)
 	for _, n := range []string{"staging.b.example.com", "api.a.example.com", "staging.example.com", "api.example.com"} {
 		if !slices.Contains(got, n) {
@@ -86,14 +86,14 @@ func TestLearnNames_SiblingZones(t *testing.T) {
 func TestLearnNames_EveryRootIsAZone(t *testing.T) {
 	t.Parallel()
 	hosts := under("example.com", "staging.a.example.com")
-	got := learnNames(hosts, []string{"example.com", "example.org"}, anyZone, knownOrParent(hosts))
+	got := slices.Collect(learnNames(hosts, []string{"example.com", "example.org"}, anyZone, knownOrParent(hosts)))
 	for _, n := range []string{"staging.example.org", "a.example.org", "staging.example.com"} {
 		if !slices.Contains(got, n) {
 			t.Errorf("%s is not planned: %q", n, got)
 		}
 	}
-	if got := learnNames(under("example.com", "example.com"), []string{"example.com", "example.org"}, anyZone,
-		func(string) bool { return false }); len(got) != 0 {
+	if got := slices.Collect(learnNames(under("example.com", "example.com"), []string{"example.com", "example.org"}, anyZone,
+		func(string) bool { return false })); len(got) != 0 {
 		t.Errorf("an input root gave labels: %q", got)
 	}
 }
@@ -102,7 +102,7 @@ func TestLearnNames_EveryRootIsAZone(t *testing.T) {
 func TestLearnNames_DeeperZone(t *testing.T) {
 	t.Parallel()
 	hosts := under("example.com", "api.dev.example.com", "www.example.com")
-	got := learnNames(hosts, []string{"example.com"}, anyZone, knownOrParent(hosts))
+	got := slices.Collect(learnNames(hosts, []string{"example.com"}, anyZone, knownOrParent(hosts)))
 	want := map[string]bool{
 		"www.dev.example.com": true, "api.example.com": true, "dev.dev.example.com": true,
 	}
@@ -121,7 +121,7 @@ func TestLearnNames_DeeperZone(t *testing.T) {
 func TestLearnNames_NestedRoots(t *testing.T) {
 	t.Parallel()
 	hosts := append(under("corp.example.com", "x.dev.corp.example.com"), under("example.com", "y.example.com")...)
-	got := learnNames(hosts, []string{"example.com", "corp.example.com"}, anyZone, knownOrParent(hosts))
+	got := slices.Collect(learnNames(hosts, []string{"example.com", "corp.example.com"}, anyZone, knownOrParent(hosts)))
 	noRepeats(t, got)
 	for _, n := range got {
 		if strings.HasPrefix(n, "corp.") {
@@ -141,7 +141,7 @@ func TestLearnNames_LabelForms(t *testing.T) {
 	t.Parallel()
 	hosts := under("example.com", "api-dev2.a.example.com", "2024.a.example.com", "web-2025.a.example.com",
 		"xn--bcher-kva.a.example.com", "x.b.example.com")
-	got := learnNames(hosts, []string{"example.com"}, anyZone, knownOrParent(hosts))
+	got := slices.Collect(learnNames(hosts, []string{"example.com"}, anyZone, knownOrParent(hosts)))
 	noRepeats(t, got)
 	for _, n := range []string{"api-dev2.b.example.com", "api.b.example.com", "dev2.b.example.com",
 		"web-2025.b.example.com", "web.b.example.com", "xn--bcher-kva.b.example.com"} {
@@ -163,7 +163,7 @@ func TestLearnNames_ZoneOK(t *testing.T) {
 	t.Parallel()
 	hosts := under("example.com", "staging.a.example.com", "api.b.example.com", "x.w.example.com")
 	refused := map[string]bool{"w.example.com": true, "example.com": true}
-	got := learnNames(hosts, []string{"example.com"}, func(z string) bool { return !refused[z] }, knownOrParent(hosts))
+	got := slices.Collect(learnNames(hosts, []string{"example.com"}, func(z string) bool { return !refused[z] }, knownOrParent(hosts)))
 	want := []string{
 		"api.a.example.com", "staging.b.example.com", "x.a.example.com", "x.b.example.com",
 		"w.a.example.com", "w.b.example.com",
@@ -180,7 +180,7 @@ func TestLearnNames_Skip(t *testing.T) {
 	hosts := under("example.com", "api.b.example.com", "api.c.example.com", "staging.a.example.com", "www.example.com")
 	known := knownOrParent(hosts)
 	skipped := map[string]bool{"api.example.com": true, "www.b.example.com": true}
-	got := learnNames(hosts, []string{"example.com"}, anyZone, func(n string) bool { return skipped[n] || known(n) })
+	got := slices.Collect(learnNames(hosts, []string{"example.com"}, anyZone, func(n string) bool { return skipped[n] || known(n) }))
 	for n := range skipped {
 		if slices.Contains(got, n) {
 			t.Errorf("%s was skipped but is planned: %q", n, got)
@@ -203,7 +203,7 @@ func TestLearnNames_TooLong(t *testing.T) {
 	k58, m59 := strings.Repeat("k", 58), strings.Repeat("m", 59)
 	deepest := a60 + "." + b60 + "." + c60 + ".example.com" // 194 characters
 	hosts := under("example.com", "api."+deepest, k58+".example.com", m59+".example.com")
-	got := learnNames(hosts, []string{"example.com"}, anyZone, knownOrParent(hosts))
+	got := slices.Collect(learnNames(hosts, []string{"example.com"}, anyZone, knownOrParent(hosts)))
 	for _, n := range got {
 		if len(n) > 253 {
 			t.Errorf("a name of %d characters is planned: %s", len(n), n)
@@ -231,6 +231,22 @@ func BenchmarkLearnNames(b *testing.B) {
 	roots := []string{"example.com"}
 	none := func(string) bool { return false }
 	for b.Loop() {
-		learnNames(hosts, roots, anyZone, none)
+		for range learnNames(hosts, roots, anyZone, none) {
+		}
+	}
+}
+
+// Names are built and checked only as they are pulled: a consumer that stops after the first
+// name has had one name checked, however large the backlog.
+func TestLearnNames_Lazy(t *testing.T) {
+	t.Parallel()
+	hosts := under("example.com", "api.a.example.com", "www.b.example.com", "mail.c.example.com")
+	checked := 0
+	names := learnNames(hosts, []string{"example.com"}, anyZone, func(string) bool { checked++; return false })
+	for range names {
+		break
+	}
+	if checked != 1 {
+		t.Errorf("%d names checked to pull one, want 1", checked)
 	}
 }

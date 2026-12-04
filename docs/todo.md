@@ -25,14 +25,6 @@ Confirm each with `/code-review` before fixing.
 
 ## Design changes
 
-- **Stop `learned-names` enumeration at the cap.** Its `Jobs` yields the whole backlog every pass
-  and lets the runner defer what is over `learned_names.max_names`, so on a very large engagement
-  (thousands of labels times hundreds of zones) a pass yields millions of jobs and fills
-  `procedureRun.all`. Stopping enumeration once the budget is spent needs a runner change: a way
-  for `Jobs` to learn the remaining budget, or for the runner to stop pulling jobs while still
-  counting the deferred cost the summary reports. The same change would let the cap's rank order
-  hold across the passes of a run; today it holds within each pass only.
-
 
 
 # Too big for a clean-up pass (redesigns):

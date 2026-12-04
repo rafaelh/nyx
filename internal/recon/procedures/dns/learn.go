@@ -39,7 +39,8 @@ func (*LearnedNames) Budget(s config.Settings) int { return s.LearnedNames.MaxNa
 // completed, and nothing is tried under a zone until its check has completed and found no
 // wildcard. Names another path owns are left out: known names, parent names (resolve asks them)
 // and, while permutations runs, wordlist words directly under a root (its root jobs ask them).
-// The whole backlog is yielded; the runner defers what is over the budget.
+// The whole backlog is yielded, one name at a time and never held whole: the runner sends what
+// the budget allows and counts the rest as deferred without keeping it.
 func (l *LearnedNames) Jobs(ctx context.Context, v run.View) iter.Seq2[run.Job, error] {
 	sc := v.Scope()
 	var hosts []learnHost
@@ -76,7 +77,13 @@ func (l *LearnedNames) Jobs(ctx context.Context, v run.View) iter.Seq2[run.Job, 
 		return roots[zone] && words[label]
 	}
 	names := learnNames(hosts, slices.Collect(maps.Keys(roots)), zoneOK, skip)
-	return run.JobsOf(names, func(n string) run.Job { return run.Job{Key: n, Input: n, Cost: 1} })
+	return func(yield func(run.Job, error) bool) {
+		for n := range names {
+			if !yield(run.Job{Key: n, Input: n, Cost: 1}, nil) {
+				return
+			}
+		}
+	}
 }
 
 // Run asks A for the tried name and records it as a hostname when it exists. A timeout fails the
@@ -100,8 +107,10 @@ type learnHost struct{ Name, Root string }
 // below its root, under every populated zone (the roots and the names between a host and its
 // root) that zoneOK accepts. Labels are ranked by the number of zones that have a host whose
 // first label it is, most first, then alphabetically; each label's names follow in alphabetical
-// order of zone. Names skip accepts and names too long for DNS are left out.
-func learnNames(hosts []learnHost, roots []string, zoneOK func(zone string) bool, skip func(name string) bool) []string {
+// order of zone. Names skip accepts and names too long for DNS are left out. The labels and zones
+// are planned at once; each name is built and checked only as it is pulled, so the backlog (labels
+// times zones) is never held.
+func learnNames(hosts []learnHost, roots []string, zoneOK func(zone string) bool, skip func(name string) bool) iter.Seq[string] {
 	zones := map[string]bool{}
 	for _, r := range roots {
 		zones[r] = true
@@ -142,13 +151,13 @@ func learnNames(hosts []learnHost, roots []string, zoneOK func(zone string) bool
 	})
 	tryable := slices.Sorted(maps.Keys(zones))
 	tryable = slices.DeleteFunc(tryable, func(z string) bool { return !zoneOK(z) })
-	var out []string
-	for _, l := range ranked {
-		for _, z := range tryable {
-			if n := l + "." + z; len(n) <= dnsname.MaxNameLen && !skip(n) {
-				out = append(out, n)
+	return func(yield func(string) bool) {
+		for _, l := range ranked {
+			for _, z := range tryable {
+				if n := l + "." + z; len(n) <= dnsname.MaxNameLen && !skip(n) && !yield(n) {
+					return
+				}
 			}
 		}
 	}
-	return out
 }

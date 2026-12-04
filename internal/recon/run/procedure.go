@@ -142,7 +142,10 @@ type WorkerCounter interface {
 	Workers(config.Settings) int
 }
 
-// Budgeted limits a procedure's total job cost in one run.
+// Budgeted limits a procedure's total job cost in one run. The runner counts the jobs over the
+// budget as deferred without keeping their keys (unless redo or retirement needs them), so Jobs
+// may yield a backlog far larger than the budget, but must yield each key once: a deferred key
+// yielded twice is counted twice.
 type Budgeted interface {
 	Budget(config.Settings) int
 }

@@ -34,14 +34,14 @@ type procedureRun struct {
 	aborted   atomic.Int64 // jobs failed because the procedure aborted
 
 	// all deduplicates yielded keys in their stored, redacted form. Redo and retirement
-	// need all valid keys, including completed ones; other passes can skip completed keys
-	// without keeping them here.
+	// need all valid keys, including completed and deferred ones; other passes keep neither,
+	// so all holds at most the jobs sent, failed or aborted in this pass.
 	all     map[string]struct{}
 	keepAll bool
 	// Jobs consume the budget in enumeration order. Once a job exceeds the remaining
-	// budget, it and later pending jobs are deferred. They stay in all so their existing
-	// evidence survives redo and retirement. The first pending job is always admitted,
-	// even if its cost exceeds the budget.
+	// budget, it and later pending jobs are deferred. They stay in all only under redo and
+	// retirement, so their existing evidence survives. The first pending job is always
+	// admitted, even if its cost exceeds the budget.
 	budget       int // zero disables budgeting
 	spent        int
 	deferredCost int
@@ -238,15 +238,21 @@ func (sr *procedureRun) admit(c Job) bool {
 		}
 		return false
 	}
-	sr.all[stored] = struct{}{}
-	if r.hasFailed(sr.name, c.Key) {
-		return false
-	}
-	if sr.abortedEarlier(c.Key) {
+	admitted, keep := false, true
+	switch {
+	case r.hasFailed(sr.name, c.Key):
+	case sr.abortedEarlier(c.Key):
 		sr.running = true
-		return false
+	default:
+		admitted = sr.withinBudget(c)
+		// A deferred key is kept only for redo and retirement, so a backlog far over the budget
+		// is counted without being held.
+		keep = admitted || sr.keepAll
 	}
-	return sr.withinBudget(c)
+	if keep {
+		sr.all[stored] = struct{}{}
+	}
+	return admitted
 }
 
 // withinBudget charges the job's cost or defers it when the budget is exhausted. An unbudgeted job
