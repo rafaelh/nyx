@@ -663,12 +663,10 @@ func (i *Inventory) ProviderServed(host string) bool {
 	return ok
 }
 
-// Fronted identifies CDN/WAF hosting and its provider from a matching CNAME or CDN-classified
-// address.
+// Fronted identifies CDN/WAF hosting and its provider from a CNAME or address that fronts a site
+// (provider.Entry.Fronts, provider.Result.Fronts).
 func (i *Inventory) Fronted(host string) (string, bool) {
-	return i.served(host,
-		func(e provider.Entry) bool { return e.Class == provider.ClassCDN || e.Class == provider.ClassWAF },
-		func(r provider.Result) bool { return r.Class == provider.ClassCDN && r.Provider != "" })
+	return i.served(host, provider.Entry.Fronts, provider.Result.Fronts)
 }
 
 // served returns the first provider accepted by the CNAME or address predicate. IP literals use

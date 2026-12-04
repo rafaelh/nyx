@@ -14,7 +14,7 @@
 # Refactoring opportunities
 
 Each item is one piece of work. Several output-side items (the showing rule, the "excluded"
-counting rule, source names, the provider rule) may change what users see, so check before treating
+counting rule, source names) may change what users see, so check before treating
 them as pure refactors.
 
 ## Suspected bugs
@@ -24,8 +24,6 @@ Confirm each with `/code-review` before fixing.
 
 
 ## Design changes
-
-- **Provider "fronts a site" rule.** Give the provider data its own rule.
 
 - **Numeric port order.** Sort httpprobe's `openPorts` with `AddrPort.Compare`. Changes the order users see
   from text to numeric.

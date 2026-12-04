@@ -63,3 +63,40 @@ func TestCNAMEClasses_CDNAndWAF(t *testing.T) {
 		}
 	}
 }
+
+// A CNAME or address fronts a site only when its class is cdn or waf, and an address only when
+// its provider is named.
+func TestFronts(t *testing.T) {
+	t.Parallel()
+	for class, want := range map[string]bool{
+		provider.ClassCDN:         true,
+		provider.ClassWAF:         true,
+		provider.ClassSaaS:        false,
+		provider.ClassHyperscaler: false,
+		"":                        false,
+	} {
+		if got := (provider.Entry{Class: class}).Fronts(); got != want {
+			t.Errorf("Entry{Class: %q}.Fronts() = %v, want %v", class, got, want)
+		}
+		if got := (provider.Result{Shared: true, Provider: "p", Class: class}).Fronts(); got != want {
+			t.Errorf("Result{Class: %q}.Fronts() = %v, want %v", class, got, want)
+		}
+	}
+	if (provider.Result{Shared: true, Class: provider.ClassCDN}).Fronts() {
+		t.Error("a cdn result with no provider fronts a site")
+	}
+}
+
+// A WAF's origin AS, like a CDN's, keeps an address shared inside a dedicated-hosting range.
+func TestClassify_WAFASNStaysSharedInsideADedicatedRange(t *testing.T) {
+	t.Parallel()
+	db, err := provider.Parse([]byte("asn:\n  - {asn: 64501, provider: shieldco, class: waf}\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	idx := provider.NewRanges([]provider.Range{rng("45.79.0.0/16", "linode", "", "US-TX")})
+	want := provider.Result{Known: true, Shared: true, Provider: "shieldco", Evidence: "asn", Class: provider.ClassWAF}
+	if got := db.Classify(ip("45.79.1.1"), provider.Owner{ASN: 64501, Known: true}, idx); got != want {
+		t.Errorf("got %+v, want %+v", got, want)
+	}
+}

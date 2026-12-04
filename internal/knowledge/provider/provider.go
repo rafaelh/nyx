@@ -108,6 +108,16 @@ const ClassHyperscaler = "hyperscaler"
 // entries.
 const ClassWAF = "waf"
 
+// fronts is the "fronts a site" rule: a CDN or WAF sits in front of a customer's site, which
+// keeps an origin of its own behind it.
+func fronts(class string) bool { return class == ClassCDN || class == ClassWAF }
+
+// Fronts reports whether a CNAME into this entry puts the name behind a CDN or WAF.
+func (e Entry) Fronts() bool { return fronts(e.Class) }
+
+// Fronts reports whether the address is an edge of a named CDN or WAF, not a site's origin.
+func (r Result) Fronts() bool { return fronts(r.Class) && r.Provider != "" }
+
 // SharedInfrastructure identifies multi-customer CDN/SaaS/WAF/hosting addresses. Hyperscalers
 // are excluded: recon's conservative Shared flag alone does not mean a cloud machine serves
 // several customers.
@@ -375,15 +385,15 @@ func classifyRanges(covering []*Range) (res Result, ok bool) {
 	return res, true
 }
 
-// Classify prefers published ranges over ASN fallback, but a CDN ASN keeps an address shared
-// even inside a dedicated provider range. Ownership or a matching range makes the address
-// Known. Hyperscaler ASN-only matches, including Azure without ranges, fail closed.
+// Classify prefers published ranges over ASN fallback, but a fronting (CDN or WAF) ASN keeps an
+// address shared even inside a dedicated provider range. Ownership or a matching range makes the
+// address Known. Hyperscaler ASN-only matches, including Azure without ranges, fail closed.
 func (db *DB) Classify(a netip.Addr, owner Owner, ranges *Ranges) Result {
 	a = a.Unmap()
 	if res, ok := classifyRanges(ranges.covering(a)); ok {
 		// A dedicated-hosting list can include CDN space, such as Akamai within Linode
-		// ranges. CDN origin-AS evidence takes precedence.
-		if r, ok := db.asnResult(owner); ok && !res.Shared && r.Class == ClassCDN {
+		// ranges. Fronting origin-AS evidence takes precedence.
+		if r, ok := db.asnResult(owner); ok && !res.Shared && r.Fronts() {
 			return r
 		}
 		return res

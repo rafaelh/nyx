@@ -7,7 +7,8 @@
 #
 # Optional CNAME fields:
 #   class: saas      skip sensitive-path checks on third-party platforms
-#   class: cdn, waf  identify fronting providers for origin discovery
+#   class: cdn, waf  identify fronting providers for origin discovery (an asn or range entry of
+#                    either class fronts sites too)
 #   nxdomain: true   flag dangling chains into claimable resources
 #   body: <RE2>      identify an unclaimed-resource response
 # Static ranges also identify SaaS reached through apex A records.

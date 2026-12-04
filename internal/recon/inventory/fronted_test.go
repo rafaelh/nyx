@@ -76,3 +76,18 @@ func TestFronted(t *testing.T) {
 		}
 	}
 }
+
+// An address whose origin AS is a WAF's fronts its host, as a CDN's does.
+func TestFronted_WAFAddress(t *testing.T) {
+	t.Parallel()
+	db, err := provider.Parse([]byte("asn:\n  - {asn: 64501, provider: shieldco, class: waf}\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var d inventory.Data
+	resolve(&d, "waf.example.com", "203.0.113.1")
+	d.Owners = map[netip.Addr]provider.Owner{ip("203.0.113.1"): {ASN: 64501, Known: true}}
+	if got, ok := inventory.New(d, db).Fronted("waf.example.com"); got != "shieldco" || !ok {
+		t.Errorf("Fronted(waf.example.com) = %q, %v; want shieldco", got, ok)
+	}
+}
