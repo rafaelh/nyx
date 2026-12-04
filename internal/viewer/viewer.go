@@ -160,6 +160,7 @@ func (m *model) back() {
 	m.stop()
 	m.gen++
 	m.inViewer, m.reading, m.tabs, m.notice = false, false, nil, ""
+	m.scrollChooser() // the window may have been resized since the chooser was last drawn
 }
 
 // hasRead reports whether a read of the open directory has succeeded.
@@ -190,7 +191,7 @@ func (m *model) Init() tea.Cmd {
 	return nil
 }
 
-// Update handles a key, a resize or a read's result.
+// Update handles a key, a mouse event, a paste, a resize or a read's result.
 func (m *model) Update(msg tea.Msg) tea.Cmd {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
@@ -214,8 +215,9 @@ func (m *model) Update(msg tea.Msg) tea.Cmd {
 // room is the body's height.
 func (m *model) room() int { return max(m.height-chromeLines, 1) }
 
-// fit lays the open tab out again for the window's size.
+// fit lays the open tab out again for the window's size, and keeps the key list's scroll in range.
 func (m *model) fit() {
+	m.keyTop = screen.Scroll(m.keyTop, -1, keyListLen, m.room())
 	if m.inViewer {
 		m.cur()
 		if m.list != nil {
