@@ -21,13 +21,6 @@ them as pure refactors.
 
 Confirm each with `/code-review` before fixing.
 
-- **The viewer groups an undone change as no longer current.** `results.groupRows` finds the old
-  rows with `ColumnIndex(sec.Header, "current")`, while `results.CurrentColumn` says changes.csv's
-  rows cannot be old (its `current` says whether a change still holds). A changes.csv row with an
-  empty `change` and `current` false lands in "(no longer current)". One `Section` field for the
-  current column, set by `Prepare`, would give one answer; renaming changes.csv's column in
-  `output` would remove the file-name check.
-
 
 
 ## Design changes
