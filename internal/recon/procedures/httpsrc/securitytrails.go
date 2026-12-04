@@ -25,7 +25,7 @@ func SecurityTrailsDomains(ctx context.Context, c egress.Clients, field, value s
 		raw, err := Get(ctx, c, egress.ThirdPartyRequest{
 			Method: "POST", URL: "https://api.securitytrails.com/v1/domains/list?" + url.Values{
 				"include_ips": {"false"}, "scroll": {"false"}, "page": {strconv.Itoa(n)}}.Encode(),
-			Body: body, ContentType: "application/json", KeySource: "securitytrails", KeyHeader: "APIKEY",
+			Body: body, ContentType: "application/json", KeySource: "securitytrails",
 		})
 		if errors.Is(err, ErrNotFound) {
 			return nil

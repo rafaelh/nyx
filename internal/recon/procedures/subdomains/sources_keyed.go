@@ -36,7 +36,7 @@ func censys(ctx context.Context, in rootInput, c egress.Clients) (result, error)
 		body, err := httpsrc.GetCredits(ctx, c, egress.ThirdPartyRequest{
 			Method: "POST", URL: "https://api.platform.censys.io/v3/global/search/query", Body: b,
 			ContentType: "application/json", Accept: "application/json",
-			KeySource: "censys", KeyHeader: "Authorization", KeyPrefix: "Bearer ",
+			KeySource: "censys",
 		})
 		if errors.Is(err, httpsrc.ErrNotFound) {
 			break
@@ -80,7 +80,7 @@ func censys(ctx context.Context, in rootInput, c egress.Clients) (result, error)
 func chaos(ctx context.Context, in rootInput, c egress.Clients) (result, error) {
 	body, err := httpsrc.Get(ctx, c, egress.ThirdPartyRequest{
 		Method: "GET", URL: "https://dns.projectdiscovery.io/dns/" + url.PathEscape(in.root) + "/subdomains",
-		KeySource: "chaos", KeyHeader: "Authorization",
+		KeySource: "chaos",
 	})
 	if errors.Is(err, httpsrc.ErrNotFound) {
 		return result{}, nil

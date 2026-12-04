@@ -111,7 +111,7 @@ func keyedGet(name string) *testkit.Procedure {
 		JobsFn: func(run.View) []run.Job { return testkit.Keys("k", 3) },
 		RunFn: func(ctx context.Context, _ run.Job, e egress.Clients) ([]run.Observation, error) {
 			_, err := httpsrc.Get(ctx, e, egress.ThirdPartyRequest{Method: "GET", URL: "https://api.example-source.test/x",
-				KeySource: "shodan", KeyHeader: "X-Key"})
+				KeySource: "shodan"})
 			return nil, err
 		}}
 }

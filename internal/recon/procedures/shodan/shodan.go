@@ -146,7 +146,7 @@ func (*Procedure) Run(ctx context.Context, c run.Job, e egress.Clients) ([]run.O
 		// Pages past the first spend query credits, so an exhausted allowance (402) stops the
 		// procedure for the run, as it does identifier-pivot.
 		body, err := httpsrc.GetCredits(ctx, e, egress.ThirdPartyRequest{
-			Method: "GET", URL: "https://api.shodan.io/shodan/host/search?" + q.Encode(), KeySource: "shodan", KeyParam: "key",
+			Method: "GET", URL: "https://api.shodan.io/shodan/host/search?" + q.Encode(), KeySource: "shodan",
 		})
 		if err != nil {
 			return nil, fmt.Errorf("shodan %s: %w", c.Key, err)

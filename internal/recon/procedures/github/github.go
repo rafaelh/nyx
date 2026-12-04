@@ -178,8 +178,8 @@ func search(ctx context.Context, e egress.Clients, root string, page int, keyFro
 	q := url.Values{"q": {`"` + root + `"`}, "per_page": {strconv.Itoa(perPage)}, "page": {strconv.Itoa(page)}}
 	req := egress.ThirdPartyRequest{
 		Method: "GET", URL: "https://api.github.com/search/code?" + q.Encode(),
-		KeySource: "github", KeyHeader: "Authorization", KeyPrefix: "Bearer ",
-		Accept: "application/vnd.github.text-match+json",
+		KeySource: "github",
+		Accept:    "application/vnd.github.text-match+json",
 	}
 	for waits := 0; ; waits++ {
 		resp, err := e.ThirdParty.Do(ctx, req)

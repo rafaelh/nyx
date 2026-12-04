@@ -118,8 +118,8 @@ func TestClient_Found(t *testing.T) {
 		if r.Method != http.MethodGet || r.URL != "https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=CVE-2021-44228" || r.Accept != "application/json" {
 			t.Errorf("request %+v", r)
 		}
-		if keyed != (r.KeySource == "nvd" && r.KeyHeader == "apiKey") || !keyed && (r.KeySource != "" || r.KeyHeader != "") {
-			t.Errorf("keyed=%v: key source %q, header %q", keyed, r.KeySource, r.KeyHeader)
+		if keyed != (r.KeySource == "nvd") {
+			t.Errorf("keyed=%v: key source %q", keyed, r.KeySource)
 		}
 		// The invocation's deadline governs the request, not egress's default.
 		if r.Timeout <= 50*time.Second || r.Timeout > time.Minute {

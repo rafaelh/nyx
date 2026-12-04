@@ -150,7 +150,7 @@ func (p *WhoisXML) Run(ctx context.Context, c run.Job, e egress.Clients) ([]run.
 	})
 	out, err := httpsrc.GetCredits(ctx, e, egress.ThirdPartyRequest{
 		Method: "POST", URL: "https://reverse-whois.whoisxmlapi.com/api/v2", Body: body, ContentType: "application/json",
-		KeySource: "whoisxml", KeyBodyField: "apiKey",
+		KeySource: "whoisxml",
 	})
 	if err != nil {
 		return nil, fmt.Errorf("whoisxml %s: %w", c.Key, err)

@@ -105,7 +105,7 @@ type hostAnswer struct {
 func (*Host) Run(ctx context.Context, c run.Job, e egress.Clients) ([]run.Observation, error) {
 	in := c.Input.(hostInput)
 	body, err := httpsrc.Get(ctx, e, egress.ThirdPartyRequest{
-		Method: "GET", URL: "https://api.shodan.io/shodan/host/" + in.addr.String(), KeySource: "shodan", KeyParam: "key",
+		Method: "GET", URL: "https://api.shodan.io/shodan/host/" + in.addr.String(), KeySource: "shodan",
 	})
 	if errors.Is(err, httpsrc.ErrNotFound) {
 		return nil, nil

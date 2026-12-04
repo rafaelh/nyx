@@ -159,7 +159,7 @@ func fetch(ctx context.Context, e egress.Clients, host, typ string) ([]record, e
 	for page := 1; ; page++ {
 		raw, err := httpsrc.Get(ctx, e, egress.ThirdPartyRequest{
 			Method: "GET", URL: "https://api.securitytrails.com/v1/history/" + url.PathEscape(host) + "/dns/" + typ + "?page=" + strconv.Itoa(page),
-			KeySource: "securitytrails", KeyHeader: "APIKEY",
+			KeySource: "securitytrails",
 		})
 		if errors.Is(err, httpsrc.ErrNotFound) {
 			return out, nil

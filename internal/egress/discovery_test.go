@@ -123,7 +123,8 @@ func TestThirdPartyTimeout(t *testing.T) {
 	}
 }
 
-// The client puts the key into the JSON body; the procedure never sees it.
+// For a request with a body, the client puts the key into the JSON body field of a source that
+// has one; the procedure never sees it.
 func TestThirdPartyKeyBodyField(t *testing.T) {
 	t.Parallel()
 	var got map[string]any
@@ -135,13 +136,13 @@ func TestThirdPartyKeyBodyField(t *testing.T) {
 	}, egress.Options{})
 	_, err := c.Do(context.Background(), egress.ThirdPartyRequest{
 		Method: "POST", URL: "https://api.example.net/api/v2", ContentType: "application/json",
-		Body: []byte(`{"mode":"purchase"}`), KeySource: "whoisxml", KeyBodyField: "apiKey",
+		Body: []byte(`{"mode":"purchase"}`), KeySource: "whoisxml",
 	})
 	if err != nil || got["apiKey"] != "sekrit-key" || got["mode"] != "purchase" {
 		t.Errorf("body = %v err = %v", got, err)
 	}
 	if _, err := c.Do(context.Background(), egress.ThirdPartyRequest{
-		Method: "POST", URL: "https://api.example.net/api/v2", Body: []byte(`not json`), KeySource: "whoisxml", KeyBodyField: "apiKey",
+		Method: "POST", URL: "https://api.example.net/api/v2", Body: []byte(`not json`), KeySource: "whoisxml",
 	}); err == nil {
 		t.Error("a body that is not a JSON object cannot take a key field")
 	} else if strings.Contains(err.Error(), "sekrit-key") {
@@ -149,16 +150,15 @@ func TestThirdPartyKeyBodyField(t *testing.T) {
 	}
 }
 
-// KeyPrefix goes before the key in the key header, and Accept sets the Accept header.
+// A source's key prefix goes before the key in its key header, and Accept sets the Accept header.
 func TestThirdPartyKeyPrefixAndAccept(t *testing.T) {
 	t.Parallel()
 	var auth, accept string
 	c := thirdPartyServer(t, func(w http.ResponseWriter, r *http.Request) {
 		auth, accept = r.Header.Get("Authorization"), r.Header.Get("Accept")
-	}, egress.Options{})
+	}, egress.Options{Keys: map[string]config.Secret{"github": "sekrit-key"}})
 	_, err := c.Do(context.Background(), egress.ThirdPartyRequest{
-		Method: "GET", URL: "https://api.example.net/x", KeySource: "whoisxml",
-		KeyHeader: "Authorization", KeyPrefix: "Bearer ", Accept: "application/json",
+		Method: "GET", URL: "https://api.example.net/x", KeySource: "github", Accept: "application/json",
 	})
 	if err != nil || auth != "Bearer sekrit-key" || accept != "application/json" {
 		t.Errorf("Authorization = %q, Accept = %q, err = %v", auth, accept, err)
@@ -166,6 +166,18 @@ func TestThirdPartyKeyPrefixAndAccept(t *testing.T) {
 	_, err = c.Do(context.Background(), egress.ThirdPartyRequest{Method: "GET", URL: "https://api.example.net/x"})
 	if err != nil || auth != "" || accept == "application/json" {
 		t.Errorf("a request without them sent Authorization = %q, Accept = %q, err = %v", auth, accept, err)
+	}
+}
+
+// A key source with no placement is refused before anything is sent.
+func TestThirdPartyKeySourceWithoutPlacement(t *testing.T) {
+	t.Parallel()
+	sent := false
+	c := thirdPartyServer(t, func(http.ResponseWriter, *http.Request) { sent = true },
+		egress.Options{Keys: map[string]config.Secret{"nosuch": "sekrit-key"}})
+	_, err := c.Do(context.Background(), egress.ThirdPartyRequest{Method: "GET", URL: "https://api.example.net/x", KeySource: "nosuch"})
+	if err == nil || !strings.Contains(err.Error(), "no key placement") || sent {
+		t.Errorf("err = %v, sent = %v", err, sent)
 	}
 }
 

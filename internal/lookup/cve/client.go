@@ -149,7 +149,7 @@ type attempted struct {
 func (c *Client) attempt(ctx context.Context, id string) attempted {
 	req := egress.ThirdPartyRequest{Method: "GET", URL: "https://" + Host + "/rest/json/cves/2.0?cveId=" + id, Accept: "application/json"}
 	if c.cfg.Keyed {
-		req.KeySource, req.KeyHeader = "nvd", "apiKey"
+		req.KeySource = "nvd"
 	}
 	if deadline, ok := ctx.Deadline(); ok {
 		// Use the invocation deadline rather than the default egress timeout.

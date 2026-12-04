@@ -31,14 +31,9 @@ type ThirdPartyRequest struct {
 	ContentType string
 	// Accept sets the Accept header when it is not empty.
 	Accept string
-	// KeySource names a configured key to attach, as header KeyHeader and/or
-	// query parameter KeyParam. The client attaches it; procedures never handle it.
-	KeySource, KeyHeader, KeyParam string
-	// KeyPrefix is put before the key in the KeyHeader value ("Bearer ").
-	KeyPrefix string
-	// KeyBodyField injects the configured key into a JSON body field without exposing the
-	// key value to the procedure.
-	KeyBodyField string
+	// KeySource names the source whose configured key to attach, where keyPlacements says that
+	// source takes it. The client attaches it; procedures never handle it.
+	KeySource string
 	// Timeout overrides the default HTTP timeout for this request (at most 120 s).
 	Timeout time.Duration
 }
@@ -99,7 +94,7 @@ func (t *thirdParty) Do(ctx context.Context, r ThirdPartyRequest) (res ThirdPart
 	if err != nil {
 		return ThirdPartyResponse{}, err
 	}
-	key, err := e.attachKey(&r, u)
+	key, pl, err := e.attachKey(&r, u)
 	if err != nil {
 		return ThirdPartyResponse{}, err
 	}
@@ -115,7 +110,7 @@ func (t *thirdParty) Do(ctx context.Context, r ThirdPartyRequest) (res ThirdPart
 	}
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	hreq, err := t.newRequest(ctx, r, u, key)
+	hreq, err := t.newRequest(ctx, r, u, key, pl)
 	if err != nil {
 		return ThirdPartyResponse{}, t.scrub(err)
 	}
@@ -192,36 +187,63 @@ func (e *Egress) rebase(u *url.URL, host, pattern string) error {
 	return nil
 }
 
-// attachKey adds the configured key to requested query/body fields. newRequest handles key
-// headers.
-func (e *Egress) attachKey(r *ThirdPartyRequest, u *url.URL) (config.Secret, error) {
-	var key config.Secret
-	if r.KeySource == "" {
-		return key, nil
-	}
-	key, ok := e.opts.Keys[strings.ToLower(r.KeySource)]
-	if !ok {
-		return key, fmt.Errorf("no key configured for %s", r.KeySource)
-	}
-	if r.KeyParam != "" {
-		q := u.Query()
-		q.Set(r.KeyParam, key.Reveal())
-		u.RawQuery = q.Encode()
-	}
-	if r.KeyBodyField != "" {
-		var obj map[string]any
-		if err := json.Unmarshal(r.Body, &obj); err != nil || obj == nil {
-			return key, errors.New("a key body field needs a JSON object body")
-		}
-		obj[r.KeyBodyField] = key.Reveal()
-		r.Body, _ = json.Marshal(obj)
-	}
-	return key, nil
+// keyPlacement is where a source takes its API key.
+type keyPlacement struct {
+	header, prefix string // the header, and what goes before the key in its value ("Bearer ")
+	param          string // the query parameter
+	// bodyField is the JSON body field that takes the key in place of param, for a request with
+	// a body.
+	bodyField string
 }
 
-// newRequest builds the HTTP request, adding User-Agent, content type, Accept and any
-// configured key header.
-func (t *thirdParty) newRequest(ctx context.Context, r ThirdPartyRequest, u *url.URL, key config.Secret) (*http.Request, error) {
+// keyPlacements says where each source that takes a key wants it: the one place a source's key
+// placement is written.
+var keyPlacements = map[string]keyPlacement{
+	"censys":         {header: "Authorization", prefix: "Bearer "},
+	"certspotter":    {header: "Authorization", prefix: "Bearer "},
+	"chaos":          {header: "Authorization"},
+	"github":         {header: "Authorization", prefix: "Bearer "},
+	"nvd":            {header: "apiKey"},
+	"securitytrails": {header: "APIKEY"},
+	"shodan":         {param: "key"},
+	"virustotal":     {header: "x-apikey"},
+	"whoisxml":       {param: "apiKey", bodyField: "apiKey"},
+}
+
+// attachKey puts the source's configured key in the query or the JSON body, where keyPlacements
+// says, and returns the key and placement. newRequest puts it in the header.
+func (e *Egress) attachKey(r *ThirdPartyRequest, u *url.URL) (config.Secret, keyPlacement, error) {
+	if r.KeySource == "" {
+		return "", keyPlacement{}, nil
+	}
+	source := strings.ToLower(r.KeySource)
+	pl, ok := keyPlacements[source]
+	if !ok {
+		return "", pl, fmt.Errorf("no key placement for %s", r.KeySource)
+	}
+	key, ok := e.opts.Keys[source]
+	if !ok {
+		return key, pl, fmt.Errorf("no key configured for %s", r.KeySource)
+	}
+	switch {
+	case pl.bodyField != "" && len(r.Body) > 0:
+		var obj map[string]any
+		if err := json.Unmarshal(r.Body, &obj); err != nil || obj == nil {
+			return key, pl, errors.New("a key body field needs a JSON object body")
+		}
+		obj[pl.bodyField] = key.Reveal()
+		r.Body, _ = json.Marshal(obj)
+	case pl.param != "":
+		q := u.Query()
+		q.Set(pl.param, key.Reveal())
+		u.RawQuery = q.Encode()
+	}
+	return key, pl, nil
+}
+
+// newRequest builds the HTTP request, adding User-Agent, content type, Accept and the key
+// header pl names, if any.
+func (t *thirdParty) newRequest(ctx context.Context, r ThirdPartyRequest, u *url.URL, key config.Secret, pl keyPlacement) (*http.Request, error) {
 	var body io.Reader
 	if len(r.Body) > 0 {
 		body = bytes.NewReader(r.Body)
@@ -237,8 +259,8 @@ func (t *thirdParty) newRequest(ctx context.Context, r ThirdPartyRequest, u *url
 	if r.Accept != "" {
 		hreq.Header.Set("Accept", r.Accept)
 	}
-	if r.KeySource != "" && r.KeyHeader != "" {
-		hreq.Header.Set(r.KeyHeader, r.KeyPrefix+key.Reveal())
+	if pl.header != "" {
+		hreq.Header.Set(pl.header, pl.prefix+key.Reveal())
 	}
 	return hreq, nil
 }

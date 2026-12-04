@@ -149,7 +149,7 @@ func (*Pivot) Run(ctx context.Context, c run.Job, e egress.Clients) ([]run.Obser
 // pivotQuery sends one host count or host search and decodes its answer.
 func pivotQuery(ctx context.Context, e egress.Clients, method string, q url.Values) (search, error) {
 	body, err := httpsrc.GetCredits(ctx, e, egress.ThirdPartyRequest{
-		Method: "GET", URL: "https://api.shodan.io/shodan/host/" + method + "?" + q.Encode(), KeySource: "shodan", KeyParam: "key",
+		Method: "GET", URL: "https://api.shodan.io/shodan/host/" + method + "?" + q.Encode(), KeySource: "shodan",
 	})
 	if err != nil {
 		return search{}, err

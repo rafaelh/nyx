@@ -3,7 +3,6 @@ package web
 import (
 	"bytes"
 	"context"
-	"errors"
 	"fmt"
 	"iter"
 	"maps"
@@ -182,8 +181,6 @@ func (*JSParse) Run(ctx context.Context, chk run.Job, e egress.Clients) ([]run.O
 	return obs, nil
 }
 
-var errScriptTimeout = errors.New("no complete response within the HTTP timeout")
-
 // fetchScript follows same-host redirects, handing every response it receives to seen. Non-2xx,
 // external redirects and policy refusals return ok=false.
 func fetchScript(ctx context.Context, e egress.Clients, scriptURL, host string, seen func(egress.Response)) (egress.Response, bool, error) {
@@ -197,7 +194,7 @@ func fetchScript(ctx context.Context, e egress.Clients, scriptURL, host string, 
 		switch r := res.(type) {
 		case egress.NoService:
 			if r.Reason == egress.NoServiceTimeout {
-				return egress.Response{}, false, errScriptTimeout
+				return egress.Response{}, false, egress.ErrHTTPTimeout
 			}
 			return egress.Response{}, false, nil
 		case egress.Response:

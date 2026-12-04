@@ -458,7 +458,7 @@ func virustotal(ctx context.Context, in rootInput, c egress.Clients) (result, er
 		}
 		body, err := httpsrc.Get(ctx, c, egress.ThirdPartyRequest{
 			Method: "GET", URL: "https://www.virustotal.com/api/v3/domains/" + url.PathEscape(root) + "/subdomains?" + q.Encode(),
-			KeySource: "virustotal", KeyHeader: "x-apikey",
+			KeySource: "virustotal",
 		})
 		// VirusTotal answers 404 NotFoundError for a domain it has no data on.
 		if errors.Is(err, httpsrc.ErrNotFound) {
@@ -497,7 +497,7 @@ func securitytrails(ctx context.Context, in rootInput, c egress.Clients) (result
 	root := in.root
 	body, err := httpsrc.Get(ctx, c, egress.ThirdPartyRequest{
 		Method: "GET", URL: "https://api.securitytrails.com/v1/domain/" + url.PathEscape(root) + "/subdomains?children_only=false&include_inactive=true",
-		KeySource: "securitytrails", KeyHeader: "APIKEY",
+		KeySource: "securitytrails",
 	})
 	// Like its domain search, SecurityTrails answers 404 for a domain it has no data on.
 	if errors.Is(err, httpsrc.ErrNotFound) {

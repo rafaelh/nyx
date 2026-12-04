@@ -25,9 +25,6 @@ Confirm each with `/code-review` before fixing.
 
 ## Design changes
 
-- **Egress HTTP.** Give each request kind its own case in `targetHTTP.do`, place API keys once per
-  source instead of at every call site, and export `ErrHTTPTimeout`.
-
 - **Crawler script allowlist.** Reconcile the script allowlist with the crawler's anchor
   workaround.
 

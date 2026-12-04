@@ -670,10 +670,10 @@ func TestThirdPartyKeyScrubbedFromErrors(t *testing.T) {
 		"in the URL": {"KEY-12345", "KEY-12345",
 			egress.ThirdPartyRequest{Method: "GET", URL: "https://api.example.net/x?key=KEY-12345"}},
 		"added as a query parameter": {"abc+def/ghi=", "abc",
-			egress.ThirdPartyRequest{Method: "GET", URL: "https://api.example.net/x", KeySource: "src", KeyParam: "key"}},
+			egress.ThirdPartyRequest{Method: "GET", URL: "https://api.example.net/x", KeySource: "shodan"}},
 	} {
 		eg := thirdPartyEgress(t, map[string]string{"api.example.net": base}, egress.Options{
-			Keys: map[string]config.Secret{"src": config.Secret(tc.key)}, Redactor: config.NewRedactor(tc.key)})
+			Keys: map[string]config.Secret{"shodan": config.Secret(tc.key)}, Redactor: config.NewRedactor(tc.key)})
 		_, err := eg.Clients(false, []string{"api.example.net"}).ThirdParty.Do(context.Background(), tc.req)
 		if err == nil || strings.Contains(err.Error(), tc.leak) {
 			t.Errorf("%s: error must be scrubbed: %v", name, err)
@@ -687,8 +687,8 @@ func TestThirdPartyScrubbedErrorKeepsTimeoutAndCancellation(t *testing.T) {
 	const key = "KEY-12345"
 	hang := func(_ http.ResponseWriter, r *http.Request) { <-r.Context().Done() }
 	c := thirdPartyServer(t, hang, egress.Options{HTTPTimeout: 50 * time.Millisecond,
-		Keys: map[string]config.Secret{"src": config.Secret(key)}, Redactor: config.NewRedactor(key)})
-	req := egress.ThirdPartyRequest{Method: "GET", URL: "https://api.example.net/x", KeySource: "src", KeyParam: "key"}
+		Keys: map[string]config.Secret{"shodan": config.Secret(key)}, Redactor: config.NewRedactor(key)})
+	req := egress.ThirdPartyRequest{Method: "GET", URL: "https://api.example.net/x", KeySource: "shodan"}
 	var to interface{ Timeout() bool }
 
 	_, err := c.Do(context.Background(), req)

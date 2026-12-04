@@ -101,7 +101,7 @@ func certspotter(ctx context.Context, in rootInput, c egress.Clients) (result, e
 		}
 		req := egress.ThirdPartyRequest{Method: "GET", URL: "https://api.certspotter.com/v1/issuances?" + q.Encode()}
 		if in.keyed {
-			req.KeySource, req.KeyHeader, req.KeyPrefix = "certspotter", "Authorization", "Bearer "
+			req.KeySource = "certspotter"
 		}
 		body, err := httpsrc.GetQuota(ctx, c, req)
 		if errors.Is(err, httpsrc.ErrNotFound) {

@@ -44,7 +44,10 @@ const (
 	NoServiceOther     = "other"
 )
 
-var errHTTPTimeout = errors.New("no complete response within the HTTP timeout")
+// ErrHTTPTimeout is the error of a target request that got no complete response within
+// Options.HTTPTimeout: a body read cut off by it, or a caller that treats NoServiceTimeout as a
+// failure to retry.
+var ErrHTTPTimeout = errors.New("no complete response within the HTTP timeout")
 
 // HTTPResult is the outcome of a target request: a Response, NoService or Refused.
 type HTTPResult interface{ httpResult() }
@@ -141,14 +144,29 @@ func ParseService(origin string) (Service, bool) {
 // Script additionally requires a URL recorded in policy.
 type Request interface{ target() target }
 
+// requestKind is what a target request asks for. planHTTP's checks differ by kind.
+type requestKind int
+
+const (
+	// kindPage asks for the target's own URI: Root, RootAt, Link and Redirect.
+	kindPage requestKind = iota
+	// kindOrigin is OriginCheck's: a hostname, with a pinned address that need not be one of its
+	// DNS addresses but must be public (or in an in-scope netblock) and port-eligible.
+	kindOrigin
+	// kindSensitive is SensitivePath's: the URI is an entry of Policy.SensitivePaths.
+	kindSensitive
+	// kindScript is Script's: Policy.Scripts must list the URL.
+	kindScript
+)
+
 type target struct {
+	kind         requestKind
 	scheme, host string
 	port         int
-	sensitive    int // 1 + the index into the sensitive-path list; 0 for none
-	requestURI   string
+	requestURI   string     // the URI to request; kindSensitive takes it from the policy
+	sensitive    int        // kindSensitive: the index into Policy.SensitivePaths
+	script       string     // kindScript: the URL, which Policy.Scripts must list
 	pin          netip.Addr // if valid, the only address dialled
-	origin       bool       // set by OriginCheck: pin need not be an address of host (see OriginCheck)
-	script       string     // set by Script: the URL, which Policy.Scripts must list
 	maxBody      int        // 0 means MaxTargetBody
 }
 
@@ -179,12 +197,12 @@ func RootAt(host, scheme string, port int, addr netip.Addr) Request {
 // scope; addr must pass exclusions and port eligibility, but need not be a current DNS address
 // for host. Redirects are not followed.
 func OriginCheck(host, scheme string, addr netip.Addr) Request {
-	return req{target{scheme: scheme, host: host, port: weburl.DefaultPort(scheme), requestURI: "/", pin: addr.Unmap(), origin: true}}
+	return req{target{scheme: scheme, host: host, port: weburl.DefaultPort(scheme), requestURI: "/", pin: addr.Unmap(), kind: kindOrigin}}
 }
 
 // SensitivePath requests entry index of the configured sensitive-path list.
 func SensitivePath(svc Service, index int) Request {
-	return req{target{scheme: svc.Scheme, host: svc.Host, port: svc.Port, sensitive: index + 1}}
+	return req{target{kind: kindSensitive, scheme: svc.Scheme, host: svc.Host, port: svc.Port, sensitive: index}}
 }
 
 // Script fetches a crawled script URL listed in Policy.Scripts, after normal host-policy
@@ -196,7 +214,7 @@ func Script(rawURL string) Request {
 			t = ut
 		}
 	} // otherwise the empty scheme is refused
-	t.script, t.maxBody = rawURL, MaxScriptBody
+	t.kind, t.script, t.maxBody = kindScript, rawURL, MaxScriptBody
 	return req{t}
 }
 
@@ -284,14 +302,16 @@ type httpPlan struct {
 	addrs []netip.Addr
 }
 
-// planHTTP checks target permission, recorded scripts, URL shape, host scope, port, path and
-// dial addresses in order; public says which addresses are public. Refusals include a reason.
+// planHTTP checks target permission, what the request's kind needs, URL shape, host scope, port,
+// path and dial addresses in order; public says which addresses are public. Refusals include a
+// reason.
 func (p *Policy) planHTTP(tg target, public func(netip.Addr) bool) (httpPlan, Refused, bool) {
 	if r, ok := p.targetRefusal(); ok {
 		return httpPlan{}, r, true
 	}
-	if tg.script != "" && !p.Scripts[tg.script] {
-		return httpPlan{}, Refused{"script URL is not one the crawl recorded"}, true
+	uri, r, refused := p.requestURI(tg)
+	if refused {
+		return httpPlan{}, r, true
 	}
 	host := dnsname.Normalise(tg.host)
 	lit, isIP := input.IPLiteral(host)
@@ -307,9 +327,8 @@ func (p *Policy) planHTTP(tg target, public func(netip.Addr) bool) (httpPlan, Re
 	if !p.portAllowed(tg.port, true) {
 		return httpPlan{}, Refused{"port " + strconv.Itoa(tg.port) + " not allowed"}, true
 	}
-	uri, r, refused := p.requestURI(tg)
-	if refused {
-		return httpPlan{}, r, true
+	if !strings.HasPrefix(uri, "/") {
+		return httpPlan{}, Refused{"request path " + strconv.Quote(uri) + " does not start with /"}, true
 	}
 	addrs, r, refused := p.dialAddrs(tg, host, lit, isIP, public)
 	if refused {
@@ -326,7 +345,7 @@ func shapeRefusal(tg target, isIP bool) (Refused, bool) {
 		return Refused{"scheme " + strconv.Quote(tg.scheme) + " is not http or https"}, true
 	case tg.host == "" || tg.port < 1 || tg.port > 65535 || (!isIP && strings.ContainsAny(tg.host, "@/?#: \\[]%")):
 		return Refused{"malformed host or port"}, true
-	case tg.origin && isIP:
+	case tg.kind == kindOrigin && isIP:
 		return Refused{"an origin check names a hostname, not an address"}, true
 	}
 	return Refused{}, false
@@ -357,31 +376,32 @@ func (p *Policy) webScopeRefusal(host string, lit netip.Addr, isIP bool) (Refuse
 	return Refused{}, false
 }
 
-// requestURI is the URI to request: the target's own, or the configured sensitive path it
-// names. It must start with "/".
+// requestURI applies the checks particular to the request's kind and returns the URI to request:
+// the target's own, or the configured sensitive path it names.
 func (p *Policy) requestURI(tg target) (string, Refused, bool) {
-	uri := tg.requestURI
-	if tg.sensitive != 0 {
-		i := tg.sensitive - 1
-		if i < 0 || i >= len(p.SensitivePaths) {
+	switch tg.kind {
+	case kindPage, kindOrigin:
+	case kindSensitive:
+		if tg.sensitive < 0 || tg.sensitive >= len(p.SensitivePaths) {
 			return "", Refused{"sensitive path index out of range"}, true
 		}
-		uri = p.SensitivePaths[i]
+		return p.SensitivePaths[tg.sensitive], Refused{}, false
+	case kindScript:
+		if !p.Scripts[tg.script] {
+			return "", Refused{"script URL is not one the crawl recorded"}, true
+		}
 	}
-	if !strings.HasPrefix(uri, "/") {
-		return "", Refused{"request path " + strconv.Quote(uri) + " does not start with /"}, true
-	}
-	return uri, Refused{}, false
+	return tg.requestURI, Refused{}, false
 }
 
 // dialAddrs selects the literal, candidate-origin or vetted DNS addresses, applying any address
 // pin. A DNS or candidate-origin address must be public or inside an in-scope netblock
 // (Policy.nonPublic); a literal is already inside one.
 func (p *Policy) dialAddrs(tg target, host string, lit netip.Addr, isIP bool, public func(netip.Addr) bool) ([]netip.Addr, Refused, bool) {
-	addrs := []netip.Addr{lit}
+	var addrs []netip.Addr
 	var nonPublic string // why the first non-public DNS address was dropped
 	switch {
-	case tg.origin:
+	case tg.kind == kindOrigin:
 		// Candidate origins need not match current DNS. Their addresses still need port
 		// eligibility: an in-scope netblock or known dedicated hosting, after
 		// exclusions.
@@ -395,7 +415,9 @@ func (p *Policy) dialAddrs(tg target, host string, lit netip.Addr, isIP bool, pu
 			return nil, r, true
 		}
 		addrs = []netip.Addr{tg.pin}
-	case !isIP:
+	case isIP:
+		addrs = []netip.Addr{lit}
+	default:
 		addrs, nonPublic = p.vetted(host, public)
 	}
 	if len(addrs) == 0 {
@@ -422,7 +444,7 @@ func (e *Egress) fetch(ctx context.Context, method string, tg target, pl httpPla
 	ctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
 	deadline := sync.OnceValue(func() *time.Timer {
-		return time.AfterFunc(e.opts.HTTPTimeout, func() { cancel(errHTTPTimeout) })
+		return time.AfterFunc(e.opts.HTTPTimeout, func() { cancel(ErrHTTPTimeout) })
 	})
 	defer func() { deadline().Stop() }()
 	reqURL := (&url.URL{Scheme: tg.scheme, Host: weburl.HostPort(tg.scheme, pl.host, strconv.Itoa(tg.port))}).String() + pl.uri
@@ -506,7 +528,7 @@ func (e *Egress) dialFirst(addrs []netip.Addr, port int, deadline func() *time.T
 // requestFailure preserves cancellation/local errors; other failures mean no HTTP service
 // answered (see probeFailure).
 func requestFailure(parent, ctx context.Context, err error) (HTTPResult, error) {
-	ns, err := probeFailure(parent, errors.Is(context.Cause(ctx), errHTTPTimeout), err, classify)
+	ns, err := probeFailure(parent, errors.Is(context.Cause(ctx), ErrHTTPTimeout), err, classify)
 	if err != nil {
 		return nil, err
 	}
@@ -536,13 +558,13 @@ func probeFailure(parent context.Context, timedOut bool, err error, reason func(
 }
 
 // bodyFailure preserves run cancellation; otherwise it reports a body-read failure for host,
-// using errHTTPTimeout when the request deadline expired.
+// using ErrHTTPTimeout when the request deadline expired.
 func bodyFailure(parent, ctx context.Context, host string, err error) error {
 	if perr := parent.Err(); perr != nil {
 		return perr
 	}
-	if errors.Is(context.Cause(ctx), errHTTPTimeout) {
-		err = errHTTPTimeout
+	if errors.Is(context.Cause(ctx), ErrHTTPTimeout) {
+		err = ErrHTTPTimeout
 	}
 	return fmt.Errorf("reading response body from %s: %w", host, err)
 }

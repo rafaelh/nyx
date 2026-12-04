@@ -277,9 +277,6 @@ func TestCheck_NeverPutsTheKeyInTheRequest(t *testing.T) {
 			if req.KeySource != s {
 				t.Errorf("KeySource = %q, want %q", req.KeySource, s)
 			}
-			if req.KeyHeader == "" && req.KeyParam == "" {
-				t.Error("the request asks for no key placement")
-			}
 			if strings.Contains(req.URL, string(testKey)) || strings.Contains(string(req.Body), string(testKey)) {
 				t.Error("the key is in the URL or body the key test built")
 			}

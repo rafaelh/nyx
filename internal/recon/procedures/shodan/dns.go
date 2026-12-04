@@ -76,7 +76,7 @@ func (*DNS) Run(ctx context.Context, c run.Job, e egress.Clients) ([]run.Observa
 		// Each page spends a query credit: an exhausted allowance (402) stops the procedure for
 		// the run.
 		body, err := httpsrc.GetCredits(ctx, e, egress.ThirdPartyRequest{
-			Method: "GET", URL: "https://api.shodan.io/dns/domain/" + url.PathEscape(in.root) + "?" + q.Encode(), KeySource: "shodan", KeyParam: "key",
+			Method: "GET", URL: "https://api.shodan.io/dns/domain/" + url.PathEscape(in.root) + "?" + q.Encode(), KeySource: "shodan",
 		})
 		if errors.Is(err, httpsrc.ErrNotFound) {
 			break
