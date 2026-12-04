@@ -86,6 +86,38 @@ func TestWildcardOnlyByCNAME(t *testing.T) {
 	}
 }
 
+// CNAMEs gives every target of each in-scope alias, sorted by alias, and leaves out
+// wildcard-only, excluded and out-of-scope aliases.
+func TestCNAMEs(t *testing.T) {
+	t.Parallel()
+	var d inventory.Data
+	d.Wildcards = []inventory.Wildcard{{Zone: "w.example.com", CNAME: "lb.cdn.example.net"}}
+	cname := func(name string, targets ...string) {
+		for _, t := range targets {
+			d.Resolutions = append(d.Resolutions, inventory.Resolution{Name: name, Type: "CNAME", Value: t})
+		}
+		d.Hosts = append(d.Hosts, inventory.Host{Name: name, Producers: []string{"crtsh"}})
+	}
+	cname("static.example.com", "static.example.com.s3.amazonaws.com", "s3-1-w.amazonaws.com")
+	cname("assets.example.com", "c.storage.googleapis.com")
+	cname("x.w.example.com", "lb.cdn.example.net")        // wildcard-only
+	cname("old.example.com", "old.blob.core.windows.net") // excluded
+	cname("shop.other.example", "shops.example.net")      // out of scope
+	inv := inventory.New(d, provider.Default())
+	var got [][2]string
+	for alias, target := range inv.CNAMEs(newScope(t, inv, "old.example.com")) {
+		got = append(got, [2]string{alias, target})
+	}
+	want := [][2]string{
+		{"assets.example.com", "c.storage.googleapis.com"},
+		{"static.example.com", "static.example.com.s3.amazonaws.com"},
+		{"static.example.com", "s3-1-w.amazonaws.com"},
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("CNAMEs = %v, want %v", got, want)
+	}
+}
+
 // One representative per wildcard reaches ProbeHostnames; wildcard-only names do not.
 func TestProbeHostnames(t *testing.T) {
 	t.Parallel()

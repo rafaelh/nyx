@@ -1,4 +1,4 @@
-// Package cloudstorage describes S3, GCS and Azure storage names, references, guesses and
+// Package cloudstorage describes S3, GCS and Azure storage names, references, guesses, URLs and
 // display keys without I/O.
 package cloudstorage
 
@@ -231,19 +231,44 @@ func Key(provider, name, container string) string {
 // sets.
 func AccountKey(name string) string { return "azure-account|" + name }
 
-// URL builds the provider's path-style listing endpoint.
-func URL(provider, name, container string) string {
-	switch provider {
+// URL is the provider's path-style URL of the bucket or Azure container r names, or of r.Object
+// in it when that is set, with each path segment escaped. A non-empty region picks S3's regional
+// endpoint, where a bucket outside us-east-1 answers; the other providers ignore it.
+func (r Ref) URL(region string) string {
+	host, segs := "s3.amazonaws.com", []string{r.Name}
+	switch r.Provider {
 	case GCS:
-		return "https://storage.googleapis.com/" + name
+		host = "storage.googleapis.com"
 	case Azure:
-		u := "https://" + name + ".blob.core.windows.net"
-		if container != "" {
-			u += "/" + container
+		host, segs = r.Name+".blob.core.windows.net", nil
+		if r.Container != "" {
+			segs = []string{r.Container}
 		}
-		return u
+	default:
+		if region != "" {
+			host = "s3." + region + ".amazonaws.com"
+		}
 	}
-	return "https://s3.amazonaws.com/" + name
+	if r.Object != "" {
+		segs = append(segs, strings.Split(r.Object, "/")...)
+	}
+	for n, s := range segs {
+		segs[n] = "/" + url.PathEscape(s)
+	}
+	return "https://" + host + strings.Join(segs, "")
+}
+
+// ListURL is where the bucket or Azure container r names is listed anonymously, up to 1000 keys.
+// It ignores r.Object.
+func (r Ref) ListURL(region string) string {
+	r.Object = ""
+	switch r.Provider {
+	case GCS:
+		return r.URL(region) + "?max-keys=1000"
+	case Azure:
+		return r.URL(region) + "?restype=container&comp=list&maxresults=1000"
+	}
+	return r.URL(region) + "?list-type=2&max-keys=1000"
 }
 
 // PublicState reports yes if any anonymous object HEAD succeeded, no if all refused, and

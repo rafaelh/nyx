@@ -7,6 +7,7 @@ package inventory
 import (
 	"cmp"
 	"fmt"
+	"iter"
 	"maps"
 	"net/netip"
 	"slices"
@@ -262,6 +263,23 @@ func (i *Inventory) chainProvider(name string) (m provider.Match, ok bool) {
 func (i *Inventory) underRoot(name string) bool {
 	name = dnsname.Normalise(name)
 	return slices.ContainsFunc(i.roots, func(r string) bool { return dnsname.Under(name, r) })
+}
+
+// CNAMEs yields, sorted by alias, each current in-scope name that is not wildcard-only with each
+// of its CNAME targets.
+func (i *Inventory) CNAMEs(sc *scope.Scope) iter.Seq2[string, string] {
+	return func(yield func(alias, target string) bool) {
+		for _, name := range slices.Sorted(maps.Keys(i.cn)) {
+			if i.wo[name] || !sc.HostInScope(name) {
+				continue
+			}
+			for _, t := range i.cn[name] {
+				if !yield(name, t) {
+					return
+				}
+			}
+		}
+	}
 }
 
 // Alias is an in-scope name whose CNAME chain leaves the input roots.

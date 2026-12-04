@@ -38,9 +38,9 @@ func (*Storage) Describe() run.Description {
 func (*Storage) Configured(run.Env) (bool, string) { return true, "" }
 
 type storageInput struct {
-	kind                              string // bucket, account, container or object
-	provider, name, container, object string
-	region                            string // S3: where the bucket's listing said it lives
+	kind string // bucket, account, container or object
+	cloudstorage.Ref
+	region string // S3: where the bucket's listing said it lives
 }
 
 var (
@@ -76,9 +76,9 @@ func bucketJobs(v run.View, refs []cloudstorage.Reference, emit storageEmit) boo
 			return true
 		}
 		if provider == cloudstorage.Azure {
-			return emit(cloudstorage.AccountKey(name), storageInput{kind: "account", provider: provider, name: name})
+			return emit(cloudstorage.AccountKey(name), storageInput{kind: "account", Provider: provider, Name: name})
 		}
-		return emit(cloudstorage.Key(provider, name, ""), storageInput{kind: "bucket", provider: provider, name: name})
+		return emit(cloudstorage.Key(provider, name, ""), storageInput{kind: "bucket", Provider: provider, Name: name})
 	}
 	for _, r := range refs {
 		if !bucket(r.Provider, r.Name) {
@@ -99,7 +99,7 @@ func bucketJobs(v run.View, refs []cloudstorage.Reference, emit storageEmit) boo
 func containerJobs(v run.View, refs []cloudstorage.Reference, emit storageEmit) bool {
 	for _, acct := range existingAccounts(v) {
 		for _, c := range accountContainers(acct, refs) {
-			if safeContainer.MatchString(c) && !strings.Contains(c, "--") && !emit(cloudstorage.Key(cloudstorage.Azure, acct, c), storageInput{kind: "container", provider: cloudstorage.Azure, name: acct, container: c}) {
+			if safeContainer.MatchString(c) && !strings.Contains(c, "--") && !emit(cloudstorage.Key(cloudstorage.Azure, acct, c), storageInput{kind: "container", Provider: cloudstorage.Azure, Name: acct, Container: c}) {
 				return false
 			}
 		}
@@ -139,17 +139,17 @@ func objectJobs(v run.View, refs []cloudstorage.Reference, emit storageEmit) {
 		if a.Exists == nil || !*a.Exists {
 			continue
 		}
-		b := storageInput{kind: "object", provider: a.Provider, name: a.Name, container: a.Container, region: a.Region}
+		b := storageInput{kind: "object", Provider: a.Provider, Name: a.Name, Container: a.Container, region: a.Region}
 		existing[rec.Key] = b
 		if len(a.FirstKeys) > 0 && a.FirstKeys[0] != "" {
-			b.object = a.FirstKeys[0]
-			objs[rec.Key+"/"+b.object] = b
+			b.Object = a.FirstKeys[0]
+			objs[rec.Key+"/"+b.Object] = b
 		}
 	}
 	for _, r := range refs {
 		key := cloudstorage.Key(r.Provider, r.Name, r.Container)
 		if b, ok := existing[key]; ok && r.Object != "" {
-			b.object = r.Object
+			b.Object = r.Object
 			objs[key+"/"+r.Object] = b
 		}
 	}
@@ -181,7 +181,7 @@ func (s *Storage) Run(ctx context.Context, c run.Job, e egress.Clients) ([]run.O
 
 // account looks the account's host up in DNS: a name that exists is a storage account.
 func account(ctx context.Context, e egress.Clients, in storageInput) ([]run.Observation, error) {
-	res, err := e.DNS.Query(ctx, in.name+".blob.core.windows.net", egress.TypeA)
+	res, err := e.DNS.Query(ctx, in.Name+".blob.core.windows.net", egress.TypeA)
 	if err != nil {
 		return nil, err
 	}
@@ -193,64 +193,23 @@ func account(ctx context.Context, e egress.Clients, in storageInput) ([]run.Obse
 	default:
 		return nil, fmt.Errorf("DNS rcode %d", res.RCode)
 	}
-	return []run.Observation{kinds.StorageAccount.Obs(in.name, kinds.StorageAccountAttrs{Exists: &exists})}, nil
+	return []run.Observation{kinds.StorageAccount.Obs(in.Name, kinds.StorageAccountAttrs{Exists: &exists})}, nil
 }
-
-// escapePath escapes each segment of an object key.
-func escapePath(parts ...string) string {
-	var segs []string
-	for _, p := range parts {
-		for s := range strings.SplitSeq(p, "/") {
-			segs = append(segs, url.PathEscape(s))
-		}
-	}
-	return "/" + strings.Join(segs, "/")
-}
-
-// storageURL formats bucket/container or object endpoints. S3 uses regional path-style URLs.
-func storageURL(in storageInput, region string, object ...string) string {
-	host, base := "s3.amazonaws.com", in.name
-	switch in.provider {
-	case cloudstorage.GCS:
-		host = "storage.googleapis.com"
-	case cloudstorage.Azure:
-		host, base = in.name+".blob.core.windows.net", in.container
-	default:
-		if region != "" {
-			host = "s3." + region + ".amazonaws.com"
-		}
-	}
-	return "https://" + host + escapePath(append([]string{base}, object...)...)
-}
-
-// listURL is where a bucket or container is listed anonymously.
-func listURL(in storageInput, region string) string {
-	switch in.provider {
-	case cloudstorage.GCS:
-		return storageURL(in, region) + "?max-keys=1000"
-	case cloudstorage.Azure:
-		return storageURL(in, region) + "?restype=container&comp=list&maxresults=1000"
-	}
-	return storageURL(in, region) + "?list-type=2&max-keys=1000"
-}
-
-// objectURL is the URL of an object, for a HEAD.
-func objectURL(in storageInput, region string) string { return storageURL(in, region, in.object) }
 
 // request sends one request and, for S3, follows a 301 to the bucket's region once.
-func request(ctx context.Context, e egress.Clients, method string, in storageInput, build func(region string) string) (egress.ThirdPartyResponse, string, error) {
+func request(ctx context.Context, e egress.Clients, method string, in storageInput, endpoint func(region string) string) (egress.ThirdPartyResponse, string, error) {
 	region := in.region
-	resp, err := e.ThirdParty.Do(ctx, egress.ThirdPartyRequest{Method: method, URL: build(region)})
+	resp, err := e.ThirdParty.Do(ctx, egress.ThirdPartyRequest{Method: method, URL: endpoint(region)})
 	if err != nil {
 		return resp, region, err
 	}
-	if in.provider == cloudstorage.S3 && (resp.Status == 301 || resp.Status == 307) {
+	if in.Provider == cloudstorage.S3 && (resp.Status == 301 || resp.Status == 307) {
 		r := redirectRegion(resp)
 		if r == region || !regionRE.MatchString(r) {
 			return resp, region, fmt.Errorf("redirect to an unusable region %q", r)
 		}
 		region = r
-		resp, err = e.ThirdParty.Do(ctx, egress.ThirdPartyRequest{Method: method, URL: build(region)})
+		resp, err = e.ThirdParty.Do(ctx, egress.ThirdPartyRequest{Method: method, URL: endpoint(region)})
 	}
 	return resp, region, err
 }
@@ -293,14 +252,14 @@ type listing struct {
 
 // list records anonymous existence/listability, object counts and initial keys.
 func list(ctx context.Context, e egress.Clients, in storageInput) ([]run.Observation, error) {
-	resp, region, err := request(ctx, e, "GET", in, func(r string) string { return listURL(in, r) })
+	resp, region, err := request(ctx, e, "GET", in, in.ListURL)
 	if err != nil {
 		return nil, err
 	}
 	if resp.Truncated {
 		return nil, fmt.Errorf("listing larger than the 10 MiB limit")
 	}
-	attrs := kinds.StorageAttrs{Provider: in.provider, Name: in.name, Container: in.container}
+	attrs := kinds.StorageAttrs{Provider: in.Provider, Name: in.Name, Container: in.Container}
 	yes, no := true, false
 	body := string(resp.Body)
 	switch {
@@ -319,7 +278,7 @@ func list(ctx context.Context, e egress.Clients, in storageInput) ([]run.Observa
 		attrs.Exists = &no
 	case resp.Status == 401 || resp.Status == 403:
 		attrs.Exists, attrs.Listable = &yes, &no
-	case in.provider == cloudstorage.Azure && (resp.Status == 404 && strings.Contains(body, "ResourceNotFound") ||
+	case in.Provider == cloudstorage.Azure && (resp.Status == 404 && strings.Contains(body, "ResourceNotFound") ||
 		resp.Status == 409 && strings.Contains(body, "PublicAccessNotPermitted") ||
 		resp.Status == 400 && errorCode(resp.Body) != ""):
 		// Azure uses the same anonymous response for private and missing containers.
@@ -332,7 +291,7 @@ func list(ctx context.Context, e egress.Clients, in storageInput) ([]run.Observa
 		return nil, fmt.Errorf("HTTP %d%s", resp.Status, codeSuffix(resp.Body))
 	}
 	attrs.Region = region
-	return []run.Observation{kinds.Storage.Obs(cloudstorage.Key(in.provider, in.name, in.container), attrs)}, nil
+	return []run.Observation{kinds.Storage.Obs(cloudstorage.Key(in.Provider, in.Name, in.Container), attrs)}, nil
 }
 
 // errorCodeRE is the shape of the providers' error codes, so a code is safe to print.
@@ -360,7 +319,7 @@ func codeSuffix(body []byte) string {
 
 // object sends one anonymous HEAD for an object: it is public if that succeeds.
 func object(ctx context.Context, e egress.Clients, in storageInput) ([]run.Observation, error) {
-	resp, region, err := request(ctx, e, "HEAD", in, func(r string) string { return objectURL(in, r) })
+	resp, region, err := request(ctx, e, "HEAD", in, in.URL)
 	if err != nil {
 		return nil, err
 	}
@@ -372,9 +331,9 @@ func object(ctx context.Context, e egress.Clients, in storageInput) ([]run.Obser
 	default:
 		return nil, fmt.Errorf("HTTP %d", resp.Status)
 	}
-	bucket := cloudstorage.Key(in.provider, in.name, in.container)
-	return []run.Observation{kinds.StorageObject.Obs(bucket+"/"+in.object, kinds.StorageObjectAttrs{
-		Bucket: bucket, Provider: in.provider, Name: in.name, Container: in.container, Object: in.object,
-		Public: public, URL: objectURL(in, region),
+	bucket := cloudstorage.Key(in.Provider, in.Name, in.Container)
+	return []run.Observation{kinds.StorageObject.Obs(bucket+"/"+in.Object, kinds.StorageObjectAttrs{
+		Bucket: bucket, Provider: in.Provider, Name: in.Name, Container: in.Container, Object: in.Object,
+		Public: public, URL: in.URL(region),
 	})}, nil
 }

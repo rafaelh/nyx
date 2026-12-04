@@ -335,7 +335,7 @@ func storageUnattributedRows(l Listing) []FileRow {
 		if a.Listable != nil {
 			listable = strconv.FormatBool(*a.Listable)
 		}
-		rows = append(rows, FileRow{Record: r, Cells: []string{a.Provider, a.Name, cloudstorage.URL(a.Provider, a.Name, a.Container), "true", attr.Public,
+		rows = append(rows, FileRow{Record: r, Cells: []string{a.Provider, a.Name, cloudstorage.Ref{Provider: a.Provider, Name: a.Name, Container: a.Container}.URL(""), "true", attr.Public,
 			listable, a.ObjectCount, strings.Join(a.FirstKeys, ";"), strings.Join(attr.GeneratedFrom, ";"), attr.Severity}})
 	}
 	return rows

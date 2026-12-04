@@ -25,10 +25,6 @@ Confirm each with `/code-review` before fixing.
 
 ## Design changes
 
-- **Cloud storage in one place.** Bucket URLs are worked out in both `cloudstorage` and the storage
-  procedure, and the storage procedure reads CNAMEs the inventory already indexes (needs a new seam in
-  `inventory`).
-
 - **Shared redaction.** One redaction walker shared by `config` and `cli/export`, possibly
   reflection-based.
 

@@ -138,7 +138,7 @@ func TestProviderName(t *testing.T) {
 	}
 }
 
-func TestKeyAndURL(t *testing.T) {
+func TestKey(t *testing.T) {
 	t.Parallel()
 	if k := cloudstorage.Key("s3", "b", ""); k != "s3|b" {
 		t.Errorf("key = %q", k)
@@ -146,17 +146,41 @@ func TestKeyAndURL(t *testing.T) {
 	if k := cloudstorage.Key("azure", "acct", "media"); k != "azure|acct/media" {
 		t.Errorf("azure key = %q", k)
 	}
-	if u := cloudstorage.URL("s3", "b", ""); u != "https://s3.amazonaws.com/b" {
-		t.Errorf("s3 url = %q", u)
-	}
-	if u := cloudstorage.URL("gcs", "b", ""); u != "https://storage.googleapis.com/b" {
-		t.Errorf("gcs url = %q", u)
-	}
-	if u := cloudstorage.URL("azure", "acct", "media"); u != "https://acct.blob.core.windows.net/media" {
-		t.Errorf("azure url = %q", u)
-	}
 	if !slices.Contains(cloudstorage.AzureContainers, "$web") || len(cloudstorage.AzureContainers) != 12 {
 		t.Errorf("fixed containers = %v", cloudstorage.AzureContainers)
+	}
+}
+
+// URL and ListURL build every path-style endpoint: S3's regional host only when a region is
+// known, Azure's account host with the container as the first segment, and each segment of an
+// object key escaped on its own.
+func TestURLs(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		ref          cloudstorage.Ref
+		region       string
+		url, listURL string
+	}{
+		{cloudstorage.Ref{Provider: "s3", Name: "b"}, "", "https://s3.amazonaws.com/b", "https://s3.amazonaws.com/b?list-type=2&max-keys=1000"},
+		{cloudstorage.Ref{Provider: "s3", Name: "b"}, "eu-west-2", "https://s3.eu-west-2.amazonaws.com/b", "https://s3.eu-west-2.amazonaws.com/b?list-type=2&max-keys=1000"},
+		{cloudstorage.Ref{Provider: "gcs", Name: "b"}, "eu-west-2", "https://storage.googleapis.com/b", "https://storage.googleapis.com/b?max-keys=1000"},
+		{cloudstorage.Ref{Provider: "azure", Name: "acct", Container: "media"}, "", "https://acct.blob.core.windows.net/media",
+			"https://acct.blob.core.windows.net/media?restype=container&comp=list&maxresults=1000"},
+		{cloudstorage.Ref{Provider: "azure", Name: "acct", Container: "$web"}, "", "https://acct.blob.core.windows.net/$web",
+			"https://acct.blob.core.windows.net/$web?restype=container&comp=list&maxresults=1000"},
+		{cloudstorage.Ref{Provider: "azure", Name: "acct"}, "", "https://acct.blob.core.windows.net",
+			"https://acct.blob.core.windows.net?restype=container&comp=list&maxresults=1000"},
+		{cloudstorage.Ref{Provider: "s3", Name: "b", Object: "dir/a b#?.txt"}, "us-west-1", "https://s3.us-west-1.amazonaws.com/b/dir/a%20b%23%3F.txt",
+			"https://s3.us-west-1.amazonaws.com/b?list-type=2&max-keys=1000"},
+		{cloudstorage.Ref{Provider: "azure", Name: "acct", Container: "media", Object: "x/y.png"}, "", "https://acct.blob.core.windows.net/media/x/y.png",
+			"https://acct.blob.core.windows.net/media?restype=container&comp=list&maxresults=1000"},
+	} {
+		if got := c.ref.URL(c.region); got != c.url {
+			t.Errorf("%+v URL(%q) = %q, want %q", c.ref, c.region, got, c.url)
+		}
+		if got := c.ref.ListURL(c.region); got != c.listURL {
+			t.Errorf("%+v ListURL(%q) = %q, want %q", c.ref, c.region, got, c.listURL)
+		}
 	}
 }
 

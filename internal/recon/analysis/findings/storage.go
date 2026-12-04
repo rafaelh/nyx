@@ -11,8 +11,8 @@ import (
 	"github.com/rafaelh/nyx/internal/recon/kinds"
 )
 
-// References collects sorted, unique storage references from in-scope non-wildcard CNAME chains
-// and in-scope pages. A reference establishes bucket/container attribution.
+// References collects sorted, unique storage references from the CNAMEs of in-scope names that
+// are not wildcard-only (inventory.CNAMEs) and from in-scope pages. A reference establishes bucket/container attribution.
 func References(in Input) []cloudstorage.Reference {
 	return newCalc(in).references()
 }
@@ -23,17 +23,8 @@ func (d *calc) references() []cloudstorage.Reference {
 		return d.refs
 	}
 	out := []cloudstorage.Reference{}
-	wildcardOnly := d.in.Inv.WildcardOnly()
-	for _, r := range d.current(kinds.Resolution) {
-		a := kinds.Resolution.Attrs(r)
-		if a.Type != "CNAME" {
-			continue
-		}
-		name := a.Name
-		if wildcardOnly[name] || !d.in.Scope.HostInScope(name) {
-			continue
-		}
-		if ref, ok := cloudstorage.ParseCNAME(name, a.Value); ok {
+	for name, target := range d.in.Inv.CNAMEs(d.in.Scope) {
+		if ref, ok := cloudstorage.ParseCNAME(name, target); ok {
 			out = append(out, cloudstorage.Reference{Ref: ref, Via: "cname", From: name})
 		}
 	}
@@ -165,7 +156,7 @@ func (d *calc) storage() []Finding {
 		if !attr {
 			category = StorageUnattributed
 		}
-		url := cloudstorage.URL(provider, name, container)
+		url := cloudstorage.Ref{Provider: provider, Name: name, Container: container}.URL("")
 		by := referencedBy[bucketKey(provider, name)]
 		if len(by) > 5 {
 			by = by[:5]
