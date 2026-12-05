@@ -6,6 +6,7 @@ import (
 	"encoding/xml"
 	"io"
 	"net/url"
+	"slices"
 	"strings"
 
 	"github.com/rafaelh/nyx/internal/egress"
@@ -20,16 +21,18 @@ func (c *crawler) readLists(robots, sitemap string) {
 		return
 	}
 	sitemaps := []string{sitemap}
+	isSitemap := map[string]bool{sitemap: true}
 	addSitemap := func(abs string) {
-		if originOf(abs) == c.in.origin && !c.visited[abs] {
-			c.visited[abs] = true
+		if !isSitemap[abs] && c.takeSitemap(abs) {
+			isSitemap[abs] = true
 			sitemaps = append(sitemaps, abs)
 		}
 	}
 	if body, ok := c.fetchList(robots); ok {
 		paths, maps := parseRobots(body)
 		for _, p := range paths {
-			if abs, ok := resolve(robots, p); ok {
+			// A path is on the robots.txt origin: "//x" is a path there, not a host.
+			if abs, ok := weburl.NormaliseURL(c.in.origin + p); ok {
 				c.record(abs)
 				c.enqueue(abs, 1)
 			}
@@ -63,14 +66,31 @@ func (c *crawler) readLists(robots, sitemap string) {
 	}
 }
 
+// takeSitemap reports whether a same-origin sitemap URL is still to be read, marking it visited.
+// A page link that queued it gives it up to be read as a sitemap; one already fetched stays so.
+func (c *crawler) takeSitemap(abs string) bool {
+	if originOf(abs) != c.in.origin {
+		return false
+	}
+	if c.visited[abs] {
+		i := slices.IndexFunc(c.queue, func(q queued) bool { return q.url == abs })
+		if i < 0 {
+			return false
+		}
+		c.queue = slices.Delete(c.queue, i, i+1)
+	}
+	c.visited[abs] = true
+	return true
+}
+
 // fetchList records robots/sitemap URLs only after a same-origin 2xx response, avoiding rows
 // for missing lists.
 func (c *crawler) fetchList(abs string) ([]byte, bool) {
 	if len(c.queue)+c.gets >= c.in.pages || c.challenged != "" {
 		return nil, false
 	}
-	resp, live, err := c.fetchPage(egress.URL(abs), abs)
-	if err != nil || !live || resp.Status/100 != 2 {
+	resp, scan, err := c.fetchPage(egress.URL(abs), abs)
+	if err != nil || !scan || resp.Status/100 != 2 {
 		return nil, false
 	}
 	if u, ok := weburl.NormaliseURL(resp.URL()); ok {
@@ -101,6 +121,7 @@ func resolveURL(base *url.URL, ref string) (string, bool) {
 // parseRobots reads Sitemap URLs and Allow/Disallow paths, stopping paths before
 // wildcard/end-anchor syntax.
 func parseRobots(body []byte) (paths, sitemaps []string) {
+	body = bytes.TrimPrefix(body, []byte("\xef\xbb\xbf")) // a UTF-8 byte order mark
 	sc := bufio.NewScanner(bytes.NewReader(body))
 	sc.Buffer(nil, len(body)+1) // a line may be as long as the body, past bufio's 64 KiB default
 	for sc.Scan() {
@@ -133,7 +154,7 @@ func parseSitemap(body []byte) (locs []string, index bool) {
 	d.Strict = false
 	// A declared encoding other than UTF-8 is read as is: loc values are ASCII URLs.
 	d.CharsetReader = func(_ string, r io.Reader) (io.Reader, error) { return r, nil }
-	root := ""
+	var root *xml.Name
 	var loc *strings.Builder
 	for {
 		tok, err := d.Token()
@@ -142,11 +163,12 @@ func parseSitemap(body []byte) (locs []string, index bool) {
 		}
 		switch t := tok.(type) {
 		case xml.StartElement:
-			if root == "" {
-				root = t.Name.Local
-				index = root == "sitemapindex"
+			if root == nil {
+				root = &t.Name
+				index = root.Local == "sitemapindex"
 			}
-			if t.Name.Local == "loc" {
+			// An extension's loc, such as an image sitemap's image:loc, is in another namespace.
+			if t.Name.Local == "loc" && (t.Name.Space == "" || t.Name.Space == root.Space) {
 				loc = &strings.Builder{}
 			}
 		case xml.CharData:

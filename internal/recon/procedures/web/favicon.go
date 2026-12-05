@@ -68,16 +68,24 @@ func FaviconHash(body []byte) int32 {
 	return int32(murmur3([]byte(b.String()), 0))
 }
 
-// iconHref selects icon/shortcut-icon links, excluding apple-touch-icon.
-func (p page) iconHref() string {
+// iconHrefs lists the icon/shortcut-icon links in document order, excluding apple-touch-icon
+// and SVG icons, which fetchFavicon rejects as markup.
+func (p page) iconHrefs() []string {
+	var out []string
 	for n := range p.doc.Descendants() {
-		if n.Type == html.ElementNode && n.Data == "link" && slices.Contains(strings.Fields(strings.ToLower(attr(n, "rel"))), "icon") {
-			if href := attr(n, "href"); href != "" {
-				return href
-			}
+		if n.Type != html.ElementNode || n.Data != "link" || !slices.Contains(strings.Fields(strings.ToLower(attr(n, "rel"))), "icon") {
+			continue
 		}
+		href := attr(n, "href")
+		if href == "" || strings.EqualFold(attr(n, "type"), "image/svg+xml") {
+			continue
+		}
+		if u, err := url.Parse(href); err == nil && strings.HasSuffix(strings.ToLower(u.Path), ".svg") {
+			continue
+		}
+		out = append(out, href)
 	}
-	return ""
+	return out
 }
 
 // lastOnHost ignores scheme/port while selecting the final response on the initial host.
@@ -86,15 +94,19 @@ func lastOnHost(chain []*hop) *hop {
 	return lastWhere(chain, func(h *hop) bool { return weburl.HostOfURL(h.origin) == host })
 }
 
-// iconRequest prefers a same-host icon link on the final same-host page, otherwise the first
-// response's /favicon.ico. egress.Link rejects other hosts.
+// iconRequest prefers the first same-host icon link on the final same-host page, otherwise the
+// first response's /favicon.ico. egress.Link rejects other hosts.
 func iconRequest(chain []*hop) (egress.Request, bool) {
 	last := lastOnHost(chain)
 	if pg, ok := last.page(); ok {
-		if href := pg.iconHref(); href != "" {
+		var base *url.URL
+		if u, err := url.Parse(last.resp.URL()); err == nil {
+			base = withBase(u, pg.links().base)
+		}
+		for _, href := range pg.iconHrefs() {
 			// A relative href resolves against the page's <base href>, as the crawl's links do.
-			if u, err := url.Parse(last.resp.URL()); err == nil {
-				if t, err := withBase(u, pg.links().base).Parse(href); err == nil {
+			if base != nil {
+				if t, err := base.Parse(href); err == nil {
 					href = t.String()
 				}
 			}

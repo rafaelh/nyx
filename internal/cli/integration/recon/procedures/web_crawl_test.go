@@ -348,6 +348,59 @@ func TestCrawl_ReadsRobotsAndSitemaps(t *testing.T) {
 	}
 }
 
+// A sitemap that robots.txt names is read as a sitemap even when the root page links to it.
+func TestCrawl_ReadsASitemapThePageAlsoLinks(t *testing.T) {
+	t.Parallel()
+	x := newWeb(t)
+	x.names("a.example.com")
+	x.host("a.example.com", "203.0.113.5")
+	xml := func(body string) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/xml")
+			_, _ = w.Write([]byte(body))
+		}
+	}
+	s := x.plain("203.0.113.5", 80, routes(map[string]http.HandlerFunc{
+		"/": page(`<a href="/index.xml">sitemap</a>`),
+		"/robots.txt": func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "text/plain")
+			_, _ = w.Write([]byte("Sitemap: http://a.example.com/index.xml\n"))
+		},
+		"/index.xml":  xml(`<sitemapindex><sitemap><loc>http://a.example.com/more.xml</loc></sitemap></sitemapindex>`),
+		"/more.xml":   xml(`<urlset><url><loc>http://a.example.com/from-index</loc></url></urlset>`),
+		"/from-index": page("i"),
+	}))
+	x.mustRun()
+	for _, u := range []string{"/index.xml", "/more.xml", "/from-index"} {
+		if s.count(u) != 1 {
+			t.Errorf("%s fetched %d times, want once: %v", u, s.count(u), s.uris())
+		}
+	}
+}
+
+// A robots.txt path starting with "//" is a path on the service, not a link to another host.
+func TestCrawl_RobotsPathWithTwoSlashesStaysOnTheService(t *testing.T) {
+	t.Parallel()
+	x := newWeb(t)
+	x.names("a.example.com", "b.example.com")
+	x.host("a.example.com", "203.0.113.5")
+	x.plain("203.0.113.5", 80, routes(map[string]http.HandlerFunc{
+		"/": page("root"),
+		"/robots.txt": func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "text/plain")
+			_, _ = w.Write([]byte("Disallow: //b.example.com/x\n"))
+		},
+	}))
+	x.mustRun()
+	urls := x.urlSet()
+	if slices.Contains(urls, "http://b.example.com/x") {
+		t.Errorf("a robots path was recorded as another host: %v", urls)
+	}
+	if !slices.Contains(urls, "http://a.example.com//b.example.com/x") {
+		t.Errorf("urls = %v, want http://a.example.com//b.example.com/x", urls)
+	}
+}
+
 // A service without robots.txt or a sitemap adds no rows for them.
 func TestCrawl_MissingListsAreNotRecorded(t *testing.T) {
 	t.Parallel()

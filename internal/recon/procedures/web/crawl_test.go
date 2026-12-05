@@ -88,6 +88,24 @@ func TestParseSitemapReadsADeclaredEncoding(t *testing.T) {
 	}
 }
 
+// An image sitemap's image:loc names an image, not a page.
+func TestParseSitemapSkipsExtensionLocs(t *testing.T) {
+	t.Parallel()
+	body := `<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">` +
+		`<url><loc>https://www.example.com/a</loc><image:image><image:loc>https://cdn.example.com/a.jpg</image:loc></image:image></url></urlset>`
+	if locs, _ := parseSitemap([]byte(body)); len(locs) != 1 || locs[0] != "https://www.example.com/a" {
+		t.Errorf("parseSitemap = %v, want [https://www.example.com/a]", locs)
+	}
+}
+
+// A byte order mark does not hide the first robots.txt line.
+func TestParseRobotsSkipsAByteOrderMark(t *testing.T) {
+	t.Parallel()
+	if _, sitemaps := parseRobots([]byte("\xef\xbb\xbfSitemap: https://www.example.com/s.xml\n")); len(sitemaps) != 1 {
+		t.Errorf("parseRobots sitemaps = %v, want [https://www.example.com/s.xml]", sitemaps)
+	}
+}
+
 // jsparse's evidence is the script URL, even when the URL's query holds the key's separator.
 func TestJSParseEvidenceKeepsTheWholeScriptURL(t *testing.T) {
 	t.Parallel()

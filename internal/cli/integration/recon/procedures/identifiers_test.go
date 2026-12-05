@@ -190,6 +190,46 @@ func TestFavicon_LinkUnderBaseHref(t *testing.T) {
 	}
 }
 
+// An SVG icon cannot be hashed, so the next icon link is used.
+func TestFavicon_SkipsAnSVGIconLink(t *testing.T) {
+	t.Parallel()
+	for name, link := range map[string]string{
+		"by type": `<link rel="icon" href="/icon" type="image/svg+xml">`,
+		"by path": `<link rel="icon" href="/fav.svg?v=2">`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			svg := func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Type", "image/svg+xml")
+				_, _ = w.Write([]byte(`<svg xmlns="http://www.w3.org/2000/svg"></svg>`))
+			}
+			x, s := faviconCase(t, page(`<head>`+link+`<link rel="icon" href="/fav.png"></head>`),
+				map[string]http.HandlerFunc{"/icon": svg, "/fav.svg": svg, "/fav.png": icon("image/png", iconOf(100)), "/favicon.ico": icon("image/x-icon", iconOf(50))})
+			x.mustRun("--crawl-pages", "0")
+			if _, _, f, _ := x.ids("http://www.example.com"); f != hash100 {
+				t.Errorf("favicon = %q, want %s from /fav.png", f, hash100)
+			}
+			if s.count("/icon") != 0 || s.count("/fav.svg") != 0 {
+				t.Errorf("requests = %v, want no SVG icon requested", s.uris())
+			}
+		})
+	}
+}
+
+// An icon link on another host is passed over for a later one on the service's host.
+func TestFavicon_LaterSameHostLinkAfterAnOffHostOne(t *testing.T) {
+	t.Parallel()
+	x, s := faviconCase(t, page(`<head><link rel="icon" href="http://cdn.elsewhere.test/x.ico"><link rel="icon" href="/static/fav.png"></head>`),
+		map[string]http.HandlerFunc{"/static/fav.png": icon("image/png", iconOf(100)), "/favicon.ico": icon("image/x-icon", iconOf(50))})
+	x.mustRun("--crawl-pages", "0")
+	if _, _, f, _ := x.ids("http://www.example.com"); f != hash100 {
+		t.Errorf("favicon = %q, want %s from /static/fav.png", f, hash100)
+	}
+	if s.count("/favicon.ico") != 0 {
+		t.Errorf("requests = %v, want no /favicon.ico", s.uris())
+	}
+}
+
 func TestFavicon_FallsBackToFaviconIco(t *testing.T) {
 	t.Parallel()
 	x, s := faviconCase(t, page(`<head><title>x</title><link rel="apple-touch-icon" href="/apple.png"></head>`),
