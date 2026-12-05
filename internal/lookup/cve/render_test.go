@@ -142,6 +142,36 @@ func TestRender_OnlyTheSelectedSections(t *testing.T) {
 	}
 }
 
+// A blank severity leaves the score without empty brackets.
+func TestRender_BlankSeverityAddsNothingToTheScore(t *testing.T) {
+	t.Parallel()
+	rec := log4shell()
+	rec.CVSSSeverity = new(" ")
+	if got := render(t, []Record{rec}, "cvss_score,cvss_severity", palette.None, 100); got != "CVE-2021-44228  [UNKNOWN]\n\nCVSS Score\nBase Score: 10.0\n" {
+		t.Errorf("got %q", got)
+	}
+}
+
+// Wide characters take two cells, so plain wrapping counts cells rather than runes.
+func TestWrap_CountsCells(t *testing.T) {
+	t.Parallel()
+	if got := wrap("漏洞漏洞 漏洞漏洞", 10); got != "漏洞漏洞\n漏洞漏洞" {
+		t.Errorf("got %q", got)
+	}
+}
+
+// A nil location shows local time rather than panicking.
+func TestRender_NilLocationIsLocal(t *testing.T) {
+	t.Parallel()
+	var b strings.Builder
+	if err := Render(&b, projectAll(View{Fields: selectFields(t, "published")}, []Record{log4shell()}), stream(false, palette.None, 100), nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(b.String(), "Published: ") {
+		t.Errorf("got %q", b.String())
+	}
+}
+
 func TestRender_FallsBackForEmptySections(t *testing.T) {
 	t.Parallel()
 	empty := Record{ID: "CVE-2026-0001", Weaknesses: []string{}, AffectedProducts: []AffectedProduct{}, References: []Reference{}}

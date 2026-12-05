@@ -18,10 +18,14 @@ import (
 //
 // Source values are cleaned, then redacted, wrapped and coloured. This order masks keys
 // reconstructed by cleaning and prevents wrapping from splitting a key before redaction. Nil
-// red disables masking. Dates show loc time followed by the same instant in UTC.
+// red disables masking. Dates show loc time followed by the same instant in UTC; nil loc means
+// time.Local.
 func Render(w io.Writer, recs []Projected, s layout.Stream, red *config.Redactor, loc *time.Location) error {
 	if len(recs) == 0 {
 		return nil
+	}
+	if loc == nil {
+		loc = time.Local
 	}
 	if red != nil {
 		scrubbed := make([]Projected, len(recs))
@@ -48,7 +52,8 @@ func Render(w io.Writer, recs []Projected, s layout.Stream, red *config.Redactor
 }
 
 // redactRecord cleans strings before redacting them. Later cleaning is idempotent, preserving
-// layout behaviour.
+// layout behaviour. Each entry is copied before its strings are replaced, so a field added to
+// AffectedProduct or Reference is kept rather than dropped.
 func redactRecord(rec Record, red *config.Redactor) Record {
 	str := func(s string) string { return red.Redact(sanitize.Line(s)) }
 	ptr := func(p *string) *string {
@@ -71,23 +76,24 @@ func redactRecord(rec Record, red *config.Redactor) Record {
 	if rec.AffectedProducts != nil {
 		out.AffectedProducts = make([]AffectedProduct, len(rec.AffectedProducts))
 		for i, ap := range rec.AffectedProducts {
-			out.AffectedProducts[i] = AffectedProduct{
-				CPE: str(ap.CPE), Vendor: ptr(ap.Vendor), Product: ptr(ap.Product), Version: ptr(ap.Version),
-				VersionStartIncluding: ptr(ap.VersionStartIncluding), VersionStartExcluding: ptr(ap.VersionStartExcluding),
-				VersionEndIncluding: ptr(ap.VersionEndIncluding), VersionEndExcluding: ptr(ap.VersionEndExcluding),
-			}
+			ap.CPE, ap.Vendor, ap.Product, ap.Version = str(ap.CPE), ptr(ap.Vendor), ptr(ap.Product), ptr(ap.Version)
+			ap.VersionStartIncluding, ap.VersionStartExcluding = ptr(ap.VersionStartIncluding), ptr(ap.VersionStartExcluding)
+			ap.VersionEndIncluding, ap.VersionEndExcluding = ptr(ap.VersionEndIncluding), ptr(ap.VersionEndExcluding)
+			out.AffectedProducts[i] = ap
 		}
 	}
 	if rec.References != nil {
 		out.References = make([]Reference, len(rec.References))
 		for i, ref := range rec.References {
-			out.References[i] = Reference{URL: str(ref.URL)}
+			ref.URL = str(ref.URL)
 			if ref.Tags != nil {
-				out.References[i].Tags = make([]string, len(ref.Tags))
+				tags := make([]string, len(ref.Tags))
 				for j, t := range ref.Tags {
-					out.References[i].Tags[j] = str(t)
+					tags[j] = str(t)
 				}
+				ref.Tags = tags
 			}
+			out.References[i] = ref
 		}
 	}
 	return out
@@ -281,8 +287,8 @@ func cvssFields(rec Record, has func(string) bool) (kvs []kv, selected bool) {
 	}
 	if has("cvss_score") {
 		score := strconv.FormatFloat(*rec.CVSSScore, 'f', 1, 64)
-		if has("cvss_severity") && rec.CVSSSeverity != nil {
-			score += " (" + sanitize.Line(*rec.CVSSSeverity) + ")"
+		if sev := or(rec.CVSSSeverity, ""); has("cvss_severity") && sev != "" {
+			score += " (" + sev + ")"
 		}
 		kvs = append(kvs, kv{"Base Score", score})
 	}
@@ -375,7 +381,8 @@ func bullets(items []string, fallback string, width int) []string {
 	return lines
 }
 
-// wrap breaks text at spaces within the rune-width limit.
+// wrap breaks text at spaces within the width limit, measured in terminal cells as the
+// terminal layout measures it.
 func wrap(text string, width int) string {
 	words := strings.Fields(text)
 	if len(words) == 0 {
@@ -384,7 +391,7 @@ func wrap(text string, width int) string {
 	var lines []string
 	current := words[0]
 	for _, word := range words[1:] {
-		if len([]rune(current))+1+len([]rune(word)) <= width {
+		if layout.Measure(current)+1+layout.Measure(word) <= width {
 			current += " " + word
 			continue
 		}
@@ -480,7 +487,7 @@ func (r termRenderer) hang(prefix, text string) []string {
 func (r termRenderer) text(s string) []string { return r.hang(strings.Repeat(" ", indent), s) }
 
 // fields aligns values after the longest label, indents two spaces and wraps continuation lines
-// beneath each value. Coloured labels are bold and omit colons.
+// beneath each value. Labels omit colons, with or without colour; coloured labels are bold.
 func (r termRenderer) fields(kvs []kv) []string {
 	fs := make([]layout.Field, len(kvs))
 	for i, f := range kvs {
