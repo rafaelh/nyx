@@ -13,6 +13,7 @@ import (
 	"github.com/rafaelh/nyx/internal/egress"
 	"github.com/rafaelh/nyx/internal/input"
 	"github.com/rafaelh/nyx/internal/knowledge/cloudstorage"
+	"github.com/rafaelh/nyx/internal/knowledge/technology"
 	"github.com/rafaelh/nyx/internal/knowledge/weburl"
 	"github.com/rafaelh/nyx/internal/recon/kinds"
 	"github.com/rafaelh/nyx/internal/recon/run"
@@ -65,7 +66,7 @@ type probeInput struct {
 // runner deduplicates them.
 func (*Probe) Jobs(ctx context.Context, v run.View) iter.Seq2[run.Job, error] {
 	return func(yield func(run.Job, error) bool) {
-		if _, err := fingerprints(); err != nil {
+		if err := technology.Ready(); err != nil {
 			v.Warn("httpprobe: technology detection is off: %v", err)
 		}
 		sc, taken := v.Scope(), v.TextHostnames()
@@ -272,7 +273,7 @@ func (p *Probe) service(ctx context.Context, in probeInput, scheme string, first
 	attrs := kinds.WebServiceAttrs{
 		URL: weburl.Origin(scheme, in.host, in.port), Host: in.host, Port: in.port, Scheme: scheme,
 		Status: first.Status, Server: last.HeaderValue("Server"),
-		Technologies: technologies(last.Header, last.Body),
+		Technologies: strings.Join(chainTechnologies(chain), technology.Sep),
 		Redirect:     first.Location,
 	}
 	if u, ok := weburl.NormaliseURL(last.URL()); ok {
@@ -297,6 +298,16 @@ func (p *Probe) service(ctx context.Context, in probeInput, scheme string, first
 	unit := serviceUnit(attrs.URL, in.taken)
 	unit.later = laterKey(p.Name(), in.job)
 	return append(out, commitText(ctx, chainNames(in, chain, obs), unit)...), nil
+}
+
+// chainTechnologies are the technologies every response of the chain shows, with the versions
+// the last response read preferred.
+func chainTechnologies(chain []*hop) []string {
+	lists := make([][]string, 0, len(chain))
+	for _, h := range slices.Backward(chain) {
+		lists = append(lists, h.technologies())
+	}
+	return technology.Merge(lists...)
 }
 
 // chainNames reads the names in every response of the chain, the favicon's left out. A redirect
@@ -344,12 +355,14 @@ func followRedirects(ctx context.Context, in probeInput, first egress.Response, 
 		if !ok { // out of scope, excluded, unresolved or not answering: the chain stops here
 			break
 		}
-		if hopIdx >= 0 { // a fetched url carries its status
+		h := newHop(next)
+		if hopIdx >= 0 { // a fetched url carries its status and technologies
 			hopURL.Status = next.Status
+			hopURL.Technologies = strings.Join(h.technologies(), technology.Sep)
 			obs.list[hopIdx] = kinds.URL.Obs(target, hopURL)
 		}
 		last = next
-		chain = append(chain, newHop(next))
+		chain = append(chain, h)
 	}
 	return chain, nil //nolint:nilerr // a redirect that cannot be followed ends the chain, which is a result, not a failure
 }

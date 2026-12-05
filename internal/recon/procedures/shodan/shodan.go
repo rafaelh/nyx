@@ -18,6 +18,7 @@ import (
 	"github.com/rafaelh/nyx/internal/egress"
 	"github.com/rafaelh/nyx/internal/input"
 	"github.com/rafaelh/nyx/internal/knowledge/dnsname"
+	"github.com/rafaelh/nyx/internal/knowledge/technology"
 	"github.com/rafaelh/nyx/internal/recon/analysis/candidates"
 	"github.com/rafaelh/nyx/internal/recon/kinds"
 	"github.com/rafaelh/nyx/internal/recon/procedures/httpsrc"
@@ -28,8 +29,9 @@ import (
 const maxPages = 10
 
 // reportedPort accepts TCP services, treating missing transport as TCP and rejecting UDP or
-// invalid addresses. It keeps the date from Shodan's timestamp.
-func reportedPort(ip string, port int, transport, banner, timestamp string) (run.Observation, bool) {
+// invalid addresses. It keeps the date from Shodan's timestamp, and the technologies an HTTP
+// service's banner (its response head) and page show.
+func reportedPort(ip string, port int, transport, banner, timestamp string, page *httpPage) (run.Observation, bool) {
 	addr, err := netip.ParseAddr(ip)
 	if err != nil || port < 1 || port > 65535 || !isTCP(transport) {
 		return run.Observation{}, false
@@ -42,7 +44,26 @@ func reportedPort(ip string, port int, transport, banner, timestamp string) (run
 		}
 	}
 	return kinds.ReportedPort.Obs(kinds.ReportedPortAttrs{
-		IP: addr.String(), Port: port, Banner: kinds.ShodanBanner(banner), LastSeen: seen}), true
+		IP: addr.String(), Port: port, Banner: kinds.ShodanBanner(banner), LastSeen: seen,
+		Technologies: strings.Join(technologies(banner, page), technology.Sep)}), true
+}
+
+// httpPage is the page Shodan read from an HTTP service.
+type httpPage struct {
+	HTML string `json:"html"`
+}
+
+// technologies are those an HTTP service's banner and page show; none for another service.
+func technologies(banner string, page *httpPage) []string {
+	header := technology.HeaderOf(banner)
+	if header == nil {
+		return nil
+	}
+	var body []byte
+	if page != nil {
+		body = []byte(page.HTML)
+	}
+	return technology.Detect(header, body)
 }
 
 // shodanAPI shares the configured Shodan credential across API procedures.
@@ -129,9 +150,10 @@ type match struct {
 	IPStr     string   `json:"ip_str"`
 	Port      int      `json:"port"`
 	Transport string   `json:"transport"`
-	Data      string   `json:"data"`
-	Timestamp string   `json:"timestamp"`
-	Hostnames []string `json:"hostnames"`
+	Data      string    `json:"data"`
+	Timestamp string    `json:"timestamp"`
+	Hostnames []string  `json:"hostnames"`
+	HTTP      *httpPage `json:"http"`
 }
 
 // Run searches net:<cidr>, recording addresses, names, TCP services and whether the page cap
@@ -179,7 +201,7 @@ func recordMatch(obs []run.Observation, seen map[string]bool, m match) []run.Obs
 		seen["ip|"+ip] = true
 		obs = append(obs, kinds.IP.Obs(ip))
 	}
-	if o, ok := reportedPort(ip, m.Port, m.Transport, m.Data, m.Timestamp); ok && !seen["port|"+o.Key] {
+	if o, ok := reportedPort(ip, m.Port, m.Transport, m.Data, m.Timestamp, m.HTTP); ok && !seen["port|"+o.Key] {
 		seen["port|"+o.Key] = true
 		obs = append(obs, o)
 	}

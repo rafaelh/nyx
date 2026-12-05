@@ -288,6 +288,7 @@ func groupCol(file string) string {
 	return map[string]string{
 		"resolutions.csv": "name", "open-ports.csv": "ip", "urls.csv": "host", "web-services.csv": "host",
 		"third-parties.csv": "root", "code-mentions.csv": "repository", "scope.csv": "type", "changes.csv": "change",
+		"technologies.csv": "technology",
 	}[file]
 }
 
@@ -361,7 +362,7 @@ func fileTab(name string) string {
 		return "Scope"
 	case "subdomains.txt", "unresolved.txt", "wildcard-excluded.txt", "resolutions.csv", "ips.csv", "provider-hosts.csv":
 		return "Hosts"
-	case "web-services.csv", "urls.csv":
+	case "web-services.csv", "urls.csv", "technologies.csv":
 		return "Web"
 	case "open-ports.csv", "email-posture.csv":
 		return "Services"

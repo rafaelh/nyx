@@ -73,12 +73,16 @@ var tabs = []Tab{
 			link("sensitive-paths", col("url"), Key{Column: "url", Less: "path"}),
 		}},
 		{Name: "urls.csv", Columns: []Column{
-			c("url"), c("host"), c("status"), c("title"), {Name: "found_by", Sep: ","},
+			c("url"), c("host"), c("status"), c("title"), {Name: "found_by", Sep: ","}, l("technologies"),
 		}, GroupBy: "host", GroupFromURL: "url"},
+		{Name: "technologies.csv", Columns: []Column{
+			c("technology"), c("version"), l("categories"), c("cpe"), as("host", ByContent), c("port"), c("url"), l("found_by"),
+		}, GroupBy: "technology"},
 	}},
 	{Name: TabServices, Files: []File{
 		{Name: "open-ports.csv", Columns: []Column{
 			c("ip"), c("port"), c("banner"), l("hostnames"), l("source"), c("confirmed"), c("shodan_last_seen"), c("product"), c("version"),
+			l("technologies"),
 		}, GroupBy: "ip", Findings: []Link{
 			link("ports", Key{Column: "ip", Port: "port"}, Key{Column: "ip", Port: "port"}),
 			link("eol-software", Key{Column: "ip", Port: "port"}, col("target")),

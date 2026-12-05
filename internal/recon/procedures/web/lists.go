@@ -75,7 +75,7 @@ func (c *crawler) fetchList(abs string) ([]byte, bool) {
 	}
 	if u, ok := weburl.NormaliseURL(resp.URL()); ok {
 		c.record(u)
-		c.setStatus(u, resp.Status)
+		c.fetched(u, resp)
 	}
 	return resp.Body, true
 }

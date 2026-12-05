@@ -40,8 +40,9 @@ and run lock. Leave it intact.
 | File | What you'll find |
 | --- | --- |
 | `web-services.csv` | HTTP status, page title, server, technologies, redirects, TLS details, web posture evidence and web identifiers for each service. |
-| `urls.csv` | URLs found by crawling, in scripts on crawled pages or in web archives. Each row gives the source and status. A crawled HTML page also has its first `<title>`, when available. |
-| `open-ports.csv` | Open TCP ports observed by nyx or reported by Shodan, with banner, source and confirmation status. Recognised SSH, FTP and SMTP banners can supply `product` and `version`. [Shodan per address](sources.md#shodan-per-address) |
+| `urls.csv` | URLs found by crawling, in scripts on crawled pages or in web archives. Each row gives the source and status. A crawled HTML page also has its first `<title>`, when available. A URL nyx fetched lists the `technologies` its response showed. |
+| `technologies.csv` | Each technology seen on each host and port, with its version, categories and CPE. [Reading technologies](#reading-technologies) |
+| `open-ports.csv` | Open TCP ports observed by nyx or reported by Shodan, with banner, source and confirmation status. Recognised SSH, FTP and SMTP banners can supply `product` and `version`. When Shodan recorded an HTTP response, `technologies` lists what its headers and page showed. [Shodan per address](sources.md#shodan-per-address) |
 | `email-posture.csv` | SPF, DMARC and MX results per root. `mx_self_hosted` lists mail hosts the organisation runs, separated by `;`. For roots with a mail host, `mta_sts` is `present` if exactly one TXT record at `_mta-sts.<root>` begins with `v=STSv1`, and `absent` otherwise. Roots without a mail host have a blank value. |
 | `third-parties.csv` | Dependencies of each input root, including its subdomains. For `spf`, domains named in a record nyx asked for directly have depth 0, and those reached only through an include or redirect have depth 1 or more. [Reading dependency rows](#reading-dependency-rows) |
 | `code-mentions.csv` | Public GitHub files that mention an in-scope root. Each match identifies the repository, path, URL, root searched and matching hostnames (separated by `;`). When available, `archived` gives the repository status and `snippet` shows the matching line. A match that is no longer current keeps only its URL and history columns. [GitHub code search](sources.md#github-code-search) |
@@ -115,6 +116,20 @@ a subdomain supplied the evidence. Use `mechanism` to interpret `domain` and `pr
 domain A, the row for A has depth 0. If A's record includes B, the row for B has depth 1.
 If nyx also asks A for its own records directly, B has depth 0. Other mechanisms have depth 0,
 as do rows that are no longer current.
+
+### Reading technologies
+
+nyx names technologies with [Wappalyzer's fingerprints](https://github.com/projectdiscovery/wappalyzergo),
+which match response headers, cookies and page content. It reads every response the HTTP probe
+receives, including redirects, every page the crawl fetches, and the HTTP responses Shodan
+recorded. Shodan's responses give technologies under `--passive`, without contacting the target.
+
+`technologies.csv` has one row for each technology, version, host and port. When a page shows
+a technology without its version and another response on the same host and port shows the
+version, the versioned row includes both. `categories` and `cpe` come from Wappalyzer's data
+for the technology, and `cpe` includes the version when nyx read one. `url` is the service's
+URL when the probe saw the technology, and otherwise a page that showed it. It is blank for a
+Shodan report. `found_by` lists `httpprobe`, `crawl`, `shodan` or `shodan-host`.
 
 ## Names a third party serves
 
@@ -220,7 +235,7 @@ any current findings. Press `c` to narrow the view to current records or `esc` t
 | --- | --- |
 | Scope | `scope.csv`, `candidates.csv`, `excluded.csv` |
 | Hosts | `subdomains.txt`, `unresolved.txt`, `wildcard-excluded.txt`, `resolutions.csv`, `ips.csv`, `provider-hosts.csv` |
-| Web | `web-services.csv`, `urls.csv` |
+| Web | `web-services.csv`, `urls.csv`, `technologies.csv` |
 | Services | `open-ports.csv`, `email-posture.csv` |
 | Third parties | `third-parties.csv`, `code-mentions.csv` |
 | Findings | `risk-*.csv` files, then `storage-unattributed.csv` |
@@ -269,6 +284,7 @@ The table omits `current`. Row details show `current: false` for older records.
 | `resolutions.csv` | `name` |
 | `open-ports.csv` | `ip` |
 | `urls.csv`, `web-services.csv` | `host` |
+| `technologies.csv` | `technology` |
 | `third-parties.csv` | `root` |
 | `code-mentions.csv` | `repository` |
 | `scope.csv` | `type` |
@@ -292,6 +308,11 @@ colour. Open a row in the group to read each finding's severity, category, type 
 | `web-services.csv` | Web posture, certificate or end-of-support findings for that URL, and sensitive-path findings on the service. |
 | `open-ports.csv` | Risky-port and end-of-support findings for that IP and port. |
 | `email-posture.csv` | Email findings for the root, such as a missing DMARC record. |
+
+In every tab, a row's details end with the technologies seen on the hosts and addresses it
+names, one `technology:` line each, with the version and categories. A row with a `port`
+column lists only the technologies seen on that port. These come from `technologies.csv`, so
+results written before it existed show none until `nyx recon` writes the files again.
 
 ### Filtering, sorting and refreshing
 

@@ -211,7 +211,7 @@ func TestDefaultRegistry(t *testing.T) {
 			}
 		}
 	}
-	if strings.Join(names, ",") != "scope.csv,candidates.csv,excluded.csv,subdomains.txt,unresolved.txt,wildcard-excluded.txt,resolutions.csv,ips.csv,provider-hosts.csv,web-services.csv,urls.csv,open-ports.csv,email-posture.csv,third-parties.csv,code-mentions.csv,risk-takeover.csv,risk-storage.csv,risk-sensitive-paths.csv,risk-email.csv,risk-ports.csv,risk-certificates.csv,risk-web-posture.csv,risk-eol-software.csv,risk-origin-exposure.csv,risk-abusive-network.csv,storage-unattributed.csv,changes.csv" {
+	if strings.Join(names, ",") != "scope.csv,candidates.csv,excluded.csv,subdomains.txt,unresolved.txt,wildcard-excluded.txt,resolutions.csv,ips.csv,provider-hosts.csv,web-services.csv,urls.csv,technologies.csv,open-ports.csv,email-posture.csv,third-parties.csv,code-mentions.csv,risk-takeover.csv,risk-storage.csv,risk-sensitive-paths.csv,risk-email.csv,risk-ports.csv,risk-certificates.csv,risk-web-posture.csv,risk-eol-software.csv,risk-origin-exposure.csv,risk-abusive-network.csv,storage-unattributed.csv,changes.csv" {
 		t.Errorf("default files = %v", names)
 	}
 }

@@ -11,6 +11,7 @@ import (
 
 	"github.com/rafaelh/nyx/internal/egress"
 	"github.com/rafaelh/nyx/internal/knowledge/cloudstorage"
+	"github.com/rafaelh/nyx/internal/knowledge/technology"
 	"github.com/rafaelh/nyx/internal/knowledge/weburl"
 	"github.com/rafaelh/nyx/internal/recon/kinds"
 	"github.com/rafaelh/nyx/internal/recon/run"
@@ -79,6 +80,7 @@ func (*Crawl) Jobs(ctx context.Context, v run.View) iter.Seq2[run.Job, error] {
 type recordedURL struct {
 	url, host, title string
 	status           int
+	techs            []string // the technologies the fetched response showed
 }
 
 type queued struct {
@@ -171,7 +173,7 @@ func (c *crawler) fetchPage(req egress.Request, page string) (resp egress.Respon
 			return resp, false, nil
 		}
 		resp = r
-		c.setStatus(page, r.Status)
+		c.fetched(page, r)
 		c.names.read(r, c.keep)
 		if !isRedirect(r.Status) || r.Location == "" || hop >= maxHops {
 			return resp, true, nil
@@ -311,9 +313,11 @@ func (c *crawler) record(abs string) {
 	}
 }
 
-func (c *crawler) setStatus(page string, status int) {
+// fetched records the status of a recorded page's response and the technologies it shows.
+func (c *crawler) fetched(page string, r egress.Response) {
 	if i, ok := c.recorded[page]; ok {
-		c.urls[i].status = status
+		c.urls[i].status = r.Status
+		c.urls[i].techs = technology.Detect(r.Header, r.Body)
 	}
 }
 
@@ -323,7 +327,9 @@ func (c *crawler) observations() []run.Observation {
 	var out []run.Observation
 	for _, u := range c.urls {
 		if !c.names.leftOut(u.host, c.keep) {
-			out = append(out, kinds.URL.Obs(u.url, kinds.URLAttrs{URL: u.url, Host: u.host, Status: u.status, Title: u.title}))
+			out = append(out, kinds.URL.Obs(u.url, kinds.URLAttrs{
+				URL: u.url, Host: u.host, Status: u.status, Title: u.title, Technologies: strings.Join(u.techs, technology.Sep),
+			}))
 		}
 	}
 	out = append(out, text...)

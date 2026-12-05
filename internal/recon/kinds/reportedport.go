@@ -15,12 +15,14 @@ var ReportedPort = defineKeyed(Kind{Name: "reported_port", Singular: "reported p
 	func(a ReportedPortAttrs) string { return portKey(a.IP, a.Port) },
 	func(key string, a *ReportedPortAttrs) { rebuildPort(key, &a.IP, &a.Port) })
 
-// ReportedPortAttrs holds a ShodanBanner-formatted banner and the source's last-seen date.
+// ReportedPortAttrs holds a ShodanBanner-formatted banner, the source's last-seen date and the
+// technologies the source's HTTP response showed, ";"-joined.
 type ReportedPortAttrs struct {
-	IP       string `json:"ip"`
-	Port     int    `json:"port"`
-	Banner   string `json:"banner"`
-	LastSeen string `json:"last_seen,omitempty"`
+	IP           string `json:"ip"`
+	Port         int    `json:"port"`
+	Banner       string `json:"banner"`
+	LastSeen     string `json:"last_seen,omitempty"`
+	Technologies string `json:"technologies,omitempty"`
 }
 
 // ParsePortKey parses an address/port key and unmaps the address so all port kinds compare

@@ -407,6 +407,48 @@ func TestWebService_AllAttributes(t *testing.T) {
 	}
 }
 
+// The probe fingerprints every response of a redirect chain, so a service's technologies include
+// those its redirect showed, and each fetched hop's URL keeps its own. The crawl fingerprints each
+// page it fetches, and technologies.csv lists every technology by host and port.
+func TestWebService_TechnologiesOfRedirectsAndCrawledPages(t *testing.T) {
+	t.Parallel()
+	x := newWeb(t)
+	x.names("www.example.com")
+	x.host("www.example.com", "203.0.113.5")
+	x.plain("203.0.113.5", 80, routes(map[string]http.HandlerFunc{
+		"/": func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("X-Powered-By", "PHP/8.1.2")
+			http.Redirect(w, r, "/home", http.StatusFound)
+		},
+		"/home": func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Server", "nginx/1.25.3")
+			page(`<html><body><a href="/about">about</a></body></html>`)(w, r)
+		},
+		"/about": page(`<html><head><meta name="generator" content="Hugo 0.120.0"></head><body>about</body></html>`),
+	}))
+	x.mustRun()
+
+	if got := x.service("http://www.example.com")["technologies"]; !strings.Contains(got, "Nginx:1.25.3") || !strings.Contains(got, "PHP:8.1.2") {
+		t.Errorf("web-services.csv technologies = %q, want Nginx from the page and PHP from the redirect", got)
+	}
+	urls := x.table(clitest.Engagement, "urls.csv")
+	if r := clitest.Find(urls, "url", "http://www.example.com/home"); r == nil || !strings.Contains(r["technologies"], "Nginx:1.25.3") {
+		t.Errorf("urls.csv row for /home = %v, want Nginx", r)
+	}
+	if r := clitest.Find(urls, "url", "http://www.example.com/about"); r == nil || !strings.Contains(r["technologies"], "Hugo:0.120.0") {
+		t.Errorf("urls.csv row for /about = %v, want Hugo from the crawl", r)
+	}
+	techs := x.table(clitest.Engagement, "technologies.csv")
+	hugo := clitest.Find(techs, "technology", "Hugo")
+	if hugo == nil || hugo["version"] != "0.120.0" || hugo["host"] != "www.example.com" || hugo["port"] != "80" ||
+		hugo["url"] != "http://www.example.com/about" || hugo["found_by"] != "crawl" || hugo["categories"] != "Static site generator" {
+		t.Errorf("technologies.csv row for Hugo = %v", hugo)
+	}
+	if php := clitest.Find(techs, "technology", "PHP"); php == nil || php["url"] != "http://www.example.com" || !strings.Contains(php["found_by"], "httpprobe") {
+		t.Errorf("technologies.csv row for PHP = %v, want the service's URL, found by httpprobe", php)
+	}
+}
+
 func TestWebService_ExpiredAndSelfSignedCertificatesAreRecorded(t *testing.T) {
 	t.Parallel()
 	x := newWeb(t)

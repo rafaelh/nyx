@@ -8,6 +8,7 @@ import (
 	"golang.org/x/net/html"
 
 	"github.com/rafaelh/nyx/internal/egress"
+	"github.com/rafaelh/nyx/internal/knowledge/technology"
 	"github.com/rafaelh/nyx/internal/recon/kinds"
 	"github.com/rafaelh/nyx/internal/term/sanitize"
 )
@@ -26,6 +27,9 @@ type hop struct {
 	pg     page
 	pgOK   bool
 	parsed bool
+
+	techs    []string // what technologies returns, once it has
+	detected bool
 }
 
 func newHop(r egress.Response) *hop {
@@ -49,6 +53,14 @@ func (h *hop) page() (page, bool) {
 		h.parsed = true
 	}
 	return h.pg, h.pgOK
+}
+
+// technologies are the technologies the response shows, detected once.
+func (h *hop) technologies() []string {
+	if !h.detected {
+		h.techs, h.detected = technology.Detect(h.header, h.body), true
+	}
+	return h.techs
 }
 
 // posture uses only already-received redirect-chain responses. The first response supplies HSTS

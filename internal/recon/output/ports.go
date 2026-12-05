@@ -73,7 +73,7 @@ func preferCurrent(have, r *store.Record) *store.Record {
 
 // row formats one address/port with its known hostnames.
 func (e *portSources) row(ap netip.AddrPort, vis *kinds.Visibility, hostnames []string) Row {
-	var banner, seen string
+	var banner, seen, techs string
 	var sources []string
 	current := false
 	var first, last string
@@ -90,7 +90,7 @@ func (e *portSources) row(ap netip.AddrPort, vis *kinds.Visibility, hostnames []
 		note(e.reports)
 		if e.reports.Current {
 			a := kinds.ReportedPort.Attrs(*e.reports)
-			banner, seen = a.Banner, a.LastSeen
+			banner, seen, techs = a.Banner, a.LastSeen, a.Technologies
 			current = vis.Shown(kinds.ReportedPort, *e.reports)
 		}
 	}
@@ -105,7 +105,7 @@ func (e *portSources) row(ap netip.AddrPort, vis *kinds.Visibility, hostnames []
 	product, version, _ := bannerparse.Parse(kinds.DecodeBanner(banner))
 	return Row{
 		Cells: []string{ap.Addr().String(), strconv.Itoa(int(ap.Port())), banner, openPortsFile.Join("hostnames", hostnames),
-			openPortsFile.Join("source", sources), yesNo(e.open != nil && e.open.Current), seen, product, version},
+			openPortsFile.Join("source", sources), yesNo(e.open != nil && e.open.Current), seen, product, version, techs},
 		Current: current, FirstSeen: first, LastSeen: last,
 	}
 }

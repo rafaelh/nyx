@@ -27,8 +27,9 @@ type detailLine struct {
 // highlighted, and wrapped where the width ends. The current column is
 // given only when it says the row is not current: "current: true" would be on nearly every row.
 // Then each of fs, the findings that name the row's host, is "finding: severity what" in the
-// severity's colour, with its detail hanging under it.
-func detailLines(sec results.Section, ly secLayout, row []results.Cell, width int, fs []results.Finding) []detailLine {
+// severity's colour, with its detail hanging under it, and each of ts, the technologies seen on
+// the hosts the row names, is "technology: name version (categories)".
+func detailLines(sec results.Section, ly secLayout, row []results.Cell, width int, fs []results.Finding, ts []results.Technology) []detailLine {
 	var out []detailLine
 	for i, h := range sec.Header {
 		c := results.CellAt(row, i)
@@ -63,7 +64,8 @@ func detailLines(sec results.Section, ly secLayout, row []results.Cell, width in
 			}
 		}
 	}
-	return append(out, findingLines(fs, len(sec.Header), ly.detailAt(), width)...)
+	out = append(out, findingLines(fs, len(sec.Header), ly.detailAt(), width)...)
+	return append(out, technologyLines(ts, len(sec.Header)+len(fs), ly.detailAt(), width)...)
 }
 
 // codeLines are the detail lines of the Code column col, called name, whose value is code: it
@@ -112,6 +114,30 @@ func findingLines(fs []results.Finding, col, at, width int) []detailLine {
 				out = append(out, dl)
 				sub++
 			}
+		}
+	}
+	return out
+}
+
+// technologyLines are the detail lines of ts, each technology a column numbered from col on, so
+// that a selection on one is found again. They start at the column at, in a body width columns
+// wide.
+func technologyLines(ts []results.Technology, col, at, width int) []detailLine {
+	const name = "technology"
+	prefix := len(name) + 2
+	avail := max(width-at-prefix, 1)
+	var out []detailLine
+	for k, tc := range ts {
+		text := strings.TrimSpace(tc.Name + " " + tc.Version)
+		if len(tc.Categories) > 0 {
+			text += " (" + strings.Join(tc.Categories, ", ") + ")"
+		}
+		for sub, line := range wrapValue(text, avail) {
+			dl := detailLine{col: col + k, sub: sub, indent: prefix, text: line}
+			if sub == 0 {
+				dl.name = name
+			}
+			out = append(out, dl)
 		}
 	}
 	return out

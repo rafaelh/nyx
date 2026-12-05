@@ -35,15 +35,3 @@ func TestLinksReadsTheFirstBaseHref(t *testing.T) {
 		t.Errorf("links = %+v", l)
 	}
 }
-
-// The fingerprints are embedded; a dependency upgrade that breaks them must
-// fail here rather than silently empty the technologies column.
-func TestFingerprintsLoad(t *testing.T) {
-	t.Parallel()
-	if _, err := fingerprints(); err != nil {
-		t.Fatal(err)
-	}
-	if got := technologies(map[string][]string{"Server": {"nginx/1.25.3"}}, nil); got == "" {
-		t.Error("no technology detected from Server: nginx/1.25.3")
-	}
-}

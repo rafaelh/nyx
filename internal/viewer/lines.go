@@ -75,6 +75,9 @@ type tabView struct {
 	// group's rows; in any tab, a row's detail ends with the findings about it (rowFindings).
 	findings results.Findings
 	tagHosts bool
+	// techs are the current technologies: a row's detail ends with those seen on the hosts it
+	// names (results.Technologies.About).
+	techs results.Technologies
 
 	shapes      []secShape        // per section, made when the tab is; empty for a TXT file or a problem
 	layouts     []secLayout       // per section, at width
@@ -283,7 +286,7 @@ func (t *tabView) addRows(add func(ref), si, gi int) {
 		}
 		dl, ok := t.details[key]
 		if !ok {
-			dl = detailLines(sec, ly, sec.Rows[ri], t.width, t.rowFindings(si, gi, ri))
+			dl = detailLines(sec, ly, sec.Rows[ri], t.width, t.rowFindings(si, gi, ri), t.techs.About(sec, sec.Rows[ri]))
 			t.details[key] = dl
 		}
 		for di := range dl {

@@ -17,7 +17,7 @@ var listColumns = []struct {
 	{";", "ips.csv", []string{"hostnames", "provider", "service", "srv_ports"}},
 	{";", "provider-hosts.csv", []string{"provider", "service"}},
 	{";", "resolutions.csv", []string{"source"}},
-	{";", "open-ports.csv", []string{"hostnames", "source"}},
+	{";", "open-ports.csv", []string{"hostnames", "source", "technologies"}},
 	{";", "web-services.csv", []string{"technologies", "tls_sans", "insecure_cookies", "version_disclosure", "analytics_ids", "pixel_ids", "favicon_hash", "copyright"}},
 	{";", "email-posture.csv", []string{"mx", "dkim_selectors", "mx_self_hosted"}},
 	{";", "candidates.csv", []string{"sources"}},
@@ -30,6 +30,8 @@ var listColumns = []struct {
 	{";", "risk-origin-exposure.csv", []string{"found_by"}},
 	{";", "risk-takeover.csv", []string{"type"}},
 	{";", "risk-certificates.csv", []string{"type"}},
+	{";", "urls.csv", []string{"technologies"}},
+	{";", "technologies.csv", []string{"categories", "found_by"}},
 	{",", "urls.csv", []string{"found_by"}},
 }
 
@@ -149,6 +151,7 @@ var groupColumns = map[string]string{
 	"code-mentions.csv":        "repository",
 	"scope.csv":                "type",
 	"changes.csv":              "change",
+	"technologies.csv":         "technology",
 }
 
 // The grouped files and their columns are ones nyx recon writes, every risk file it writes is

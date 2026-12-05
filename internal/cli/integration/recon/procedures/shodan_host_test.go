@@ -215,7 +215,7 @@ func TestShodanHost_PassiveShowsOpenAndRiskyPorts(t *testing.T) {
 	if st, _ := p.procedureState("shodan-host"); st != "done" {
 		t.Errorf("shodan-host = %s, want done", st)
 	}
-	if hdr, _, _ := strings.Cut(p.file(clitest.Engagement, "open-ports.csv"), "\n"); hdr != "ip,port,banner,hostnames,source,confirmed,shodan_last_seen,product,version,current,first_seen,last_seen" {
+	if hdr, _, _ := strings.Cut(p.file(clitest.Engagement, "open-ports.csv"), "\n"); hdr != "ip,port,banner,hostnames,source,confirmed,shodan_last_seen,product,version,technologies,current,first_seen,last_seen" {
 		t.Errorf("open-ports.csv header = %q", hdr)
 	}
 	rdp := p.openRow(appHost, 3389)
@@ -223,8 +223,17 @@ func TestShodanHost_PassiveShowsOpenAndRiskyPorts(t *testing.T) {
 		rdp["shodan_last_seen"] != "2026-10-30" || rdp["current"] != "true" || rdp["hostnames"] != "app.example.com" {
 		t.Errorf("open-ports.csv row for 3389 = %v", rdp)
 	}
-	if web := p.openRow(appHost, 8080); web == nil || web["banner"] != "HTTP/1.1 200 OK" {
-		t.Errorf("open-ports.csv row for 8080 = %v, want the first line of the banner", web)
+	if web := p.openRow(appHost, 8080); web == nil || web["banner"] != "HTTP/1.1 200 OK" || web["technologies"] != "Nginx" {
+		t.Errorf("open-ports.csv row for 8080 = %v, want the first line of the banner and Nginx from its header", web)
+	}
+	if rdp["technologies"] != "" {
+		t.Errorf("open-ports.csv row for 3389 = %v, want no technologies for a service that is not HTTP", rdp)
+	}
+	// Shodan's HTTP banner names technologies without nyx contacting the target.
+	tech := clitest.Find(p.table(clitest.Engagement, "technologies.csv"), "technology", "Nginx")
+	if tech == nil || tech["host"] != appHost || tech["port"] != "8080" || tech["found_by"] != "shodan-host" ||
+		tech["categories"] == "" || tech["current"] != "true" {
+		t.Errorf("technologies.csv row for Nginx = %v, want it on %s:8080, found by shodan-host", tech, appHost)
 	}
 	// Only the risky port is a finding, one step below the confirmed severity.
 	risk := p.table(clitest.Engagement, "risk-ports.csv")

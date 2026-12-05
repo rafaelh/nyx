@@ -93,9 +93,10 @@ type hostAnswer struct {
 	Data      []struct {
 		Port      int      `json:"port"`
 		Transport string   `json:"transport"`
-		Data      string   `json:"data"`
-		Timestamp string   `json:"timestamp"`
-		Hostnames []string `json:"hostnames"`
+		Data      string    `json:"data"`
+		Timestamp string    `json:"timestamp"`
+		Hostnames []string  `json:"hostnames"`
+		HTTP      *httpPage `json:"http"`
 	} `json:"data"`
 }
 
@@ -122,7 +123,7 @@ func (*Host) Run(ctx context.Context, c run.Job, e egress.Clients) ([]run.Observ
 	names := slices.Clone(r.Hostnames)
 	for _, d := range r.Data {
 		// Keep the first report when several Shodan modules describe one service.
-		if o, ok := reportedPort(in.addr.String(), d.Port, d.Transport, d.Data, d.Timestamp); ok && !seen[o.Key] {
+		if o, ok := reportedPort(in.addr.String(), d.Port, d.Transport, d.Data, d.Timestamp, d.HTTP); ok && !seen[o.Key] {
 			seen[o.Key] = true
 			obs = append(obs, o)
 		}

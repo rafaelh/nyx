@@ -214,6 +214,7 @@ func Default() []File {
 		"provider-hosts.csv":    providerHostRows,
 		"web-services.csv":      webServiceRows,
 		"urls.csv":              urlRows,
+		"technologies.csv":      technologyRows,
 		"open-ports.csv":        openPortRows,
 		"email-posture.csv":     emailPostureRows,
 		"third-parties.csv":     thirdPartyRows,
@@ -250,6 +251,7 @@ var (
 	ipsFile          = schema.MustLookup("ips.csv")
 	resolutionsFile  = schema.MustLookup("resolutions.csv")
 	openPortsFile    = schema.MustLookup("open-ports.csv")
+	technologiesFile = schema.MustLookup("technologies.csv")
 	emailPostureFile = schema.MustLookup("email-posture.csv")
 )
 
@@ -372,7 +374,7 @@ func urlRows(s Snapshot) []Row {
 			if a.Status != 0 { // fetched
 				status = strconv.Itoa(a.Status)
 			}
-			rows = append(rows, recordRow(r, r.Key, a.Host, status, a.Title, urlsFile.Join("found_by", r.Producers)))
+			rows = append(rows, recordRow(r, r.Key, a.Host, status, a.Title, urlsFile.Join("found_by", r.Producers), a.Technologies))
 		}
 	}
 	return rows
