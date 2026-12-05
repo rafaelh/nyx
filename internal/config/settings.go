@@ -2,9 +2,11 @@ package config
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"iter"
 	"maps"
+	"math"
 	"os"
 	"slices"
 	"strconv"
@@ -151,6 +153,8 @@ func (k intKind) parse(c settingChecker, sp spec, s *Settings) {
 	}
 	n, err := strconv.Atoi(strings.TrimSpace(raw))
 	switch {
+	case errors.Is(err, strconv.ErrRange):
+		c.bad(sp.key, raw, "out of range")
 	case err != nil:
 		c.bad(sp.key, raw, "not an integer")
 	case n < k.min:
@@ -162,7 +166,7 @@ func (k intKind) parse(c settingChecker, sp spec, s *Settings) {
 	}
 }
 
-// floatKind is a number greater than 0.
+// floatKind is a finite number greater than 0.
 type floatKind struct {
 	def   float64
 	field func(*Settings) *float64
@@ -181,7 +185,8 @@ func (k floatKind) parse(c settingChecker, sp spec, s *Settings) {
 	}
 	f, err := strconv.ParseFloat(strings.TrimSpace(raw), 64)
 	switch {
-	case err != nil:
+	// NaN and infinity would reach rate.NewLimiter, which cannot pace requests with them.
+	case err != nil || math.IsNaN(f) || math.IsInf(f, 0):
 		c.bad(sp.key, raw, "not a number")
 	case f <= 0:
 		c.bad(sp.key, raw, "must be greater than 0")

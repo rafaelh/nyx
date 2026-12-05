@@ -30,7 +30,8 @@ func (s Secret) Blank() bool { return strings.TrimSpace(string(s)) == "" }
 type Redactor struct{ values []string }
 
 // NewRedactor masks key values and their URL-encoded forms, including keys in HTTP error URLs.
-// Blank values are ignored to avoid corrupting every output line.
+// Blank values are ignored to avoid corrupting every output line. Values are masked longest
+// first, so a key that is part of a longer one cannot leave the rest of the longer one showing.
 func NewRedactor(values ...string) *Redactor {
 	r := &Redactor{}
 	for _, v := range values {
@@ -44,6 +45,7 @@ func NewRedactor(values ...string) *Redactor {
 			}
 		}
 	}
+	slices.SortStableFunc(r.values, func(a, b string) int { return len(b) - len(a) })
 	return r
 }
 

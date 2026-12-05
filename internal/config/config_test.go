@@ -163,6 +163,14 @@ func TestKeys(t *testing.T) {
 	if len(kv) != 2 {
 		t.Errorf("KeyValues = %v", kv)
 	}
+	// A whitespace-only key is no key, as Secret.Blank says.
+	blank := config.Settings{Keys: map[string]config.Secret{"nvd": "  "}}
+	if _, ok := blank.Key("NVD"); ok {
+		t.Error("Key reported a blank key as present")
+	}
+	if _, ok := s.Key("Shodan"); !ok {
+		t.Error("Key missed a configured key")
+	}
 
 	fs := pflag.NewFlagSet("t", pflag.ContinueOnError)
 	config.RegisterFlags(fs)
@@ -193,6 +201,11 @@ func TestValidation(t *testing.T) {
 		{"concurrency text", "concurrency: lots\n", nil, nil, "concurrency", "lots"},
 		{"rate negative", "", nil, []string{"--rate-per-host", "-1"}, "rate.per_host", "-1"},
 		{"rate dns zero", "rate:\n  dns: 0\n", nil, nil, "rate.dns", "0"},
+		{"rate NaN flag", "", nil, []string{"--rate-per-host", "NaN"}, "rate.per_host", "NaN"},
+		{"rate infinite flag", "", nil, []string{"--rate-per-source", "+Inf"}, "rate.per_source", "+Inf"},
+		{"rate infinite file", "rate:\n  dns: .inf\n", nil, nil, "rate.dns", "Inf"},
+		{"concurrency overflow", "", nil, []string{"--concurrency", "99999999999999999999"}, "concurrency", "out of range"},
+		{"concurrency underflow", "", nil, []string{"--concurrency", "-99999999999999999999"}, "concurrency", "out of range"},
 		{"unknown key", "concurency: 3\n", nil, nil, "concurency", "concurency"},
 		{"unreadable wordlist", "", nil, []string{"--wordlist", filepath.Join(dir, "nope.txt")}, "wordlist", "nope.txt"},
 		{"wordlist is a directory", "", nil, []string{"--wordlist", dir}, "wordlist", dir},
@@ -233,6 +246,40 @@ func TestDefaultConfigPath(t *testing.T) {
 	}
 	if got := config.DefaultConfigPath(config.Env{"XDG_CONFIG_HOME=", "HOME=/home/u"}); got != "/home/u/.config/nyx/config.yaml" {
 		t.Errorf("got %s", got)
+	}
+	// The XDG specification says to ignore a relative base, which would follow the working
+	// directory.
+	if got := config.DefaultConfigPath(config.Env{"XDG_CONFIG_HOME=cfg", "HOME=/home/u"}); got != "/home/u/.config/nyx/config.yaml" {
+		t.Errorf("relative XDG_CONFIG_HOME: got %s", got)
+	}
+}
+
+// A default config file that cannot be checked for is a problem, not a run without its settings.
+func TestUncheckableDefaultConfigIsAProblem(t *testing.T) {
+	t.Parallel()
+	if os.Geteuid() == 0 {
+		t.Skip("root can read any directory")
+	}
+	xdg := t.TempDir()
+	dir := filepath.Join(xdg, "nyx")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "config.yaml"), []byte("concurrency: 3\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(dir, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
+	_, err := load(t, config.Env{"XDG_CONFIG_HOME=" + xdg, "HOME=" + t.TempDir()}, "")
+	var probs clierr.Problems
+	if !errors.As(err, &probs) || len(probs) != 1 || probs[0].Name != "config" {
+		t.Fatalf("err = %v, want one config problem", err)
+	}
+	// A default file that does not exist is still no problem.
+	if _, err := load(t, config.Env{"XDG_CONFIG_HOME=" + t.TempDir(), "HOME=" + t.TempDir()}, ""); err != nil {
+		t.Errorf("missing default config: %v", err)
 	}
 }
 
@@ -287,6 +334,13 @@ func TestRedactor(t *testing.T) {
 	// A blank value is no key: masking it would mangle every line.
 	if got := config.NewRedactor(" ", "\t").Redact("a b\tc"); got != "a b\tc" {
 		t.Errorf("blank values masked: %q", got)
+	}
+	// A key inside a longer key must not leave the longer key's tail showing, whatever order
+	// the values are given in.
+	for _, vals := range [][]string{{"abc123", "abc123XYZ"}, {"abc123XYZ", "abc123"}} {
+		if got := config.NewRedactor(vals...).Redact("k=abc123XYZ"); got != "k=****" {
+			t.Errorf("NewRedactor(%q): got %q", vals, got)
+		}
 	}
 	var nilR *config.Redactor
 	if nilR.Redact("x") != "x" {

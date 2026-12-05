@@ -7,6 +7,7 @@ import (
 	"embed"
 	"errors"
 	"fmt"
+	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
@@ -202,10 +203,10 @@ type Settings struct {
 }
 
 // Key returns the configured API key for a source, matched case-insensitively. ok is false when
-// the key is absent or empty; the value is returned either way.
+// the key is absent or blank (see Secret.Blank); the value is returned either way.
 func (s Settings) Key(source string) (k Secret, ok bool) {
 	k = s.Keys[strings.ToLower(source)]
-	return k, k.Reveal() != ""
+	return k, !k.Blank()
 }
 
 // Defaults provides starting limits and rates. These values do not encode source fair-use terms
@@ -305,10 +306,14 @@ func (e Env) Get(name string) string {
 func (e Env) home() string { return e.Get("HOME") }
 
 // DefaultConfigPath uses $XDG_CONFIG_HOME/nyx/config.yaml or ~/.config/nyx/config.yaml. It
-// returns "" without either base directory, avoiding a working-directory fallback. It bypasses
-// os.UserConfigDir to keep the same location on macOS.
+// returns "" without either base directory, avoiding a working-directory fallback. A relative
+// XDG_CONFIG_HOME is ignored, as the XDG specification says. It bypasses os.UserConfigDir to
+// keep the same location on macOS.
 func DefaultConfigPath(env Env) string {
 	base := env.Get("XDG_CONFIG_HOME")
+	if !filepath.IsAbs(base) {
+		base = ""
+	}
 	if base == "" {
 		home := env.home()
 		if home == "" {
@@ -378,17 +383,23 @@ func readConfigFile(configPath string, env Env, probs *clierr.Problems) (path st
 }
 
 // readConfigAt reads the file at path. A file that is missing is not read unless explicit says
-// the user named it; a read error adds a "config" problem.
+// the user named it; a read error, or a default file that cannot be checked for (such as one in
+// an unreadable directory), adds a "config" problem rather than running without the settings.
 func readConfigAt(path string, explicit bool, probs *clierr.Problems) (data []byte, haveFile bool) {
-	if _, err := os.Stat(path); explicit || (path != "" && err == nil) {
-		data, err := os.ReadFile(path)
-		if err != nil {
-			probs.Add("config", path, FileReadMessage(path, err), "")
+	if !explicit {
+		if path == "" {
 			return nil, false
 		}
-		return data, true
+		if _, err := os.Stat(path); errors.Is(err, fs.ErrNotExist) {
+			return nil, false
+		}
 	}
-	return nil, false
+	data, err := os.ReadFile(path)
+	if err != nil {
+		probs.Add("config", path, FileReadMessage(path, err), "")
+		return nil, false
+	}
+	return data, true
 }
 
 // FileReadMessage shares config read/parse error wording between Load and Check.
