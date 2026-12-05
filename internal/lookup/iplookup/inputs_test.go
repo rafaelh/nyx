@@ -420,6 +420,9 @@ func TestCapError(t *testing.T) {
 	if p := CapProblem(300, false); p.Name != "input" || p.Message != e.Message || p.Hint != e.Hint {
 		t.Errorf("problem %+v does not match the error", p)
 	}
+	if want := fmt.Sprintf("at most %d addresses", MaxAddresses); !strings.Contains(e.Hint, want) {
+		t.Errorf("hint %q does not name the cap %d", e.Hint, MaxAddresses)
+	}
 }
 
 func TestFound_OnlyPublicDNS(t *testing.T) {

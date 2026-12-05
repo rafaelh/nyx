@@ -133,7 +133,7 @@ func Outcome(inputs []InputResult, addrs []AddressResult, command func(retry []s
 				given = []string{} // an address no input names lists none
 			}
 			failures = append(failures, batch.Failure{
-				Name: a, Entry: ErrorInput{Input: givenBy[a], Address: a}, Given: given, Retry: a, Err: v.err(),
+				Name: a, Entry: ErrorInput{Input: given, Address: a}, Given: given, Retry: a, Err: v.err(),
 			})
 		}
 	}

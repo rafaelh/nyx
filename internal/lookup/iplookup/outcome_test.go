@@ -1,6 +1,7 @@
 package iplookup
 
 import (
+	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
@@ -325,6 +326,23 @@ func TestOutcome_AnAddressFromTwoInputsFailsOnce(t *testing.T) {
 	}
 	if err.Hint != "run: nyx ip 10.1.1.1 --json" {
 		t.Errorf("hint %q", err.Hint)
+	}
+}
+
+// An address no input names lists no inputs, as an empty list rather than null.
+func TestOutcome_AnAddressNoInputNamesListsNoInputs(t *testing.T) {
+	t.Parallel()
+	_, metaErrs, err := Outcome(nil,
+		[]AddressResult{ok("10.1.1.0"), with("10.1.1.1", twoSources, fail(SourceRDAP, clierr.Timeout, true))}, cmd)
+	if err == nil || len(metaErrs) != 1 {
+		t.Fatalf("%+v, %d entries", err, len(metaErrs))
+	}
+	b, jerr := json.Marshal(metaErrs[0].Input)
+	if jerr != nil {
+		t.Fatal(jerr)
+	}
+	if want := `{"input":[],"address":"10.1.1.1"}`; string(b) != want {
+		t.Errorf("entry input %s, want %s", b, want)
 	}
 }
 

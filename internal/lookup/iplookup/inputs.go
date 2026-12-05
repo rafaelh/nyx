@@ -302,8 +302,8 @@ func (p Plan) capError(count int, resolved bool) *clierr.Error {
 	return append(p.Problems(), CapProblem(count, resolved)).Usage("")
 }
 
-// canonical copies, unmaps and deduplicates addresses, removing zones and sorting IPv4 before
-// IPv6.
+// canonical copies and unmaps addresses, removing zones and sorting IPv4 before IPv6. It keeps
+// duplicates, which its callers remove.
 func canonical(addrs []netip.Addr) []netip.Addr {
 	as := make([]netip.Addr, len(addrs))
 	for i, a := range addrs {
@@ -324,5 +324,5 @@ func CapProblem(count int, resolved bool) clierr.Problem {
 	if resolved {
 		msg = fmt.Sprintf("the inputs give %s once the hostnames resolve, and a call holds at most %d", shown, MaxAddresses)
 	}
-	return clierr.Problem{Name: "input", Message: msg, Hint: "split the inputs into calls of at most 256 addresses, or use a smaller CIDR"}
+	return clierr.Problem{Name: "input", Message: msg, Hint: fmt.Sprintf("split the inputs into calls of at most %d addresses, or use a smaller CIDR", MaxAddresses)}
 }
