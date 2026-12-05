@@ -54,7 +54,7 @@ func TestRecord_SurroundingSpace(t *testing.T) {
 func TestParse_Terms(t *testing.T) {
 	t.Parallel()
 	record := "v=spf1 ip4:192.0.3.0/24 +ip4:198.51.101.7 -IP4:203.0.114.0/24 ~ip6:2a00:1450::/32 " +
-		"?a:mail.example.com a mx  include:_spf.example.com MX:mx.example.com/24 exists:%{i}.example.com " +
+		"?a:mail.example.com a mx a/24 mx//64 include:_spf.example.com MX:mx.example.com/24 exists:%{i}.example.com " +
 		"REDIRECT=_spf.example.net exp=explain.example.com -all"
 	want := []spf.Term{
 		{Qualifier: '+', Name: "ip4", Value: "192.0.3.0/24"},
@@ -64,6 +64,8 @@ func TestParse_Terms(t *testing.T) {
 		{Qualifier: '?', Name: "a", Value: "mail.example.com"},
 		{Qualifier: '+', Name: "a", Value: ""},
 		{Qualifier: '+', Name: "mx", Value: ""},
+		{Qualifier: '+', Name: "a", Value: "/24"},
+		{Qualifier: '+', Name: "mx", Value: "//64"},
 		{Qualifier: '+', Name: "include", Value: "_spf.example.com"},
 		{Qualifier: '+', Name: "mx", Value: "mx.example.com/24"},
 		{Qualifier: '+', Name: "exists", Value: "%{i}.example.com"},
@@ -228,12 +230,12 @@ func TestTerm_Domain(t *testing.T) {
 		{"a", ""},
 		{"mx", ""},
 		{"include", ""},
-		{"include", "localhost"},                                      // a single label
-		{"include", "spf..example.com"},                               // an empty label
-		{"include", "-spf.example.com"},                               // a label starting with a hyphen
-		{"include", "spf-.example.com"},                               // a label ending with a hyphen
-		{"include", "sp*f.example.com"},                               // a character no name has
-		{"include", strings.Repeat("a", 64) + ".example.com"},         // a label over 63 characters
+		{"include", "localhost"},                              // a single label
+		{"include", "spf..example.com"},                       // an empty label
+		{"include", "-spf.example.com"},                       // a label starting with a hyphen
+		{"include", "spf-.example.com"},                       // a label ending with a hyphen
+		{"include", "sp*f.example.com"},                       // a character no name has
+		{"include", strings.Repeat("a", 64) + ".example.com"}, // a label over 63 characters
 		{"include", strings.Repeat("abcdefghi.", 25) + "example.com"}, // over 253 characters
 		{"ip4", "192.0.3.0/24"},
 		{"ip6", "2a00:1450::/32"},

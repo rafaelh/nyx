@@ -15,6 +15,7 @@ func TestTitle(t *testing.T) {
 		{"whitespace collapsed", "<title>\n  Hello \t  world\n</title>", "Hello world"},
 		{"first title wins", "<title>one</title><title>two</title>", "one"},
 		{"none", "<html><body>no title</body></html>", ""},
+		{"an svg title is not the page's", "<html><body><svg><title>Icon</title></svg></body></html>", ""},
 		{"empty body", "", ""},
 		{"invalid utf-8 replaced", "<title>a\xffb</title>", "a�b"},
 		{"truncated to 200 runes", "<title>" + strings.Repeat("é", 300) + "</title>", strings.Repeat("é", 200)},

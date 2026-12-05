@@ -17,21 +17,31 @@ type rule struct {
 // cannot enter version output.
 const number = `([0-9][0-9A-Za-z.]*)`
 
-// word requires a product/version boundary that excludes hostname fragments, so
-// "postfix.example.com" is not mistaken for the mail server product.
-const word = `(?:[^.\w\n]|$)`
+// word requires a boundary after a product name that excludes hostname fragments, so
+// "postfix.example.com" and "mx.postfix-users.org" are not mistaken for the mail server product.
+const word = `(?:[^.\w\n-]|$)`
+
+// versionEnd ends a version: anything but a dot, word character or line break.
+const versionEnd = `(?:[^.\w\n]|$)`
+
+// versioned is a product name followed by a version on the same line, or by a word boundary.
+// The version must share the line so a multi-line greeting's next reply code ("220-…\r\n220 …")
+// is not read as the version.
+func versioned(version string) string {
+	return `(?:[ \t]+` + version + versionEnd + `|` + word + `)`
+}
 
 // First matching rule wins. SSH banners anchor at line start; other protocols allow prefixes.
 var rules = []rule{
 	{"OpenSSH", regexp.MustCompile(`(?m)^SSH-\d\.\d+-OpenSSH_` + number)},
 	{"Dropbear", regexp.MustCompile(`(?mi)^SSH-\d\.\d+-dropbear(?:_` + number + `)?`)},
-	{"ProFTPD", regexp.MustCompile(`(?mi)\bProFTPD(?:\s+` + number + `)?` + word)},
-	{"vsftpd", regexp.MustCompile(`(?mi)\bvsFTPd(?:\s+` + number + `)?` + word)},
+	{"ProFTPD", regexp.MustCompile(`(?mi)\bProFTPD` + versioned(number))},
+	{"vsftpd", regexp.MustCompile(`(?mi)\bvsFTPd` + versioned(number))},
 	{"Pure-FTPd", regexp.MustCompile(`(?mi)\bPure-FTPd` + word)},
 	{"Microsoft IIS FTP", regexp.MustCompile(`(?i)\bMicrosoft FTP Service\b`)},
-	{"Postfix", regexp.MustCompile(`(?mi)\bPostfix(?:\s+([0-9][0-9.]*))?` + word)},
-	{"Exim", regexp.MustCompile(`(?m)\bExim(?:\s+([0-9][0-9.]*))?` + word)},
-	{"Sendmail", regexp.MustCompile(`(?m)\bSendmail(?:\s+([0-9][0-9.]*))?` + word)},
+	{"Postfix", regexp.MustCompile(`(?mi)\bPostfix` + versioned(`([0-9][0-9.]*)`))},
+	{"Exim", regexp.MustCompile(`(?m)\bExim` + versioned(`([0-9][0-9.]*)`))},
+	{"Sendmail", regexp.MustCompile(`(?m)\bSendmail` + versioned(`([0-9][0-9.]*)`))},
 	{"Microsoft Exchange", regexp.MustCompile(`Microsoft ESMTP MAIL Service(?:,\s*Version:\s*([0-9][0-9.]*))?`)},
 }
 

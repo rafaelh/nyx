@@ -42,7 +42,7 @@ type Policy struct {
 type Term struct {
 	Qualifier byte   // '+', '-', '~' or '?'; a term written without one is '+'
 	Name      string // the mechanism or modifier name, lower-cased: ip4, include, redirect, all…
-	Value     string // what follows the first ':' or '=', as written; empty when there is none
+	Value     string // what follows the first ':' or '=', or a bare "/bits" suffix, as written; else empty
 
 	afterAll bool // a mechanism after the first all, which is never evaluated
 }
@@ -65,7 +65,9 @@ func Parse(record string) Policy {
 			q, term = term[0], term[1:]
 		}
 		name, value, modifier := term, "", false
-		if i := strings.IndexAny(term, ":="); i >= 0 {
+		if i := strings.IndexAny(term, ":=/"); i >= 0 && term[i] == '/' {
+			name, value = term[:i], term[i:] // a or mx with only a CIDR length: "a/24"
+		} else if i >= 0 {
 			name, value, modifier = term[:i], term[i+1:], term[i] == '='
 		}
 		name = strings.ToLower(name)

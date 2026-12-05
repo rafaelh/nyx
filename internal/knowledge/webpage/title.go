@@ -22,9 +22,10 @@ func Title(body []byte) string {
 	return TitleOf(doc)
 }
 
-// TitleOf is Title for a page already parsed.
+// TitleOf is Title for a page already parsed. Only an HTML title counts: an inline SVG's title
+// names a picture, not the page.
 func TitleOf(doc *html.Node) string {
-	return CutRunes(FirstText(doc, func(n *html.Node) bool { return n.Data == "title" }), maxTitleRunes)
+	return CutRunes(FirstText(doc, func(n *html.Node) bool { return n.Data == "title" && n.Namespace == "" }), maxTitleRunes)
 }
 
 // FirstText returns cleaned, whitespace-collapsed text from the first matching element in

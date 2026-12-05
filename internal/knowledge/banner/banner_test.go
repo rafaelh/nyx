@@ -47,6 +47,9 @@ func TestParse(t *testing.T) {
 		{"a hostname that names another server", `220 postfix.example.com ESMTP Exim 4.94.2 Tue, 17 Nov 2026`, "Exim", "4.94.2", false},
 		{"an ftp hostname that names another server", `220 proftpd.example.com FTP server (vsFTPd 3.0.3)`, "vsftpd", "3.0.3", false},
 		{"a version at the end of a line", "220 mail.example.com ESMTP Exim 4.94.2\r\n220 ubuntu", "Exim", "4.94.2", false},
+		{"a hyphenated hostname that names another server", `220 mx.postfix-users.org ESMTP Exim 4.96 Fri, 01 Jan 2027`, "Exim", "4.96", false},
+		{"a next line's reply code is not a version", "220-mx.example.com ESMTP Postfix\r\n220 mx.example.com ESMTP Postfix", "Postfix", "", false},
+		{"an ftp reply code is not a version", "220 ProFTPD\r\n331 Password required", "ProFTPD", "", false},
 	} {
 		product, version, distro := banner.Parse(tc.banner)
 		if product != tc.product || version != tc.version || distro != tc.distro {
