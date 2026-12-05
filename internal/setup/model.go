@@ -573,9 +573,9 @@ func (m *model) browseKey(s string) tea.Cmd {
 	case "ctrl+s":
 		return m.save(false)
 	case "tab", "right":
-		m.tab = (m.tab + 1) % tabCount
+		m.tab = tabID(screen.CycleTab(int(m.tab), int(tabCount), 1))
 	case "shift+tab", "left":
-		m.tab = (m.tab + tabCount - 1) % tabCount
+		m.tab = tabID(screen.CycleTab(int(m.tab), int(tabCount), -1))
 	case "up", "k":
 		m.move(-1)
 	case "down", "j":

@@ -76,29 +76,6 @@ func TestWrapValue_BreaksAtSpacesAndSplitsAWordThatCannotFit(t *testing.T) {
 	}
 }
 
-func TestCut_EndsACutValueWithAnEllipsisWithinTheWidth(t *testing.T) {
-	t.Parallel()
-	for _, c := range []struct {
-		in    string
-		w     int
-		want  string
-		empty bool
-	}{
-		{"abcdef", 6, "abcdef", false},
-		{"abcdefg", 6, "abcde…", false},
-		{"日本語ホ", 5, "日本…", false},
-		{"abc", 0, "", true},
-	} {
-		got, width := cut(c.in, layout.Measure(c.in), c.w)
-		if got != c.want {
-			t.Errorf("cut(%q, %d) = %q, want %q", c.in, c.w, got, c.want)
-		}
-		if want := layout.Measure(got); width != want {
-			t.Errorf("cut(%q, %d) gives the width %d, want %d", c.in, c.w, width, want)
-		}
-	}
-}
-
 // The layout holds for any width, down to the one before the window's size is known.
 func TestLayout_AnyWidthDrawsAtLeastOneColumn(t *testing.T) {
 	t.Parallel()

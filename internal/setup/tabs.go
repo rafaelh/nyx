@@ -38,9 +38,7 @@ func (m *model) marks(selected, changed bool) line {
 }
 
 // padded styles text and adds plain padding to w cells.
-func (m *model) padded(role, s string, w int) line {
-	return line{m.paint(role, s), plain(strings.Repeat(" ", max(w-layout.Measure(s), 0)))}
-}
+func (m *model) padded(role, s string, w int) line { return screen.Padded(m.paint(role, s), w) }
 
 // items are the rows of the active tab.
 func (m *model) items(t tabID) []item {
@@ -371,7 +369,7 @@ func (m *model) noteLines(role, text string) []line {
 func indent() string { return strings.Repeat(" ", bodyX) }
 
 // bodyHeight reserves an extra row for two-line notices.
-func (m *model) bodyHeight() int { return max(m.height-chromeLines-max(len(m.notice)-1, 0), 1) }
+func (m *model) bodyHeight() int { return max(m.height-screen.ChromeLines-max(len(m.notice)-1, 0), 1) }
 
 // fixScroll moves only enough to keep selection visible.
 func (m *model) fixScroll() {

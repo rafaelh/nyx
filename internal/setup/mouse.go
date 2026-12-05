@@ -19,7 +19,7 @@ func (m *model) onMouse(msg tea.MouseMsg) {
 		}
 		return
 	}
-	row := p.Y - bodyTop
+	row := p.Y - screen.BodyTop
 	if row < 0 || row >= m.bodyHeight() {
 		return
 	}

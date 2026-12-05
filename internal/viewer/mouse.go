@@ -8,9 +8,6 @@ import (
 	"github.com/rafaelh/nyx/internal/term/screen"
 )
 
-// bodyTop follows the title, tabs and rule.
-const bodyTop = 3
-
 // onMouse handles a mouse event: a left click on a tab shows it, and the wheel and a left click
 // on the body do what the mode in force says. Any event, a move included, dismisses what the
 // last action said.
@@ -29,7 +26,7 @@ func (m *model) onMouse(msg tea.MouseMsg) tea.Cmd {
 		}
 		return nil
 	}
-	row := p.Y - bodyTop
+	row := p.Y - screen.BodyTop
 	if row < 0 || row >= m.room() {
 		return nil
 	}

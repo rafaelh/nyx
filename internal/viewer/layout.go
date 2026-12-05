@@ -4,7 +4,6 @@ import (
 	"strings"
 
 	"github.com/rafaelh/nyx/internal/term/layout"
-	"github.com/rafaelh/nyx/internal/term/screen"
 	"github.com/rafaelh/nyx/internal/viewer/results"
 )
 
@@ -116,19 +115,6 @@ func (sh secShape) layout(w int) secLayout {
 		l.widths[0] = min(natural[l.cols[0]], max(w-columnGap-layout.Measure(l.label), 1))
 	}
 	return l
-}
-
-// cut is s cut to w cells, ending a cut value with "…", and the width of what it returned. width
-// is s's width in cells.
-func cut(s string, width, w int) (string, int) {
-	if width <= w {
-		return s, width
-	}
-	if w <= 0 {
-		return "", 0
-	}
-	head, used := screen.Take(s, w-1)
-	return head + "…", used + 1
 }
 
 // pad is n spaces, or none when n is not positive.

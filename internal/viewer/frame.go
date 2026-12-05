@@ -15,7 +15,7 @@ import (
 // View is the full frame, with the terminal cursor in the filter field while it is open.
 func (m *model) View() (string, *tea.Cursor) {
 	if m.width < minWidth || m.height < minHeight {
-		return screen.TooSmall(tooSmallMessage, m.width), nil
+		return screen.TooSmallFor(minWidth, minHeight, m.width), nil
 	}
 	room := m.room()
 	pos := ""
@@ -45,7 +45,7 @@ func (m *model) headerLine() string {
 	name, path := m.title()
 	l := screen.Line{m.chromeBold(screen.RoleName, title), screen.Plain(gap), m.chrome(screen.RoleValue, name), screen.Plain(gap)}
 	if m.inViewer && m.filter != "" {
-		text, _ := cut(m.filter, layout.Measure(m.filter), m.width/3)
+		text, _ := screen.Cut(m.filter, layout.Measure(m.filter), m.width/3)
 		l = append(l, m.chrome(screen.RoleHelp, label), m.chrome(screen.RoleKey, text), screen.Plain(gap))
 	}
 	l = append(l, m.chrome(screen.RoleHelp, screen.FitTail(path, m.width-l.Width())))
@@ -128,7 +128,7 @@ func (m *model) noticeLine() (string, int) {
 	}
 	if m.hasRead() {
 		at := "read " + m.readAt.Format("15:04:05")
-		l = append(l, screen.Plain(pad(m.width-l.Width()-layout.Measure(at))), m.chrome(screen.RoleFaint, at))
+		l = screen.RightAlign(l, m.chrome(screen.RoleFaint, at), m.width)
 	}
 	return screen.Fit(l, m.width), -1
 }
@@ -198,7 +198,7 @@ func (m *model) textLine(t *tabView, sec results.Section, r ref, pointer layout.
 		marker = m.paint(screen.RoleFaint, screen.Pick(t.open[rowKey{int(r.section), int(r.row)}], "▾", "▸"))
 	}
 	tag, tagW := m.findingTag(fs)
-	shown, _ := cut(text.Text, text.Width, max(m.width-textCol-tagW, 1))
+	shown, _ := screen.Cut(text.Text, text.Width, max(m.width-textCol-tagW, 1))
 	l := screen.Line{
 		pointer, screen.Plain(pad(rowCol - 1)), marker, screen.Plain(pad(markerWidth - 1)), screen.Plain(shown),
 	}
@@ -295,7 +295,7 @@ func (m *model) rowLine(t *tabView, sec results.Section, r ref, pointer layout.S
 	}
 	for j, ci := range ly.cols {
 		c, w := results.CellAt(row, ci), ly.widths[j]
-		text, tw := cut(c.Text, c.Width, w)
+		text, tw := screen.Cut(c.Text, c.Width, w)
 		role := ""
 		if dim {
 			role = screen.RoleFaint
@@ -315,25 +315,19 @@ func (m *model) rowLine(t *tabView, sec results.Section, r ref, pointer layout.S
 func (m *model) headerRow(sec results.Section, ly secLayout) screen.Line {
 	var names strings.Builder
 	names.WriteString(pad(ly.indent - gutterWidth))
-	used := 0
 	for j, ci := range ly.cols {
 		c, w := results.CellAt(sec.Header, ci), ly.widths[j]
-		text, tw := cut(c.Text, c.Width, w)
+		text, tw := screen.Cut(c.Text, c.Width, w)
 		names.WriteString(text)
-		used += w
 		if j < len(ly.cols)-1 || ly.label != "" {
 			names.WriteString(pad(w - tw))
 		}
 		if j < len(ly.cols)-1 {
 			names.WriteString(pad(columnGap))
-			used += columnGap
 		}
 	}
 	l := screen.Line{screen.Plain(pad(gutterWidth)), m.bold("header", names.String())}
-	if ly.label != "" {
-		l = append(l, screen.Plain(pad(m.width-ly.indent-used-layout.Measure(ly.label))), m.paint(screen.RoleFaint, ly.label))
-	}
-	return l
+	return screen.RightAlign(l, m.paint(screen.RoleFaint, ly.label), m.width)
 }
 
 // detailRow is a line of a row's detail: name: value, the value in its column's colour.

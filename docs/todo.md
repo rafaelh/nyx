@@ -19,14 +19,6 @@ them as pure refactors.
 
 # Too big for a clean-up pass (redesigns):
 
-- **Shared screen helpers for setup and the viewer.** Both models right-align a trailing span by
-  hand (the viewer's read stamp and "+N columns" label, setup's position; `screen.Rule` does it
-  internally), pad a styled span to a width (setup's `padded`, the viewer's key list), cycle tabs
-  with the same arithmetic, and define their own `bodyTop`, `chromeLines` and too-small message
-  apart from their minimum size. `screen` could own `RightAlign`, `Padded`, `CycleTab`, the frame
-  constants and a `TooSmallFor(minW, minH, width)`. The viewer's `cut` could become `screen.Cut`.
-  The two sets of guards differ (`pad` clamps; setup skips a non-positive gap), so check frames at
-  the edges.
 - **Shared test helpers for the two Bubble Tea models.** The key-name table (`kp`) and
   `mustHave`/`mustNotHave` are near-identical in `internal/setup` and `internal/viewer` tests (a
   `screen/screentest` package). The viewer and results tests each build sections the same way

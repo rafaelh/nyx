@@ -4,6 +4,7 @@
 package screen
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/charmbracelet/colorprofile"
@@ -192,6 +193,15 @@ func TabRow(d palette.Depth, tabs []Tab, selected int) Line {
 	return l
 }
 
+// The rows a frame keeps for its chrome: the header, the tab row and the rule above the body,
+// and the notice row and two footer lines below it.
+const (
+	// BodyTop is the row the body starts at, after the header, the tab row and the rule.
+	BodyTop = 3
+	// ChromeLines are the frame's rows that are not the body.
+	ChromeLines = 6
+)
+
 // TooSmall is msg wrapped to width, shown in place of a frame that does not fit. It is "" when
 // width is less than 1.
 func TooSmall(msg string, width int) string {
@@ -199,6 +209,48 @@ func TooSmall(msg string, width int) string {
 		return ""
 	}
 	return strings.Join(layout.Wrap(layout.Plain(msg), width, 0, 0, layout.Spaces), "\n")
+}
+
+// TooSmallFor is the message that asks for a terminal of at least minW×minH, wrapped to width.
+func TooSmallFor(minW, minH, width int) string {
+	return TooSmall(fmt.Sprintf("Make the terminal at least %d×%d", minW, minH), width)
+}
+
+// RightAlign is l with end at the right of a line w cells wide, after blanks. It is l alone when
+// end is empty or would not leave a blank between them.
+func RightAlign(l Line, end layout.Span, w int) Line {
+	gap := w - l.Width() - layout.Measure(end.Text)
+	if end.Text == "" || gap <= 0 {
+		return l
+	}
+	return append(l, Plain(strings.Repeat(" ", gap)), end)
+}
+
+// Padded is s followed by blanks to w cells. It is s alone when s is w cells or wider.
+func Padded(s layout.Span, w int) Line {
+	return Line{s, Plain(strings.Repeat(" ", max(w-layout.Measure(s.Text), 0)))}
+}
+
+// Cut is s cut to w cells, ending a cut value with "…", and the width of what it returned. width
+// is s's width in cells, which the caller has usually measured already.
+func Cut(s string, width, w int) (string, int) {
+	if width <= w {
+		return s, width
+	}
+	if w <= 0 {
+		return "", 0
+	}
+	head, used := Take(s, w-1)
+	return head + "…", used + 1
+}
+
+// CycleTab is the tab step places from tab among n, wrapping round at either end. It is 0 when
+// n is not positive.
+func CycleTab(tab, n, step int) int {
+	if n <= 0 {
+		return 0
+	}
+	return ((tab+step)%n + n) % n
 }
 
 // Profile is the Program's colour profile for nyx's colour depth.

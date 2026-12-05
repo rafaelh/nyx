@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/rafaelh/nyx/internal/term/screen"
 )
 
 // The credit the fake's drop_v4 list carries.
@@ -93,7 +95,7 @@ func word(name string) *regexp.Regexp {
 func rowIndex(frame, list string) int {
 	re := word(list)
 	for i, l := range strings.Split(frame, "\n") {
-		if i >= bodyTop && re.MatchString(l) {
+		if i >= screen.BodyTop && re.MatchString(l) {
 			return i
 		}
 	}

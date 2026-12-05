@@ -59,11 +59,6 @@ func Run(ctx context.Context, f results.Found, o Options) error {
 const (
 	minWidth  = 80
 	minHeight = 16
-
-	tooSmallMessage = "Make the terminal at least 80×16"
-
-	// chromeLines are the header, tab row, rule, notice row and two footer lines.
-	chromeLines = 6
 )
 
 // readDone is a read's result. gen says which open it was for, and stamp is the directory's
@@ -246,7 +241,7 @@ func (m *model) Update(msg tea.Msg) tea.Cmd {
 }
 
 // room is the body's height.
-func (m *model) room() int { return max(m.height-chromeLines, 1) }
+func (m *model) room() int { return max(m.height-screen.ChromeLines, 1) }
 
 // fit lays the open tab out again for the window's size, and keeps the key list's scroll in range.
 func (m *model) fit() {

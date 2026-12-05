@@ -10,19 +10,10 @@ import (
 	"github.com/rafaelh/nyx/internal/term/screen"
 )
 
-// Reserve frame rows for header, tabs, rule, notice and two shortcut lines.
-const chromeLines = 6
-
-// bodyTop follows the header, tab row and separator.
-const bodyTop = 3
-
-// sizeMessage replaces the UI below its minimum dimensions.
-const sizeMessage = "Make the terminal at least 60×16"
-
 // viewCursor returns the frame and optional active-field cursor.
 func (m *model) viewCursor() (string, *tea.Cursor) {
 	if m.width < minWidth || m.height < minHeight {
-		return m.tooSmall(), nil
+		return screen.TooSmallFor(minWidth, minHeight, m.width), nil
 	}
 	lines := []string{m.header(), m.tabLine(), m.rule()}
 	body, cur := m.body()
@@ -37,7 +28,7 @@ func (m *model) viewCursor() (string, *tea.Cursor) {
 	lines = append(lines, m.footer()...)
 	var cursor *tea.Cursor
 	if cur != nil {
-		cursor = tea.NewCursor(cur.x, bodyTop+cur.line)
+		cursor = tea.NewCursor(cur.x, screen.BodyTop+cur.line)
 	}
 	return strings.Join(lines, "\n"), cursor
 }
@@ -49,8 +40,6 @@ func (m *model) busy() bool {
 
 // spinning is the text of work under way, after a spinner that turns while it runs.
 func (m *model) spinning(text string) string { return screen.Spinner(m.now()) + " " + text }
-
-func (m *model) tooSmall() string { return screen.TooSmall(sizeMessage, m.width) }
 
 func (m *model) header() string {
 	count, role := "no unsaved changes", screen.RoleHelp
@@ -84,12 +73,7 @@ func (m *model) screenTabs() []screen.Tab {
 
 func (m *model) tabLine() string {
 	l := screen.TabRow(m.o.Depth, m.screenTabs(), int(m.tab))
-	if pos := m.position(); pos != "" {
-		if gap := m.width - l.Width() - layout.Measure(pos); gap > 0 {
-			l = append(l, plain(strings.Repeat(" ", gap)), m.paint(screen.RoleHelp, pos))
-		}
-	}
-	return screen.Fit(l, m.width)
+	return screen.Fit(screen.RightAlign(l, m.paint(screen.RoleHelp, m.position()), m.width), m.width)
 }
 
 // rule is the line between the tabs and the body.

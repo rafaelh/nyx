@@ -3,7 +3,6 @@ package viewer
 import (
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/rafaelh/nyx/internal/term/layout"
 	"github.com/rafaelh/nyx/internal/term/screen"
 )
 
@@ -93,11 +92,8 @@ func (m *model) keyListLines() []string {
 		}
 		out = append(out, screen.Fit(screen.Line{m.chromeBold(screen.RoleName, g.title)}, m.width))
 		for _, r := range g.rows {
-			l := screen.Line{screen.Plain("  ")}
-			if r.keys != "" {
-				l = append(l, m.chrome(screen.RoleKey, r.keys))
-			}
-			l = append(l, screen.Plain(pad(keyColumn-layout.Measure(r.keys))), m.chrome(screen.RoleHelp, r.does))
+			l := append(screen.Line{screen.Plain("  ")}, screen.Padded(m.chrome(screen.RoleKey, r.keys), keyColumn)...)
+			l = append(l, m.chrome(screen.RoleHelp, r.does))
 			out = append(out, screen.Fit(l, m.width))
 		}
 	}

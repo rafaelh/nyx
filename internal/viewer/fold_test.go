@@ -13,6 +13,7 @@ import (
 
 	"github.com/rafaelh/nyx/internal/term/layout"
 	"github.com/rafaelh/nyx/internal/term/palette"
+	"github.com/rafaelh/nyx/internal/term/screen"
 	"github.com/rafaelh/nyx/internal/viewer/results"
 )
 
@@ -100,7 +101,7 @@ func TestDetail_ARowItsLineShowsWholeDoesNotOpen(t *testing.T) {
 	}
 	before := h.raw()
 	h.press("enter")
-	h.send(tea.MouseClickMsg{Button: tea.MouseLeft, X: 10, Y: bodyTop + i})
+	h.send(tea.MouseClickMsg{Button: tea.MouseLeft, X: 10, Y: screen.BodyTop + i})
 	if h.raw() != before {
 		t.Errorf("enter or a click on the row changed the frame:\n%s\nwas\n%s", h.raw(), before)
 	}

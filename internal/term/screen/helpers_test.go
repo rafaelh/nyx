@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/rafaelh/nyx/internal/term/layout"
 	"github.com/rafaelh/nyx/internal/term/palette"
 	"github.com/rafaelh/nyx/internal/term/screen"
 )
@@ -120,5 +121,105 @@ func TestPick_ChoosesByTheCondition(t *testing.T) {
 	t.Parallel()
 	if screen.Pick(true, "on", "off") != "on" || screen.Pick(false, "on", "off") != "off" {
 		t.Error("Pick does not choose on for true and off for false")
+	}
+}
+func TestCut_EndsACutValueWithAnEllipsisWithinTheWidth(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		in    string
+		w     int
+		want  string
+		empty bool
+	}{
+		{"abcdef", 6, "abcdef", false},
+		{"abcdefg", 6, "abcde…", false},
+		{"日本語ホ", 5, "日本…", false},
+		{"abc", 0, "", true},
+	} {
+		got, width := screen.Cut(c.in, layout.Measure(c.in), c.w)
+		if got != c.want {
+			t.Errorf("Cut(%q, %d) = %q, want %q", c.in, c.w, got, c.want)
+		}
+		if want := layout.Measure(got); width != want {
+			t.Errorf("Cut(%q, %d) gives the width %d, want %d", c.in, c.w, width, want)
+		}
+	}
+}
+
+func TestRightAlign_EndsAtTheWidthAfterABlank(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		l, end string
+		w      int
+		want   string
+	}{
+		{"ab", "xy", 7, "ab   xy"},
+		{"ab", "xy", 5, "ab xy"},
+		{"", "xy", 4, "  xy"},
+		{"ab", "日本", 7, "ab 日本"},
+		// Without room for a blank between them, the line is left alone.
+		{"ab", "xy", 4, "ab"},
+		{"ab", "xy", 2, "ab"},
+		{"ab", "xy", 0, "ab"},
+		{"ab", "", 7, "ab"},
+	} {
+		got := drawn(screen.RightAlign(screen.Line{screen.Plain(c.l)}, screen.Plain(c.end), c.w))
+		if got != c.want {
+			t.Errorf("RightAlign(%q, %q, %d) = %q, want %q", c.l, c.end, c.w, got, c.want)
+		}
+	}
+	end := screen.Paint(palette.TrueColor, "help", "xy")
+	if got, want := drawn(screen.RightAlign(nil, end, 4)), "  "+tc("help", "xy"); got != want {
+		t.Errorf("RightAlign keeps the end's style: %q, want %q", got, want)
+	}
+}
+
+func TestPadded_FillsTheSpanToTheWidthWithPlainBlanks(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		s    string
+		w    int
+		want string
+	}{
+		{"ab", 5, tc("key", "ab") + "   "},
+		{"日本", 5, tc("key", "日本") + " "},
+		{"abc", 3, tc("key", "abc")},
+		{"abcd", 3, tc("key", "abcd")},
+		{"", 2, "  "},
+	} {
+		l := screen.Padded(screen.Paint(palette.TrueColor, "key", c.s), c.w)
+		if got := drawn(l); got != c.want {
+			t.Errorf("Padded(%q, %d) = %q, want %q", c.s, c.w, got, c.want)
+		}
+	}
+}
+
+func TestCycleTab_WrapsRoundAtEitherEnd(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct{ tab, n, step, want int }{
+		{0, 4, 1, 1},
+		{3, 4, 1, 0},
+		{0, 4, -1, 3},
+		{2, 4, -1, 1},
+		{0, 1, 1, 0},
+		{0, 1, -1, 0},
+		{0, 0, 1, 0},
+	} {
+		if got := screen.CycleTab(c.tab, c.n, c.step); got != c.want {
+			t.Errorf("CycleTab(%d, %d, %d) = %d, want %d", c.tab, c.n, c.step, got, c.want)
+		}
+	}
+}
+
+func TestTooSmallFor_AsksForTheMinimumSize(t *testing.T) {
+	t.Parallel()
+	if got, want := screen.TooSmallFor(80, 16, 100), "Make the terminal at least 80×16"; got != want {
+		t.Errorf("TooSmallFor(80, 16, 100) = %q, want %q", got, want)
+	}
+	if got := screen.TooSmallFor(60, 16, 20); !strings.Contains(got, "\n") {
+		t.Errorf("TooSmallFor at 20 cells is not wrapped: %q", got)
+	}
+	if got := screen.TooSmallFor(60, 16, 0); got != "" {
+		t.Errorf("TooSmallFor at no width = %q, want empty", got)
 	}
 }

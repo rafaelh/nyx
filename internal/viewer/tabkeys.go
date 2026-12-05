@@ -141,11 +141,11 @@ func moveSelection(m *model, t *tabView, key string) tea.Cmd {
 
 // switchTab shows the next tab, or with left or shift+tab the one before, wrapping round.
 func switchTab(m *model, _ *tabView, key string) tea.Cmd {
-	n, step := len(m.tabs), 1
+	step := 1
 	if key == "left" || key == "shift+tab" {
-		step = n - 1
+		step = -1
 	}
-	m.tab = (m.tab + step) % n
+	m.tab = screen.CycleTab(m.tab, len(m.tabs), step)
 	m.cur()
 	return nil
 }
