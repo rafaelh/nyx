@@ -476,10 +476,15 @@ func inScopeHostRows(wildcardOnly bool) func(Snapshot) []Row {
 	}
 }
 
+// unresolvedRows lists names that did not resolve while they stay in scope, as subdomains.txt
+// does, so a name excluded after it was resolved leaves the list.
 func unresolvedRows(s Snapshot) []Row {
 	var rows []Row
+	vis := s.vis()
 	for _, r := range s.of(kinds.Unresolved) {
-		rows = append(rows, recordRow(r, r.Key))
+		if vis.Shown(kinds.Unresolved, r) {
+			rows = append(rows, recordRow(r, r.Key))
+		}
 	}
 	return rows
 }

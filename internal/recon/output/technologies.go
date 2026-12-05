@@ -100,8 +100,9 @@ func (e *techSeen) add(r store.Record, where string, service bool, foundBy []str
 	e.last = max(e.last, r.LastSeen)
 }
 
-// foldUnversioned merges a technology seen without a version into the least version it was seen
-// with on the same host and port, so a page that did not show the version adds no row of its own.
+// foldUnversioned merges a technology seen without a version into the lexically least version it
+// was seen with on the same host and port ("10.0" before "9.1"), so a page that did not show the
+// version adds no row of its own.
 func foldUnversioned(seen map[techPlace]*techSeen) {
 	for p, e := range seen {
 		if p.version != "" {
@@ -128,12 +129,11 @@ func urlPlace(raw string) (string, int, bool) {
 	if err != nil || u.Hostname() == "" {
 		return "", 0, false
 	}
-	if u.Port() == "" {
-		return strings.ToLower(u.Hostname()), weburl.DefaultPort(u.Scheme), true
-	}
-	port, err := strconv.Atoi(u.Port())
-	if err != nil {
-		return "", 0, false
+	port := weburl.DefaultPort(u.Scheme)
+	if u.Port() != "" {
+		if port, err = strconv.Atoi(u.Port()); err != nil {
+			return "", 0, false
+		}
 	}
 	host := u.Hostname()
 	if a, err := netip.ParseAddr(host); err == nil {

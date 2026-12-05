@@ -91,7 +91,7 @@ type ExcludedAttrs struct {
 var (
 	Resolution    = defineJoined(Kind{Name: "resolution", Change: "resolution"}, resolutionFields)
 	IP            = defineBare(Kind{Name: "ip", Singular: "ip", Category: "ips", Change: LabelAddress})
-	Unresolved    = define[UnresolvedAttrs](Kind{Name: "unresolved", Singular: "unresolved name", Category: "unresolved names", Change: "unresolved name"})
+	Unresolved    = define[UnresolvedAttrs](Kind{Name: "unresolved", HostKey: true, Singular: "unresolved name", Category: "unresolved names", Change: "unresolved name"})
 	Wildcard      = define[WildcardAttrs](Kind{Name: "wildcard"})
 	IPOwner       = define[IPOwnerAttrs](Kind{Name: "ip_owner"})
 	IPGeo         = define[IPGeoAttrs](Kind{Name: "ip_geo"})

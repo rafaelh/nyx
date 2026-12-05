@@ -52,3 +52,26 @@ func TestTechnologiesFile(t *testing.T) {
 		t.Errorf("technologies.csv =\n%s\nwant\n%s", got, strings.Join(want, "\n"))
 	}
 }
+
+// A URL on an address places its technologies on the canonical address whether or not it names
+// its port, so one place has one row.
+func TestTechnologiesURLAddressCanonical(t *testing.T) {
+	t.Parallel()
+	dir := newDir(t)
+	withProducers := func(r store.Record, p ...string) store.Record { r.Producers = p; return r }
+	snap := snapshot(map[string][]store.Record{
+		"url": {
+			withProducers(srec("url", "http://[::ffff:198.51.100.7]/", true, "host", "198.51.100.7",
+				"technologies", "Nginx"), "crawl"),
+			withProducers(srec("url", "http://[::ffff:198.51.100.7]:80/a", true, "host", "198.51.100.7",
+				"technologies", "Nginx"), "crawl"),
+		},
+	})
+	if err := output.Render(dir, []output.File{file(t, "technologies.csv")}, snap, false); err != nil {
+		t.Fatal(err)
+	}
+	rows := readCSV(t, dir, "technologies.csv")
+	if len(rows) != 2 || rows[1][4] != "198.51.100.7" || rows[1][5] != "80" {
+		t.Errorf("technologies.csv rows = %q, want one row on 198.51.100.7 port 80", rows)
+	}
+}

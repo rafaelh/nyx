@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/rafaelh/nyx/internal/input"
 	"github.com/rafaelh/nyx/internal/recon/output"
 	"github.com/rafaelh/nyx/internal/recon/store"
 )
@@ -353,5 +354,32 @@ func TestResolutions_ClaimsNoLongerCurrent(t *testing.T) {
 	}
 	if got := read(t, dir, "resolutions.csv"); got != strings.Join(want, "\n")+"\n" {
 		t.Errorf("resolutions.csv =\n%s\nwant\n%s", got, strings.Join(want, "\n"))
+	}
+}
+
+// A name excluded after it failed to resolve leaves unresolved.txt and the summary count, as it
+// leaves subdomains.txt, even while its record stays current.
+func TestUnresolvedExcludedName(t *testing.T) {
+	t.Parallel()
+	x, err := input.ParseExclusion("old.example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := newDir(t)
+	recs := map[string][]store.Record{
+		"unresolved": {
+			srec("unresolved", "old.example.com", true, "rcode", "NXDOMAIN"),
+			srec("unresolved", "dev.example.com", true, "rcode", "NXDOMAIN"),
+		},
+	}
+	snap := snapshot(recs, x)
+	if err := output.Render(dir, []output.File{file(t, "unresolved.txt")}, snap, false); err != nil {
+		t.Fatal(err)
+	}
+	if got := read(t, dir, "unresolved.txt"); got != "dev.example.com\n" {
+		t.Errorf("unresolved.txt = %q, want only dev.example.com", got)
+	}
+	if n := snap.Vis.Totals(recs)["unresolved names"]; n != 1 {
+		t.Errorf("unresolved names total = %d, want 1", n)
 	}
 }
