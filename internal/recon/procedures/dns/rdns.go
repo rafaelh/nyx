@@ -81,10 +81,13 @@ func (*RDNS) Run(ctx context.Context, c run.Job, e egress.Clients) ([]run.Observ
 		if _, err := netip.ParseAddr(host); err == nil || host == "" || seen[host] {
 			continue // an address written where a name belongs is no hostname
 		}
-		seen[host] = true
 		if !in.outside {
-			obs = append(obs, kinds.Hostname.Obs(host, kinds.HostnameAttrs{}), kinds.IP.Obs(in.addr.String()))
+			if len(seen) == 0 { // the address's ip row once, however many names it has
+				obs = append(obs, kinds.IP.Obs(in.addr.String()))
+			}
+			obs = append(obs, kinds.Hostname.Obs(host, kinds.HostnameAttrs{}))
 		}
+		seen[host] = true
 		obs = append(obs, kinds.IPHostname.Obs(kinds.IPHostnameAttrs{IP: in.addr.String(), Hostname: host, Source: "rdns"}))
 	}
 	return obs, nil
