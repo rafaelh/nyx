@@ -169,7 +169,9 @@ type Record struct {
 	DropNetworks []spamhaus.NetworkMatch `json:"drop_networks"`
 	DropASN      []spamhaus.ASNMatch     `json:"drop_asn"`
 
-	// NotContacted is why --active sent the address nothing; null when it was contacted.
+	// NotContacted is why the contact rules keep --active from sending the address anything; null
+	// when they allow contact. Traffic is sent only if ports, tls or web is also selected, so with
+	// none of those null means the address may be contacted, not that it was.
 	NotContacted *string    `json:"not_contacted"`
 	Ports        []Port     `json:"ports"`
 	TLS          []TLSEntry `json:"tls"`
@@ -207,7 +209,9 @@ const MaxBanner = 1024
 func BannerText(b []byte) string {
 	if len(b) > MaxBanner {
 		cut := MaxBanner
-		for cut > 0 && !utf8.RuneStart(b[cut]) { // the cut is inside a character: drop it whole
+		// The cut is inside a character: drop it whole. A character spans at most UTFMax bytes, so
+		// a longer run of continuation bytes is invalid and is kept for ToValidUTF8 to replace.
+		for back := 0; back < utf8.UTFMax-1 && !utf8.RuneStart(b[cut]); back++ {
 			cut--
 		}
 		b = b[:cut]

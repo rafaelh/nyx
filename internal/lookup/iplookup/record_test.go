@@ -106,4 +106,9 @@ func TestBannerText(t *testing.T) {
 	if !strings.HasSuffix(whole, "é") || len(whole) != MaxBanner {
 		t.Errorf("a character that fits was dropped: %d bytes", len(whole))
 	}
+	// A run of continuation bytes is not one character, so the cut backs off no more than one.
+	binary := BannerText([]byte(strings.Repeat("\x80", 2*MaxBanner)))
+	if binary == "" {
+		t.Error("a binary banner of continuation bytes was dropped")
+	}
 }

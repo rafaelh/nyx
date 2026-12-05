@@ -1,6 +1,7 @@
 package iplookup
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"slices"
@@ -568,6 +569,29 @@ func TestLatch_TheBootstrapHost(t *testing.T) {
 }
 
 // Decoded escapes that leave a control character or invalid UTF-8 reject the name.
+// statusHTTP answers every request with one status.
+type statusHTTP int
+
+func (s statusHTTP) Do(context.Context, egress.ThirdPartyRequest) (egress.ThirdPartyResponse, error) {
+	return egress.ThirdPartyResponse{Status: int(s)}, nil
+}
+
+func TestGuard_RIPEstatIsProvenByAnyAnswer(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		status int
+		proven bool
+	}{{200, true}, {404, true}, {500, false}} {
+		g := newGuard(statusHTTP(c.status), func(string) {})
+		if _, err := g.Do(t.Context(), egress.ThirdPartyRequest{Method: "GET", URL: ripestatURL(pubAddr)}); err != nil {
+			t.Fatal(err)
+		}
+		if got := g.state(hostRIPEstat).proven.Load(); got != c.proven {
+			t.Errorf("HTTP %d: proven = %v, want %v", c.status, got, c.proven)
+		}
+	}
+}
+
 func TestCleanPTRName(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -580,6 +604,7 @@ func TestCleanPTRName(t *testing.T) {
 		{`a\027b.example.org`, "", false},
 		{`a\155b.example.org`, "", false}, // 0x9b alone is invalid UTF-8, an 8-bit CSI
 		{`a\256b.example.org`, "", false},
+		{`\065b.example.org`, "ab.example.org", true}, // an escaped capital matches its plain form
 	} {
 		if got, ok := cleanPTRName(tc.in); got != tc.want || ok != tc.ok {
 			t.Errorf("cleanPTRName(%q) = %q, %v; want %q, %v", tc.in, got, ok, tc.want, tc.ok)

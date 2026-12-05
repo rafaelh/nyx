@@ -151,7 +151,7 @@ func (g *guard) Do(ctx context.Context, r egress.ThirdPartyRequest) (egress.Thir
 	switch resp.Status {
 	case 429:
 		g.latch(host)
-	case 200:
+	case 200, 404: // a 404 is an answer of no data
 		st.proven.Store(true)
 	}
 	return resp, nil
@@ -404,7 +404,8 @@ func (s *state) ptrNames(ctx context.Context, addr netip.Addr) ([]string, error)
 }
 
 // cleanPTRName decodes DNS escapes and rejects resulting control characters, which cannot be
-// useful hostnames and could affect terminals.
+// useful hostnames and could affect terminals. ASCII letters are lowercased after decoding, so an
+// escaped capital matches its plain form.
 func cleanPTRName(n string) (string, bool) {
 	var b strings.Builder
 	for i := 0; i < len(n); i++ {
@@ -421,6 +422,9 @@ func cleanPTRName(n string) (string, bool) {
 				c = n[i+1]
 				i++
 			}
+		}
+		if c >= 'A' && c <= 'Z' {
+			c += 'a' - 'A'
 		}
 		b.WriteByte(c)
 	}

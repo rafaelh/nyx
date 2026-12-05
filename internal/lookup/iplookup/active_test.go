@@ -774,6 +774,16 @@ func TestActive_NotContactedPublicAddresses(t *testing.T) {
 			}
 		}
 	})
+	t.Run("without a probe key an address the rules allow is null and sent nothing", func(t *testing.T) {
+		t.Parallel()
+		w := newWorld(t, true, "not_contacted")
+		srv := listenTCP(t, "x")
+		w.probeOptions(t, pubAddr, map[int]string{22: srv.addr})
+		r := only(t, w.lookup(pubAddr)).Record
+		if r.NotContacted != nil || srv.conns.Load() != 0 {
+			t.Errorf("not contacted = %q, conns %d", deref(r.NotContacted), srv.conns.Load())
+		}
+	})
 }
 
 func TestActive_NonPublicAddresses(t *testing.T) {
