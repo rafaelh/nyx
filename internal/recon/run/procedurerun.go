@@ -158,8 +158,9 @@ func (sr *procedureRun) runOne(c Job) {
 		err = withRelayError(err, rerr)
 	}
 	// A challenge is an answer, if not to what was asked: the job completes, keeping what it
-	// found before.
+	// found before. A relay problem or an abort beside it still fails the job.
 	ch, challenged := errors.AsType[*Challenged](err)
+	challenged = challenged && rerr == nil && !errors.Is(err, ErrAbortProcedure)
 	if challenged {
 		err = nil
 	}
@@ -265,13 +266,14 @@ func (sr *procedureRun) admit(c Job) bool {
 	admitted, keep := false, true
 	switch {
 	case r.hasFailed(sr.name, c.Key):
+	case !sr.withinBudget(c):
+		// A deferred key is kept only for redo and retirement, so a backlog far over the budget
+		// is counted without being held, even after an abort.
+		keep = sr.keepAll
 	case sr.abortedEarlier(c.Key):
 		sr.running = true
 	default:
-		admitted = sr.withinBudget(c)
-		// A deferred key is kept only for redo and retirement, so a backlog far over the budget
-		// is counted without being held.
-		keep = admitted || sr.keepAll
+		admitted = true
 	}
 	if keep {
 		sr.all[stored] = struct{}{}

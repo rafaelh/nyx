@@ -2,6 +2,7 @@ package run
 
 import (
 	"context"
+	"errors"
 	"iter"
 	"net"
 	"net/netip"
@@ -58,5 +59,34 @@ func TestRunOne_RelayDownIsCancelledNotFailed(t *testing.T) {
 	}
 	if !r.failed[s.Name()]["j1"] {
 		t.Error("the job is not marked not done, so a later pass would run it again")
+	}
+}
+
+// challengedAbortProcedure is a procedure whose one job meets a bot challenge and then the
+// source's quota.
+type challengedAbortProcedure struct{ relayJobProcedure }
+
+func (challengedAbortProcedure) Run(context.Context, Job, egress.Clients) ([]Observation, error) {
+	return nil, errors.Join(&Challenged{Provider: "Example"}, ErrQuota)
+}
+
+// A challenge beside an abort does not complete the job: the abort fails it, and the procedure
+// sits out the rest of the run.
+func TestRunOne_ChallengeBesideAbortFails(t *testing.T) {
+	t.Parallel()
+	r := &Runner{cfg: Config{Emitter: &events{}}, failed: map[string]map[string]bool{}, stats: map[string]*procedureStats{}, aborted: map[string]error{}}
+	s := challengedAbortProcedure{}
+	sr := &procedureRun{r: r, ctx: context.Background(), s: s, name: s.Name()}
+
+	sr.runOne(Job{Key: "j1"})
+
+	if r.aborted[s.Name()] == nil {
+		t.Error("the quota error beside the challenge did not abort the procedure")
+	}
+	if st := r.stats[s.Name()]; st == nil || st.failed != 1 || st.succeeded != 0 {
+		t.Errorf("stats = %+v, want one failed job and no succeeded one", st)
+	}
+	if len(sr.challenged) != 0 {
+		t.Errorf("challenged = %v, want none counted for a job that failed", sr.challenged)
 	}
 }

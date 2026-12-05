@@ -51,3 +51,22 @@ func TestAdmit_DeferredKeysKeptForSweep(t *testing.T) {
 		t.Errorf("deferred cost %d with %d keys kept, want 7 with all 10", sr.deferredCost, len(sr.all))
 	}
 }
+
+// After an abort, the jobs within the budget fail with it and the backlog over the budget is
+// deferred: it is neither counted as failed nor held.
+func TestAdmit_AbortDefersBacklogOverBudget(t *testing.T) {
+	t.Parallel()
+	r, _, _ := doneByRunner(t)
+	r.aborted = map[string]error{"p": ErrQuota}
+	r.failed, r.stats = map[string]map[string]bool{}, map[string]*procedureStats{}
+	sr := &procedureRun{r: r, name: "p", done: map[string]struct{}{}, all: map[string]struct{}{}, budget: 3}
+	if n := admitAll(sr, 1000); n != 0 {
+		t.Fatalf("%d jobs admitted after the abort, want none", n)
+	}
+	if got := sr.aborted.Load(); got != 3 {
+		t.Errorf("%d jobs failed with the abort, want the 3 within the budget", got)
+	}
+	if sr.deferredCost != 997 || len(sr.all) != 3 {
+		t.Errorf("deferred cost %d with %d keys kept, want 997 with 3", sr.deferredCost, len(sr.all))
+	}
+}
