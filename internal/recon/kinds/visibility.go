@@ -97,8 +97,9 @@ func webHost(hostAttr string, r store.Record) string {
 
 // Printed allows found events for printed kinds and, for entities, only in-scope records.
 // Unknown kinds are never printed. It accepts a kind name because the store callback reports
-// names.
+// names. The record has just been observed, so it is current whatever r.Current says.
 func (v *Visibility) Printed(kind string, r store.Record) bool {
+	r.Current = true
 	k, ok := Get(kind)
 	switch {
 	case !ok || !k.Printed:
@@ -113,11 +114,8 @@ func (v *Visibility) Printed(kind string, r store.Record) bool {
 }
 
 // Category returns the visible record's summary category, or "" for hidden or uncounted
-// records.
+// records. A nil Visibility places no entities.
 func (v *Visibility) Category(kind Named, r store.Record) string {
-	if v == nil {
-		return ""
-	}
 	return v.category(kind.kind(), r)
 }
 
@@ -127,6 +125,9 @@ func (v *Visibility) category(k Kind, r store.Record) string {
 			return ""
 		}
 		return k.Category
+	}
+	if v == nil {
+		return ""
 	}
 	class, placed := v.placement(k, r)
 	switch {
@@ -201,9 +202,6 @@ func (v *Visibility) Totals(recs map[string][]store.Record) map[string]int {
 				continue
 			}
 			totals[k.Category] += 0
-		}
-		if v == nil {
-			continue
 		}
 		superseding := SupersedingKeys(recs, k)
 		for _, r := range recs[k.Name] {

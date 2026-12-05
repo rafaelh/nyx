@@ -167,6 +167,12 @@ func TestPrinted(t *testing.T) {
 		if got := v.Printed(c.kind, rec(c.key)); got != c.want {
 			t.Errorf("Printed(%s %s) = %v, want %v", c.kind, c.key, got, c.want)
 		}
+		// A newly found record arrives without Current set; it has just been observed.
+		fresh := rec(c.key)
+		fresh.Current = false
+		if got := v.Printed(c.kind, fresh); got != c.want {
+			t.Errorf("Printed(%s %s) for a new record = %v, want %v", c.kind, c.key, got, c.want)
+		}
 	}
 	var none *kinds.Visibility
 	if none.Printed("hostname", rec("www.example.com")) || !none.Printed("finding", rec("x")) {
@@ -191,6 +197,30 @@ func TestTotals(t *testing.T) {
 		if got[k] != n {
 			t.Errorf("totals[%s] = %d, want %d", k, got[k], n)
 		}
+	}
+}
+
+// With no Scope, counts agree with Shown: kinds whose rules need none are counted, and no
+// entity is placed.
+func TestNilVisibilityCounts(t *testing.T) {
+	t.Parallel()
+	var none *kinds.Visibility
+	finding := rec("email|spf-missing|example.com")
+	if got := none.Category(kinds.Finding, finding); got != "findings" {
+		t.Errorf("Category(finding) = %q, want findings", got)
+	}
+	if got := none.Category(kinds.Hostname, rec("www.example.com")); got != "" {
+		t.Errorf("Category(hostname) = %q, want none", got)
+	}
+	if got := none.Category(kinds.WebService, rec("https://www.example.com")); got != "" {
+		t.Errorf("Category(web_service) = %q, want none", got)
+	}
+	got := none.Totals(map[string][]store.Record{
+		"finding":  {finding},
+		"hostname": {rec("www.example.com")},
+	})
+	if got["findings"] != 1 || got[kinds.Hosts] != 0 {
+		t.Errorf("totals = %v, want findings 1 and hosts 0", got)
 	}
 }
 

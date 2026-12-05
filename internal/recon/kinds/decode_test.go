@@ -101,6 +101,11 @@ func TestDecodeMatchesJSON(t *testing.T) {
 			t.Errorf("%s odd values: direct %+v, JSON %+v", typ.Name(), got, want)
 		}
 	}
+	// A list element of the wrong type is left "", and the rest of the list kept.
+	mixed := map[string]any{"tags": []any{"a", 1.0, nil, "c"}}
+	if got, want := direct(reflect.TypeFor[IPInternetDBAttrs](), mixed), viaJSON(reflect.TypeFor[IPInternetDBAttrs](), mixed); !reflect.DeepEqual(got, want) {
+		t.Errorf("mixed list: direct %+v, JSON %+v", got, want)
+	}
 	if got := direct(reflect.TypeFor[SensitiveHitAttrs](), map[string]any{"size": "65536+"}).(SensitiveHitAttrs); got.Size != "65536+" {
 		t.Errorf("cut size = %q", got.Size)
 	}
@@ -122,5 +127,33 @@ func TestEncodeRoundTrip(t *testing.T) {
 	}
 	if m["status"] != 0.0 || m["port"] != 0.0 {
 		t.Errorf("always-set numbers are stored even when zero: %v", m)
+	}
+}
+
+// trimmed normalises itself when decoded from JSON.
+type trimmed string
+
+func (t *trimmed) UnmarshalJSON(b []byte) error {
+	var s string
+	if err := json.Unmarshal(b, &s); err != nil {
+		return err
+	}
+	*t = trimmed("n:" + s)
+	return nil
+}
+
+// A field with its own JSON decoding sends its struct through JSON, so the decoding is not skipped.
+func TestDecodeKeepsCustomUnmarshal(t *testing.T) {
+	t.Parallel()
+	type attrs struct {
+		Name trimmed `json:"name"`
+	}
+	if planFor(reflect.TypeFor[attrs]()) != nil {
+		t.Error("a field with UnmarshalJSON must not be decoded directly")
+	}
+	var got attrs
+	decode(map[string]any{"name": "a"}, &got)
+	if got.Name != "n:a" {
+		t.Errorf("name = %q, want n:a", got.Name)
 	}
 }

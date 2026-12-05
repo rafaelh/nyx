@@ -67,8 +67,12 @@ func buildPlan(t reflect.Type) []field {
 	return out
 }
 
+var unmarshalerType = reflect.TypeFor[json.Unmarshaler]()
+
 func setter(t reflect.Type) func(reflect.Value, any) {
 	switch {
+	case t != sizeType && reflect.PointerTo(t).Implements(unmarshalerType):
+		return nil // only JSON would call its own decoding
 	case t == sizeType: // a number or a string
 		return func(v reflect.Value, x any) {
 			switch n := x.(type) {
@@ -108,13 +112,9 @@ func setter(t reflect.Type) func(reflect.Value, any) {
 			if !ok {
 				return
 			}
-			out := make([]string, 0, len(list))
-			for _, e := range list {
-				s, ok := e.(string)
-				if !ok {
-					return // json.Unmarshal would fail the whole field
-				}
-				out = append(out, s)
+			out := make([]string, len(list))
+			for i, e := range list {
+				out[i], _ = e.(string) // json.Unmarshal leaves a mismatched element ""
 			}
 			v.Set(reflect.ValueOf(out))
 		}
