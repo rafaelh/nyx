@@ -6,7 +6,6 @@
 package results
 
 import (
-	"context"
 	"fmt"
 
 	"github.com/rafaelh/nyx/internal/term/sanitize"
@@ -113,15 +112,13 @@ type Group struct {
 type Tab struct {
 	Name     string
 	Sections []Section
+	// Version tells the tab's sections apart: two tabs with the same Version, other than 0, have
+	// the same sections, which a Reader gives again for a tab whose files have not changed. A tab
+	// made other than by reading has 0.
+	Version uint64
 }
 
 // Results are the tabs to show: the first seven always, Other only when it has files.
 type Results struct {
 	Tabs []Tab
-}
-
-// Read reads every output file directly in dir, in the schema's order, checking ctx between
-// files.
-func Read(ctx context.Context, dir string) (Results, error) {
-	return read(ctx, dir, nil)
 }

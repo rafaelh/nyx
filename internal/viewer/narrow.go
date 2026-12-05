@@ -281,10 +281,11 @@ func (t *tabView) reselect(s shown, at int) {
 	t.id = t.identOf(t.lines[t.sel[i]])
 }
 
-// carry gives the tab, as read again and arranged, what old had: the folds of the files and
-// groups it still has, the selection by what it showed, and the scroll. A file old did not have
-// keeps the fold it starts with.
-func (t *tabView) carry(old *tabView, width int) {
+// carry gives the tab, as read again and arranged, the folds old had of the files and groups it
+// still has, and leaves old's selection and scroll for it to take when it is next shown
+// (takeCarried), so that a re-read lays out only the tab in view. A file old did not have keeps
+// the fold it starts with.
+func (t *tabView) carry(old *tabView) {
 	for si := range t.sections {
 		if name := t.foldNames[si]; slices.Contains(old.foldNames, name) {
 			t.folded[name] = old.folded[name]
@@ -295,11 +296,23 @@ func (t *tabView) carry(old *tabView, width int) {
 			t.groupFolded[k] = true
 		}
 	}
-	s, ok := old.shownOf()
-	if !ok || width == 0 {
-		return
+	t.carried = old
+	if old.carried != nil {
+		t.carried = old.carried // old was not shown, so its selection is still the one it took
 	}
-	t.rebuild(width)
-	t.reselect(s, old.at)
-	t.top = old.top
+}
+
+// takeCarried gives the tab, laid out, the selection of the tab it replaced (carry), found by
+// what it showed, and its scroll.
+func (t *tabView) takeCarried() {
+	old := t.carried
+	t.carried = nil
+	if old.stale {
+		old.stale = false
+		old.reflow() // so that its selection is the one it would show
+	}
+	if s, ok := old.shownOf(); ok {
+		t.reselect(s, old.at)
+		t.top = old.top
+	}
 }

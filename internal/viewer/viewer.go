@@ -31,7 +31,8 @@ type Options struct {
 	// OnProgram receives a function that kills the program, for a second signal.
 	OnProgram func(kill func())
 
-	// Read reads a results directory; nil means results.Read.
+	// Read reads a results directory; nil means a results.Reader's Read, which parses again only
+	// the files that have changed.
 	Read func(ctx context.Context, dir string) (results.Results, error)
 
 	// Stamp sums up what Read would read in a results directory, and changes when that does
@@ -125,7 +126,7 @@ type model struct {
 func newModel(ctx context.Context, f results.Found, o Options) *model {
 	m := &model{ctx: ctx, o: o, read: o.Read, width: o.Width, height: o.Height, parent: f.Parent, choices: f.Choices}
 	if m.read == nil {
-		m.read = results.Read
+		m.read = new(results.Reader).Read
 	}
 	for _, c := range f.Choices {
 		m.names = append(m.names, sanitize.Line(c))
@@ -257,8 +258,9 @@ func (m *model) fit() {
 }
 
 // onRead shows a read's result, unless it is for an open that was left or a read since started.
-// Each tab keeps, from the one of the same name, its folds, selection and scroll, and the tab in
-// view stays in view, or its neighbour when it has gone. A read that failed leaves the tabs as they were.
+// Each tab keeps, from the one of the same name, its folds, and its selection and scroll once it
+// is shown, and the sorts it worked out when its sections are the same. The tab in view stays in
+// view, or its neighbour when it has gone. A read that failed leaves the tabs as they were.
 func (m *model) onRead(msg readDone) {
 	if msg.gen != m.gen {
 		return
@@ -279,14 +281,16 @@ func (m *model) onRead(msg readDone) {
 	found, techs := results.FindingsOf(msg.res.Tabs), technologiesRelated(results.TechnologiesOf(msg.res.Tabs))
 	tabs := make([]*tabView, 0, len(msg.res.Tabs))
 	for _, t := range msg.res.Tabs {
-		tv := newTabView(t, true, n)
+		o := old[t.Name]
+		var same *tabView
+		if o != nil && t.Version != 0 && o.version == t.Version {
+			same = o
+		}
+		tv := tabViewOf(t, true, n, same)
 		tv.findings = findingIndex{all: found, hosts: t.Name == schema.TabHosts}
 		tv.related = []relatedOf{tv.findings.related, techs}
-		if o := old[t.Name]; o != nil {
-			if o.stale {
-				o.reflow() // so that its selection is the one it would show
-			}
-			tv.carry(o, m.width)
+		if o != nil {
+			tv.carry(o)
 		}
 		tabs = append(tabs, tv)
 	}
@@ -309,6 +313,9 @@ func (m *model) cur() *tabView {
 	}
 	if t.width != m.width {
 		t.rebuild(m.width)
+	}
+	if t.carried != nil && t.width != 0 {
+		t.takeCarried()
 	}
 	t.scroll(m.room())
 	return t

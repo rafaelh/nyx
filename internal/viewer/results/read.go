@@ -7,16 +7,68 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
 
 	"github.com/rafaelh/nyx/internal/recon/output/schema"
 	"github.com/rafaelh/nyx/internal/term/sanitize"
 )
 
+// Reader reads results directories as Read does, and keeps what it read: reading the same
+// directory again parses only the files whose size or modification time has changed since, and a
+// tab whose files have not changed is the Tab it gave before, Version and all. A file that could
+// not be read is read again every time. Read may be called from several goroutines; the reads
+// take turns. The zero Reader is ready to use.
+type Reader struct {
+	mu    sync.Mutex
+	dir   string            // the directory files and tabs are from
+	files map[string]parsed // by file name
+	tabs  map[string]kept   // by tab name
+}
+
+// parsed is a file as parsed, before foldVariants and Prepare, and the size and modification time
+// it had just before it was read.
+type parsed struct {
+	sec   Section
+	id    uint64 // tells this parse apart from every other
+	size  int64
+	mod   time.Time
+	reuse bool // whether the file was read and its size and time known, so the parse can be reused
+}
+
+// kept is a tab as read, and the parses it was made from.
+type kept struct {
+	from []uint64
+	tab  Tab
+}
+
+// ids gives each parse, and each tab made from new parses, its own number; 0 is none.
+var ids atomic.Uint64
+
+// maxParsers is the most files Read reads and parses at once.
+const maxParsers = 8
+
+// Read reads every output file directly in dir, in the schema's order, checking ctx before each
+// file.
+func Read(ctx context.Context, dir string) (Results, error) {
+	return new(Reader).Read(ctx, dir)
+}
+
+// Read reads every output file directly in dir, as the function Read does, parsing again only
+// what has changed since its last read of dir.
+func (r *Reader) Read(ctx context.Context, dir string) (Results, error) {
+	return r.read(ctx, dir, nil)
+}
+
 // read is Read with a hook for tests: afterList, when not nil, runs once dir has been listed and
 // before any file is read.
-func read(ctx context.Context, dir string, afterList func()) (Results, error) {
+func (r *Reader) read(ctx context.Context, dir string, afterList func()) (Results, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	if err := ctx.Err(); err != nil {
 		return Results{}, err
 	}
@@ -27,29 +79,110 @@ func read(ctx context.Context, dir string, afterList func()) (Results, error) {
 	if afterList != nil {
 		afterList()
 	}
+	if dir != r.dir {
+		r.dir, r.files, r.tabs = dir, nil, nil
+	}
 
-	names := TabNames()
+	var names []string
+	for _, files := range order {
+		names = append(names, files...)
+	}
+	got, err := r.parseAll(ctx, dir, names)
+	if err != nil {
+		return Results{}, err
+	}
+
+	files := make(map[string]parsed, len(names))
+	tabs := make(map[string]kept, len(order))
+	tabNames := TabNames()
 	var res Results
-	for i, files := range order {
-		tab := Tab{Name: names[i]}
-		for _, name := range files {
-			if err := ctx.Err(); err != nil {
-				return Results{}, err
+	at := 0
+	for i, fileNames := range order {
+		var secs []Section
+		var from []uint64
+		for range fileNames {
+			if p := got[at]; p.id != 0 { // else gone since it was listed
+				files[names[at]] = p
+				secs = append(secs, p.sec)
+				from = append(from, p.id)
 			}
-			if s, ok := readFile(dir, name); ok {
-				tab.Sections = append(tab.Sections, s)
-			}
+			at++
 		}
-		foldVariants(tab.Sections)
-		for si := range tab.Sections {
-			tab.Sections[si] = Prepare(tab.Sections[si])
+		name := tabNames[i]
+		k, same := r.tabs[name]
+		if !same || !slices.Equal(k.from, from) {
+			k = kept{from: from, tab: prepareTab(name, secs)}
 		}
-		if i == len(order)-1 && len(tab.Sections) == 0 {
+		tabs[name] = k
+		if i == len(order)-1 && len(secs) == 0 {
 			break // Other is shown only when it has files
 		}
-		res.Tabs = append(res.Tabs, tab)
+		res.Tabs = append(res.Tabs, k.tab)
 	}
+	r.files, r.tabs = files, tabs
 	return res, nil
+}
+
+// prepareTab is the tab called name of the files parsed as secs, their variants folded and each
+// prepared, with a new Version.
+func prepareTab(name string, secs []Section) Tab {
+	tab := Tab{Name: name, Sections: secs, Version: ids.Add(1)}
+	foldVariants(tab.Sections)
+	for si := range tab.Sections {
+		tab.Sections[si] = Prepare(tab.Sections[si])
+	}
+	return tab
+}
+
+// parseAll parses the files names in dir, a few at a time and in order, reusing the parses of
+// those unchanged since the last read. A file gone since it was listed has a zero parsed. It
+// checks ctx before each file and returns its error once those under way are done.
+func (r *Reader) parseAll(ctx context.Context, dir string, names []string) ([]parsed, error) {
+	out := make([]parsed, len(names))
+	next := make(chan int)
+	var wg sync.WaitGroup
+	for range min(maxParsers, runtime.GOMAXPROCS(0), len(names)) {
+		wg.Go(func() {
+			for i := range next {
+				out[i] = r.parse(dir, names[i])
+			}
+		})
+	}
+	for i := range names {
+		if ctx.Err() != nil {
+			break
+		}
+		next <- i
+	}
+	close(next)
+	wg.Wait()
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// parse is file name in dir as parsed, the last read's parse when its size and modification time
+// are as they were, or a zero parsed when it has gone. It only reads r.files, which no read
+// changes until its parses are done.
+func (r *Reader) parse(dir, name string) parsed {
+	info, statErr := os.Stat(filepath.Join(dir, name))
+	if errors.Is(statErr, fs.ErrNotExist) {
+		return parsed{}
+	}
+	if old, ok := r.files[name]; ok && statErr == nil && old.reuse &&
+		old.size == info.Size() && old.mod.Equal(info.ModTime()) {
+		return old
+	}
+	s, readOK, ok := readFile(dir, name)
+	if !ok {
+		return parsed{}
+	}
+	p := parsed{sec: s, id: ids.Add(1)}
+	if statErr == nil && readOK {
+		p.size, p.mod, p.reuse = info.Size(), info.ModTime(), true
+	}
+	return p
 }
 
 // list names the files to read in dir for each tab, in order: the schema's tabs, then Other.
@@ -105,20 +238,20 @@ func list(dir string) ([][]string, error) {
 	return append(order, others), nil
 }
 
-// readFile reads and parses one file, which read then prepares (Prepare). It reports false when
-// the file has gone since it was listed.
-func readFile(dir, name string) (Section, bool) {
-	s := Section{File: sanitize.Line(name), Format: CSV}
+// readFile reads and parses one file, which read then prepares (Prepare). ok is false when the
+// file has gone since it was listed, and read false when it could not be read.
+func readFile(dir, name string) (s Section, read, ok bool) {
+	s = Section{File: sanitize.Line(name), Format: CSV}
 	if strings.HasSuffix(name, ".txt") {
 		s.Format = TXT
 	}
 	data, err := os.ReadFile(filepath.Join(dir, name))
 	if errors.Is(err, fs.ErrNotExist) {
-		return Section{}, false
+		return Section{}, false, false
 	}
 	if err != nil {
 		s.Problem = "cannot read: " + sanitize.Line(reason(err).Error())
-		return s, true
+		return s, false, true
 	}
 	data = bytes.TrimPrefix(data, []byte("\xef\xbb\xbf"))
 	if s.Format == TXT {
@@ -126,5 +259,5 @@ func readFile(dir, name string) (Section, bool) {
 	} else {
 		parseCSV(&s, data)
 	}
-	return s, true
+	return s, true, true
 }

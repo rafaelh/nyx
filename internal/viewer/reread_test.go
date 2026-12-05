@@ -713,3 +713,62 @@ func TestReread_NeverRereadsOnItsOwn(t *testing.T) {
 		t.Errorf("after r the directory was read %d times, want twice", len(got))
 	}
 }
+
+// tabNamed is the model's tab called name, failing the test when there is none.
+func tabNamed(t *testing.T, h *vt, name string) *tabView {
+	t.Helper()
+	for _, tv := range h.m.tabs {
+		if tv.name == name {
+			return tv
+		}
+	}
+	t.Fatalf("no tab called %s", name)
+	return nil
+}
+
+// A re-read lays out only the tab in view; another takes its selection when it is next shown,
+// even after more re-reads while it was not.
+func TestReread_LaysOutATabWhenItIsNextShown(t *testing.T) {
+	t.Parallel()
+	h, src := rrOpen(t, build(tabs{"Scope": {candidates(hostN(1), hostN(2), hostN(3))}}))
+	grpSelect(t, h, hostN(2))
+	h.toTab("Hosts")
+	for _, order := range [][]int{{4, 3, 1, 2}, {2, 5, 4, 3, 1}} {
+		var hosts []string
+		for _, n := range order {
+			hosts = append(hosts, hostN(n))
+		}
+		src.set(build(tabs{"Scope": {candidates(hosts...)}}), nil)
+		rrReread(h)
+		if tv := tabNamed(t, h, "Scope"); tv.width != 0 || tv.lines != nil {
+			t.Fatalf("after a re-read Scope, not in view, is laid out at width %d", tv.width)
+		}
+	}
+	h.toTab("Scope")
+	slInOrder(t, h, "candidates.csv as read again", hostN(2), hostN(5), hostN(4), hostN(3), hostN(1))
+	rrSelected(t, h, hostN(2))
+}
+
+// A tab read again with the same Version keeps the sorts it worked out; one with another Version
+// works them out again.
+func TestReread_ATabWithTheSameVersionKeepsItsSorts(t *testing.T) {
+	t.Parallel()
+	read := func(version uint64) results.Results {
+		r := build(tabs{"Scope": {candidates(hostN(1), hostN(2))}})
+		r.Tabs[0].Version = version
+		return r
+	}
+	h, src := rrOpen(t, read(1))
+	marker := orderKey{section: 99}
+	tabNamed(t, h, "Scope").orders[marker] = nil
+
+	rrReread(h)
+	if _, ok := tabNamed(t, h, "Scope").orders[marker]; !ok {
+		t.Errorf("a re-read with the same Version did not keep the tab's sorts")
+	}
+	src.set(read(2), nil)
+	rrReread(h)
+	if _, ok := tabNamed(t, h, "Scope").orders[marker]; ok {
+		t.Errorf("a re-read with another Version kept the tab's sorts")
+	}
+}

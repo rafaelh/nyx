@@ -314,7 +314,7 @@ func TestRead_ACancelBetweenFilesStopsReading(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	listed := false
-	_, err := read(ctx, dir, func() { listed = true; cancel() })
+	_, err := new(Reader).read(ctx, dir, func() { listed = true; cancel() })
 	if !listed {
 		t.Errorf("the hook after listing never ran")
 	}
@@ -332,7 +332,7 @@ func TestRead_AFileRemovedAfterListingIsAbsent(t *testing.T) {
 	write(t, dir, "subdomains.txt", "www.example.com\n")
 	write(t, dir, "notes.csv", sampleCSV)
 	listed := false
-	r, err := read(context.Background(), dir, func() {
+	r, err := new(Reader).read(context.Background(), dir, func() {
 		listed = true
 		for _, name := range []string{"candidates.csv", "notes.csv"} {
 			if err := os.Remove(filepath.Join(dir, name)); err != nil {

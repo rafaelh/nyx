@@ -28,7 +28,7 @@ func TestTabView_FoldsFollowTheFileAndTheGroupNotTheIndex(t *testing.T) {
 
 	old := tv
 	tv = newTabView(results.Tab{Name: "Findings", Sections: []results.Section{ports, email}}, true, narrowing{})
-	tv.carry(old, 80)
+	tv.carry(old)
 	tv.rebuild(80)
 
 	var got []string

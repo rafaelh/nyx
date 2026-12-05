@@ -12,7 +12,8 @@ import (
 // (schema File.Variants): a current row whose URL is a variant of a page that a current row of the
 // PagesIn section has as its own URL moves into that row's variants column, and the other
 // current rows of a page become one row. Rows no longer current, and URLs that do not parse, stay
-// as they are.
+// as they are. It gives a section it changes new rows and header, and never writes to those it
+// was given, which a Reader keeps.
 func foldVariants(secs []Section) {
 	for si := range secs {
 		f, ok := schema.Lookup(secs[si].File)
@@ -113,6 +114,7 @@ func foldSection(sec *Section, col string, into *Section) {
 		addVariantsColumn(sec)
 	}
 	if len(moved) > 0 {
+		into.Rows = slices.Clone(into.Rows)
 		for tr, variants := range moved {
 			into.Rows[tr] = withVariants(into.Rows[tr], len(into.Header), variants)
 		}
@@ -203,12 +205,14 @@ func withVariants(row []Cell, width int, variants []string) []Cell {
 // every row a cell in it.
 func addVariantsColumn(sec *Section) {
 	if ColumnIndex(sec.Header, schema.VariantsColumn.Name) < 0 {
-		sec.Header = append(sec.Header, cell(schema.VariantsColumn.Name))
+		sec.Header = append(slices.Clip(sec.Header), cell(schema.VariantsColumn.Name))
 	}
+	rows := make([][]Cell, len(sec.Rows))
 	for ri, row := range sec.Rows {
-		for len(row) < len(sec.Header) {
-			row = append(row, Cell{})
+		if n := len(sec.Header) - len(row); n > 0 {
+			row = append(slices.Clip(row), make([]Cell, n)...)
 		}
-		sec.Rows[ri] = row
+		rows[ri] = row
 	}
+	sec.Rows = rows
 }

@@ -19,12 +19,6 @@ them as pure refactors.
 
 # Too big for a clean-up pass (redesigns):
 
-- **Viewer re-reads.** `results.Read` parses every file one after another, and `r` parses every
-  file again even when none has changed. A small worker pool (in order, checking ctx per file)
-  would shorten the read; keeping each parsed section, with its sort orders, for files whose size
-  and mtime are unchanged would need `Read` to keep state. A re-read also lays out every tab
-  visited at once (`carry`); carrying the selection and applying it when a tab is first shown
-  would leave the others alone.
 - **One severity rank.** `results.severityRank`, `config.SensitivePath.SeverityRank` and the
   findings' `rank` each order high, medium and low; a leaf helper in `internal/knowledge` could
   serve all three, and the viewer's `levelRole`.

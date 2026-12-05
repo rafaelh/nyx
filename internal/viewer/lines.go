@@ -71,6 +71,7 @@ type ident struct {
 type tabView struct {
 	name     string
 	sections []results.Section
+	version  uint64 // results.Tab.Version: another tab with the same one, but 0, has the same sections
 	// foldNames are, per section, the name its folds are kept by: its file name, followed by how
 	// many earlier sections share it when any do.
 	foldNames []string
@@ -104,13 +105,23 @@ type tabView struct {
 	at    int     // the selection's place in sel; -1 when there is none
 	id    ident   // the selection, kept across rebuilds
 	top   int     // the first line in view
+
+	// carried is the tab this one replaced on a re-read, whose selection and scroll it takes when
+	// it is next shown (takeCarried); nil when there is none to take.
+	carried *tabView
 }
 
 // newTabView is the tab t with its rows arranged for n, and the files the schema marks Folded
 // folded. read reports whether t was read, rather than being a fixed tab before the first read.
 func newTabView(t results.Tab, read bool, n narrowing) *tabView {
+	return tabViewOf(t, read, n, nil)
+}
+
+// tabViewOf is newTabView, taking the shapes and sorts already worked out by same, when it is not
+// nil: a tab whose sections are t's (results.Tab.Version).
+func tabViewOf(t results.Tab, read bool, n narrowing, same *tabView) *tabView {
 	tv := &tabView{
-		name: t.Name, sections: t.Sections, empty: read && len(t.Sections) == 0, at: -1,
+		name: t.Name, sections: t.Sections, version: t.Version, empty: read && len(t.Sections) == 0, at: -1,
 		shapes: make([]secShape, len(t.Sections)), foldNames: make([]string, len(t.Sections)),
 		folded: map[string]bool{}, groupFolded: map[groupKey]bool{},
 		open: map[rowKey]bool{}, details: map[rowKey][]detailLine{},
@@ -118,7 +129,9 @@ func newTabView(t results.Tab, read bool, n narrowing) *tabView {
 	}
 	seen := map[string]int{}
 	for i, sec := range t.Sections {
-		if sec.Format == results.CSV && sec.Problem == "" {
+		if same != nil {
+			tv.shapes[i] = same.shapes[i]
+		} else if sec.Format == results.CSV && sec.Problem == "" {
 			tv.shapes[i] = shapeOf(sec)
 		}
 		// Two files whose names sanitise alike are drawn alike, so a later one is told apart
@@ -136,6 +149,9 @@ func newTabView(t results.Tab, read bool, n narrowing) *tabView {
 			// (none) and one (no longer current).
 			tv.nGroups += len(sec.Groups)
 		}
+	}
+	if same != nil {
+		tv.orders = same.orders
 	}
 	tv.arrange(n)
 	return tv
