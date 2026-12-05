@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/rafaelh/nyx/internal/term/layout"
 	"github.com/rafaelh/nyx/internal/term/screen"
 	"github.com/rafaelh/nyx/internal/viewer/results"
 )
@@ -94,7 +95,7 @@ func findingPart(fs []results.Finding) detailPart {
 		role := levelRole("severity-", f.Severity)
 		head := strings.TrimSpace(f.Severity + " " + f.What)
 		p.items = append(p.items, detailItem{
-			runs:   []codeRun{{text: head, role: role, bold: role == "severity-high"}},
+			runs:   []codeRun{{text: head, role: role}},
 			detail: f.Detail,
 		})
 	}
@@ -128,10 +129,10 @@ const relatedBullet = "• "
 func partLines(parts []detailPart, col, at, width int) []detailLine {
 	var out []detailLine
 	for _, p := range parts {
-		prefix := len(p.label) + 2
+		prefix := layout.Measure(p.label) + 2
 		bw := 0
 		if p.bullet {
-			bw = len([]rune(relatedBullet))
+			bw = layout.Measure(relatedBullet)
 		}
 		avail := max(width-at-prefix-bw, 1)
 		first := len(out)

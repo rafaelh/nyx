@@ -19,7 +19,7 @@ const (
 // sortList is the list s opens: how to sort the file the selection is in.
 type sortList struct {
 	section int      // the file's section in the tab in view
-	name    string   // its foldName, which its sort is kept by
+	name    string   // its fold name (tabView.foldNames), which its sort is kept by
 	file    string   // its name as drawn
 	txt     bool     // a TXT file, whose entries are directions rather than columns
 	entries []string // file order, then the columns or the directions
@@ -44,7 +44,7 @@ func (m *model) openSortList() {
 	if sec.Problem != "" || (sec.Format == results.CSV && sec.Header == nil) {
 		return
 	}
-	l := &sortList{section: si, name: t.foldName(si), file: sec.File, txt: sec.Format == results.TXT}
+	l := &sortList{section: si, name: t.foldNames[si], file: sec.File, txt: sec.Format == results.TXT}
 	l.entries = append(l.entries, fileOrder)
 	if l.txt {
 		l.entries = append(l.entries, ascending, descending)

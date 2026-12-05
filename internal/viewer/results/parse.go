@@ -28,7 +28,6 @@ func cleanCell(raw string, code bool) Cell {
 
 // parseCSV fills s from a CSV file's bytes, or sets its Problem.
 func parseCSV(s *Section, data []byte) {
-	data = bytes.TrimPrefix(data, []byte("\xef\xbb\xbf"))
 	r := csv.NewReader(bytes.NewReader(data))
 	var header []Cell
 	var rows [][]Cell
@@ -65,7 +64,6 @@ func parseCSV(s *Section, data []byte) {
 
 // parseTXT fills s from a TXT file's bytes, one cell per line.
 func parseTXT(s *Section, data []byte) {
-	data = bytes.TrimPrefix(data, []byte("\xef\xbb\xbf"))
 	text := strings.TrimSuffix(string(data), "\n")
 	if len(data) == 0 {
 		return

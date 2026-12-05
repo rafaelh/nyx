@@ -110,7 +110,7 @@ type model struct {
 	blurred  bool
 
 	// What narrows the rows shown, for every tab: the filter in force (sanitised), current-only,
-	// and each file's sort by foldName.
+	// and each file's sort by fold name.
 	filter      string
 	currentOnly bool
 	sorts       map[string]sortBy

@@ -200,7 +200,7 @@ func enterHint(m *model) string {
 		if !t.hasDetail(r) {
 			return ""
 		}
-		return screen.Pick(t.open[rowKey{int(r.section), int(r.row)}], "Hide details", "Details")
+		return screen.Pick(t.open[r.rowKey()], "Hide details", "Details")
 	case kindDetail:
 		return "Hide details"
 	case kindHeader, kindProblem, kindBlank, kindEmpty:

@@ -36,16 +36,12 @@ type Arranged struct {
 	Shown int
 }
 
-// RunColumn reports whether name is one of the columns nyx ends every CSV with, which a later
-// run changes: current, first_seen and last_seen. The filter does not match them, as nearly every
-// row would, and a re-read does not compare them.
-func RunColumn(name string) bool { return schema.IsRunColumn(name) }
-
-// index returns s with its Haystack made from its rows.
+// index returns s with its Haystack made from its rows, other than the run columns
+// (schema.RunColumns), which the filter does not match as nearly every row would.
 func index(s Section) Section {
 	skip := make([]bool, len(s.Header))
 	for i, h := range s.Header {
-		skip[i] = RunColumn(h.Text)
+		skip[i] = schema.IsRunColumn(h.Text)
 	}
 	s.Haystack = make([]string, len(s.Rows))
 	var sb strings.Builder

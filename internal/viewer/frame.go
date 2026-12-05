@@ -6,7 +6,6 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/rafaelh/nyx/internal/recon/output/schema"
 	"github.com/rafaelh/nyx/internal/term/layout"
 	"github.com/rafaelh/nyx/internal/term/screen"
 	"github.com/rafaelh/nyx/internal/viewer/results"
@@ -195,7 +194,7 @@ func (m *model) textLine(t *tabView, sec results.Section, r ref, pointer layout.
 	fs := t.findings.ofHost(text.Text)
 	marker := screen.Plain(" ")
 	if t.hasDetail(r) {
-		marker = m.paint(screen.RoleFaint, screen.Pick(t.open[rowKey{int(r.section), int(r.row)}], "▾", "▸"))
+		marker = m.paint(screen.RoleFaint, screen.Pick(t.open[r.rowKey()], "▾", "▸"))
 	}
 	tag, tagW := m.findingTag(fs)
 	shown, _ := screen.Cut(text.Text, text.Width, max(m.width-textCol-tagW, 1))
@@ -223,8 +222,8 @@ func (m *model) groupHeading(t *tabView, sec results.Section, r ref, pointer lay
 	}
 	tag, _ := m.findingTag(t.findings.ofGroup(sec, int(r.group)))
 	l := append(screen.Line{pointer, screen.Plain(pad(groupHeadingCol - 1)), label}, tag...)
-	if name := groupTag(sec, g); name != "" {
-		l = append(l, screen.Plain(" "), m.chrome(screen.RoleCaution, "("+name+")"))
+	if g.Tag != "" {
+		l = append(l, screen.Plain(" "), m.chrome(screen.RoleCaution, "("+g.Tag+")"))
 	}
 	if g.Note != "" {
 		l = append(l, screen.Plain("  "), m.paint(t.layouts[r.section].styles[sec.NoteBy].role(g.Note, sec.Rows[g.Rows[0]]), g.Note))
@@ -232,25 +231,6 @@ func (m *model) groupHeading(t *tabView, sec results.Section, r ref, pointer lay
 	return screen.Fit(append(l,
 		screen.Plain("  "), m.paint(screen.RoleFaint, t.count(int(r.section), len(t.arranged[r.section].Groups[r.group]), len(g.Rows), "row", "rows")),
 	), m.width)
-}
-
-// groupTag is the name of sec's GroupTag column when a row of the value group g has it true, as a
-// code mention's repository that is archived, or "".
-func groupTag(sec results.Section, g results.Group) string {
-	f, ok := schema.Lookup(sec.File)
-	if !ok || f.GroupTag == "" || g.Kind != results.GroupValue {
-		return ""
-	}
-	col := results.ColumnIndex(sec.Header, f.GroupTag)
-	if col < 0 {
-		return ""
-	}
-	for _, ri := range g.Rows {
-		if results.CellAt(sec.Rows[ri], col).Text == "true" {
-			return f.GroupTag
-		}
-	}
-	return ""
 }
 
 // findingTag is " (finding)", or " (N findings)", in the colour of the worst of fs's severities,
@@ -287,7 +267,7 @@ func (m *model) rowLine(t *tabView, sec results.Section, r ref, pointer layout.S
 	}
 	marker := " "
 	if t.hasDetail(r) {
-		marker = screen.Pick(t.open[rowKey{int(r.section), int(r.row)}], "▾", "▸")
+		marker = screen.Pick(t.open[r.rowKey()], "▾", "▸")
 	}
 	l := screen.Line{
 		pointer, mark, screen.Plain(pad(ly.indent - markerWidth - gutterWidth)),
@@ -332,7 +312,7 @@ func (m *model) headerRow(sec results.Section, ly secLayout) screen.Line {
 
 // detailRow is a line of a row's detail: name: value, the value in its column's colour.
 func (m *model) detailRow(t *tabView, r ref, pointer layout.Span) screen.Line {
-	dl := t.details[rowKey{int(r.section), int(r.row)}][r.detail]
+	dl := t.details[r.rowKey()][r.detail]
 	l := screen.Line{pointer, screen.Plain(pad(t.detailAt(int(r.section)) - 1))}
 	if dl.name != "" {
 		l = append(l, m.bold("header", dl.name+":"), screen.Plain(" "))

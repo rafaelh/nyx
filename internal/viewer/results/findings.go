@@ -44,7 +44,7 @@ func (f Findings) About(sec Section, row []Cell) []Finding {
 	if !ok || sec.Format != CSV {
 		return nil
 	}
-	value := func(name string) string { return CellAt(row, ColumnIndex(sec.Header, name)).Text }
+	value := func(name string) string { return sec.Value(row, name) }
 	var out []Finding
 	for _, ln := range file.Findings {
 		if k := ln.Row.Of(value); k != "" {
@@ -104,7 +104,7 @@ func (f Findings) add(sec Section, keys []schema.Key) {
 		for _, h := range namedHosts(sec, row) {
 			f.hosts[h] = append(f.hosts[h], fd)
 		}
-		value := func(name string) string { return CellAt(row, ColumnIndex(sec.Header, name)).Text }
+		value := func(name string) string { return sec.Value(row, name) }
 		for _, by := range keys {
 			if k := by.Of(value); k != "" {
 				lk := linkKey{category, by, k}
@@ -134,16 +134,18 @@ func categoryOf(file string) string {
 
 // findingOf is row of the risk file sec as a finding.
 func findingOf(sec Section, row []Cell) Finding {
-	at := func(name string) string { return CellAt(row, ColumnIndex(sec.Header, name)).Text }
 	category := categoryOf(sec.File)
-	f := Finding{Severity: at("severity"), Category: category, What: strings.TrimSpace(category + " " + at("type")), Detail: at("detail")}
+	f := Finding{
+		Severity: sec.Value(row, "severity"), Category: category,
+		What: strings.TrimSpace(category + " " + sec.Value(row, "type")), Detail: sec.Value(row, "detail"),
+	}
 	if ColumnIndex(sec.Header, "detail") >= 0 {
 		return f
 	}
 	var parts []string
 	for i, h := range sec.Header {
 		v := CellAt(row, i).Text
-		if v == "" || h.Text == "severity" || h.Text == "type" || RunColumn(h.Text) {
+		if v == "" || h.Text == "severity" || h.Text == "type" || schema.IsRunColumn(h.Text) {
 			continue
 		}
 		parts = append(parts, h.Text+": "+v)
@@ -163,7 +165,7 @@ func namedHosts(sec Section, row []Cell) []string {
 	}
 	for i, h := range sec.Header {
 		v := CellAt(row, i).Text
-		if v == "" || RunColumn(h.Text) {
+		if v == "" || schema.IsRunColumn(h.Text) {
 			continue
 		}
 		col := schema.ColumnOf(sec.File, h.Text)
@@ -171,14 +173,10 @@ func namedHosts(sec Section, row []Cell) []string {
 		case schema.URL:
 			add(weburl.HostOfURL(v))
 		case schema.Host, schema.Address, schema.ByColumn, schema.ByContent:
-			if col.Type == schema.ByColumn && CellAt(row, ColumnIndex(sec.Header, col.By)).Text == "MX" {
+			if col.Type == schema.ByColumn && sec.Value(row, col.By) == "MX" {
 				v, _ = dnsname.MX(v) // "preference host", or "" for a malformed or null record
 			}
-			if col.Sep == "" {
-				add(v)
-				continue
-			}
-			for item := range strings.SplitSeq(v, col.Sep) {
+			for _, item := range Items(v, col.Sep) {
 				add(item)
 			}
 		case schema.Text, schema.Date, schema.Number, schema.Severity, schema.Confidence, schema.YesNo, schema.Status, schema.Code:

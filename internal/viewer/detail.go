@@ -39,15 +39,7 @@ func detailLines(sec results.Section, ly secLayout, row []results.Cell, width in
 		if !inDetail(sec, ly, row, i) || slices.ContainsFunc(parts, func(p detailPart) bool { return p.label == h.Text && len(p.items) > 0 }) {
 			continue
 		}
-		items := []string{c.Text}
-		if sep := results.ListSeparator(sec.File, h.Text); sep != "" {
-			items = items[:0]
-			for it := range strings.SplitSeq(c.Text, sep) {
-				if it != "" {
-					items = append(items, it)
-				}
-			}
-		}
+		items := results.Items(c.Text, results.ListSeparator(sec.File, h.Text))
 		prefix := h.Width + 2
 		avail := max(width-ly.detailAt()-prefix, 1)
 		if st := ly.styles[i]; st.typ == schema.Code {
@@ -70,12 +62,9 @@ func detailLines(sec results.Section, ly secLayout, row []results.Cell, width in
 	return append(out, partLines(parts, len(sec.Header), ly.detailAt(), width)...)
 }
 
-// hasDetail reports whether row has a detail to show (detailLines): a column its line does not
-// already show, or, when related, a record of another file about it.
-func hasDetail(sec results.Section, ly secLayout, row []results.Cell, related bool) bool {
-	if related {
-		return true
-	}
+// hasColumnDetail reports whether row has a column its line does not already show (inDetail),
+// which its detail lists (detailLines).
+func hasColumnDetail(sec results.Section, ly secLayout, row []results.Cell) bool {
 	for i := range sec.Header {
 		if inDetail(sec, ly, row, i) {
 			return true

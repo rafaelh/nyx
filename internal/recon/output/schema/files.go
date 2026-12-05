@@ -85,7 +85,8 @@ var tabs = []Tab{
 		}, GroupBy: "technology", GroupNote: "categories",
 			// A host's technologies are nearly always the same on port 80 as on 443: one row lists
 			// both, and the host and its ports lead, as a version is seldom known.
-			ViewOrder: []string{"technology", "host", "port", "version"}, Combine: []string{"port", "url", "found_by"}},
+			ViewOrder: []string{"technology", "host", "port", "version"}, Combine: []string{"port", "url", "found_by"},
+			NoTechnologies: true},
 		// The URLs nyx has no response from, which are mostly the many archived variants of a
 		// page: last, and folded, so that they do not bury the URLs that answered. Each page's
 		// variants show under its row of urls.csv when nyx fetched it, and else as one row.

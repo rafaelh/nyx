@@ -19,7 +19,7 @@ func recordType(sec Section, row []Cell) (string, bool) {
 	if sec.File != ResolutionsFile {
 		return "", false
 	}
-	typ := strings.ToUpper(CellAt(row, ColumnIndex(sec.Header, "type")).Text)
+	typ := strings.ToUpper(sec.Value(row, "type"))
 	return strings.TrimSuffix(typ, "-HISTORICAL"), true
 }
 

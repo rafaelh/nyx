@@ -25,13 +25,13 @@ func TestMouseScrollAndClickDisplayedRows(t *testing.T) {
 	}
 	row := tab.lines[tab.top]
 	m.Update(click)
-	if !tab.open[rowKey{int(row.section), int(row.row)}] {
+	if !tab.open[row.rowKey()] {
 		t.Fatal("click did not expand the displayed row")
 	}
 	h.press("?")
 	m.Update(click)
 	m.Update(tea.MouseWheelMsg{Button: tea.MouseWheelDown, Y: screen.BodyTop})
-	if m.keyTop != 3 || !tab.open[rowKey{int(row.section), int(row.row)}] {
+	if m.keyTop != 3 || !tab.open[row.rowKey()] {
 		t.Fatal("help did not isolate mouse input")
 	}
 }

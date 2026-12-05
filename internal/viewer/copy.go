@@ -2,7 +2,6 @@ package viewer
 
 import (
 	"path/filepath"
-	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -68,7 +67,7 @@ func (m *model) copyText() string {
 	case kindRow:
 		return rowTSV(sec, sec.Rows[r.row])
 	case kindDetail:
-		dl := t.details[rowKey{int(r.section), int(r.row)}][r.detail]
+		dl := t.details[r.rowKey()][r.detail]
 		if sec.Format == results.CSV && dl.col < len(sec.Header) {
 			return results.CellAt(sec.Rows[r.row], dl.col).Text
 		}
@@ -82,7 +81,7 @@ func (m *model) copyText() string {
 func rowTSV(sec results.Section, row []results.Cell) string {
 	var vals []string
 	for i, h := range sec.Header {
-		if !slices.Contains(schema.RunColumns, h.Text) {
+		if !schema.IsRunColumn(h.Text) {
 			vals = append(vals, sanitize.Line(results.CellAt(row, i).Text))
 		}
 	}

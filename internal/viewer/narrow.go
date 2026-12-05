@@ -7,6 +7,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/rafaelh/nyx/internal/recon/output/schema"
 	"github.com/rafaelh/nyx/internal/term/sanitize"
 	"github.com/rafaelh/nyx/internal/term/screen"
 	"github.com/rafaelh/nyx/internal/viewer/results"
@@ -23,7 +24,7 @@ type sortBy struct {
 type narrowing struct {
 	query       string // the filter, lower-cased; "" is none
 	currentOnly bool
-	sorts       map[string]sortBy // by foldName
+	sorts       map[string]sortBy // by fold name
 }
 
 // active reports whether a filter is in force or current-only is on.
@@ -64,7 +65,7 @@ func (t *tabView) arrange(n narrowing) {
 func (t *tabView) arrangeSection(si int) {
 	sec, n := t.sections[si], t.n
 	key, shown := orderKey{section: si, by: -1}, sortShown{}
-	if sb, ok := n.sorts[t.foldName(si)]; ok {
+	if sb, ok := n.sorts[t.foldNames[si]]; ok {
 		switch {
 		case sec.Format == results.TXT:
 			key.by = 0
@@ -201,7 +202,7 @@ func (m *model) clearFilter() {
 // rather than by index.
 type shown struct {
 	kind   lineKind // kindHeading, kindGroup, kindRow or kindText (a detail line is its row's or line's)
-	file   string   // the section's foldName
+	file   string   // the section's fold name (tabView.foldNames)
 	group  groupKey
 	values map[string]string // a row's cells by column name, without current and the dates
 	text   string            // a TXT line's value
@@ -214,7 +215,7 @@ func (t *tabView) shownOf() (shown, bool) {
 		return shown{}, false
 	}
 	si := int(r.section)
-	s := shown{kind: r.kind, file: t.foldName(si)}
+	s := shown{kind: r.kind, file: t.foldNames[si]}
 	switch r.kind {
 	case kindGroup:
 		s.group = t.keyOf(si, int(r.group))
@@ -237,7 +238,7 @@ func (t *tabView) shownOf() (shown, bool) {
 func rowValues(sec results.Section, ri int) map[string]string {
 	out := map[string]string{}
 	for ci, h := range sec.Header {
-		if !results.RunColumn(h.Text) {
+		if !schema.IsRunColumn(h.Text) {
 			out[h.Text] = results.CellAt(sec.Rows[ri], ci).Text
 		}
 	}
@@ -246,7 +247,7 @@ func rowValues(sec results.Section, ri int) map[string]string {
 
 // matches reports whether the selectable line r shows s.
 func (t *tabView) matches(r ref, s shown) bool {
-	if r.kind != s.kind || t.foldName(int(r.section)) != s.file {
+	if r.kind != s.kind || t.foldNames[int(r.section)] != s.file {
 		return false
 	}
 	sec := t.sections[r.section]
@@ -285,7 +286,7 @@ func (t *tabView) reselect(s shown, at int) {
 // keeps the fold it starts with.
 func (t *tabView) carry(old *tabView, width int) {
 	for si := range t.sections {
-		if name := t.foldName(si); slices.Contains(old.foldNames, name) {
+		if name := t.foldNames[si]; slices.Contains(old.foldNames, name) {
 			t.folded[name] = old.folded[name]
 		}
 	}

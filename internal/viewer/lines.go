@@ -44,6 +44,9 @@ type ref struct {
 // rowKey names a CSV row of a tab.
 type rowKey struct{ section, row int }
 
+// rowKey is the key of the row r is, or belongs to.
+func (r ref) rowKey() rowKey { return rowKey{int(r.section), int(r.row)} }
+
 // groupKey names a group of a tab by its file and value, not by index, so that it holds while
 // sections and groups come and go. The kind tells (none) and (no longer current) apart, as
 // neither has a value.
@@ -66,10 +69,12 @@ type ident struct {
 
 // tabView is one tab: its sections, what is folded and opened, and the selection and scroll.
 type tabView struct {
-	name      string
-	sections  []results.Section
-	foldNames []string // per section, the name its folds are kept by (foldName)
-	empty     bool     // the tab holds no files, and was read
+	name     string
+	sections []results.Section
+	// foldNames are, per section, the name its folds are kept by: its file name, followed by how
+	// many earlier sections share it when any do.
+	foldNames []string
+	empty     bool // the tab holds no files, and was read
 	// findings are the current findings, which tag hosts in the Hosts tab and are the first part
 	// of a row's detail.
 	findings findingIndex
@@ -79,11 +84,12 @@ type tabView struct {
 	shapes      []secShape        // per section, made when the tab is; empty for a TXT file or a problem
 	layouts     []secLayout       // per section, at width
 	width       int               // the width layouts and lines were made for; 0 when stale
-	folded      map[string]bool   // the folded sections, by foldName
+	folded      map[string]bool   // the folded sections, by fold name
 	groupFolded map[groupKey]bool // the folded groups; an unfolded one has no entry
 	nGroups     int               // the distinct keys of the groups that have a heading
 	open        map[rowKey]bool
 	details     map[rowKey][]detailLine // the detail of each row opened at this width
+	hasParts    map[rowKey]bool         // whether each row asked so far has parts, which hold while the tab does
 
 	// What the filter, current-only and the sorts leave shown, per section, and the narrowing
 	// the rows were arranged for.
@@ -135,14 +141,10 @@ func newTabView(t results.Tab, read bool, n narrowing) *tabView {
 	return tv
 }
 
-// foldName is the name section si's folds are kept by: its file name, followed by how many
-// earlier sections share it when any do.
-func (t *tabView) foldName(si int) string { return t.foldNames[si] }
-
 // keyOf is the fold key of group g of section si.
 func (t *tabView) keyOf(si, g int) groupKey {
 	sec := &t.sections[si]
-	return groupKey{file: t.foldName(si), kind: sec.Groups[g].Kind, value: sec.Groups[g].Value.Text}
+	return groupKey{file: t.foldNames[si], kind: sec.Groups[g].Kind, value: sec.Groups[g].Value.Text}
 }
 
 // groupKeys are the fold keys of every group of the tab that has a heading, folded sections
@@ -167,13 +169,13 @@ func (t *tabView) isFolded(r ref) bool {
 	if r.kind == kindGroup {
 		return t.groupFolded[t.keyOf(int(r.section), int(r.group))]
 	}
-	return t.folded[t.foldName(int(r.section))]
+	return t.folded[t.foldNames[int(r.section)]]
 }
 
 // toggleFold folds the section or group heading r, or unfolds it.
 func (t *tabView) toggleFold(r ref) {
 	if r.kind != kindGroup {
-		name := t.foldName(int(r.section))
+		name := t.foldNames[int(r.section)]
 		t.folded[name] = !t.folded[name]
 		return
 	}
@@ -329,15 +331,23 @@ func (t *tabView) detailAt(si int) int {
 // hasDetail reports whether the CSV row or TXT line r has a detail to show, which enter opens: a
 // record of another file about it, or, for a row, a column its line does not show whole.
 func (t *tabView) hasDetail(r ref) bool {
-	si, gi, ri := int(r.section), int(r.group), int(r.row)
-	if dl, ok := t.details[rowKey{si, ri}]; ok {
+	k := r.rowKey()
+	if dl, ok := t.details[k]; ok {
 		return len(dl) > 0
 	}
-	sec, related := t.sections[si], len(t.parts(si, gi, ri)) > 0
-	if sec.Format == results.TXT {
-		return related
+	sec := t.sections[k.section]
+	if sec.Format != results.TXT && hasColumnDetail(sec, t.layouts[k.section], sec.Rows[k.row]) {
+		return true
 	}
-	return hasDetail(sec, t.layouts[si], sec.Rows[ri], related)
+	has, ok := t.hasParts[k]
+	if !ok {
+		has = len(t.parts(k.section, int(r.group), k.row)) > 0
+		if t.hasParts == nil {
+			t.hasParts = map[rowKey]bool{}
+		}
+		t.hasParts[k] = has
+	}
+	return has
 }
 
 // parentKind is the kind of the line a detail line of section si belongs to: a TXT line or a CSV
@@ -476,10 +486,10 @@ func (t *tabView) enter() bool {
 		if !t.hasDetail(r) {
 			return false
 		}
-		key := rowKey{int(r.section), int(r.row)}
+		key := r.rowKey()
 		t.open[key] = !t.open[key]
 	case kindDetail:
-		delete(t.open, rowKey{int(r.section), int(r.row)})
+		delete(t.open, r.rowKey())
 		t.id = t.identOf(ref{kind: t.parentKind(int(r.section)), section: r.section, group: r.group, row: r.row})
 	default:
 		return false
@@ -499,7 +509,7 @@ func (t *tabView) allGroupsFolded() bool {
 // foldSections folds every section of the tab.
 func (t *tabView) foldSections() {
 	for si := range t.sections {
-		t.folded[t.foldName(si)] = true
+		t.folded[t.foldNames[si]] = true
 	}
 }
 

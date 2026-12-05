@@ -85,11 +85,11 @@ func foldSection(sec *Section, col string, into *Section) {
 	for ri, row := range sec.Rows {
 		raw := CellAt(row, ci).Text
 		p, ok := pageOf(raw)
+		tr, isTarget := targets[p.key]
 		switch {
 		case !ok || IsOld(*sec, row):
 			out = append(out, slot{rows: []int{ri}})
-		case hasTarget(targets, p.key):
-			tr := targets[p.key]
+		case isTarget:
 			moved[tr] = append(moved[tr], variantOf(raw, CellAt(into.Rows[tr], intoCol).Text))
 		default:
 			if i, seen := at[p.key]; seen {
@@ -118,12 +118,6 @@ func foldSection(sec *Section, col string, into *Section) {
 		}
 		addVariantsColumn(into)
 	}
-}
-
-// hasTarget reports whether a row of the PagesIn section is the page key's.
-func hasTarget(targets map[string]int, key string) bool {
-	_, ok := targets[key]
-	return ok
 }
 
 // slot is one row of a folded section: a row as it was, or (paged) a page's rows.

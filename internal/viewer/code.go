@@ -215,14 +215,15 @@ func wrapRuns(runs []codeRun, w int) [][]codeRun {
 	return append(lines, cur)
 }
 
-// codeSpans are the spans that draw runs.
+// codeSpans are the spans that draw runs: a bold run bold, and any other as valueSpan draws its
+// role.
 func (m *model) codeSpans(runs []codeRun) screen.Line {
 	l := make(screen.Line, 0, len(runs))
 	for _, r := range runs {
 		if r.bold {
 			l = append(l, m.bold(r.role, r.text))
 		} else {
-			l = append(l, m.paint(r.role, r.text))
+			l = append(l, m.valueSpan(r.role, r.text))
 		}
 	}
 	return l

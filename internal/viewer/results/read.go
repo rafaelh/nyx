@@ -1,6 +1,7 @@
 package results
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io/fs"
@@ -119,6 +120,7 @@ func readFile(dir, name string) (Section, bool) {
 		s.Problem = "cannot read: " + sanitize.Line(reason(err).Error())
 		return s, true
 	}
+	data = bytes.TrimPrefix(data, []byte("\xef\xbb\xbf"))
 	if s.Format == TXT {
 		parseTXT(&s, data)
 	} else {

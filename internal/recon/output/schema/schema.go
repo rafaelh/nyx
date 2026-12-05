@@ -83,8 +83,8 @@ type File struct {
 	GroupTag string
 	// Folded marks a file nyx view shows folded until it is unfolded.
 	Folded bool
-	// NoTechnologies marks a file whose rows name hosts that nyx has no response from, so nyx view
-	// lists no technologies in their detail.
+	// NoTechnologies marks a file whose rows nyx view lists no technologies in the detail of:
+	// the technologies file itself, and a file whose rows name hosts nyx has no response from.
 	NoTechnologies bool
 	// ViewOrder names the columns nyx view draws first, in order, when it differs from the
 	// file's; the others follow in the file's order.

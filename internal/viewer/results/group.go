@@ -21,7 +21,8 @@ func Prepare(s Section) Section { return index(groupRows(combine(reorder(s)))) }
 // any other value, and other groups in the order their values first appear, then the current rows
 // with an empty value (GroupNone) and the old ones (GroupOld; only in a file whose rows can be old,
 // as CurrentColumn says). A value group whose file has a GroupNote column notes that column's
-// values (Group.Note). Any other CSV with a header, and a
+// values (Group.Note), and one whose file has a GroupTag column is tagged when a row has it true
+// (Group.Tag). Any other CSV with a header, and a
 // TXT file, is one GroupWhole group. A problem and a CSV with no header get no groups. Rows are
 // never reordered.
 func groupRows(sec Section) Section {
@@ -73,6 +74,13 @@ func groupRows(sec Section) Section {
 			valued[i].Note = noteOf(sec, valued[i].Rows, note)
 		}
 	}
+	if tag := ColumnIndex(sec.Header, rule.tag); rule.tag != "" && tag >= 0 {
+		for i := range valued {
+			if slices.ContainsFunc(valued[i].Rows, func(ri int) bool { return CellAt(sec.Rows[ri], tag).Text == "true" }) {
+				valued[i].Tag = rule.tag
+			}
+		}
+	}
 	sec.Groups = valued
 	for _, g := range []Group{none, old} {
 		if len(g.Rows) > 0 {
@@ -104,21 +112,7 @@ func groupValue(row []Cell, by, urlCol int) Cell {
 // noteOf is the values of the rows of sec in column col, each list item once, in order, joined
 // with ", ".
 func noteOf(sec Section, rows []int, col int) string {
-	sep := ListSeparator(sec.File, sec.Header[col].Text)
-	var items []string
-	for _, ri := range rows {
-		v := CellAt(sec.Rows[ri], col).Text
-		parts := []string{v}
-		if sep != "" {
-			parts = strings.Split(v, sep)
-		}
-		for _, it := range parts {
-			if it != "" && !slices.Contains(items, it) {
-				items = append(items, it)
-			}
-		}
-	}
-	return strings.Join(items, ", ")
+	return strings.Join(distinctItems(sec, rows, col), ", ")
 }
 
 // HeadingShows reports whether the heading of row's group in sec shows its column col, so that
@@ -155,6 +149,11 @@ func CellAt(row []Cell, i int) Cell {
 		return row[i]
 	}
 	return Cell{}
+}
+
+// Value is row's cell in sec's column called name, or "" when sec has no such column.
+func (s Section) Value(row []Cell, name string) string {
+	return CellAt(row, ColumnIndex(s.Header, name)).Text
 }
 
 // ColumnIndex is the index of the column called name in header, or -1 when it has none.

@@ -32,16 +32,15 @@ func TechnologiesOf(tabs []Tab) Technologies {
 			if sec.File != TechnologiesFile || sec.Problem != "" || sec.Format != CSV {
 				continue
 			}
-			at := func(row []Cell, name string) string { return CellAt(row, ColumnIndex(sec.Header, name)).Text }
 			for _, row := range sec.Rows {
-				host := strings.ToLower(at(row, "host"))
-				if IsOld(sec, row) || at(row, "technology") == "" || host == "" {
+				host := strings.ToLower(sec.Value(row, "host"))
+				if IsOld(sec, row) || sec.Value(row, "technology") == "" || host == "" {
 					continue
 				}
 				out.hosts[host] = append(out.hosts[host], Technology{
-					Name: at(row, "technology"), Version: at(row, "version"),
-					Categories: items(at(row, "categories"), ListSeparator(sec.File, "categories")),
-					ports:      items(at(row, "port"), ListSeparator(sec.File, "port")),
+					Name: sec.Value(row, "technology"), Version: sec.Value(row, "version"),
+					Categories: Items(sec.Value(row, "categories"), ListSeparator(sec.File, "categories")),
+					ports:      Items(sec.Value(row, "port"), ListSeparator(sec.File, "port")),
 				})
 			}
 		}
@@ -52,16 +51,16 @@ func TechnologiesOf(tabs []Tab) Technologies {
 // About are the technologies seen on the hosts and addresses row of sec names (the values of its
 // host and address columns and the hosts of its URL columns), and only on its port when it has
 // a port column with a value, and in the resolutions file only those that fit its record type
-// (fitsRecord): each name and version once, sorted. A row no longer current, a row of the
-// technologies file itself, and a row of a file the schema marks NoTechnologies, has none.
+// (fitsRecord): each name and version once, sorted. A row no longer current, and a row of a file
+// the schema marks NoTechnologies (the technologies file among them), has none.
 func (t Technologies) About(sec Section, row []Cell) []Technology {
-	if len(t.hosts) == 0 || sec.Format != CSV || sec.File == TechnologiesFile || IsOld(sec, row) {
+	if len(t.hosts) == 0 || sec.Format != CSV || IsOld(sec, row) {
 		return nil
 	}
 	if f, ok := schema.Lookup(sec.File); ok && f.NoTechnologies {
 		return nil
 	}
-	port := CellAt(row, ColumnIndex(sec.Header, "port")).Text
+	port := sec.Value(row, "port")
 	var out []Technology
 	for _, h := range namedHosts(sec, row) {
 		for _, tc := range t.hosts[h] {
@@ -79,13 +78,19 @@ func (t Technologies) About(sec Section, row []Cell) []Technology {
 	return out
 }
 
-// items are the items of the list v joined with sep, or nil when v is empty.
-func items(v, sep string) []string {
-	if v == "" {
-		return nil
-	}
+// Items are the non-empty items of the list v joined with sep, or v alone when sep is "".
+func Items(v, sep string) []string {
 	if sep == "" {
+		if v == "" {
+			return nil
+		}
 		return []string{v}
 	}
-	return strings.Split(v, sep)
+	var out []string
+	for it := range strings.SplitSeq(v, sep) {
+		if it != "" {
+			out = append(out, it)
+		}
+	}
+	return out
 }

@@ -31,13 +31,14 @@ func known(name string) bool {
 
 // groupRule is how a file's rows are grouped: by column, and, when fromURL names a column, with
 // an empty value taken from the host of that column's URL (a row no longer current loses its
-// host but keeps its URL). note, when set, names the column a value group's heading shows.
-type groupRule struct{ column, fromURL, note string }
+// host but keeps its URL). note, when set, names the column a value group's heading shows, and
+// tag the true/false column it is tagged by (Group.Tag).
+type groupRule struct{ column, fromURL, note, tag string }
 
 // groupRuleOf is how file's rows are grouped; its column is "" when they are not.
 func groupRuleOf(file string) groupRule {
 	if f, ok := schema.Lookup(file); ok {
-		return groupRule{column: f.GroupBy, fromURL: f.GroupFromURL, note: f.GroupNote}
+		return groupRule{column: f.GroupBy, fromURL: f.GroupFromURL, note: f.GroupNote, tag: f.GroupTag}
 	}
 	if schema.IsRiskFile(file) {
 		return groupRule{column: "severity"}

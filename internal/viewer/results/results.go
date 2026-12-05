@@ -99,11 +99,14 @@ const (
 // Group is some of a section's rows.
 type Group struct {
 	Kind  GroupKind
-	Value Cell  // the grouping value of a GroupValue group
+	Value Cell // the grouping value of a GroupValue group
 	// Note is the GroupValue group's values in the section's NoteBy column, each once, in order,
 	// joined with ", ", or "" when it has none.
 	Note string
-	Rows  []int // indexes into Section.Rows, in file order
+	// Tag is the name of the file's GroupTag column when a row of the GroupValue group has it
+	// true, as a code mention's repository that is archived, or "".
+	Tag  string
+	Rows []int // indexes into Section.Rows, in file order
 }
 
 // Tab is one tab and the sections of the files it shows that exist.

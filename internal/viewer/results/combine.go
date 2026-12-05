@@ -118,36 +118,32 @@ func combinedRow(sec Section, g []int, cols []int) []Cell {
 			row[ci] = cell(combinedValue(sec, g, ci))
 		}
 	}
-	seen := func(name string, better func(a, b string) bool) {
-		ci := ColumnIndex(sec.Header, name)
-		if ci < 0 || ci >= len(row) {
-			return
-		}
-		for _, ri := range g {
-			if v := CellAt(sec.Rows[ri], ci); v.Text != "" && (row[ci].Text == "" || better(v.Text, row[ci].Text)) {
-				row[ci] = v
-			}
+	for name, sign := range map[string]int{"first_seen": -1, "last_seen": 1} {
+		if ci := ColumnIndex(sec.Header, name); ci >= 0 && ci < len(row) {
+			row[ci] = cell(extreme(sec, g, ci, sign))
 		}
 	}
-	seen("first_seen", func(a, b string) bool { return a < b })
-	seen("last_seen", func(a, b string) bool { return a > b })
 	return row
 }
 
 // combinedValue is column ci's value of the combined rows g: each of their values once, in order.
 func combinedValue(sec Section, g []int, ci int) string {
-	name := sec.Header[ci].Text
-	sep := ListSeparator(sec.File, name)
-	var items []string
-	for _, ri := range g {
-		v := CellAt(sec.Rows[ri], ci).Text
-		for it := range strings.SplitSeq(v, sep) {
-			if it != "" && !slices.Contains(items, it) {
-				items = append(items, it)
+	return strings.Join(distinctItems(sec, g, ci), ListSeparator(sec.File, sec.Header[ci].Text))
+}
+
+// distinctItems are the values of rows of sec in column ci, each item of a list column once, in
+// order.
+func distinctItems(sec Section, rows []int, ci int) []string {
+	sep := ListSeparator(sec.File, sec.Header[ci].Text)
+	var out []string
+	for _, ri := range rows {
+		for _, it := range Items(CellAt(sec.Rows[ri], ci).Text, sep) {
+			if !slices.Contains(out, it) {
+				out = append(out, it)
 			}
 		}
 	}
-	return strings.Join(items, sep)
+	return out
 }
 
 // compareValues orders two cells' values: numbers by value, before any other value, which are
