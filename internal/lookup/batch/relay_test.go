@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/netip"
+	"strings"
 	"testing"
 
 	"github.com/rafaelh/nyx/internal/clierr"
@@ -42,5 +43,19 @@ func TestRelayFailure(t *testing.T) {
 		if e.Code != c.code || e.Transient != c.transient || e.Message != c.message || e.Hint == "" {
 			t.Errorf("%s: %+v, want code %s, transient %v, message %q and a hint", c.name, e, c.code, c.transient, c.message)
 		}
+	}
+}
+
+func TestOutcome_RelayDownKeepsTheRelayAdvice(t *testing.T) {
+	t.Parallel()
+	down, _ := RelayFailure(&egress.RelayError{Relay: netip.MustParseAddrPort("127.0.0.1:1080"), Kind: egress.ErrRelayUnusable})
+	cfg := Config{Noun: "inputs", Key: "input", Command: func(retry []string) string { return "nyx ip " + strings.Join(retry, " ") }}
+	failures := []Failure{{Name: "8.8.4.4", Retry: "8.8.4.4", Err: down}, {Name: "1.1.1.1", Retry: "1.1.1.1", Err: down}}
+	want := "check that the SOCKS5 relay is running and reachable, then run: nyx ip 8.8.4.4 1.1.1.1"
+	if _, err := Outcome(cfg, 2, 0, failures); err == nil || err.Code != clierr.NetworkError || err.Hint != want {
+		t.Errorf("all failed: %+v; want NETWORK_ERROR with hint %q", err, want)
+	}
+	if _, err := Outcome(cfg, 3, 1, failures); err == nil || err.Code != clierr.Partial || err.Hint != want {
+		t.Errorf("some returned: %+v; want PARTIAL with hint %q", err, want)
 	}
 }

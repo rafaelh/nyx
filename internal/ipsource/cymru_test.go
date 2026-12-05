@@ -26,6 +26,14 @@ func TestOrigin_Answers(t *testing.T) {
 		{"an answer that does not parse", txt("none | x"), ipsource.Owner{}, false},
 		{"too few fields", txt("13335"), ipsource.Owner{}, false},
 		{"AS0 names no owner", txt("0 | 1.1.1.0/24 | AU | apnic | 2011-08-11"), ipsource.Owner{}, false},
+		{"several prefixes take the most specific", egress.DNSResult{RCode: egress.RCodeSuccess, Answers: []egress.Answer{
+			{Type: "TXT", Value: "64500 | 1.1.0.0/16 | AU | apnic | 2011-08-11"},
+			{Type: "TXT", Value: "13335 | 1.1.1.0/24 | AU | apnic | 2011-08-11"},
+		}}, ipsource.Owner{ASN: 13335, Prefix: "1.1.1.0/24"}, true},
+		{"an AS0 answer does not hide another", egress.DNSResult{RCode: egress.RCodeSuccess, Answers: []egress.Answer{
+			{Type: "TXT", Value: "0 | 1.1.1.0/24 | AU | apnic | 2011-08-11"},
+			{Type: "TXT", Value: "64500 | 1.1.0.0/16 | AU | apnic | 2011-08-11"},
+		}}, ipsource.Owner{ASN: 64500, Prefix: "1.1.0.0/16"}, true},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

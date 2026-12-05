@@ -9,8 +9,9 @@ import (
 
 // Hints of a SOCKS5 relay that has stopped the work.
 const (
-	hintRelayDown = "check that the SOCKS5 relay is running and reachable, then retry"
-	hintRelayAuth = "check egress.socks5_username and egress.socks5_password in the config file"
+	relayDownCheck = "check that the SOCKS5 relay is running and reachable"
+	hintRelayDown  = relayDownCheck + ", then retry"
+	hintRelayAuth  = "check egress.socks5_username and egress.socks5_password in the config file"
 )
 
 // RelayFailure maps an error that says the SOCKS5 relay is unusable to the failure each remaining

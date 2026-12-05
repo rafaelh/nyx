@@ -72,7 +72,11 @@ func (k Keys) Marshal(s Selection, value func(i int) any) ([]byte, error) {
 		if b.Len() > 1 {
 			b.WriteByte(',')
 		}
-		fmt.Fprintf(&b, "%q:", name)
+		if err := enc.Encode(name); err != nil {
+			return nil, fmt.Errorf("encoding %s: %w", name, err)
+		}
+		b.Truncate(b.Len() - 1) // Encode's newline
+		b.WriteByte(':')
 		if err := enc.Encode(value(i)); err != nil {
 			return nil, fmt.Errorf("encoding %s: %w", name, err)
 		}

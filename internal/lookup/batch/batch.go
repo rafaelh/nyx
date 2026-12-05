@@ -141,14 +141,17 @@ func oneCodeMessage(c Config, failures []Failure) string {
 }
 
 // retryHint uses retryable failures and their longest wait. Without any, it lists items to
-// check. Large failure lists already shown in output point to meta.errors.
+// check. Large failure lists already shown in output point to meta.errors. When the SOCKS5 relay
+// stopped a retryable item, the hint says to check the relay before retrying.
 func retryHint(c Config, failures []Failure, names []string, shown bool) string {
 	var retry []string
 	var wait time.Duration
+	relayDown := false
 	for _, f := range failures {
 		if f.Err.Transient && f.Retry != "" {
 			retry = append(retry, f.Retry)
 			wait = max(wait, f.Wait)
+			relayDown = relayDown || f.Err.Hint == hintRelayDown
 		}
 	}
 	switch {
@@ -158,8 +161,11 @@ func retryHint(c Config, failures []Failure, names []string, shown bool) string 
 		return "check the " + c.Noun + " that failed: " + strings.Join(names, ", ")
 	}
 	prefix := ""
+	if relayDown {
+		prefix = relayDownCheck + ", then "
+	}
 	if wait > 0 {
-		prefix = "after " + Seconds(wait) + ", "
+		prefix += "after " + Seconds(wait) + ", "
 	}
 	if shown && len(retry) > maxListed {
 		return prefix + fmt.Sprintf("retry the %d failed %s marked transient in meta.errors (or the error: lines)", len(retry), c.Noun)
@@ -169,15 +175,19 @@ func retryHint(c Config, failures []Failure, names []string, shown bool) string 
 
 // Seconds rounds delays up to whole seconds, with a one-second minimum to avoid early retries.
 func Seconds(d time.Duration) string {
-	return strconv.Itoa(max(int((d+time.Second-1)/time.Second), 1)) + "s"
+	s := d / time.Second // rounded up without adding to d, which could overflow
+	if d%time.Second > 0 {
+		s++
+	}
+	return strconv.FormatInt(max(int64(s), 1), 10) + "s"
 }
 
 // Each starts indexes in order with at most workers concurrent calls, then waits for all
-// started work to finish.
+// started work to finish. Fewer than one worker is one.
 func Each(n, workers int, fn func(i int)) {
 	var next atomic.Int64
 	var wg sync.WaitGroup
-	for range min(workers, n) {
+	for range min(max(workers, 1), n) {
 		wg.Go(func() {
 			for {
 				i := int(next.Add(1) - 1)

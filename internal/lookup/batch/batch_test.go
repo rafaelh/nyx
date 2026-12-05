@@ -2,6 +2,7 @@ package batch_test
 
 import (
 	"fmt"
+	"math"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -294,4 +295,20 @@ func TestEach(t *testing.T) {
 		t.Errorf("%d ran at once, want at most 3", p)
 	}
 	batch.Each(0, 3, func(int) { t.Error("called with no items") })
+}
+
+func TestEach_NoWorkersStillRunsEveryIndex(t *testing.T) {
+	t.Parallel()
+	var ran [3]bool
+	batch.Each(len(ran), 0, func(i int) { ran[i] = true })
+	if ran != [3]bool{true, true, true} {
+		t.Errorf("ran %v, want every index", ran)
+	}
+}
+
+func TestSeconds_DoesNotOverflow(t *testing.T) {
+	t.Parallel()
+	if got := batch.Seconds(time.Duration(math.MaxInt64)); got != "9223372037s" {
+		t.Errorf("Seconds(max) = %q", got)
+	}
 }

@@ -17,7 +17,8 @@ type Owner struct {
 	Prefix string
 }
 
-// Origin queries Cymru through public DNS. NXDOMAIN or no usable origin returns found=false.
+// Origin queries Cymru through public DNS and takes the most specific announced prefix. NXDOMAIN
+// or no usable origin returns found=false.
 // Transport failures and other DNS statuses return errors.
 func Origin(ctx context.Context, r egress.Resolver, addr netip.Addr) (Owner, bool, error) {
 	res, err := r.Query(ctx, dnsname.CymruOrigin(addr), egress.TypeTXT)
@@ -31,24 +32,32 @@ func Origin(ctx context.Context, r egress.Resolver, addr netip.Addr) (Owner, boo
 	default:
 		return Owner{}, false, fmt.Errorf("resolver answered rcode %d", res.RCode)
 	}
+	// Cymru answers once for each announced prefix holding the address, in no set order: the
+	// most specific prefix is the origin. AS0 names none.
+	best, bits := Owner{}, -1
 	for _, a := range res.Answers {
 		if a.Type != "TXT" {
 			continue
 		}
 		f := fields(a.Value)
-		// "13335 | 1.1.1.0/24 | AU | apnic | 2011-08-11"; with several origins, take the first.
-		if len(f) >= 2 {
-			first, _, _ := strings.Cut(f[0], " ")
-			if n, err := strconv.Atoi(first); err == nil {
-				// The first answer that reads is the origin; AS0 names none.
-				if n == 0 {
-					return Owner{}, false, nil
-				}
-				return Owner{ASN: n, Prefix: f[1]}, true, nil
-			}
+		// "13335 | 1.1.1.0/24 | AU | apnic | 2011-08-11"; with several origin ASes, take the first.
+		if len(f) < 2 {
+			continue
+		}
+		first, _, _ := strings.Cut(f[0], " ")
+		n, err := strconv.Atoi(first)
+		if err != nil || n == 0 {
+			continue
+		}
+		b := 0
+		if p, err := netip.ParsePrefix(f[1]); err == nil {
+			b = p.Bits()
+		}
+		if b > bits {
+			best, bits = Owner{ASN: n, Prefix: f[1]}, b
 		}
 	}
-	return Owner{}, false, nil
+	return best, bits >= 0, nil
 }
 
 // ASName retrieves the holder without Cymru's country suffix. Unknown ASNs or absent names

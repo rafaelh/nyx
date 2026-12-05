@@ -187,6 +187,9 @@ func Lookup(ctx context.Context, c egress.ThirdPartyHTTP, b *Bootstrap, addr net
 	if b == nil {
 		b = &Bootstrap{}
 	}
+	// An IPv4-mapped address is looked up as the IPv4 address it maps: the IPv6 bootstrap
+	// holds no registry for it.
+	addr = addr.Unmap()
 	file, err := b.file(ctx, c, addr)
 	if err != nil {
 		return Registration{}, false, err
@@ -213,8 +216,7 @@ func Lookup(ctx context.Context, c egress.ThirdPartyHTTP, b *Bootstrap, addr net
 	start, end = start.Unmap(), end.Unmap()
 	// Reject ranges that cannot describe the queried address; caching them would
 	// misclassify later addresses.
-	a := addr.Unmap()
-	if e1 != nil || e2 != nil || start.Is4() != end.Is4() || a.Compare(start) < 0 || a.Compare(end) > 0 {
+	if e1 != nil || e2 != nil || start.Is4() != end.Is4() || addr.Compare(start) < 0 || addr.Compare(end) > 0 {
 		warn(fmt.Sprintf("rdap: %s (%s) gave no address range for %s", registry.Name, registry.Host, addr))
 		return Registration{}, false, nil //nolint:nilerr // a range that cannot be used is warned about and records no registration
 	}

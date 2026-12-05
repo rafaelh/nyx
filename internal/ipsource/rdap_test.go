@@ -50,6 +50,15 @@ func TestLookup_FindsTheRegistration(t *testing.T) {
 	}
 }
 
+func TestLookup_AnIPv4MappedAddressIsLookedUpAsIPv4(t *testing.T) {
+	t.Parallel()
+	stub := newRDAPStub()
+	reg, found, err := ipsource.Lookup(context.Background(), stub, &ipsource.Bootstrap{}, netip.MustParseAddr("::ffff:8.8.8.8"), nil)
+	if err != nil || !found || reg.Registry != "ripe" || reg.Start != netip.MustParseAddr("8.8.8.0") {
+		t.Errorf("Lookup = %+v, %v, %v; want the ripe answer for 8.8.8.8", reg, found, err)
+	}
+}
+
 func TestLookup_LongestPrefixPicksTheRegistry(t *testing.T) {
 	t.Parallel()
 	stub := newRDAPStub()
