@@ -53,6 +53,10 @@ func TestFindKeys_FooterLineOne(t *testing.T) {
 	if got := fkLine1(t, c); got != both {
 		t.Errorf("from the chooser with current-only on, footer line 1 = %q\nwant                                               %q", got, both)
 	}
+	nrwFilter(c, "alpha")
+	if got := fkLine1(t, c); strings.Contains(got, "esc Back") {
+		t.Errorf("from the chooser with a filter in force, footer line 1 = %q names esc Back, but esc clears the filter", got)
+	}
 }
 
 // The field and the sort list have footers of their own.

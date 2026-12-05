@@ -209,7 +209,9 @@ func wrapValue(s string, w int) []string {
 		case word == "":
 			continue // a space that does not fit is where the line breaks
 		default:
-			lines = append(lines, cur)
+			if strings.Trim(cur, " ") != "" { // leading spaces that do not fit make no blank line
+				lines = append(lines, cur)
+			}
 			cur, curW = word, ww
 		}
 		for curW > w {

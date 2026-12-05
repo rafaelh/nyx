@@ -111,7 +111,7 @@ var tabKeys = []binding{
 		group: "Other", help: []string{"Open or close this list"}, act: do((*model).toggleKeyList),
 	},
 	{
-		keys: []string{"esc"}, label: "esc", hint: func(m *model) string { return screen.Pick(m.fromChooser(), "Back", "") },
+		keys: []string{"esc"}, label: "esc", hint: func(m *model) string { return screen.Pick(m.fromChooser() && m.filter == "", "Back", "") },
 		group: "Other", help: []string{"Close a field, list or filter; go back; or quit"}, act: tabsEsc,
 	},
 	{

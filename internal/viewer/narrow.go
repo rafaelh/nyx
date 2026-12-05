@@ -69,7 +69,7 @@ func (t *tabView) arrangeSection(si int) {
 		switch {
 		case sec.Format == results.TXT:
 			key.by = 0
-		case sb.col != "":
+		default: // a CSV column's name may be empty
 			key.by = results.ColumnIndex(sec.Header, sb.col)
 		}
 		if key.by >= 0 {

@@ -63,6 +63,9 @@ func TestWrapValue_BreaksAtSpacesAndSplitsAWordThatCannotFit(t *testing.T) {
 		{"abc   ", 3, []string{"abc"}},
 		{"日本", 1, []string{"日", "本"}}, // a character wider than w still gets a line of its own
 		{"abcd", 2, []string{"ab", "cd"}},
+		{"  abc", 3, []string{"abc"}}, // leading spaces that do not fit make no blank line
+		{" abcd", 3, []string{"abc", "d"}},
+		{" ab", 3, []string{" ab"}},
 	} {
 		got := wrapValue(c.in, c.w)
 		if !slices.Equal(got, c.want) {

@@ -435,3 +435,17 @@ func TestSortList_AFilterKeepsTheSortsOrder(t *testing.T) {
 	h.press("/", "e")
 	slInOrder(t, h, "under a filter, in the kept order", "c.example.com", "b.example.com", "a.example.com")
 }
+
+// A column whose name is empty sorts like any other, rather than leaving its file in file order.
+func TestSortList_AColumnWithNoNameSorts(t *testing.T) {
+	t.Parallel()
+	sec := results.NewCSV("mine.csv", []string{"id", ""}, []string{"1", "b"}, []string{"2", "a"})
+	tv := newTabView(results.Tab{Name: "Other", Sections: []results.Section{sec}}, true,
+		narrowing{sorts: map[string]sortBy{"mine.csv": {col: ""}}})
+	if !tv.sorted[0].on {
+		t.Error("a sort by the column with no name is not shown as on")
+	}
+	if got := tv.arranged[0].Groups[0]; !slices.Equal(got, []int{1, 0}) {
+		t.Errorf("sorted by the column with no name, the rows are %v, want [1 0]", got)
+	}
+}
