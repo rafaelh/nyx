@@ -69,7 +69,7 @@ func (h *Harness) Events() []Event {
 	return slices.Clone(r.parsed)
 }
 
-// tryEnvelope parses s as the one-line envelope of a recon --json run.
+// TryEnvelope parses s as the one-line envelope of a recon --json run.
 func TryEnvelope(s string) (report.Envelope, bool) {
 	var env report.Envelope
 	if !strings.HasPrefix(s, `{"data":`) || strings.Count(s, "\n") != 1 || json.Unmarshal([]byte(s), &env) != nil {
@@ -152,7 +152,7 @@ type LogLine struct{ time, Level, Message string }
 // LogLayout is the start of a plain log line: "HH:MM:SS | LEVEL | ".
 var LogLayout = regexp.MustCompile(`^(\d\d:\d\d:\d\d) \| (DEBUG|INFO |WARN |ERROR|CRIT ) \| `)
 
-// logLines folds wrapped/multiline continuations into messages using the 19/21-cell message
+// LogLines folds wrapped/multiline continuations into messages using the 19/21-cell message
 // columns. It skips closing errors and hints.
 func (h *Harness) LogLines() []LogLine {
 	var out []LogLine
@@ -183,7 +183,7 @@ func continuation(l string) (string, bool) {
 	return "", false
 }
 
-// logMsgs filters parsed messages by level.
+// LogMsgs filters parsed messages by level.
 func (h *Harness) LogMsgs(level string) []string {
 	var out []string
 	for _, l := range h.LogLines() {
@@ -197,7 +197,7 @@ func (h *Harness) LogMsgs(level string) []string {
 // DebugLines are the messages of the DEBUG lines on stderr.
 func (h *Harness) DebugLines() []string { return h.LogMsgs("DEBUG") }
 
-// jobFailure parses the runner's debug text for one failed procedure/job.
+// JobFailure parses the runner's debug text for one failed procedure/job.
 type JobFailure struct{ procedure, Key, Err string }
 
 // FailedJobs are the jobs of a procedure (of every procedure for "") that the last
@@ -223,7 +223,7 @@ func (h *Harness) Lines(eng, name string) []string {
 	return strings.Split(s, "\n")
 }
 
-// table parses an engagement's CSV file into rows keyed by column name: nil when
+// Table parses an engagement's CSV file into rows keyed by column name: nil when
 // the file is absent or has only its header.
 func (h *Harness) Table(eng, name string) []map[string]string {
 	h.T.Helper()

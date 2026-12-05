@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/rafaelh/nyx/internal/config"
 	"go.yaml.in/yaml/v3"
 )
 
@@ -37,7 +38,11 @@ func (h *Harness) Set(key string, val any) {
 	if err != nil {
 		h.T.Fatal(err)
 	}
-	if err := os.WriteFile(h.ConfigPath(), data, 0o600); err != nil {
+	p := h.ConfigPath()
+	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+		h.T.Fatal(err)
+	}
+	if err := os.WriteFile(p, data, 0o600); err != nil {
 		h.T.Fatal(err)
 	}
 }
@@ -53,25 +58,36 @@ func (h *Harness) SetKey(source, val string) {
 }
 
 // Relay sets egress.socks5 in the default config file to addr, with the username and password
-// when userPass gives them (a lone username sets only that). "" removes all three.
+// when userPass gives them (a lone username sets only that), removing any it does not give.
+// "" removes all three and leaves other egress settings alone.
 func (h *Harness) Relay(addr string, userPass ...string) {
 	h.T.Helper()
-	if addr == "" {
-		h.Set("egress", nil)
-		return
-	}
-	h.Set("egress.socks5", addr)
+	var user, pass any
 	if len(userPass) > 0 {
-		h.Set("egress.socks5_username", userPass[0])
+		user = userPass[0]
 	}
 	if len(userPass) > 1 {
-		h.Set("egress.socks5_password", userPass[1])
+		pass = userPass[1]
 	}
+	if addr == "" {
+		user, pass = nil, nil
+		h.Set("egress.socks5", nil)
+	} else {
+		h.Set("egress.socks5", addr)
+	}
+	h.Set("egress.socks5_username", user)
+	h.Set("egress.socks5_password", pass)
 }
 
-// ConfigPath is the default config file of the runs that follow.
+// ConfigPath is the default config file of the runs that follow, found as nyx finds it. It fails
+// the test when the environment gives nyx no default config file.
 func (h *Harness) ConfigPath() string {
-	return filepath.Join(h.Env["XDG_CONFIG_HOME"], "nyx", "config.yaml")
+	h.T.Helper()
+	p := config.DefaultConfigPath(config.Env(h.environ()))
+	if p == "" {
+		h.T.Fatal("the environment sets neither XDG_CONFIG_HOME nor HOME, so nyx has no default config file")
+	}
+	return p
 }
 
 func (h *Harness) environ() []string {

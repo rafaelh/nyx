@@ -3,6 +3,7 @@ package clitest
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"regexp"
 	"slices"
 	"strings"
@@ -33,14 +34,12 @@ func (h *Harness) Failed(code, want int, jsonMode bool) Failure {
 	return h.TheError(jsonMode)
 }
 
-// TheError is the one error on stderr (see failed), with no check of stdout.
+// TheError is the one error on stderr (see Failed), with no check of stdout.
 func (h *Harness) TheError(jsonMode bool) Failure {
 	h.T.Helper()
-	var lines []string
-	for l := range strings.SplitSeq(strings.TrimRight(h.Stderr.String(), "\n"), "\n") {
-		if !LogLayout.MatchString(l) {
-			lines = append(lines, l)
-		}
+	lines, problems := errorLines(h.Stderr.String(), jsonMode)
+	for _, p := range problems {
+		h.T.Error(p)
 	}
 	if !jsonMode {
 		var f Failure
@@ -103,6 +102,31 @@ func (h *Harness) TheError(jsonMode bool) Failure {
 	return f
 }
 
+// errorLines are the lines of stderr that are not log lines. A log line takes the continuations
+// of a multi-line message with it. In JSON mode only DEBUG lines may accompany the error, and in
+// human mode no log line may follow it; problems describes each line that breaks those rules.
+func errorLines(stderr string, jsonMode bool) (lines, problems []string) {
+	inLog := false
+	for l := range strings.SplitSeq(strings.TrimRight(stderr, "\n"), "\n") {
+		if m := LogLayout.FindStringSubmatch(l); m != nil {
+			if jsonMode && m[2] != "DEBUG" {
+				problems = append(problems, fmt.Sprintf("stderr holds a %s log line beside the JSON error: %q", strings.TrimSpace(m[2]), l))
+			}
+			if !jsonMode && len(lines) != 0 {
+				problems = append(problems, fmt.Sprintf("a log line follows the error on stderr: %q", l))
+			}
+			inLog = true
+			continue
+		}
+		if _, ok := continuation(l); ok && inLog {
+			continue
+		}
+		inLog = false
+		lines = append(lines, l)
+	}
+	return lines, problems
+}
+
 // InputOf is the list of failing values the error's input holds for name.
 func (f Failure) InputOf(name string) []string {
 	m, _ := f.Input.(map[string]any)
@@ -147,6 +171,21 @@ func (h *Harness) PartialOf(code int, jsonMode bool, ids []string, records bool)
 		h.T.Errorf("input = %v, want null", f.Input)
 	case ids != nil && jsonMode && !slices.Equal(f.InputOf("id"), ids):
 		h.T.Errorf("input = %v, want the IDs %v", f.Input, ids)
+	case ids != nil && !jsonMode && !targetsAre(f.Targets, ids):
+		h.T.Errorf("targets = %q, want one per ID %q", f.Targets, ids)
 	}
 	return f
+}
+
+// targetsAre reports whether a partial result's human target lines name the IDs, in order.
+func targetsAre(targets, ids []string) bool {
+	if len(targets) != len(ids) {
+		return false
+	}
+	for i, t := range targets {
+		if !strings.HasPrefix(t, ids[i]+": ") {
+			return false
+		}
+	}
+	return true
 }

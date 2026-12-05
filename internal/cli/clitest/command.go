@@ -21,7 +21,10 @@ func EmptyDir(t *testing.T) func() {
 	t.Chdir(dir)
 	return func() {
 		t.Helper()
-		if entries, _ := os.ReadDir(dir); len(entries) != 0 {
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			t.Errorf("cannot read the working directory: %v", err)
+		} else if len(entries) != 0 {
 			t.Errorf("the call created %d entries in the working directory", len(entries))
 		}
 	}
@@ -72,7 +75,7 @@ func HelpOff(t *testing.T, args ...string) string {
 	return h.Stdout.String()
 }
 
-// helpProcedures picks representative real procedures, in registry order, so golden help does not
+// HelpProcedures picks representative real procedures, in registry order, so golden help does not
 // change with every registry addition: unkeyed and keyed third parties, required ones, targets and
 // one with no contact.
 func HelpProcedures() []run.Procedure {
@@ -80,7 +83,7 @@ func HelpProcedures() []run.Procedure {
 	return slices.DeleteFunc(DefaultProcedureList(), func(s run.Procedure) bool { return !slices.Contains(keep, s.Name()) })
 }
 
-// completions asks nyx for the completions of args, as a completion script does, and returns
+// Completions asks nyx for the completions of args, as a completion script does, and returns
 // the candidates and the directive line.
 func Completions(t *testing.T, h *Harness, args ...string) (cands []string, directive string) {
 	t.Helper()

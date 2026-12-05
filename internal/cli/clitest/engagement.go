@@ -27,7 +27,7 @@ func (h *Harness) ReadOut(name, file string) string {
 	return string(b)
 }
 
-// openDB lazily opens committed engagement state for the test lifetime. Idle connections do not
+// OpenDB lazily opens committed engagement state for the test lifetime. Idle connections do not
 // retain the run lock.
 func (h *Harness) OpenDB(name string) *sql.DB {
 	h.T.Helper()
@@ -69,6 +69,9 @@ func QueryStrings(t *testing.T, db *sql.DB, q string, args ...any) []string {
 			t.Fatal(err)
 		}
 		out = append(out, s)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
 	}
 	slices.Sort(out)
 	return out
@@ -114,7 +117,10 @@ func (l ExLine) Procedures() []string {
 	list, _ := l["procedures"].([]any)
 	var out []string
 	for _, s := range list {
-		name, _ := s.(string)
+		name, ok := s.(string)
+		if !ok {
+			return nil
+		}
 		out = append(out, name)
 	}
 	return out
@@ -172,7 +178,7 @@ func SnapshotDir(t *testing.T, dir string) map[string]string {
 }
 
 // ExportExec runs nyx recon export through the harness, so its stdout and stderr are the
-// harness's, which h.failed checks.
+// harness's, which h.Failed checks.
 func (h *Harness) ExportExec(args ...string) int {
 	h.T.Helper()
 	return h.Run(append([]string{"recon", "export", "--output-dir", h.OutputDir}, args...)...)

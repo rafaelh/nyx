@@ -14,14 +14,14 @@ import (
 )
 
 // FakeGH stands in for ghauth.Lookup through cli.Deps.GHToken. It records its calls and answers
-// with a scripted result, or, with block set, waits until the context is done and then answers
+// with a scripted result, or, with Block set, waits until the context is done and then answers
 // as a gh killed by the interrupt would.
 type FakeGH struct {
 	Mu     sync.Mutex
 	result ghauth.Result
 	Block  bool
 	calls  int
-	// onCall, when set, runs at the start of each call, before it answers.
+	// OnCall, when set, runs at the start of each call, before it answers.
 	OnCall func()
 }
 
@@ -88,14 +88,23 @@ func (h *Harness) EventText() string {
 // LeakToken is distinctive and lower case, so that it is the same in a hostname.
 const LeakToken = "gholeakcanary7319zq"
 
-// FilesHolding lists every file under dir whose bytes contain s.
+// FilesHolding lists every file under dir whose bytes contain s, and every path it could not
+// read, so a missing or unreadable tree cannot hide a leak.
 func FilesHolding(dir, s string) []string {
 	var hits []string
 	_ = filepath.WalkDir(dir, func(p string, d os.DirEntry, err error) error {
-		if err == nil && !d.IsDir() {
-			if b, _ := os.ReadFile(p); strings.Contains(string(b), s) {
-				hits = append(hits, p)
-			}
+		if err != nil {
+			hits = append(hits, p+" (unreadable: "+err.Error()+")")
+			return nil //nolint:nilerr // the error is a hit; walking on finds the rest
+		}
+		if d.IsDir() {
+			return nil
+		}
+		b, err := os.ReadFile(p)
+		if err != nil {
+			hits = append(hits, p+" (unreadable: "+err.Error()+")")
+		} else if strings.Contains(string(b), s) {
+			hits = append(hits, p)
 		}
 		return nil
 	})
