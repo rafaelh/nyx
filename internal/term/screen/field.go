@@ -78,17 +78,29 @@ type cell struct {
 	w int
 }
 
-// cells measures displayed input runes.
+// cells measures displayed input runes. Ordinary text is measured as one run, so that a rune
+// drawn as part of the one before it, such as a mark or a part of an emoji, adds only the cells
+// it adds there.
 func (f *Field) cells() []cell {
 	out := make([]cell, len(f.buf))
+	var c layout.Counter
 	for i, r := range f.buf {
-		s := bullet
-		if !f.secret {
-			s = sanitize.Line(string(r))
+		if f.secret {
+			out[i] = cell{bullet, layout.Measure(bullet)}
+			continue
 		}
-		out[i] = cell{s, layout.Measure(s)}
+		s, w := sanitize.Line(string(r)), 0
+		for _, x := range s {
+			w += c.Next(x)
+		}
+		out[i] = cell{s, w}
 	}
 	return out
+}
+
+// joined reports whether the rune at i draws as part of the rune before it.
+func (f *Field) joined(cells []cell, i int) bool {
+	return !f.secret && i > 0 && (cells[i].w == 0 || f.buf[i] == 0xfe0f)
 }
 
 // View scrolls text to keep the cursor visible within width cells, returning the cursor's cell
@@ -98,7 +110,8 @@ func (f *Field) View(width int) (string, int) {
 	// One cell stays free after the text for the cursor.
 	room := max(width-1, 1)
 	start, before := 0, cellWidth(cells[:f.cur])
-	for start < f.cur && before > room-1 {
+	// Scroll past whole runs, so that a rune is never drawn first without the one it joins.
+	for start < f.cur && (before > room-1 || f.joined(cells, start)) {
 		before -= cells[start].w
 		start++
 	}

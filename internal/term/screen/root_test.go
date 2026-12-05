@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -173,6 +174,39 @@ func TestSafe_ACommandThatDoesNotPanicGivesItsMessage(t *testing.T) {
 	}
 	if got := cmd(); got != (done{7}) {
 		t.Errorf("the command gave %v, want done{7}", got)
+	}
+}
+
+func TestSafe_ACommandInABatchOrSequenceIsMadeSafe(t *testing.T) {
+	t.Parallel()
+	boom := func() tea.Msg { panic("inside the batch") }
+	calm := func() tea.Msg { return "calm" }
+	for name, group := range map[string]tea.Cmd{
+		"batch":    tea.Batch(calm, boom),
+		"sequence": tea.Sequence(calm, boom),
+		"nested":   tea.Batch(calm, tea.Sequence(calm, boom)),
+	} {
+		var panics int
+		var run func(msg tea.Msg)
+		run = func(msg tea.Msg) {
+			if _, ok := msg.(panicMsg); ok {
+				panics++
+				return
+			}
+			v := reflect.ValueOf(msg)
+			if v.Kind() != reflect.Slice {
+				return
+			}
+			for i := range v.Len() {
+				if c, _ := reflect.TypeAssert[tea.Cmd](v.Index(i)); c != nil {
+					run(c())
+				}
+			}
+		}
+		run(Safe(group)())
+		if panics != 1 {
+			t.Errorf("%s: %d commands gave a panic message, want 1", name, panics)
+		}
 	}
 }
 

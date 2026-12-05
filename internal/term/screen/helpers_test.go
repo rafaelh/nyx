@@ -1,6 +1,7 @@
 package screen_test
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -114,6 +115,34 @@ func TestScrubbedPanic_ScrubsTextAndStackOrLeavesThemWhenThereIsNoScrub(t *testi
 	got = screen.ScrubbedPanic(nil, "a secret", []byte("at secret.go"))
 	if got.Value != "a secret" || string(got.Stack) != "at secret.go" {
 		t.Errorf("ScrubbedPanic with no scrub = %v, %q", got.Value, got.Stack)
+	}
+}
+
+func TestScrubbedPanic_AScrubThatPanicsKeepsNeitherTextNorStack(t *testing.T) {
+	t.Parallel()
+	got := screen.ScrubbedPanic(func(string) string { panic("scrub failed") }, "a secret", []byte("at secret.go"))
+	if got == nil || strings.Contains(fmt.Sprint(got.Value), "secret") || len(got.Stack) != 0 {
+		t.Errorf("ScrubbedPanic with a panicking scrub = %v", got)
+	}
+}
+
+func TestTabAt_AColumnLeftBlankByACutWideRuneIsNoTab(t *testing.T) {
+	t.Parallel()
+	tabs := []screen.Tab{{Label: screen.Line{screen.Plain("ab")}}, {Label: screen.Line{screen.Plain("日本")}}}
+	// The row is "[ab]  日本 ", 11 cells. At 8, Fit draws "[ab]  …" and a blank, as 日 does not fit.
+	if got := screen.TabAt(tabs, 0, 8, 5); got != 1 {
+		t.Errorf("TabAt over the second tab's opening blank = %d, want 1", got)
+	}
+	for _, x := range []int{6, 7} {
+		if got := screen.TabAt(tabs, 0, 8, x); got != -1 {
+			t.Errorf("TabAt(%d) over the cut = %d, want -1", x, got)
+		}
+	}
+	if got := screen.TabAt(tabs, 0, 12, 10); got != 1 {
+		t.Errorf("TabAt over the second tab's closing blank = %d, want 1", got)
+	}
+	if got := screen.TabAt(tabs, 0, 12, 11); got != -1 {
+		t.Errorf("TabAt past a row that fits = %d, want -1", got)
 	}
 }
 

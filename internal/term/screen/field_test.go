@@ -99,6 +99,29 @@ func TestField_AWideRuneCountsItsCellsForTheCursor(t *testing.T) {
 	}
 }
 
+func TestField_AnEmojiSequenceCountsTheCellsItDraws(t *testing.T) {
+	t.Parallel()
+	const family = "\U0001F468\u200d\U0001F469\u200d\U0001F467" // one emoji, two cells
+	for _, c := range []struct {
+		text string
+		want int
+	}{
+		{family + "a", 3},
+		{"\u2764\ufe0f" + "a", 3}, // a heart widened by its selector
+		{"e\u0301a", 2},            // a combining accent
+	} {
+		f := NewField(false, c.text)
+		if _, x := f.View(80); x != c.want {
+			t.Errorf("%q: cursor = %d, want %d", c.text, x, c.want)
+		}
+	}
+	// At width 4 the emoji and "ab" do not fit: the view scrolls past the whole emoji.
+	f := NewField(false, family+"ab")
+	if s, x := f.View(4); s != "ab" || x != 2 {
+		t.Errorf("scrolled view = %q cursor %d, want \"ab\" cursor 2", s, x)
+	}
+}
+
 func TestField_ALongTextScrollsToKeepTheCursorVisible(t *testing.T) {
 	t.Parallel()
 	for _, secret := range []bool{false, true} {

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"reflect"
 	"runtime/debug"
 	"strings"
 	"time"
@@ -42,7 +43,9 @@ type panicMsg struct {
 }
 
 // Safe turns a panic in cmd into a message that the Root's Update panics with again, inside its
-// recovery, since Bubble Tea's own catcher is turned off.
+// recovery, since Bubble Tea's own catcher is turned off. The commands of a tea.Batch or
+// tea.Sequence that cmd returns are made safe too, as Bubble Tea runs them without passing
+// their message through Update.
 func Safe(cmd tea.Cmd) tea.Cmd {
 	if cmd == nil {
 		return nil
@@ -53,8 +56,26 @@ func Safe(cmd tea.Cmd) tea.Cmd {
 				msg = panicMsg{text: fmt.Sprint(r), stack: debug.Stack()}
 			}
 		}()
-		return cmd()
+		return safeCmds(cmd())
 	}
+}
+
+// cmdType is the type of a tea.Cmd.
+var cmdType = reflect.TypeFor[tea.Cmd]()
+
+// safeCmds is msg with each command made safe when msg is a list of commands for Bubble Tea to
+// run, such as a tea.BatchMsg or the unexported message of tea.Sequence, and msg otherwise.
+func safeCmds(msg tea.Msg) tea.Msg {
+	v := reflect.ValueOf(msg)
+	if !v.IsValid() || v.Kind() != reflect.Slice || v.Type().Elem() != cmdType {
+		return msg
+	}
+	out := reflect.MakeSlice(v.Type(), v.Len(), v.Len())
+	for i := range v.Len() {
+		c, _ := reflect.TypeAssert[tea.Cmd](v.Index(i))
+		out.Index(i).Set(reflect.ValueOf(Safe(c)))
+	}
+	return out.Interface()
 }
 
 // guard lets the root's panic handling stop the Program.
@@ -83,9 +104,15 @@ func NewRoot(m Model) *Root { return &Root{m: m, g: &guard{}} }
 func (r *Root) Err() *clierr.PanicError { return r.g.panicErr }
 
 // ScrubbedPanic is a panic's text and stack as a *clierr.PanicError, each passed through scrub.
-// A nil scrub changes nothing, for a panic before there is a model to scrub with.
-func ScrubbedPanic(scrub func(string) string, text string, stack []byte) *clierr.PanicError {
+// A nil scrub changes nothing, for a panic before there is a model to scrub with. A scrub that
+// panics leaves neither, since the text it was given may hold a secret.
+func ScrubbedPanic(scrub func(string) string, text string, stack []byte) (pe *clierr.PanicError) {
 	if scrub != nil {
+		defer func() {
+			if recover() != nil {
+				pe = &clierr.PanicError{Value: "panic while scrubbing a panic"}
+			}
+		}()
 		text, stack = scrub(text), []byte(scrub(string(stack)))
 	}
 	return &clierr.PanicError{Value: text, Stack: stack}

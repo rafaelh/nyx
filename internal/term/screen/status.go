@@ -4,7 +4,8 @@ import "time"
 
 // Status is what a Model shows outside its frame.
 type Status struct {
-	// Title is the terminal window's title while the Program runs; "" leaves the title alone.
+	// Title is the terminal window's title while the Program runs. "" sets none, and clears a
+	// title set before it.
 	Title string
 	// Busy is work under way that the frame draws a Spinner for. The Root redraws the frame every
 	// spinEvery while it is busy, so that the spinner turns.

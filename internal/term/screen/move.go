@@ -2,7 +2,7 @@ package screen
 
 // Move is where the movement key s takes a selection at index at, in a list that a page key moves
 // page indexes at a time. The index is clamped to 0 through last, and so is at itself when s is
-// not a movement key, which ok reports.
+// not a movement key, which ok reports. It is 0 when last is negative, for an empty list.
 func Move(s string, at, last, page int) (to int, ok bool) {
 	ok = true
 	switch s {
