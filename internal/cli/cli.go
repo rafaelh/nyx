@@ -30,6 +30,7 @@ import (
 	"github.com/rafaelh/nyx/internal/recon/procedures/dns"
 	"github.com/rafaelh/nyx/internal/recon/procedures/dnshistory"
 	"github.com/rafaelh/nyx/internal/recon/procedures/github"
+	"github.com/rafaelh/nyx/internal/recon/procedures/ipdetail"
 	"github.com/rafaelh/nyx/internal/recon/procedures/nsreverse"
 	"github.com/rafaelh/nyx/internal/recon/procedures/orgpivot"
 	"github.com/rafaelh/nyx/internal/recon/procedures/ports"
@@ -189,8 +190,9 @@ func withDefaults(d Deps) Deps {
 // in-netblock follows rdns, whose PTR names are candidates it looks up, and precedes reverseip and
 // the web procedures, so a name it brings in is probed in the same pass.
 //
-// Email follows DNS. RDAP and shodan-host follow ipowner so ownership can guide lookups;
-// netblockowner follows to supply abuse-check evidence. Storage follows crawling,
+// Email follows DNS. RDAP and shodan-host follow ipowner so ownership can guide lookups, and
+// geolocation and internetdb follow it so they can skip shared infrastructure; netblockowner
+// follows to supply abuse-check evidence. Storage follows crawling,
 // identifier-pivot follows web identifier collection, and origincheck follows DNS history and
 // web probing. dnshistory follows reverseip so both can use earlier address/name discoveries.
 // banner-names follows ports, so the banners a pass's sweep keeps are read in the same pass, and
@@ -201,7 +203,7 @@ func defaultProcedures() []run.Procedure {
 	procedures = append(procedures, sub...)
 	return append(procedures,
 		github.New(), shodan.New(), shodan.NewDNS(), providerranges.New(),
-		dns.NewResolve(), dns.NewWildcard(nil), dns.NewPermutations(), dns.NewLearnedNames(), dns.NewDNSRecords(), dns.NewRDNS(), dns.NewInNetblock(), dns.NewIPOwner(), dns.NewNetblockOwner(), dns.NewDNSRoot(), rdap.New(), shodan.NewHost(), reverseip.New(),
+		dns.NewResolve(), dns.NewWildcard(nil), dns.NewPermutations(), dns.NewLearnedNames(), dns.NewDNSRecords(), dns.NewRDNS(), dns.NewInNetblock(), dns.NewIPOwner(), dns.NewNetblockOwner(), dns.NewDNSRoot(), rdap.New(), shodan.NewHost(), reverseip.New(), ipdetail.NewGeolocation(), ipdetail.NewInternetDB(),
 		dnshistory.New(), risk.NewEmail(), nsreverse.New(), web.NewProbe(), web.NewCrawl(), web.NewJSParse(), shodan.NewPivot(),
 		risk.NewStorage(), risk.NewTakeover(), risk.NewSensitivePaths(), web.NewOriginCheck(), web.NewTextNames(), ports.New(), ports.NewBannerNames())
 }

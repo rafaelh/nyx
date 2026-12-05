@@ -1008,7 +1008,7 @@ func TestPlumbing_FilesAndCounts(t *testing.T) {
 		t.Errorf("subdomains.txt must be sorted: %q", snapshot["subdomains.txt"])
 	}
 	hdr, _, _ := strings.Cut(snapshot["ips.csv"], "\n")
-	if hdr != "ip,asn,owner,provider,service,in_scope,port_eligible,hostnames,registrant,registrant_netblock,registry,srv_ports,current,first_seen,last_seen" {
+	if hdr != "ip,asn,owner,provider,service,in_scope,port_eligible,hostnames,registrant,registrant_netblock,registry,srv_ports,geo_country,geo_city,internetdb_tags,internetdb_cpes,internetdb_vulns,current,first_seen,last_seen" {
 		t.Errorf("ips.csv header = %q", hdr)
 	}
 	if snapshot["provider-hosts.csv"] != "" || snapshot["wildcard-excluded.txt"] != "" {

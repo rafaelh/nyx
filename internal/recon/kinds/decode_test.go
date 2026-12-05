@@ -9,7 +9,7 @@ import (
 // attrTypes are the attribute structs of every Of kind but finding.
 var attrTypes = []any{
 	HostnameAttrs{}, NetblockAttrs{}, ExcludedAttrs{}, ResolutionAttrs{}, UnresolvedAttrs{}, WildcardAttrs{},
-	IPOwnerAttrs{}, IPHostnameAttrs{}, ProviderRangeAttrs{}, WebServiceAttrs{}, HTTPPortAttrs{}, URLAttrs{},
+	IPOwnerAttrs{}, IPGeoAttrs{}, IPInternetDBAttrs{}, IPHostnameAttrs{}, ProviderRangeAttrs{}, WebServiceAttrs{}, HTTPPortAttrs{}, URLAttrs{},
 	OpenPortAttrs{}, TakeoverHTTPAttrs{}, StorageAttrs{}, StorageAccountAttrs{}, StorageObjectAttrs{},
 	StorageRefAttrs{}, SensitiveHitAttrs{}, EmailPostureAttrs{}, NetblockOwnerAttrs{}, ASNAttrs{},
 	CandidateRankAttrs{}, CodeMentionAttrs{}, DNSClaimAttrs{}, HistoricalAddressAttrs{}, OriginCheckAttrs{},

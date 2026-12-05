@@ -45,11 +45,13 @@ scope) and excluded hosts are never contacted, except that a candidate that is t
 the third parties below (a cloud-storage account an in-scope page redirected to, say) is still asked
 as that third party; an excluded host never is. Everything else comes from third parties: CT logs
 (crt.sh and Cert Spotter), web archives, passive DNS and search (HackerTarget and urlscan.io),
-GitHub's code search, the configured DNS resolvers (the public ones by default), RDAP/WHOIS, BGP data, keyed APIs and cloud-storage
-provider endpoints. Only hostnames are recorded from Cert Spotter, HackerTarget and urlscan.io. When one of these three
+GitHub's code search, the configured DNS resolvers (the public ones by default), RDAP/WHOIS, BGP data, geolocation
+(RIPEstat), Shodan's InternetDB, keyed APIs and cloud-storage provider endpoints. Only hostnames are recorded from Cert Spotter, HackerTarget and urlscan.io. When one of these three
 reports that its free quota is spent, its procedure alone stops, the jobs it did not do are failed (the
 run exits 7), and they are retried on the next run. HackerTarget (and SecurityTrails, with its key) also receives the engagement's dedicated
-addresses, for its reverse IP lookup (see [Reverse IP](sources.md#reverse-ip)); SecurityTrails also receives
+addresses, for its reverse IP lookup (see [Reverse IP](sources.md#reverse-ip)); RIPEstat and InternetDB receive
+every public address in `ips.csv` that is not shared infrastructure, and the configured resolvers its PTR query
+(see [Address details](sources.md#address-details)); SecurityTrails also receives
 the hostnames behind a CDN or WAF, for their DNS history; the
 target never does. The
 `otx` and `anubis` procedures no longer exist, because neither service answers an unkeyed client any

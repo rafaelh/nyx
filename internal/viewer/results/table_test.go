@@ -14,7 +14,7 @@ var listColumns = []struct {
 	sep, file string
 	columns   []string
 }{
-	{";", "ips.csv", []string{"hostnames", "provider", "service", "srv_ports"}},
+	{";", "ips.csv", []string{"hostnames", "provider", "service", "srv_ports", "internetdb_tags", "internetdb_cpes", "internetdb_vulns"}},
 	{";", "provider-hosts.csv", []string{"provider", "service"}},
 	{";", "resolutions.csv", []string{"source"}},
 	{";", "open-ports.csv", []string{"hostnames", "source", "technologies"}},

@@ -274,7 +274,7 @@ func TestRDAP_AddressLookupAtBootstrapRegistry(t *testing.T) {
 		}
 	}
 	if hdr, _, _ := strings.Cut(x.file(clitest.Engagement, "ips.csv"), "\n"); hdr !=
-		"ip,asn,owner,provider,service,in_scope,port_eligible,hostnames,registrant,registrant_netblock,registry,srv_ports,current,first_seen,last_seen" {
+		"ip,asn,owner,provider,service,in_scope,port_eligible,hostnames,registrant,registrant_netblock,registry,srv_ports,geo_country,geo_city,internetdb_tags,internetdb_cpes,internetdb_vulns,current,first_seen,last_seen" {
 		t.Errorf("ips.csv header = %q", hdr)
 	}
 	for _, a := range []string{"203.0.113.7", "203.0.113.8", "203.0.113.250"} {

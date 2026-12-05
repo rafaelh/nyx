@@ -114,6 +114,35 @@ its address (see [Names on in-scope addresses](#names-on-in-scope-addresses)).
   with `reverseip` in `sources`. It never calls Shodan: Shodan's hostnames for an address come from
   `shodan-host`.
 
+## Address details
+
+Three procedures add detail to each address's row in `ips.csv`. They run under `--passive`, need
+no key and never contact the address. Each asks about the public addresses in `ips.csv` that aren't
+shared infrastructure: an address on a CDN, WAF, SaaS or shared-hosting provider's network is skipped,
+because what a source knows of it describes the provider. A cloud provider's machine is not
+skipped, and a non-public address is never sent anywhere.
+
+- **Location.** The `geolocation` procedure asks RIPEstat (`stat.ripe.net`), which uses MaxMind's
+  GeoLite data, for the address's country and city. These fill `geo_country` and `geo_city`. An
+  address RIPEstat cannot place leaves both blank.
+- **Exposure.** The `internetdb` procedure asks Shodan's free InternetDB (`internetdb.shodan.io`)
+  for the tags, CPEs and CVE IDs Shodan has for the address. These fill `internetdb_tags`,
+  `internetdb_cpes` and `internetdb_vulns`. A 404 means InternetDB doesn't know the address, and
+  the columns stay blank. nyx doesn't record InternetDB's ports or hostnames, and nothing
+  InternetDB reports makes nyx contact anything.
+- **PTR names.** The `rdns` procedure, which looks up every address in the in-scope netblocks,
+  also asks the configured resolvers (the public ones by default) for the PTR names of the other
+  addresses. Such a name joins the address's `hostnames` but isn't a hostname or a candidate:
+  it's the name the address's owner gave it, not a name the target runs. These jobs are keyed
+  `<address>|outside`, so an address that later comes into an in-scope netblock is looked up again
+  as one of its addresses.
+- **Quota and refresh.** A 429 from RIPEstat or InternetDB stops that procedure for the run, and
+  the jobs that remain are retried on the next run. Each address is asked once per engagement,
+  and is asked again only with `--redo geolocation`, `--redo internetdb` or `--redo rdns`. The
+  jobs are keyed by the address alone, so an address is asked when it is first found unshared.
+- **In `nyx view`.** These five columns are left out of the table. Open an address's row to see
+  them.
+
 ## GitHub code search
 
 The `github` procedure runs under `--passive` and needs `keys.github`, a GitHub personal access token,

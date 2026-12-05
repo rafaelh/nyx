@@ -8,6 +8,7 @@ import (
 	"encoding/csv"
 	"fmt"
 	"maps"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"slices"
@@ -532,18 +533,42 @@ func derivedRows(s Snapshot, k kinds.Named, cells [][]string) []Row {
 	return rows
 }
 
+// ipRows adds to each address's inventory row what the geolocation and internetdb procedures
+// recorded of it, when that is current.
 func ipRows(s Snapshot) []Row {
+	geo := currentByAddr(s, kinds.IPGeo)
+	idb := currentByAddr(s, kinds.IPInternetDB)
 	var cells [][]string
 	for _, ir := range s.Inv.IPRows(s.Scope) {
 		asn := ""
 		if ir.ASN != 0 {
 			asn = fmt.Sprintf("AS%d", ir.ASN)
 		}
+		g, d := kinds.IPGeoAttrs{}, kinds.IPInternetDBAttrs{}
+		if r, ok := geo[ir.IP]; ok {
+			g = kinds.IPGeo.Attrs(r)
+		}
+		if r, ok := idb[ir.IP]; ok {
+			d = kinds.IPInternetDB.Attrs(r)
+		}
 		cells = append(cells, []string{ir.IP.String(), asn, ir.Owner, ir.Provider, ir.Service,
 			fmt.Sprint(ir.InScope), fmt.Sprint(ir.PortEligible), ipsFile.Join("hostnames", ir.Hostnames),
-			ir.Registrant, ir.RegistrantNetblock, ir.Registry, joinPorts(ir.SRVPorts)})
+			ir.Registrant, ir.RegistrantNetblock, ir.Registry, joinPorts(ir.SRVPorts),
+			g.Country, g.City, ipsFile.Join("internetdb_tags", d.Tags), ipsFile.Join("internetdb_cpes", d.CPEs),
+			ipsFile.Join("internetdb_vulns", d.Vulns)})
 	}
 	return derivedRows(s, kinds.IP, cells)
+}
+
+// currentByAddr indexes the current records of k, a kind keyed by address, by that address.
+func currentByAddr(s Snapshot, k kinds.Named) map[netip.Addr]store.Record {
+	out := map[netip.Addr]store.Record{}
+	for _, r := range s.of(k) {
+		if a, err := netip.ParseAddr(r.Key); err == nil && r.Current {
+			out[a.Unmap()] = r
+		}
+	}
+	return out
 }
 
 // joinPorts writes ports as ips.csv's srv_ports list.

@@ -1,13 +1,10 @@
 package iplookup
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/netip"
-	"net/url"
 	"slices"
 	"strings"
 	"sync"
@@ -31,8 +28,8 @@ import (
 
 // The hosts of the sources that have one request per address.
 const (
-	hostInternetDB = "internetdb.shodan.io"
-	hostRIPEstat   = "stat.ripe.net"
+	hostInternetDB = ipsource.InternetDBHost
+	hostRIPEstat   = ipsource.RIPEstatHost
 )
 
 // SourceHosts defines the source allowlist required by Config.ThirdParty.
@@ -459,103 +456,33 @@ func (s *state) localPTR(ctx context.Context, rec *Record, addr netip.Addr) *Fai
 
 // ripestat asks for the address's location.
 func (s *state) ripestat(ctx context.Context, rec *Record, addr netip.Addr) *Failure {
-	u := "https://" + hostRIPEstat + "/data/maxmind-geo-lite/data.json?" + url.Values{"resource": {addr.String()}, "sourceapp": {"nyx"}}.Encode()
-	body, f := s.get(ctx, SourceRIPEstat, u)
+	body, f := s.get(ctx, SourceRIPEstat, ipsource.GeolocationURL(addr))
 	if f != nil {
 		return f
 	}
-	country, city, err := parseGeolocation(body)
+	loc, err := ipsource.ParseGeolocation(body)
 	if err != nil {
 		return &Failure{Source: SourceRIPEstat, Code: clierr.UpstreamError, Message: err.Error(), Transient: true}
 	}
-	rec.GeoCountry, rec.GeoCity = country, city
+	rec.GeoCountry, rec.GeoCity = known(loc.Country), known(loc.City)
 	return nil
 }
 
-// parseGeolocation chooses RIPEstat's largest resource location, keeping the first tie. Unknown
-// countries and blank cities become null.
-func parseGeolocation(body []byte) (country, city *string, err error) {
-	if len(bytes.TrimSpace(body)) == 0 {
-		return nil, nil, nil
+// known is s, or nil when s is "" (unknown).
+func known(s string) *string {
+	if s == "" {
+		return nil
 	}
-	var ans struct {
-		Data struct {
-			Located []struct {
-				Locations []struct {
-					Country string  `json:"country"`
-					City    string  `json:"city"`
-					Covered float64 `json:"covered_percentage"`
-				} `json:"locations"`
-			} `json:"located_resources"`
-		} `json:"data"`
-	}
-	if err := json.Unmarshal(body, &ans); err != nil {
-		return nil, nil, fmt.Errorf("unreadable geolocation: %w", err)
-	}
-	if len(ans.Data.Located) == 0 {
-		return nil, nil, nil
-	}
-	best := -1
-	locs := ans.Data.Located[0].Locations
-	for i, l := range locs {
-		if best < 0 || l.Covered > locs[best].Covered {
-			best = i
-		}
-	}
-	if best < 0 {
-		return nil, nil, nil
-	}
-	if c := strings.TrimSpace(locs[best].Country); c != "" && c != "?" {
-		country = &c
-	}
-	if c := strings.TrimSpace(locs[best].City); c != "" {
-		city = &c
-	}
-	return country, city, nil
-}
-
-// internetDB is InternetDB's answer: sorted, without repeats, and never null.
-type internetDB struct {
-	Ports                        []int
-	Hostnames, Tags, CPEs, Vulns []string
-}
-
-// parseInternetDB accepts an empty body as successful no-data.
-func parseInternetDB(body []byte) (internetDB, error) {
-	out := internetDB{Ports: []int{}, Hostnames: []string{}, Tags: []string{}, CPEs: []string{}, Vulns: []string{}}
-	if len(bytes.TrimSpace(body)) == 0 {
-		return out, nil
-	}
-	var ans struct {
-		Ports     []int    `json:"ports"`
-		Hostnames []string `json:"hostnames"`
-		Tags      []string `json:"tags"`
-		CPEs      []string `json:"cpes"`
-		Vulns     []string `json:"vulns"`
-	}
-	if err := json.Unmarshal(body, &ans); err != nil {
-		return internetDB{}, fmt.Errorf("unreadable InternetDB answer: %w", err)
-	}
-	out.Ports = sortedUnique(append(out.Ports, ans.Ports...))
-	out.Hostnames = sortedUnique(append(out.Hostnames, ans.Hostnames...))
-	out.Tags = sortedUnique(append(out.Tags, ans.Tags...))
-	out.CPEs = sortedUnique(append(out.CPEs, ans.CPEs...))
-	out.Vulns = sortedUnique(append(out.Vulns, ans.Vulns...))
-	return out, nil
-}
-
-func sortedUnique[T int | string](l []T) []T {
-	slices.Sort(l)
-	return slices.Compact(l)
+	return &s
 }
 
 // internetdb asks for what InternetDB has seen exposed on the address.
 func (s *state) internetdb(ctx context.Context, rec *Record, addr netip.Addr) *Failure {
-	body, f := s.get(ctx, SourceInternetDB, "https://"+hostInternetDB+"/"+url.PathEscape(addr.String()))
+	body, f := s.get(ctx, SourceInternetDB, ipsource.InternetDBURL(addr))
 	if f != nil {
 		return f
 	}
-	ans, err := parseInternetDB(body) // a 404 has no body: it is an answer of nothing
+	ans, err := ipsource.ParseInternetDB(body) // a 404 has no body: it is an answer of nothing
 	if err != nil {
 		return &Failure{Source: SourceInternetDB, Code: clierr.UpstreamError, Message: err.Error(), Transient: true}
 	}

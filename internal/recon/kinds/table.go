@@ -94,6 +94,8 @@ var (
 	Unresolved    = define[UnresolvedAttrs](Kind{Name: "unresolved", Singular: "unresolved name", Category: "unresolved names", Change: "unresolved name"})
 	Wildcard      = define[WildcardAttrs](Kind{Name: "wildcard"})
 	IPOwner       = define[IPOwnerAttrs](Kind{Name: "ip_owner"})
+	IPGeo         = define[IPGeoAttrs](Kind{Name: "ip_geo"})
+	IPInternetDB  = define[IPInternetDBAttrs](Kind{Name: "ip_internetdb"})
 	NetblockOwner = define[NetblockOwnerAttrs](Kind{Name: "netblock_owner"})
 	IPHostname    = defineJoined(Kind{Name: "ip_hostname"}, ipHostnameFields)
 	ProviderRange = defineJoined(Kind{Name: "provider_range"}, providerRangeFields)
@@ -126,6 +128,21 @@ type IPOwnerAttrs struct {
 	ASN    int    `json:"asn"`
 	Prefix string `json:"prefix"`
 	Holder string `json:"holder"`
+}
+
+// IPGeoAttrs: where RIPEstat's MaxMind GeoLite data places an address, keyed by the address. An
+// unknown country or city is "".
+type IPGeoAttrs struct {
+	Country string `json:"country"`
+	City    string `json:"city"`
+}
+
+// IPInternetDBAttrs: what Shodan's InternetDB has seen on an address, keyed by the address. Each
+// list is sorted, without repeats. Vulns are CVE IDs.
+type IPInternetDBAttrs struct {
+	Tags  []string `json:"tags"`
+	CPEs  []string `json:"cpes"`
+	Vulns []string `json:"vulns"`
 }
 
 // IPHostnameAttrs preserves a source-reported reverse name, keyed "<ip>|<hostname>".

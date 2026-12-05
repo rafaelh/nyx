@@ -456,63 +456,11 @@ func TestHackerTargetApplies(t *testing.T) {
 	}
 }
 
-func TestParseGeolocation(t *testing.T) {
+// An unknown country or city is null, not "".
+func TestKnown(t *testing.T) {
 	t.Parallel()
-	loc := func(c, city string, pct float64) string {
-		return fmt.Sprintf(`{"country":%q,"city":%q,"resources":["x"],"covered_percentage":%v}`, c, city, pct)
-	}
-	wrap := func(locs ...string) string {
-		return `{"status":"ok","data":{"located_resources":[{"locations":[` + strings.Join(locs, ",") + `]}]}}`
-	}
-	cases := []struct {
-		name          string
-		body          string
-		country, city string // "<null>" for null
-	}{
-		{"the largest cover wins", wrap(loc("AU", "Sydney", 30), loc("US", "Austin", 70)), "US", "Austin"},
-		{"the largest cover wins whatever the order", wrap(loc("US", "Austin", 70), loc("AU", "Sydney", 30)), "US", "Austin"},
-		{"a tie keeps the first", wrap(loc("AU", "Sydney", 50), loc("US", "Austin", 50)), "AU", "Sydney"},
-		{"unknown country", wrap(loc("?", "", 100)), "<null>", "<null>"},
-		{"empty country", wrap(loc("", "Nowhere", 100)), "<null>", "Nowhere"},
-		{"empty city", wrap(loc("NZ", "", 100)), "NZ", "<null>"},
-		{"no locations", wrap(), "<null>", "<null>"},
-		{"no resources", `{"data":{"located_resources":[]}}`, "<null>", "<null>"},
-		{"no data", `{}`, "<null>", "<null>"},
-		{"empty body", ``, "<null>", "<null>"},
-	}
-	for _, tc := range cases {
-		country, city, err := parseGeolocation([]byte(tc.body))
-		if err != nil || deref(country) != tc.country || deref(city) != tc.city {
-			t.Errorf("%s: %s %s %v, want %s %s", tc.name, deref(country), deref(city), err, tc.country, tc.city)
-		}
-	}
-	for _, bad := range []string{`not json`, `{"data":`, `[1,2]`} {
-		if _, _, err := parseGeolocation([]byte(bad)); err == nil {
-			t.Errorf("parseGeolocation(%q) gave no error", bad)
-		}
-	}
-}
-
-func TestParseInternetDB(t *testing.T) {
-	t.Parallel()
-	got, err := parseInternetDB([]byte(`{"cpes":["b","a","a"],"hostnames":null,"ip":"1.2.3.4","ports":[443,80,443],"tags":[],"vulns":["CVE-2","CVE-10","CVE-1"]}`))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !slices.Equal(got.Ports, []int{80, 443}) || !slices.Equal(got.CPEs, []string{"a", "b"}) || !slices.Equal(got.Vulns, []string{"CVE-1", "CVE-10", "CVE-2"}) {
-		t.Errorf("parsed = %+v", got)
-	}
-	if got.Hostnames == nil || got.Tags == nil || len(got.Hostnames)+len(got.Tags) != 0 {
-		t.Errorf("empty lists are %#v and %#v, want [] not null", got.Hostnames, got.Tags)
-	}
-	empty, err := parseInternetDB([]byte(`{}`))
-	if err != nil || empty.Ports == nil || empty.Vulns == nil {
-		t.Errorf("{} = %+v, %v; want empty lists", empty, err)
-	}
-	for _, bad := range []string{`nope`, `{"ports":[`, `{"ports":"80"}`, `[]`} {
-		if _, err := parseInternetDB([]byte(bad)); err == nil {
-			t.Errorf("parseInternetDB(%q) gave no error", bad)
-		}
+	if known("") != nil || deref(known("AU")) != "AU" {
+		t.Errorf("known(\"\") = %v, known(\"AU\") = %v", known(""), deref(known("AU")))
 	}
 }
 

@@ -272,7 +272,7 @@ func TestSRV_PortsReportedNeverConnected(t *testing.T) {
 		}
 	}
 	hdr, _, _ := strings.Cut(p.file(clitest.Engagement, "ips.csv"), "\n")
-	if !strings.Contains(hdr, "registry,srv_ports,current,") {
+	if !strings.Contains(hdr, "registry,srv_ports,geo_country,") {
 		t.Errorf("ips.csv header = %q, want srv_ports after the registry column", hdr)
 	}
 }

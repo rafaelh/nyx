@@ -11,7 +11,7 @@ func TestDiscoveryKinds(t *testing.T) {
 	t.Parallel()
 	want := map[string]string{ // category mapping; unprinted categories count without events
 		"ip": "ips", "unresolved": "unresolved names",
-		"wildcard": "", "ip_owner": "", "ip_hostname": "", "provider_range": "", "resolution": "",
+		"wildcard": "", "ip_owner": "", "ip_geo": "", "ip_internetdb": "", "ip_hostname": "", "provider_range": "", "resolution": "",
 	}
 	for name, category := range want {
 		k, ok := kinds.Get(name)

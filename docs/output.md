@@ -32,7 +32,7 @@ and run lock. Leave it intact.
 | `unresolved.txt` | In-scope names that did not resolve. |
 | `wildcard-excluded.txt` | Names dropped because their domain answers queries for arbitrary names (wildcard DNS). |
 | `resolutions.csv` | A, AAAA and CNAME records for in-scope names. Roots and queried subdomains also have NS, MX and TXT records. An in-scope domain that an SPF record includes or redirects to contributes TXT records. Roots and delegated zones have SOA, CAA and service-name SRV records. On a root's NS row from nyx, `self_hosted` is `yes` or `no`, and is blank otherwise. [Reading DNS and address evidence](#reading-dns-and-address-evidence) |
-| `ips.csv` | Addresses, hostnames, ASN, owner, hosting provider, service or region, scope and port eligibility. Also includes RDAP registration details and ports advertised by SRV records. |
+| `ips.csv` | Addresses, hostnames, ASN, owner, hosting provider, service or region, scope and port eligibility. Also includes RDAP registration details, ports advertised by SRV records, geolocation and Shodan InternetDB's tags, CPEs and CVE IDs. |
 | `provider-hosts.csv` | Hostnames pointing to shared cloud or SaaS providers and the evidence for each match. [Names a third party serves](#names-a-third-party-serves) |
 
 ### Web, services and third parties
@@ -96,6 +96,13 @@ and `registry`.
   receive port checks because nyx uses DigitalOcean's published ranges.
 - **Is a port advertised?** `srv_ports` lists ports from SRV records for the address's in-scope
   hostnames. nyx reports the advertisement without connecting to the port on that basis.
+- **Where is it, and what is known of it?** `geo_country` and `geo_city` come from the
+  `geolocation` procedure, and `internetdb_tags`, `internetdb_cpes` and `internetdb_vulns` (CVE
+  IDs) from the `internetdb` procedure. `hostnames` also holds the address's PTR names. nyx asks
+  only about public addresses that aren't shared infrastructure, so these stay blank for a CDN or
+  WAF edge, a SaaS platform's address or a non-public address. Cloud machines are still asked
+  about. `nyx view` leaves these five columns out of the table and shows them when you open the
+  address's row. See [Address details](sources.md#address-details).
 - **Was a port observed open?** In `open-ports.csv`, `confirmed=yes` means nyx completed a TCP
   handshake. The `source` is `nyx`, `shodan` or `nyx;shodan`. A blank `shodan_last_seen` means
   only nyx observed the port.

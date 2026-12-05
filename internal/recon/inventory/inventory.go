@@ -556,6 +556,13 @@ func AddressDecides(host string, sc *scope.Scope, db *provider.DB) bool {
 // Shared reports whether the address is shared provider infrastructure.
 func (i *Inventory) Shared(a netip.Addr) bool { return i.result(a).Shared }
 
+// SharedInfrastructure reports whether the address serves many customers of a CDN, WAF, SaaS or
+// hosting provider (provider.Result.SharedInfrastructure). A hyperscaler's machine, which Shared
+// counts only to be safe, does not.
+func (i *Inventory) SharedInfrastructure(a netip.Addr) bool {
+	return i.result(a).SharedInfrastructure()
+}
+
 // Owner returns origin-AS information from ip_owner; Known is false when no record exists.
 func (i *Inventory) Owner(a netip.Addr) provider.Owner { return i.d.Owners[a.Unmap()] }
 

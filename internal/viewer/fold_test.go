@@ -430,3 +430,39 @@ func TestDetail_ResizeKeepsTheSelectionOnAWrappedLine(t *testing.T) {
 		t.Errorf("after narrowing the selection is %q, want a line of the title or its row", l)
 	}
 }
+
+// An address's location and what InternetDB has seen on it stay out of ips.csv's table and are
+// shown when its row is opened, a list column one item per line.
+func TestDetail_IPGeolocationAndInternetDB(t *testing.T) {
+	t.Parallel()
+	ips := csvFile("ips.csv", dated("ip", "asn", "owner", "hostnames", "geo_country", "geo_city", "internetdb_tags",
+		"internetdb_cpes", "internetdb_vulns"),
+		current("192.0.2.5", "AS64500", "Example", "a.example.com", "AU", "Sydney", "cloud;self-signed",
+			"cpe:/a:nginx:nginx", "CVE-2021-23017;CVE-2022-41741"))
+	h := open(t, build(tabs{"Hosts": {ips}}), atSize(200, 40))
+	h.toTab("Hosts")
+	for _, hidden := range []string{"geo_country", "Sydney", "internetdb", "CVE-2021-23017"} {
+		if strings.Contains(h.bodyText(), hidden) {
+			t.Errorf("the table shows %q:\n%s", hidden, h.bodyText())
+		}
+	}
+	row := openDetail(t, h, "Hosts", "192.0.2.5", detailAt)
+	for name, items := range map[string][]string{
+		"geo_country":      {"AU"},
+		"geo_city":         {"Sydney"},
+		"internetdb_tags":  {"cloud", "self-signed"},
+		"internetdb_cpes":  {"cpe:/a:nginx:nginx"},
+		"internetdb_vulns": {"CVE-2021-23017", "CVE-2022-41741"},
+	} {
+		lines := itemsAfter(h, row, detailAt, name)
+		if len(lines) != len(items) {
+			t.Errorf("%s: lines %q, want %q", name, lines, items)
+			continue
+		}
+		for i, l := range lines {
+			if !strings.HasSuffix(strings.TrimRight(l, " "), items[i]) {
+				t.Errorf("%s: line %q, want it to end %q", name, l, items[i])
+			}
+		}
+	}
+}

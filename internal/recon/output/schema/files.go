@@ -20,6 +20,9 @@ func l(name string) Column { return Column{Name: name, Type: TypeOfName(name), S
 // by is a host or address column whose type the column called typeCol says.
 func by(name, typeCol string) Column { return Column{Name: name, Type: ByColumn, By: typeCol} }
 
+// detail keeps col out of nyx view's table, for a row's detail only.
+func detail(col Column) Column { col.DetailOnly = true; return col }
+
 // as is a column of type t, whatever its name.
 func as(name string, t Type) Column { return Column{Name: name, Type: t} }
 
@@ -53,6 +56,8 @@ var tabs = []Tab{
 		{Name: "ips.csv", Columns: []Column{
 			c("ip"), c("asn"), c("owner"), l("provider"), l("service"), c("in_scope"), c("port_eligible"), l("hostnames"),
 			c("registrant"), c("registrant_netblock"), c("registry"), l("srv_ports"),
+			detail(c("geo_country")), detail(c("geo_city")), detail(l("internetdb_tags")), detail(l("internetdb_cpes")),
+			detail(l("internetdb_vulns")),
 		}, Findings: []Link{
 			link("abusive-network", col("ip"), col("ip")),
 			link("origin-exposure", col("ip"), col("address")),

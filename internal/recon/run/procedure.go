@@ -14,6 +14,7 @@ import (
 	"github.com/rafaelh/nyx/internal/config"
 	"github.com/rafaelh/nyx/internal/egress"
 	"github.com/rafaelh/nyx/internal/input"
+	"github.com/rafaelh/nyx/internal/knowledge/addrkind"
 	"github.com/rafaelh/nyx/internal/knowledge/dnsname"
 	"github.com/rafaelh/nyx/internal/recon/analysis/candidates"
 	"github.com/rafaelh/nyx/internal/recon/inventory"
@@ -377,6 +378,15 @@ func (v View) IPs(keep func(netip.Addr) bool) []netip.Addr {
 // KnownAddrs returns the addresses listed in ips.csv, sorted, including those that cannot be
 // contacted.
 func (v View) KnownAddrs() []netip.Addr { return v.inv.KnownAddrs(v.sc) }
+
+// UnsharedAddrs returns the public addresses listed in ips.csv that are not shared infrastructure
+// (Inventory.SharedInfrastructure), sorted. What a source knows of one describes a host, not the
+// edge of a provider that many customers share.
+func (v View) UnsharedAddrs() []netip.Addr {
+	return slices.DeleteFunc(v.KnownAddrs(), func(a netip.Addr) bool {
+		return addrkind.Of(a) != addrkind.Public || v.inv.SharedInfrastructure(a)
+	})
+}
 
 // WebService is a current web_service record whose host is in scope.
 type WebService struct {
