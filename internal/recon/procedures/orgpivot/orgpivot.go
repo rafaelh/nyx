@@ -7,11 +7,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"iter"
-	"net/netip"
 	"net/url"
 	"strings"
 
 	"github.com/rafaelh/nyx/internal/egress"
+	"github.com/rafaelh/nyx/internal/input"
 	"github.com/rafaelh/nyx/internal/knowledge/dnsname"
 	"github.com/rafaelh/nyx/internal/knowledge/orgname"
 	"github.com/rafaelh/nyx/internal/recon/analysis/candidates"
@@ -71,12 +71,11 @@ func rootObs(names []string) []run.Observation {
 	seen := map[string]bool{}
 	var obs []run.Observation
 	for _, n := range names {
-		n = dnsname.Normalise(strings.TrimPrefix(strings.TrimSpace(n), "*."))
-		if n == "" || strings.ContainsAny(n, "*@/: ") {
+		// CleanName writes the name as the lower-case punycode inputs use and refuses what is no
+		// domain: an address (whose last two octets would pass for a registrable domain), a
+		// name with characters a hostname cannot hold, or a public suffix.
+		if n = input.CleanName(n); n == "" {
 			continue
-		}
-		if _, err := netip.ParseAddr(n); err == nil {
-			continue // an address, whose last two octets would pass for a registrable domain
 		}
 		root, ok := dnsname.ETLDPlusOne(n)
 		if !ok || seen[root] {
@@ -126,8 +125,9 @@ func (p *CTOrg) Run(ctx context.Context, c run.Job, e egress.Clients) ([]run.Obs
 
 // --- whoisxml ---
 
-// WhoisXML finds roots by reverse WHOIS on the organisation name (keyed). The
-// job is remembered, so each organisation costs one credit per engagement.
+// WhoisXML finds roots by reverse WHOIS on the organisation name (keyed). A completed job is
+// kept for the day it ran, so each organisation costs one credit a day: a plain run on a later
+// day refreshes it and buys the search again.
 type WhoisXML struct{ orgProcedure }
 
 // NewWhoisXML returns the whoisxml procedure.
