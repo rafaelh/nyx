@@ -202,3 +202,15 @@ func TestKeyRecord_ClearedKeySendsNoRecord(t *testing.T) {
 	}
 	screentest.MustNotHave(t, lineFor(h.view(), "shodan"), otherStatuses("")...)
 }
+
+func TestKeyRecord_AWhitespaceOnlyKeyGetsNoRecord(t *testing.T) {
+	t.Parallel()
+	b := newFake()
+	withKey(b, "shodan", "   ")
+	h := newTH(t, b, onDay(recordToday))
+	h.goTo(2, 0)
+	h.press("enter", "ctrl+s") // an unrelated change
+	if _, ok := b.save(t, 0).Records["shodan"]; ok {
+		t.Error("a whitespace-only key was given a record")
+	}
+}

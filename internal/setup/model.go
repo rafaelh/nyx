@@ -129,7 +129,7 @@ func (m *model) fileRecord(r *keyRow) (rec *KeyRecord, shown bool) {
 // without one.
 func (m *model) newRecord(r *keyRow) (KeyRecord, bool) {
 	switch {
-	case r.cur == "":
+	case r.cur.Blank():
 		return KeyRecord{}, false
 	case r.tested() && r.result.Status == TestAccepted:
 		return KeyRecord{Result: RecordAccepted, Day: m.today()}, true
@@ -211,8 +211,8 @@ func (s *skipState) toggle(name string) {
 // entries preserves file order, retains problem entries and appends newly enabled procedures.
 func (s *skipState) entries() []string {
 	out := []string{}
-	for _, name := range s.on {
-		if slices.Contains(s.origOn, name) {
+	for _, name := range s.origOn {
+		if slices.Contains(s.on, name) {
 			out = append(out, name)
 		}
 	}
@@ -643,10 +643,13 @@ func (m *model) activate() {
 		m.ed = &editState{tab: tabSettings, row: i, f: screen.NewField(false, m.sets[i].text)}
 		m.mode = modeEdit
 	case tabSkip:
-		if i < len(m.info.Procedures) {
+		switch {
+		case i < len(m.info.Procedures):
 			m.skip.toggle(m.info.Procedures[i].Name)
-		} else {
+		case i < len(m.info.Procedures)+len(m.skip.problems):
 			m.say(screen.RoleHelp, "Press x to remove this entry")
+		default:
+			m.say(screen.RoleHelp, "Press x to clear this problem")
 		}
 	case tabThreat, tabCount:
 	}

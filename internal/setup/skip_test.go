@@ -155,3 +155,33 @@ func TestSkipTab_ScrollsToKeepTheSelectionVisible(t *testing.T) {
 		h.press("up")
 	}
 }
+
+func TestSkipTab_ToggledBackEntriesKeepTheirFileOrder(t *testing.T) {
+	t.Parallel()
+	b := newFake()
+	b.snap.Skip = []string{"ports", "web"}
+	h := newTH(t, b)
+	h.goTo(2, 1)
+	h.press("enter", "enter") // ports off and on again
+	h.goTo(2, 0)
+	h.press("enter", "ctrl+s") // dns on
+	if got, want := b.save(t, 0).Skip, []string{"ports", "web", "dns"}; !slices.Equal(got, want) {
+		t.Errorf("Skip = %v, want %v", got, want)
+	}
+}
+
+func TestSkipTab_EnterOnEachProblemRowSaysWhatXDoes(t *testing.T) {
+	t.Parallel()
+	b := newFake()
+	b.snap.SkipProblems = []SkipProblem{{Entry: "foo", Message: `unknown procedure "foo"`}}
+	b.snap.SkipListProblem = `skip: "none" cannot be combined with procedure names`
+	h := newTH(t, b)
+	h.goTo(2, 4)
+	h.press("enter")
+	screentest.MustHave(t, h.view(), "Press x to remove this entry")
+	h.goTo(2, 5)
+	h.press("enter")
+	f := h.view()
+	screentest.MustHave(t, f, "Press x to clear this problem")
+	screentest.MustNotHave(t, f, "remove this entry")
+}
