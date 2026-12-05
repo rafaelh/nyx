@@ -492,3 +492,57 @@ func TestStorage_RegionFromLocation(t *testing.T) {
 		t.Errorf("row = %v", r)
 	}
 }
+
+// A bucket in an opt-in region answers the global endpoint with a 400 that names its region,
+// which is followed like a redirect.
+func TestStorage_OptInRegionFollowed(t *testing.T) {
+	t.Parallel()
+	x := newRisk(t, "storage")
+	x.names("static.example.com")
+	x.dns.CNAME("static.example.com", "acme-hk.s3.amazonaws.com")
+	x.host("acme-hk.s3.amazonaws.com", "203.0.113.30")
+	x.handle("s3.amazonaws.com", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("x-amz-bucket-region", "ap-east-1")
+		w.WriteHeader(http.StatusBadRequest)
+		_, _ = w.Write([]byte(`<Error><Code>IllegalLocationConstraintException</Code><Message>The ap-east-1 location constraint is incompatible for the region specific endpoint this request was sent to.</Message></Error>`))
+	})
+	hk := x.serve("s3.ap-east-1.amazonaws.com", bucketHandler(map[string]bucket{"acme-hk": {list: 200, keys: []string{"a"}}}))
+	x.mustRun("--storage-max-names", "1")
+	if hk.count("GET", "/acme-hk") != 1 {
+		t.Errorf("regional requests = %v", hk.requestLog())
+	}
+	if r := clitest.Find(x.rows("risk-storage.csv"), "name", "acme-hk"); r == nil || r["listable"] != "true" || r["exists"] != "true" {
+		t.Errorf("row = %v", r)
+	}
+}
+
+// A referenced bucket name the provider rejects completes with existence unknown, so it is
+// neither a finding nor asked again.
+func TestStorage_InvalidBucketNameCompletes(t *testing.T) {
+	t.Parallel()
+	x := newRisk(t, "storage")
+	x.names("static.example.com")
+	x.dns.CNAME("static.example.com", "acme-assets.s3.amazonaws.com")
+	x.host("acme-assets.s3.amazonaws.com", "203.0.113.30")
+	x.handle("s3.amazonaws.com", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/xml")
+		w.WriteHeader(http.StatusBadRequest)
+		_, _ = w.Write([]byte(`<Error><Code>InvalidBucketName</Code><Message>The specified bucket is not valid.</Message></Error>`))
+	})
+	x.mustRun("--storage-max-names", "1")
+	if st := x.state("storage"); st.Num("failed") != 0 {
+		t.Errorf("state = %v", st)
+	}
+	if r := clitest.Find(x.rows("risk-storage.csv"), "name", "acme-assets"); r != nil && (r["exists"] != "" || r["severity"] != "") {
+		t.Errorf("a rejected name has a known existence or a finding: %v", r)
+	}
+	if got := current(x.rows("risk-takeover.csv")); len(got) != 0 {
+		t.Errorf("a rejected name is not a takeover: %v", got)
+	}
+	s3 := x.src["s3.amazonaws.com"]
+	n := s3.count("GET", "/acme-assets")
+	x.mustRun("--resume", "--storage-max-names", "1")
+	if again := s3.count("GET", "/acme-assets"); again != n {
+		t.Errorf("a completed job was asked again: %d requests", again-n)
+	}
+}

@@ -203,7 +203,10 @@ func request(ctx context.Context, e egress.Clients, method string, in storageInp
 	if err != nil {
 		return resp, region, err
 	}
-	if in.Provider == cloudstorage.S3 && (resp.Status == 301 || resp.Status == 307) {
+	// A bucket in an opt-in region answers the global endpoint with 400
+	// IllegalLocationConstraintException rather than a redirect.
+	if in.Provider == cloudstorage.S3 && (resp.Status == 301 || resp.Status == 307 ||
+		resp.Status == 400 && errorCode(resp.Body) == "IllegalLocationConstraintException") {
 		r := redirectRegion(resp)
 		if r == region || !regionRE.MatchString(r) {
 			return resp, region, fmt.Errorf("redirect to an unusable region %q", r)
@@ -287,6 +290,9 @@ func list(ctx context.Context, e egress.Clients, in storageInput) ([]run.Observa
 		// the container at all (such as $root on an account with a hierarchical
 		// namespace): asking again gives the same answer.
 		attrs.Listable = &no
+	case in.Provider != cloudstorage.Azure && resp.Status == 400 && errorCode(resp.Body) == "InvalidBucketName":
+		// A referenced name the provider rejects can neither exist nor be created, so asking
+		// again gives the same answer. Existence stays unknown rather than claimable.
 	default:
 		return nil, fmt.Errorf("HTTP %d%s", resp.Status, codeSuffix(resp.Body))
 	}

@@ -309,6 +309,34 @@ func TestEmailThirdParties_OneRowAndProvider(t *testing.T) {
 	}
 }
 
+// The domains of a provider family share one row, which keeps the nearest depth of any of them
+// whichever domain sorts first.
+func TestEmailThirdParties_FamilyKeepsNearestDepth(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct{ near, deep string }{
+		"nearer sorts first": {"ns-1.awsdns-01.com", "ns-2.awsdns-22.net"},
+		"deeper sorts first": {"ns-9.awsdns-50.com", "ns-1.awsdns-01.net"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			w := emailWorld(t)
+			w.dns.TXT("example.com", "v=spf1 a:"+c.near+" include:a.mailer.test -all")
+			w.dns.TXT("a.mailer.test", "v=spf1 include:b.deep.test -all")
+			w.dns.TXT("b.deep.test", "v=spf1 a:"+c.deep+" -all")
+			runRoot(t, w)
+			var family []map[string]string
+			for _, r := range w.table(clitest.Engagement, "third-parties.csv") {
+				if r["mechanism"] == "spf" && r["provider"] == "Amazon Route 53" {
+					family = append(family, r)
+				}
+			}
+			if len(family) != 1 || family[0]["domain"] != "" || family[0]["depth"] != "0" {
+				t.Errorf("Route 53 spf rows = %v, want one at depth 0\n%s", family, w.file(clitest.Engagement, "third-parties.csv"))
+			}
+		})
+	}
+}
+
 // The new third parties are announced and counted, and the procedure runs under --passive.
 func TestEmailThirdParties_FoundLineCountAndPassive(t *testing.T) {
 	t.Parallel()

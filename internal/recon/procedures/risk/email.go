@@ -87,6 +87,19 @@ func withPrefix(records []string, prefix string) []string {
 	return out
 }
 
+// spfRecords are the SPF records among records: "v=spf1" followed by a space or the end of the
+// text, as RFC 7208 section 4.5 requires.
+func spfRecords(records []string) []string {
+	const prefix = "v=spf1"
+	var out []string
+	for _, r := range withPrefix(records, prefix) {
+		if len(r) == len(prefix) || r[len(prefix)] == ' ' {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
 // Run retries the whole job for core DNS, SPF traversal, DMARC or MTA-STS transient failures,
 // storing no partial third parties. DKIM failures are recorded separately; mail-host address
 // failures are best-effort. Missing or ambiguous included SPF records make SPF invalid.
@@ -172,7 +185,7 @@ func readSPF(ctx context.Context, e egress.Clients, root string, tp *thirdPartie
 	if err != nil {
 		return err
 	}
-	spfs := withPrefix(rootTXT, "v=spf1")
+	spfs := spfRecords(rootTXT)
 	attrs.SPFRecords = len(spfs)
 	if len(spfs) > 0 {
 		attrs.SPF = spfs[0]
@@ -191,17 +204,18 @@ func readSPF(ctx context.Context, e egress.Clients, root string, tp *thirdPartie
 	return nil
 }
 
-// readDMARC prefers the root record, then the organisational domain.
+// readDMARC prefers the root record, then the organisational domain. Several DMARC records at
+// the root end discovery without the fallback, as RFC 7489 section 6.6.3 says.
 func readDMARC(ctx context.Context, e egress.Clients, root string, tp *thirdParties, attrs *kinds.EmailPostureAttrs) error {
-	rec, err := dmarc(ctx, e, "_dmarc."+root)
+	rec, n, err := dmarc(ctx, e, "_dmarc."+root)
 	if err != nil {
 		return err
 	}
 	source, sub := "root", false
 	if org, ok := dnsname.ETLDPlusOne(root); ok && org != root {
 		sub = true
-		if rec == "" {
-			if rec, err = dmarc(ctx, e, "_dmarc."+org); err != nil {
+		if n == 0 {
+			if rec, _, err = dmarc(ctx, e, "_dmarc."+org); err != nil {
 				return err
 			}
 			source = "org"
@@ -211,11 +225,15 @@ func readDMARC(ctx context.Context, e egress.Clients, root string, tp *thirdPart
 		return nil
 	}
 	tags := dmarcTags(rec)
-	policy := tags["p"]
+	policy := strings.ToLower(tags["p"])
 	if sub && source == "org" && tags["sp"] != "" {
-		policy = tags["sp"]
+		policy = strings.ToLower(tags["sp"])
 	}
-	attrs.DMARC, attrs.DMARCPolicy, attrs.DMARCSource = rec, strings.ToLower(policy), source
+	// A missing or unknown policy enforces nothing: receivers act as if p=none or skip DMARC.
+	if !slices.Contains([]string{"none", "quarantine", "reject"}, policy) {
+		policy = "none"
+	}
+	attrs.DMARC, attrs.DMARCPolicy, attrs.DMARCSource = rec, policy, source
 	for _, tag := range []string{"rua", "ruf"} {
 		for _, domain := range reportDomains(tags[tag]) {
 			tp.add(kinds.MechanismDMARC, domain, 0)
@@ -308,11 +326,24 @@ func (t *thirdParties) add(mechanism, domain string, depth int) {
 	}
 }
 
+// observations gives one observation per third-party record. The domains of a provider family
+// share one record, which keeps the nearest depth of any of them: the store keeps only the last
+// observation of a key, so a later, deeper domain would otherwise replace it.
 func (t *thirdParties) observations() []run.Observation {
 	var obs []run.Observation
+	at := map[string]int{} // record key -> index in obs
+	depth := map[string]int{}
 	for _, k := range slices.Sorted(maps.Keys(t.found)) {
 		mechanism, domain, _ := strings.Cut(k, "|")
-		obs = append(obs, kinds.ThirdPartyObs(t.root, mechanism, domain, t.found[k]))
+		o := kinds.ThirdPartyObs(t.root, mechanism, domain, t.found[k])
+		i, ok := at[o.Key]
+		switch {
+		case !ok:
+			at[o.Key], depth[o.Key] = len(obs), t.found[k]
+			obs = append(obs, o)
+		case t.found[k] < depth[o.Key]:
+			obs[i], depth[o.Key] = o, t.found[k]
+		}
 	}
 	return obs
 }
@@ -345,15 +376,18 @@ func reportDomains(value string) []string {
 	return out
 }
 
-func dmarc(ctx context.Context, e egress.Clients, name string) (string, error) {
+// dmarc returns the DMARC record at name and how many there are. Only a single record applies,
+// so rec is "" unless n is 1.
+func dmarc(ctx context.Context, e egress.Clients, name string) (rec string, n int, err error) {
 	recs, err := txt(ctx, e, name)
 	if err != nil {
-		return "", err
+		return "", 0, err
 	}
-	if m := withPrefix(recs, "v=DMARC1"); len(m) > 0 {
-		return m[0], nil
+	m := withPrefix(recs, "v=DMARC1")
+	if len(m) != 1 {
+		return "", len(m), nil
 	}
-	return "", nil
+	return m[0], 1, nil
 }
 
 // isDKIMKey requires a nonempty p= and, when present, v=DKIM1. Revoked keys and unrelated
@@ -434,6 +468,9 @@ func (s *spfEval) walk(record string, path map[string]bool, depth int) string {
 		case "ptr":
 			s.lookups++
 		}
+		if all != "" {
+			break // terms after all are never evaluated, per RFC 7208 section 5.1
+		}
 	}
 	// An all mechanism suppresses redirect evaluation, per RFC 7208 section 6.1.
 	if redirect != "" && all == "" {
@@ -484,7 +521,7 @@ func (s *spfEval) follow(domain string, path map[string]bool, depth int) string 
 		s.tempErr = fmt.Errorf("SPF include %s: %w", domain, err)
 		return ""
 	}
-	spfs := withPrefix(recs, "v=spf1")
+	spfs := spfRecords(recs)
 	if len(spfs) != 1 {
 		s.fail(fmt.Sprintf("include %s: %d SPF records", domain, len(spfs)))
 		return ""

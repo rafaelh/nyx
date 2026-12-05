@@ -122,6 +122,10 @@ func TestEmail_Posture(t *testing.T) {
 		{"dmarc missing", func(m *mail) { m.dmarc = nil }, []string{"dmarc-missing"}, nil},
 		{"p=none", func(m *mail) { m.dmarc = []string{"v=DMARC1; p=none; rua=mailto:a@example.com"} }, []string{"dmarc-none"}, map[string]string{"dmarc_policy": "none"}},
 		{"p=quarantine is fine", func(m *mail) { m.dmarc = []string{"v=DMARC1; p=quarantine"} }, nil, map[string]string{"dmarc_policy": "quarantine"}},
+		{"a missing p enforces nothing", func(m *mail) { m.dmarc = []string{"v=DMARC1; rua=mailto:a@example.com"} }, []string{"dmarc-none"}, map[string]string{"dmarc_policy": "none"}},
+		{"several dmarc records apply none", func(m *mail) { m.dmarc = []string{"v=DMARC1; p=reject", "v=DMARC1; p=none"} }, []string{"dmarc-missing"}, nil},
+		{"terms after all are not evaluated", func(m *mail) { m.spf = []string{"v=spf1 -all include:gone.t.test"} }, nil, map[string]string{"spf_lookups": "0"}},
+		{"v=spf1 followed by a semicolon is not spf", func(m *mail) { m.spf = []string{"v=spf1;-all"} }, []string{"spf-missing"}, nil},
 		{"dkim selector found", func(m *mail) {
 			m.extra = func(d *egresstest.DNS) { d.TXT("selector1._domainkey.example.com", "v=DKIM1; k=rsa; p=MIGf") }
 		}, nil, map[string]string{"dkim_selectors": "selector1"}},
