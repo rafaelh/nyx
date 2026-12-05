@@ -498,6 +498,17 @@ func TestTimeout(t *testing.T) {
 	wantFailed(t, r, "timed out after 1s")
 }
 
+// A caller's deadline shorter than the budget is reported as a time-out without the budget, which
+// is not the limit that ran out.
+func TestCallerDeadline(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
+	defer cancel()
+	r := lookup(ctx, w.env([]string{fake("sleep")}), lookupBudget)
+	wantFailed(t, r, "timed out")
+}
+
 // D4, D5: an interrupt ends the wait promptly and is reported as cancelled, not as gh's exit.
 func TestCancel(t *testing.T) {
 	t.Parallel()

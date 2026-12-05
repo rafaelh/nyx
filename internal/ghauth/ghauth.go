@@ -66,6 +66,7 @@ const (
 	problemSignal    = "was stopped by a signal"
 	problemNoStart   = "could not be started"
 	problemCancelled = "cancelled"
+	problemTimedOut  = "timed out"
 )
 
 // quietEnv keeps gh from checking for updates, prompting or sending telemetry. It is appended
@@ -96,6 +97,9 @@ func lookup(ctx context.Context, env config.Env, budget time.Duration) Result {
 	// A caller's deadline (setup's key-test limit) is a time-out too; only a cancel is an interrupt.
 	if errors.Is(ctx.Err(), context.Canceled) {
 		return failed(problemCancelled)
+	}
+	if ctx.Err() != nil { // the caller's own limit, not budget, ran out
+		return failed(problemTimedOut)
 	}
 	if tctx.Err() != nil {
 		return failed("timed out after " + budget.String())

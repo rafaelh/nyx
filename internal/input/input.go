@@ -194,7 +194,9 @@ func ParseOrg(s string) (string, error) {
 // ParseASN accepts "AS123" or "123" (1..4294967295) and returns "AS123".
 func ParseASN(s string) (string, error) {
 	t := strings.TrimSpace(s)
-	t = strings.TrimPrefix(strings.TrimPrefix(t, "AS"), "as")
+	if len(t) >= 2 && strings.EqualFold(t[:2], "AS") {
+		t = t[2:]
+	}
 	n, err := strconv.ParseUint(t, 10, 32)
 	if err != nil || n < 1 || strings.HasPrefix(t, "+") {
 		return "", fmt.Errorf("invalid ASN %q: want AS<number> in 1..4294967295", s)
@@ -262,7 +264,9 @@ func ParseExclusion(s string) (Exclusion, error) {
 	if t == "" {
 		return Exclusion{}, fmt.Errorf("invalid exclusion %q: empty", s)
 	}
+	// Scope compares unmapped addresses, so an IPv4-mapped entry is kept as its IPv4 form.
 	if a, err := netip.ParseAddr(t); err == nil {
+		a = a.Unmap()
 		p := netip.PrefixFrom(a, a.BitLen())
 		return Exclusion{Entry: p.String(), prefix: p}, nil
 	}
@@ -270,6 +274,9 @@ func ParseExclusion(s string) (Exclusion, error) {
 		p, err := netip.ParsePrefix(t)
 		if err != nil {
 			return Exclusion{}, fmt.Errorf("invalid exclusion %q: %w", s, err)
+		}
+		if p.Addr().Is4In6() && p.Bits() >= 96 { // ::ffff:a.b.c.d/n is the IPv4 range
+			p = netip.PrefixFrom(p.Addr().Unmap(), p.Bits()-96)
 		}
 		p = p.Masked()
 		return Exclusion{Entry: p.String(), prefix: p}, nil
@@ -291,6 +298,10 @@ func ParseExclusion(s string) (Exclusion, error) {
 	if err != nil {
 		// Accept underscores used in DNS names even though IDNA rejects them.
 		ascii = name
+	}
+	// A mistyped address such as "010.0.0.1" must not quietly become a name that excludes nothing.
+	if strings.Trim(ascii, "0123456789.") == "" {
+		return Exclusion{}, fmt.Errorf("invalid exclusion %q: not a valid IP address, CIDR or hostname", s)
 	}
 	if wild {
 		return Exclusion{Entry: "*." + ascii}, nil
@@ -341,8 +352,12 @@ func ReadList(path string) ([]string, error) {
 func ParseList(r io.Reader) ([]string, error) {
 	var out []string
 	sc := bufio.NewScanner(r)
-	for sc.Scan() {
-		line, _, _ := strings.Cut(sc.Text(), "#")
+	for first := true; sc.Scan(); first = false {
+		text := sc.Text()
+		if first {
+			text = strings.TrimPrefix(text, "\uFEFF") // a byte order mark some editors write
+		}
+		line, _, _ := strings.Cut(text, "#")
 		if line = strings.TrimSpace(line); line != "" {
 			out = append(out, line)
 		}

@@ -6,6 +6,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -40,13 +41,13 @@ func TestParseDomain(t *testing.T) {
 
 func TestParseASN(t *testing.T) {
 	t.Parallel()
-	for in, want := range map[string]string{"AS123": "AS123", "as123": "AS123", "123": "AS123", "4294967295": "AS4294967295"} {
+	for in, want := range map[string]string{"AS123": "AS123", "as123": "AS123", "123": "AS123", "4294967295": "AS4294967295", "As123": "AS123", "aS123": "AS123"} {
 		got, err := input.ParseASN(in)
 		if err != nil || got != want {
 			t.Errorf("ParseASN(%q) = %q, %v", in, got, err)
 		}
 	}
-	for _, bad := range []string{"", "AS", "ASx", "0", "4294967296", "-5", "AS 12"} {
+	for _, bad := range []string{"", "AS", "ASx", "0", "4294967296", "-5", "AS 12", "ASas5", "asAS5"} {
 		if _, err := input.ParseASN(bad); err == nil {
 			t.Errorf("ParseASN(%q) should fail", bad)
 		}
@@ -106,10 +107,27 @@ func TestExclusions(t *testing.T) {
 	if !ok || !p.Contains(netip.MustParseAddr("10.9.9.9")) || p.Contains(netip.MustParseAddr("11.0.0.1")) {
 		t.Errorf("cidr exclusion broken: %v %v", p, ok)
 	}
-	for _, bad := range []string{"", "*.", "bad host", "10.0.0.0/40", "*.*.example.com", "a.*.example.com", "*example.com"} {
+	for _, bad := range []string{"", "*.", "bad host", "10.0.0.0/40", "*.*.example.com", "a.*.example.com", "*example.com",
+		"010.0.0.1", "10.0.0.256", "*.10.0", "\ufeff10.0.0.1"} {
 		if _, err := input.ParseExclusion(bad); err == nil {
 			t.Errorf("ParseExclusion(%q) should fail", bad)
 		}
+	}
+	// Scope compares unmapped addresses, so IPv4-mapped entries become their IPv4 form.
+	for in, want := range map[string]string{"::ffff:10.0.0.1": "10.0.0.1/32", "::ffff:10.0.0.0/104": "10.0.0.0/8"} {
+		e, err := input.ParseExclusion(in)
+		if p, ok := e.Prefix(); err != nil || !ok || e.Entry != want || !p.Contains(netip.MustParseAddr("10.0.0.1")) {
+			t.Errorf("ParseExclusion(%q) = %q, %v", in, e.Entry, err)
+		}
+	}
+}
+
+// A byte order mark at the start of a list file is not part of its first entry.
+func TestParseListBOM(t *testing.T) {
+	t.Parallel()
+	got, err := input.ParseList(strings.NewReader("\ufeff10.0.0.1\nexample.com # note\n"))
+	if err != nil || !slices.Equal(got, []string{"10.0.0.1", "example.com"}) {
+		t.Errorf("got %q %v", got, err)
 	}
 }
 
