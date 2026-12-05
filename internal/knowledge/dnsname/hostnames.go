@@ -61,8 +61,9 @@ const (
 // \u or \x that lacks its digits (a regular expression such as \w\.example\.com must not give
 // w.example.com); and \ and any other character, which is that character (\/ is a slash, \. a
 // dot). A backslash in a Windows path separates instead, up to the end of the word (whitespace, a
-// quote, < or >): a path begins at a drive (C:\), at a doubled backslash that begins a word and
-// is followed by a letter but not by a whole \u or \x escape (\\fileserver.example.com\share), and
+// quote, < or >): a path begins at a drive (C:\), at a doubled backslash, written as two or four,
+// that begins a word and is followed by a letter but not by a whole \u or \x escape
+// (\\fileserver.example.com\share, or "\\\\fileserver.example.com\\share" in a script), and
 // after an escape that is not one, which still rejects its run when the backslash was written
 // (C:\sites\new.example.com and C:\users\x.example.com give the last name), and separates when the
 // backslash was decoded (\\s). In Presentation, \DDD is the byte of that decimal value (a value
@@ -93,7 +94,7 @@ func HostnamesIn[T ~string | ~[]byte](text T, form Form, cut bool) iter.Seq[stri
 				r.reject()
 			case clMark: // a diacritic is part of the character before it
 				if r.touching() {
-					r.letter(e.r)
+					r.mark(e.r)
 				} else if !r.flush(cut && e.truncated) {
 					return
 				}
@@ -179,17 +180,25 @@ func wordEnd(b byte) bool {
 }
 
 // pathAt reports whether the backslash at text[i] begins a Windows path: it follows a drive
-// letter and colon that no name character comes before, or it is the first of two backslashes
-// that begin a word and are followed by a letter that does not begin a whole \u or \x escape.
+// letter and colon that no name character comes before, or it is the first of two backslashes, or
+// of four as a script string writes two, that begin a word and are followed by a letter that does
+// not begin a whole \u or \x escape.
 func pathAt[T ~string | ~[]byte](text T, i int) bool {
 	if i >= 2 && text[i-1] == ':' && asciiLetter(text[i-2]) && (i == 2 || byteClass[text[i-3]] == clSep) {
 		return true
 	}
-	if i+2 >= len(text) || text[i+1] != '\\' || !asciiLetter(text[i+2]) || i > 0 && !wordEnd(text[i-1]) {
+	if i > 0 && !wordEnd(text[i-1]) {
 		return false
 	}
-	if c := text[i+2]; c == 'u' || c == 'x' {
-		_, _, state := hexEscape(text, i+2, c == 'u')
+	j := i
+	for j < len(text) && j-i < 4 && text[j] == '\\' {
+		j++
+	}
+	if n := j - i; n != 2 && n != 4 || j >= len(text) || !asciiLetter(text[j]) {
+		return false
+	}
+	if c := text[j]; c == 'u' || c == 'x' {
+		_, _, state := hexEscape(text, j, c == 'u')
 		return state == -1
 	}
 	return true
@@ -200,11 +209,13 @@ func asciiLetter(b byte) bool { return b|0x20 >= 'a' && b|0x20 <= 'z' }
 // nameReader is the run being read: its name so far and whether it can still be a name. Dots and
 // hyphens after the last letter or digit wait in a tail and are written only when another letter
 // or digit follows, so those at either end of a run are trimmed. Lengths are counted in
-// characters, which bounds the name's ASCII form from below, and checked exactly once a name with
-// a non-ASCII letter has its ASCII form.
+// characters other than combining marks, which IDNA composes with the letter before them, so the
+// count bounds the name's ASCII form from below; they are checked exactly once a name with a
+// non-ASCII letter has its ASCII form.
 type nameReader struct {
-	yield   func(string) bool
-	buf     [MaxNameLen * utf8.UTFMax]byte
+	yield func(string) bool
+	// buf has room for MaxNameLen counted characters of any width after marks fill half of it.
+	buf     [2 * MaxNameLen * utf8.UTFMax]byte
 	n       int  // bytes in buf, which ends in a letter or digit
 	chars   int  // characters in buf
 	dots    int  // dots in the tail
@@ -237,6 +248,21 @@ func (r *nameReader) letter(c rune) {
 		r.n += utf8.EncodeRune(r.buf[r.n:], c)
 		r.unicode = true
 	}
+}
+
+// mark adds a combining mark to the letter before it. It is not counted, so a run whose marks
+// would fill more than half the buffer can no longer be a name, which leaves the other half for
+// the characters that are counted.
+func (r *nameReader) mark(c rune) {
+	if r.dead {
+		return
+	}
+	if r.n+utf8.UTFMax > len(r.buf)/2 {
+		r.dead = true
+		return
+	}
+	r.n += utf8.EncodeRune(r.buf[r.n:], c)
+	r.unicode = true
 }
 
 // grow writes the tail and makes room for one more character, reporting whether the run can

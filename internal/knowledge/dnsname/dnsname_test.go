@@ -108,6 +108,9 @@ func TestPermute(t *testing.T) {
 	if n := dnsname.Permute("web07", nil, 200); !slices.Contains(n, "web08") || !slices.Contains(n, "web06") {
 		t.Errorf("digit increments keep padding: %v", n)
 	}
+	if n := dnsname.Permute("a9223372036854775807", nil, 200); len(n) != 0 {
+		t.Errorf("a counter at the largest int gave %v", n)
+	}
 	for _, g := range dnsname.Permute(strings.Repeat("a", 60), []string{"long-word"}, 200) {
 		for part := range strings.SplitSeq(g, ".") {
 			if !dnsname.ValidLabel(part) {
@@ -565,7 +568,8 @@ func TestMXAndSRVValues(t *testing.T) {
 			t.Errorf("MX(%q) = %q, want rejected", v, host)
 		}
 	}
-	for _, v := range []string{"0 0 0 .", "", "1 2 port sip.example.com", "1 2 70000 sip.example.com", "1 2 3"} {
+	for _, v := range []string{"0 0 0 .", "", "1 2 port sip.example.com", "1 2 70000 sip.example.com", "1 2 3",
+		"x 2 3 sip.example.com", "1 70000 3 sip.example.com"} {
 		if _, target, ok := dnsname.SRV(v); ok {
 			t.Errorf("SRV(%q) = %q, want rejected", v, target)
 		}

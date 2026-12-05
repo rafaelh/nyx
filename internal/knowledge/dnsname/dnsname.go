@@ -4,6 +4,7 @@ package dnsname
 
 import (
 	"fmt"
+	"math"
 	"net/netip"
 	"slices"
 	"strconv"
@@ -78,9 +79,12 @@ func SRV(value string) (port uint16, target string, ok bool) {
 	if len(f) != 4 || f[3] == "." {
 		return 0, "", false
 	}
-	p, err := strconv.ParseUint(f[2], 10, 16)
-	if err != nil {
-		return 0, "", false
+	var p uint64
+	for _, s := range f[:3] { // priority, weight and port
+		var err error
+		if p, err = strconv.ParseUint(s, 10, 16); err != nil {
+			return 0, "", false
+		}
 	}
 	return uint16(p), f[3], true
 }
@@ -157,9 +161,10 @@ func ValidLabel(s string) bool {
 	return true
 }
 
-// IsHostname reports whether s, in any case, is a dotted hostname: two or more valid labels.
+// IsHostname reports whether s, in any case, is a dotted hostname: two or more valid labels and
+// at most MaxNameLen bytes.
 func IsHostname(s string) bool {
-	if !strings.Contains(s, ".") {
+	if !strings.Contains(s, ".") || len(s) > MaxNameLen {
 		return false
 	}
 	for label := range strings.SplitSeq(strings.ToLower(s), ".") {
@@ -234,7 +239,7 @@ func digitVariants(label string) []string {
 		return []string{label + "1", label + "2"}
 	}
 	n, err := strconv.Atoi(digits)
-	if err != nil {
+	if err != nil || n > math.MaxInt-2 { // n+2 would wrap to a negative number and a hyphen
 		return nil
 	}
 	pad := func(v int) string { return fmt.Sprintf("%s%0*d", base, len(digits), v) }

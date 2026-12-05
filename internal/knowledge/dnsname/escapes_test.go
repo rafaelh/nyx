@@ -65,6 +65,7 @@ func TestHostnamesIn_WindowsPaths(t *testing.T) {
 		{`"d:\\temp\\new.example.com"`, []string{"new.example.com"}},
 		{`\\fileserver.example.com\share\new.example.com`, []string{"fileserver.example.com", "new.example.com"}},
 		{`see \\fileserver.example.com\share`, []string{"fileserver.example.com"}},
+		{`"\\\\fileserver.example.com\\share"`, []string{"fileserver.example.com"}},
 		{`%USERPROFILE%\sites\new.example.com`, []string{"new.example.com"}},
 		// an escape that is not one still rejects its own run
 		{`\sites\api.example.com`, api},
@@ -149,6 +150,14 @@ func TestHostnamesIn_CombiningMarks(t *testing.T) {
 		{"api.example.com.́ www.example.com", []string{"api.example.com", "www.example.com"}},
 		{"❤️api.example.com", api},
 	})
+	// a mark is not counted, so a label that is long only in its decomposed form is read
+	long := strings.Repeat("ü", 40) + ".example.com"
+	if got := hostnamesIn(t, strings.Repeat("u\u0308", 40)+".example.com", false); len(got) != 1 || got[0] != hostnamesIn(t, long, false)[0] {
+		t.Errorf("decomposed long label gave %q", got)
+	}
+	if got := hostnamesIn(t, "a"+strings.Repeat("\u0308", 1000)+".example.com", false); got != nil {
+		t.Errorf("a run of marks gave %q", got)
+	}
 }
 
 // No prefix of a text full of escapes, read in any form with or without cut, panics or gives a
@@ -199,6 +208,7 @@ func TestHostnamesIn_UnsettledReadings(t *testing.T) {
 	checkHostnames(t, []hostnameCase{
 		{`\new.example.com`, []string{"ew.example.com"}},
 		{`"\\napi.example.com"`, []string{"napi.example.com"}},
+		{`"\\\\napi.example.com"`, []string{"napi.example.com"}},
 		{`&#x4E2Dapi.example.com`, []string{"n2dapi.example.com"}},
 		{`&#47123.example.com`, []string{"123.example.com"}},
 		{`&#20013api.example.com`, []string{"api.example.com"}},

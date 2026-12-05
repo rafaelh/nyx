@@ -391,10 +391,11 @@ found this way is resolved, probed and crawled like any other in-scope hostname.
   more common in web pages and scripts. A backslash before `n`, `r`, `t`, `b`, `f` or `v` is read as
   a script escape unless a drive, a doubled backslash at the start of a word or a backslash that
   begins no escape shows a Windows path, so `\new.example.com` gives `ew.example.com`. A doubled
-  backslash at the start of a word is read as a network path, so `"\\napi.example.com"` gives
-  `napi.example.com`. A hex reference without its semicolon stops before a digit that would take
-  it past U+00FF, so `&#x4E2Dapi.example.com` gives `n2dapi.example.com`; a decimal one stops there
-  only when it ends on printable ASCII, so `&#47123.example.com` gives `123.example.com` and
+  backslash at the start of a word, written as two or as four, is read as a network path, so
+  `"\\napi.example.com"` and `"\\\\napi.example.com"` give `napi.example.com`. A hex reference
+  without its semicolon stops before a digit that would take it past U+00FF, so
+  `&#x4E2Dapi.example.com` gives `n2dapi.example.com`; a decimal one stops there only when it ends
+  on printable ASCII, so `&#47123.example.com` gives `123.example.com` and
   `&#20013api.example.com` gives `api.example.com`. A banner piece that arrives more than a
   quarter of a second after the last is not read, so a name it would have completed is taken as
   it stands.
