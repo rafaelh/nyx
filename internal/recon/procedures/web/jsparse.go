@@ -24,7 +24,7 @@ const (
 	// maxEndpointsPerScript caps the URLs recorded from one script.
 	maxEndpointsPerScript = 500
 	// parserVersion versions extraction changes not represented by patterns or caps.
-	parserVersion = 1
+	parserVersion = 2
 )
 
 // parserHash versions job keys when extraction rules change.
@@ -172,7 +172,7 @@ func (*JSParse) Run(ctx context.Context, chk run.Job, e egress.Clients) ([]run.O
 	if resp.Truncated {
 		run.Warnf(ctx, "jsparse: %s is longer than %d MiB: truncated, only the first %d MiB was read", in.url, egress.MaxScriptBody>>20, egress.MaxScriptBody>>20)
 	}
-	found := ExtractEndpoints(resp.Body, originOf(resp.URL()))
+	found := ExtractEndpoints(resp.Body, originOf(resp.URL()), resp.Truncated)
 	recorded, more := 0, false
 	for _, u := range found {
 		host := weburl.HostOfURL(u)

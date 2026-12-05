@@ -1,6 +1,7 @@
 package web
 
 import (
+	"bytes"
 	"regexp"
 	"strings"
 
@@ -21,21 +22,25 @@ var endpointPattern = regexp.MustCompile(
 //
 // Paths need a meaningful first segment and cannot contain whitespace, backslashes or template
 // placeholders. Absolute URLs stop before a placeholder and are rejected if it affects the
-// host. Hosts need a dot unless they are IP literals.
-func ExtractEndpoints(body []byte, origin string) []string {
+// host. Hosts need a dot unless they are IP literals. With cut, a URL that runs into the end
+// of the body is left out, as the body was cut there and the URL may be cut short.
+func ExtractEndpoints(body []byte, origin string, cut bool) []string {
 	var out []string
 	seen := map[string]bool{}
-	for _, m := range endpointPattern.FindAll(body, -1) {
-		lit := string(m)
+	for _, loc := range endpointPattern.FindAllIndex(body, -1) {
+		lit := string(body[loc[0]:loc[1]])
+		// A quoted literal ends at its own quote. A trailing "\" may begin a cut "\/".
+		if cut && !isQuote(lit[0]) && len(bytes.TrimRight(body[loc[1]:], `\`)) == 0 {
+			continue
+		}
 		var abs string
 		var ok bool
-		switch lit[0] {
-		case '"', '\'', '`':
+		if isQuote(lit[0]) {
 			if hasPlaceholder(lit) {
 				continue
 			}
 			abs, ok = quotedURL(lit[1:len(lit)-1], origin)
-		default:
+		} else {
 			abs, ok = absoluteURL(lit)
 		}
 		if !ok || !namesService(weburl.HostOfURL(abs)) || seen[abs] {
@@ -46,6 +51,8 @@ func ExtractEndpoints(body []byte, origin string) []string {
 	}
 	return out
 }
+
+func isQuote(b byte) bool { return b == '"' || b == '\'' || b == '`' }
 
 func hasPlaceholder(s string) bool { return strings.Contains(s, "${") || strings.Contains(s, "{{") }
 
@@ -87,12 +94,23 @@ func quotedURL(lit, origin string) (string, bool) {
 
 var extensionOnly = regexp.MustCompile(`^\.[A-Za-z0-9]+$`)
 
-// isExtension rejects extension-only segments such as .js while retaining directories such as
-// .well-known.
+// codeExt are the extensions of scripts, source maps, data and markup, which a script joins to
+// a name built elsewhere ("/.js"). Static assets (weburl.IsStaticAsset), styles among them, are
+// too.
+var codeExt = map[string]bool{
+	"js": true, "mjs": true, "cjs": true, "jsx": true, "ts": true, "tsx": true, "map": true,
+	"json": true, "html": true, "htm": true, "xml": true, "txt": true,
+}
+
+// isExtension rejects extension-only segments such as .js while retaining dot files and
+// directories such as .env, .git and .well-known.
 func isExtension(seg string) bool {
 	seg, _, _ = strings.Cut(seg, "?")
 	seg, _, _ = strings.Cut(seg, "#")
-	return extensionOnly.MatchString(seg)
+	if !extensionOnly.MatchString(seg) {
+		return false
+	}
+	return codeExt[strings.ToLower(seg[1:])] || weburl.IsStaticAsset(seg)
 }
 
 // namesService requires a dotted hostname or IP literal.

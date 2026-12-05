@@ -29,6 +29,7 @@ func TestExtractEndpoints(t *testing.T) {
 		"an absolute URL inside a longer string": {
 			`m="see https://docs.example.com/guide for details"`, []string{"https://docs.example.com/guide"}},
 		"a dot directory that is not just an extension":   {`"/.well-known/openid-configuration"`, []string{"https://a.example.com/.well-known/openid-configuration"}},
+		"a dot file or directory named like an extension": {`"/.env" "/.git/config"`, []string{"https://a.example.com/.env", "https://a.example.com/.git/config"}},
 		"an out-of-scope host is the procedure's to drop": {`"https://cdn.example.net/lib.js"`, []string{"https://cdn.example.net/lib.js"}},
 		"order of appearance, and each URL once": {
 			`a("/b/1");a("https://api.example.com/z");a("/a/1");a("/b/1");a("//api.example.com/y")`,
@@ -67,7 +68,7 @@ func TestExtractEndpoints(t *testing.T) {
 		"nothing":            {``, nil},
 	} {
 		t.Run(name, func(t *testing.T) {
-			got := ExtractEndpoints([]byte(tc.body), scriptOrigin)
+			got := ExtractEndpoints([]byte(tc.body), scriptOrigin, false)
 			if !slices.Equal(got, tc.want) {
 				t.Errorf("ExtractEndpoints(%q) =\n  %q\nwant\n  %q", tc.body, got, tc.want)
 			}
@@ -80,7 +81,7 @@ func TestExtractEndpoints_SpecificationExamples(t *testing.T) {
 	t.Parallel()
 	body := `a("/api/v1/users"); b("//api.example.com/v2"); c("/.js"); d(s.match(/\d+/g)); e("/ "); f("//comment")`
 	want := []string{"https://a.example.com/api/v1/users", "https://api.example.com/v2"}
-	if got := ExtractEndpoints([]byte(body), scriptOrigin); !slices.Equal(got, want) {
+	if got := ExtractEndpoints([]byte(body), scriptOrigin, false); !slices.Equal(got, want) {
 		t.Errorf("got %q, want %q", got, want)
 	}
 }
@@ -93,7 +94,7 @@ func TestExtractEndpoints_ManyURLs(t *testing.T) {
 	for i := range 2000 {
 		fmt.Fprintf(&b, "x(\"/api/%d\");", i)
 	}
-	got := ExtractEndpoints([]byte(b.String()), scriptOrigin)
+	got := ExtractEndpoints([]byte(b.String()), scriptOrigin, false)
 	if len(got) != 2000 || got[0] != "https://a.example.com/api/0" || got[1999] != "https://a.example.com/api/1999" {
 		t.Errorf("got %d URLs, first %q", len(got), got[:min(1, len(got))])
 	}
@@ -102,9 +103,35 @@ func TestExtractEndpoints_ManyURLs(t *testing.T) {
 // A port in the origin is kept for a path, and the default port is not added.
 func TestExtractEndpoints_OriginPort(t *testing.T) {
 	t.Parallel()
-	got := ExtractEndpoints([]byte(`"/api/a" "//api.example.com/b"`), "http://a.example.com:8080")
+	got := ExtractEndpoints([]byte(`"/api/a" "//api.example.com/b"`), "http://a.example.com:8080", false)
 	want := []string{"http://a.example.com:8080/api/a", "http://api.example.com/b"}
 	if !slices.Equal(got, want) {
 		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+// In a body cut at a size limit, a URL that runs into the end is left out, as it may be cut
+// short; one that ends before the cut is kept.
+func TestExtractEndpoints_Cut(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		body string
+		want []string
+	}{
+		"a URL at the end":                {`"/a/1" x="https://api.example.com/v1/us`, []string{"https://a.example.com/a/1"}},
+		"an escaped URL cut mid-escape":   {`x="https:\/\/api.example.com\/v1\`, nil},
+		"a URL followed by more text":     {`x="https://api.example.com/v1" y`, []string{"https://api.example.com/v1"}},
+		"a quoted path ends at its quote": {`"/a/1"`, []string{"https://a.example.com/a/1"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			if got := ExtractEndpoints([]byte(tc.body), scriptOrigin, true); !slices.Equal(got, tc.want) {
+				t.Errorf("ExtractEndpoints(%q, cut) = %q, want %q", tc.body, got, tc.want)
+			}
+		})
+	}
+	// Uncut, the URL at the end is whole.
+	if got := ExtractEndpoints([]byte(`x="https://api.example.com/v1`), scriptOrigin, false); !slices.Equal(got, []string{"https://api.example.com/v1"}) {
+		t.Errorf("uncut: got %q", got)
 	}
 }
