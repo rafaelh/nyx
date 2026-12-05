@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	tea "charm.land/bubbletea/v2"
+
 	"github.com/rafaelh/nyx/internal/recon/output/schema"
 
 	"github.com/rafaelh/nyx/internal/term/layout"
@@ -78,6 +80,57 @@ func TestFold_ARowsMarkerShowsWhetherItsDetailsAreOpen(t *testing.T) {
 			t.Errorf("depth %d: TXT line %q has a marker", d, l)
 		}
 	}
+}
+
+// A row whose line draws every column whole, and that no finding or technology is about, has
+// nothing to open: it has no marker, and enter, a click and the footer offer nothing. A column the
+// line cuts with "…" is the only one its detail shows, and a resize too narrow for the line to
+// draw a column gives a row it can open.
+func TestDetail_ARowItsLineShowsWholeDoesNotOpen(t *testing.T) {
+	t.Parallel()
+	long := "a-hostname-too-long-to-draw-whole-in-a-column.example.com"
+	h := open(t, build(tabs{"Scope": {candidates(hostN(1), long)}}), atSize(120, 30))
+	grpSelect(t, h, hostN(1))
+	i, l := h.selected()
+	if colOf(l, "hostname") != 6 || strings.ContainsAny(l, "▸▾") {
+		t.Errorf("the row %q has a marker, or does not start at column 6", l)
+	}
+	if _, l2 := h.footer(); strings.Contains(l2, "Details") {
+		t.Errorf("footer line 2 = %q, want no Details", l2)
+	}
+	before := h.raw()
+	h.press("enter")
+	h.send(tea.MouseClickMsg{Button: tea.MouseLeft, X: 10, Y: bodyTop + i})
+	if h.raw() != before {
+		t.Errorf("enter or a click on the row changed the frame:\n%s\nwas\n%s", h.raw(), before)
+	}
+
+	at := openDetail(t, h, "Scope", "a-hostname-too-long", detailAt)
+	if l := h.body()[at]; colOf(l, "▾ hostname") != 4 || !strings.Contains(l, "…") {
+		t.Errorf("the open row %q is not cut, or has no ▾ at column 4", l)
+	}
+	if got := detail(h, at, detailAt); len(got) != 1 || strings.TrimRight(got[0], " ") != "value: "+long {
+		t.Errorf("the detail is %q, want only value: %s", got, long)
+	}
+
+	h.resize(80, 30) // too narrow for confidence and the dates
+	grpSelect(t, h, hostN(1))
+	if _, l := h.selected(); colOf(l, "▸ hostname") != 4 {
+		t.Errorf("at 80 columns the row %q has no ▸ at column 4", l)
+	}
+	h.press("enter")
+	if i, _ := h.selected(); !slices.Equal(trimAll(detail(h, i, detailAt)), []string{"confidence: low", "first_seen: 2026-10-01", "last_seen: 2026-10-30"}) {
+		t.Errorf("at 80 columns the detail is %q, want confidence and the dates", detail(h, i, detailAt))
+	}
+}
+
+// trimAll is ls with each line's trailing blanks removed.
+func trimAll(ls []string) []string {
+	out := make([]string, len(ls))
+	for i, l := range ls {
+		out[i] = strings.TrimRight(l, " ")
+	}
+	return out
 }
 
 var detailName = regexp.MustCompile(`^(\w+): +(.*?) *$`)
@@ -166,10 +219,10 @@ func fullWebRow() map[string]string {
 	}
 }
 
-// The detail lists every non-empty column, those hidden for width, the grouping column and the
-// last three included, in file order at column 10 (web-services.csv is grouped), and leaves out
-// the empty ones.
-func TestDetail_ListsEveryNonEmptyColumn(t *testing.T) {
+// The detail lists every non-empty column the row's line does not draw, the grouping column and
+// the last three included, in file order at column 10 (web-services.csv is grouped), and leaves
+// out the empty ones and those the line draws whole.
+func TestDetail_ListsEveryNonEmptyColumnTheRowDoesNotShow(t *testing.T) {
 	t.Parallel()
 	set := fullWebRow()
 	h := open(t, build(tabs{"Web": {webRow(set)}}), atSize(80, 40))
@@ -177,9 +230,16 @@ func TestDetail_ListsEveryNonEmptyColumn(t *testing.T) {
 	if row < 0 {
 		t.Fatal("no row selected")
 	}
+	// At 80 columns the line draws url, port, scheme, status and title.
+	drawn := []string{"url", "port", "scheme", "status", "title"}
+	for _, c := range drawn {
+		if !strings.Contains(h.body()[row], set[c]) {
+			t.Fatalf("the row %q does not draw %s whole", h.body()[row], c)
+		}
+	}
 	var want []string
 	for _, c := range dated(webColumns...) {
-		if set[c] != "" && (c != "current" || set[c] != "true") {
+		if set[c] != "" && (c != "current" || set[c] != "true") && !slices.Contains(drawn, c) {
 			want = append(want, c+": "+set[c])
 		}
 	}
@@ -223,15 +283,15 @@ func itemsAfter(h *vt, row, col int, name string) []string {
 }
 
 // A column nyx writes as a joined list is one item per line, aligned under the first; free text
-// with the same characters is shown whole.
+// with the same characters is shown whole. Each value is too wide for the row's line to draw whole.
 func TestDetail_ListColumnsAreOneItemPerLine(t *testing.T) {
 	t.Parallel()
 	ips := csvFile("ips.csv", dated("ip", "asn", "owner", "provider", "service", "in_scope", "port_eligible", "hostnames"),
 		current("192.0.2.5", "AS64500", "Example", "", "", "yes", "yes", "a.example.com;b.example.com;c.example.com"))
-	urls := csvFile("urls.csv", dated("url", "host", "status", "found_by"), current("https://u.example.com/", "u.example.com", "200", "crawl,archive"))
+	urls := csvFile("urls.csv", dated("url", "host", "status", "found_by"), current("https://u.example.com/", "u.example.com", "200", "crawl,archive,search-engine,wayback"))
 	email := csvFile("email-posture.csv", dated("root", "mx", "spf", "spf_lookups", "dmarc"),
 		current("example.com", "", "v=spf1 include:_spf.example.com ~all", "2", "v=DMARC1; p=reject; pct=100"))
-	web := webRow(map[string]string{"url": "https://w.example.com/", "title": "Home, sweet home", "current": "true"})
+	web := webRow(map[string]string{"url": "https://w.example.com/", "title": "Home, sweet home, where the heart is", "current": "true"})
 	res := build(tabs{"Hosts": {ips}, "Web": {urls, web}, "Services": {email}})
 	for _, c := range []struct {
 		tab, first, name string
@@ -239,10 +299,10 @@ func TestDetail_ListColumnsAreOneItemPerLine(t *testing.T) {
 		items            []string
 	}{
 		{"Hosts", "192.0.2.5", "hostnames", detailAt, []string{"a.example.com", "b.example.com", "c.example.com"}},
-		{"Web", "https://u.example.com/", "found_by", groupedDetailAt, []string{"crawl", "archive"}},
+		{"Web", "https://u.example.com/", "found_by", groupedDetailAt, []string{"crawl", "archive", "search-engine", "wayback"}},
 		{"Services", "example.com", "dmarc", detailAt, []string{"v=DMARC1; p=reject; pct=100"}},
 		{"Services", "example.com", "spf", detailAt, []string{"v=spf1 include:_spf.example.com ~all"}},
-		{"Web", "https://w.example.com/", "title", groupedDetailAt, []string{"Home, sweet home"}},
+		{"Web", "https://w.example.com/", "title", groupedDetailAt, []string{"Home, sweet home, where the heart is"}},
 	} {
 		h := open(t, res, atSize(80, 40))
 		row := openDetail(t, h, c.tab, c.first, c.at)
@@ -300,30 +360,19 @@ func TestDetail_LongValuesWrap(t *testing.T) {
 	}
 }
 
-// The detail says a row is no longer current, and says nothing of a row that is.
-func TestDetail_ShowsCurrentOnlyWhenTheRowIsNot(t *testing.T) {
+// The detail says nothing of whether a row is current: the row's line shows one that is not by
+// drawing it faint and marked.
+func TestDetail_NeverShowsCurrent(t *testing.T) {
 	t.Parallel()
 	sec := csvFile("candidates.csv", candidateCols, candidateRow(hostN(1)), oldCandidateRow(hostN(2)))
 	h := open(t, build(tabs{"Scope": {sec}}), atSize(80, 40))
-	for _, c := range []struct {
-		host string
-		want bool
-	}{{hostN(1), false}, {hostN(2), true}} {
-		row := openDetail(t, h, "Scope", c.host, detailAt)
+	for _, host := range []string{hostN(1), hostN(2)} {
+		row := openDetail(t, h, "Scope", host, detailAt)
 		if row < 0 {
-			t.Fatalf("no row for %s", c.host)
+			t.Fatalf("no row for %s", host)
 		}
-		got := slices.ContainsFunc(detail(h, row, detailAt), func(l string) bool {
-			return strings.Contains(l, "current:")
-		})
-		if got != c.want {
-			t.Errorf("the detail of %s has a current line: %v, want %v\n%s",
-				c.host, got, c.want, strings.Join(detail(h, row, detailAt), "\n"))
-		}
-		if c.want && !slices.ContainsFunc(detail(h, row, detailAt), func(l string) bool {
-			return strings.Contains(l, "current: false")
-		}) {
-			t.Errorf("the detail of %s does not say current: false", c.host)
+		if slices.ContainsFunc(detail(h, row, detailAt), func(l string) bool { return strings.Contains(l, "current:") }) {
+			t.Errorf("the detail of %s has a current line:\n%s", host, strings.Join(detail(h, row, detailAt), "\n"))
 		}
 	}
 }
@@ -336,7 +385,8 @@ func TestDetail_TheSelectionMovesThroughTheDetail(t *testing.T) {
 	if _, l := h.selected(); !strings.Contains(l, hostN(1)) {
 		t.Errorf("after enter on a row the selection is %q, want the row", l)
 	}
-	for _, want := range []string{"type:", "value:", "sources:", "evidence_count:", "confidence:", "first_seen:", "last_seen:", hostN(2)} {
+	// At 80 columns the line draws every column but the dates.
+	for _, want := range []string{"first_seen:", "last_seen:", hostN(2)} {
 		h.press("down")
 		i, l := h.selected()
 		if !strings.Contains(l, want) {
@@ -369,12 +419,12 @@ func TestDetail_EnterOnADetailLineFoldsItAndSelectsTheRow(t *testing.T) {
 	t.Parallel()
 	h := open(t, build(tabs{"Scope": {scopeRows(3)}}), atSize(80, 30))
 	h.press("down", "enter", "down", "down")
-	if _, l := h.selected(); colOf(l, "value:") != detailAt {
-		t.Fatalf("selected %q, want the value detail line", l)
+	if _, l := h.selected(); colOf(l, "last_seen:") != detailAt {
+		t.Fatalf("selected %q, want the last_seen detail line", l)
 	}
 	h.press("enter")
 	body := h.bodyText()
-	mustNotHave(t, body, "type:", "value:", "last_seen:")
+	mustNotHave(t, body, "first_seen:", "last_seen:")
 	if _, l := h.selected(); !strings.Contains(l, hostN(1)) {
 		t.Errorf("selected %q, want the row", l)
 	}

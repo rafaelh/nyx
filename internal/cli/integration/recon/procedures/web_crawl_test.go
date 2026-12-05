@@ -373,13 +373,13 @@ func TestCrawl_DisabledAndSettingsAreInTheJobKey(t *testing.T) {
 	if s.hits() != 2 || len(x.completedKeys("crawl")) != 0 { // the probe's GET / and its favicon
 		t.Errorf("a disabled crawl sent requests or completed jobs: hits=%d keys=%v", s.hits(), x.completedKeys("crawl"))
 	}
-	x.mustRun()
+	x.mustRun("--resume")
 	key := func(d, p int) string { return fmt.Sprintf("http://a.example.com|depth=%d|pages=%d", d, p) }
 	if got := x.completedKeys("crawl"); !slices.Equal(got, []string{key(2, 100)}) {
 		t.Errorf("default crawl keys = %v", got)
 	}
-	x.mustRun("--crawl-depth", "1")
-	x.mustRun("--crawl-pages", "50")
+	x.mustRun("--resume", "--crawl-depth", "1")
+	x.mustRun("--resume", "--crawl-pages", "50")
 	want := []string{key(1, 100), key(2, 100), key(2, 50)}
 	slices.Sort(want)
 	if got := x.completedKeys("crawl"); !slices.Equal(got, want) {

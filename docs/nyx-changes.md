@@ -195,8 +195,9 @@ No change is needed in nyx for these.
 - **Confirmations.** `--allow-large-netblocks` avoids the only prompt.
 - **State.** The engagement directory, including `.nyx/`, is saved as an artifact after each run and
   restored into the next run for the same scope.
-- **Job types.** `skip` and `--redo` define cheaper and fuller jobs, such as a daily `--passive` run
-  and a weekly active run.
+- **Job types.** `skip`, `--resume` and `--redo` define cheaper and fuller jobs, such as a daily
+  `--passive` run and a weekly active run. A plain run refreshes the engagement, and a run cut short
+  by `--timeout` is continued by the next.
 - **Rates.** `rate.dns`, `rate.per_host`, `rate.per_source` and `concurrency` are set from the run's
   rate profile. The egress services enforce global limits as well.
 - **Threat data.** It's refreshed at build time with `make threat-data`, so nothing is downloaded at

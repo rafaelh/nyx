@@ -389,7 +389,7 @@ func TestDNSRoot_JobsAndPassive(t *testing.T) {
 		t.Error("a zone transfer was attempted")
 	}
 	// A second run repeats nothing.
-	runRoot(t, w, "-e", clitest.Engagement)
+	runRoot(t, w, "--resume", "-e", clitest.Engagement)
 	if n := w.dns.Count("example.com", "NS"); n != 1 {
 		t.Errorf("NS queried %d times after a second run", n)
 	}
@@ -477,7 +477,7 @@ func TestDNSRoot_Outcomes(t *testing.T) {
 
 	w.dns.ClearRcodeType("example.com", "TXT")
 	w.dns.TXT("example.com", "MS=ms7")
-	if code := w.run("--passive", "-e", clitest.Engagement); code != 0 {
+	if code := w.run("--resume", "--passive", "-e", clitest.Engagement); code != 0 {
 		t.Fatalf("exit %d", code)
 	}
 	if !slices.Contains(w.h.Completed(clitest.Engagement, "dnsroot"), "example.com|TXT") {

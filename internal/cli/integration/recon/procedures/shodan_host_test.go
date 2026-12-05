@@ -521,7 +521,7 @@ func TestShodanHost_ActiveRunSettlesWhatShodanReported(t *testing.T) {
 	}
 
 	// Active: one handshake per port.
-	p.sweep(ports)
+	p.sweep(ports, "--resume")
 	if n := open.conns.Load(); n != 1 {
 		t.Errorf("handshakes to the open port = %d, want 1", n)
 	}
@@ -568,7 +568,7 @@ func TestShodanHost_ActiveRunSettlesWhatShodanReported(t *testing.T) {
 	}
 
 	// Nothing changed: no new lines and no more handshakes.
-	p.sweep(ports)
+	p.sweep(ports, "--resume")
 	if got := p.foundFindings(); len(got) != 0 {
 		t.Errorf("a repeat run printed %v", got)
 	}
@@ -625,7 +625,7 @@ func TestShodanHost_LateReportCostsOneExtraHandshake(t *testing.T) {
 
 	f := p.shodan()
 	f.setHost(appHost, hostJSON(appHost, nil, tcp(3389, ""), tcp(3306, "")))
-	p.sweep(ports)
+	p.sweep(ports, "--resume")
 	extra := func() []string {
 		var out []string
 		for _, k := range p.checked() {
@@ -645,7 +645,7 @@ func TestShodanHost_LateReportCostsOneExtraHandshake(t *testing.T) {
 		t.Errorf("the rejected port's row = %v", r)
 	}
 
-	p.sweep(ports)
+	p.sweep(ports, "--resume")
 	if got := extra(); len(got) != 1 {
 		t.Errorf("a later run checked again: %v", got)
 	}

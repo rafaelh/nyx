@@ -220,7 +220,7 @@ func TestListsPermutations_ChangedListRepeatsJobsOnce(t *testing.T) {
 	// The upgrade: the engagement now runs with a different list (here the real
 	// built-in one, which a new release has changed).
 	w.h.Set("wordlist", nil)
-	w.run("--passive", "--permutations-max", "5", "example.com")
+	w.run("--resume", "--passive", "--permutations-max", "5", "example.com")
 	upgraded := w.h.Completed(clitest.Engagement, "permutations")
 	if len(upgraded) != 6 {
 		t.Fatalf("after the upgrade there are %d jobs, want the 3 old and 3 new: %v", len(upgraded), upgraded)
@@ -229,7 +229,7 @@ func TestListsPermutations_ChangedListRepeatsJobsOnce(t *testing.T) {
 	if root != 1 {
 		t.Errorf("built-in word www queried %d times under the root after the upgrade, want 1", root)
 	}
-	w.run("--passive", "--permutations-max", "5", "example.com")
+	w.run("--resume", "--passive", "--permutations-max", "5", "example.com")
 	if again := w.h.Completed(clitest.Engagement, "permutations"); len(again) != 6 {
 		t.Errorf("a further run changed the jobs: %v", again)
 	}
@@ -406,7 +406,7 @@ func TestListsSensitive_UpgradeRequestsOnlyNewEntries(t *testing.T) {
   severity: low
 `
 	x.mustRun("--crawl-pages", "0", "--sensitive-paths", x.pathsFile(before))
-	x.mustRun("--crawl-pages", "0", "--sensitive-paths", x.pathsFile(tierPathsYAML))
+	x.mustRun("--resume", "--crawl-pages", "0", "--sensitive-paths", x.pathsFile(tierPathsYAML))
 	for p, want := range map[string]int{"/high-one": 2, "/low-one": 2, "/medium-one": 2, "/high-two": 2} {
 		if got := total(sites, p); got != want {
 			t.Errorf("%s requested %d times in all, want %d (once per service)", p, got, want)

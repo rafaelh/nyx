@@ -181,7 +181,7 @@ func TestPlain_LogSecondRun(t *testing.T) {
 	clitest.GoldenPlain(t, "log-second-run", func(tune func(*clitest.Harness)) (*clitest.Harness, string) {
 		h := newLogWorld(t, tune)
 		logRun(t, h)
-		logRun(t, h)
+		logRun(t, h, "--resume")
 		return h, h.Stderr.String()
 	})
 }

@@ -1,8 +1,7 @@
 package kinds
 
 // CodeMention records a public GitHub file mentioning an in-scope root. It stores the match URL and
-// the one line of matched text GitHub's fragment shows the root on, and remains visible while its
-// root is in scope. It replaces
+// the lines of GitHub's fragment around the root, and remains visible while its root is in scope. It replaces
 // LegacyCodeMention, which also held matches in repositories that were not public.
 var CodeMention = define[CodeMentionAttrs](Kind{
 	Name: "public_code_mention", Singular: "code mention", Category: "code mentions",
@@ -19,9 +18,10 @@ var LegacyCodeMention = define[CodeMentionAttrs](Kind{
 // CodeMentionAttrs describes the searched root, repository, file path and semicolon-separated
 // matching hostnames. Hostnames is written even when empty so merged matches keep it paired
 // with the same search's root. Snippet is the line the root was matched on, cut around the match,
-// or "" when no fragment held it. Archived is whether GitHub reported the repository archived, or
-// nil when it did not say (a mention recorded before nyx asked). Non-current records lose these
-// attributes; the URL key still identifies the repository and path.
+// with up to three lines either side joined by "\n", or "" when no fragment held it; one recorded
+// before nyx kept those lines is the matched line alone. Archived is whether GitHub reported the
+// repository archived, or nil when it did not say (a mention recorded before nyx asked).
+// Non-current records lose these attributes; the URL key still identifies the repository and path.
 type CodeMentionAttrs struct {
 	Root       string `json:"root"`
 	Repository string `json:"repository"`

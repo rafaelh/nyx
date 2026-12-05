@@ -86,7 +86,7 @@ func TestTakeover_HTTPTakeover(t *testing.T) {
 	}
 	// A second run asks nothing again.
 	before := unclaimed.count("/")
-	x.mustRun("--crawl-pages", "0")
+	x.mustRun("--resume", "--crawl-pages", "0")
 	if unclaimed.count("/") != before {
 		t.Error("a completed takeover job was repeated")
 	}

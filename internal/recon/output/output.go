@@ -144,7 +144,7 @@ func (w *Writer) renderFile(tmp string, f File, snap Snapshot) error {
 			buf.WriteByte('\n')
 		}
 	case CSV:
-		if err := writeCSV(&buf, f.Columns, rows); err != nil {
+		if err := writeCSV(&buf, f.Name, f.Columns, rows); err != nil {
 			return err
 		}
 	}
@@ -176,15 +176,24 @@ func listedRows(rows []Row) []Row {
 	return listed
 }
 
-// writeCSV adds record metadata columns and spreadsheet-safe cells to each data row.
-func writeCSV(buf *bytes.Buffer, columns []string, rows []Row) error {
+// writeCSV adds record metadata columns and spreadsheet-safe cells to each data row of the file
+// called name. A Code column keeps its line breaks; every other cell is one line.
+func writeCSV(buf *bytes.Buffer, name string, columns []string, rows []Row) error {
 	w := csv.NewWriter(buf)
 	if err := w.Write(slices.Concat(columns, schema.RunColumns)); err != nil {
 		return err
 	}
+	code := make([]bool, len(columns))
+	for i, c := range columns {
+		code[i] = schema.ColumnOf(name, c).Type == schema.Code
+	}
 	for _, r := range rows {
 		rec := make([]string, 0, len(r.Cells)+3)
-		for _, c := range r.Cells {
+		for i, c := range r.Cells {
+			if i < len(code) && code[i] {
+				rec = append(rec, schema.QuoteFormula(sanitize.Lines(c)))
+				continue
+			}
 			rec = append(rec, csvSafe(c))
 		}
 		rec = append(rec, fmt.Sprint(r.Current), r.FirstSeen, r.LastSeen)
@@ -215,6 +224,7 @@ func Default() []File {
 		"provider-hosts.csv":    providerHostRows,
 		"web-services.csv":      webServiceRows,
 		"urls.csv":              urlRows,
+		"unfetched-urls.csv":    unfetchedURLRows,
 		"technologies.csv":      technologyRows,
 		"open-ports.csv":        openPortRows,
 		"email-posture.csv":     emailPostureRows,
@@ -247,13 +257,14 @@ func Default() []File {
 
 // The files whose rows join lists, which the schema declares.
 var (
-	webServicesFile  = schema.MustLookup("web-services.csv")
-	urlsFile         = schema.MustLookup("urls.csv")
-	ipsFile          = schema.MustLookup("ips.csv")
-	resolutionsFile  = schema.MustLookup("resolutions.csv")
-	openPortsFile    = schema.MustLookup("open-ports.csv")
-	technologiesFile = schema.MustLookup("technologies.csv")
-	emailPostureFile = schema.MustLookup("email-posture.csv")
+	webServicesFile   = schema.MustLookup("web-services.csv")
+	urlsFile          = schema.MustLookup("urls.csv")
+	unfetchedURLsFile = schema.MustLookup("unfetched-urls.csv")
+	ipsFile           = schema.MustLookup("ips.csv")
+	resolutionsFile   = schema.MustLookup("resolutions.csv")
+	openPortsFile     = schema.MustLookup("open-ports.csv")
+	technologiesFile  = schema.MustLookup("technologies.csv")
+	emailPostureFile  = schema.MustLookup("email-posture.csv")
 )
 
 // webServiceCells follows the order of web-services.csv's columns. Nil posture leaves its cells blank for older
@@ -366,16 +377,27 @@ func webServiceRows(s Snapshot) []Row {
 	return rows
 }
 
+// urlRows are the URLs nyx fetched: those with a response status.
 func urlRows(s Snapshot) []Row {
 	var rows []Row
 	vis := s.vis()
 	for _, r := range s.of(kinds.URL) {
-		if vis.Shown(kinds.URL, r) {
-			a, status := kinds.URL.Attrs(r), ""
-			if a.Status != 0 { // fetched
-				status = strconv.Itoa(a.Status)
-			}
-			rows = append(rows, recordRow(r, r.Key, a.Host, status, a.Title, urlsFile.Join("found_by", r.Producers), a.Technologies))
+		if a := kinds.URL.Attrs(r); a.Status != 0 && vis.Shown(kinds.URL, r) {
+			rows = append(rows, recordRow(r, r.Key, a.Host, strconv.Itoa(a.Status), a.Title, urlsFile.Join("found_by", r.Producers), a.Technologies))
+		}
+	}
+	return rows
+}
+
+// unfetchedURLRows are the URLs nyx has no response from: found in an archive, a script or a
+// page's links but never fetched, or fetched without an answer. They have no status, title or
+// technologies.
+func unfetchedURLRows(s Snapshot) []Row {
+	var rows []Row
+	vis := s.vis()
+	for _, r := range s.of(kinds.URL) {
+		if a := kinds.URL.Attrs(r); a.Status == 0 && vis.Shown(kinds.URL, r) {
+			rows = append(rows, recordRow(r, r.Key, a.Host, unfetchedURLsFile.Join("found_by", r.Producers)))
 		}
 	}
 	return rows

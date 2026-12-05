@@ -265,8 +265,8 @@ func TestNarrowed_AHiddenSelectionMovesToTheNearestShownLine(t *testing.T) {
 	for _, c := range []struct {
 		name, sec, from, want string
 	}{
-		{"below on a tie", "tie", "drop.example.com", "▸ zed-c.example.com"},
-		{"above at the end", "end", "drop.example.com", "▸ zed-b.example.com"},
+		{"below on a tie", "tie", "drop.example.com", "zed-c.example.com"},
+		{"above at the end", "end", "drop.example.com", "zed-b.example.com"},
 		{"a nearer group heading", "grouped", "gone-three.example.com", "▾ medium  1 of 3 rows"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -307,7 +307,7 @@ func TestNarrowed_TheNearestLineIsCountedInLines(t *testing.T) {
 	h := open(t, build(tabs{"Scope": {nrwKeep("zed-a.example.com", "drop.example.com"), more}}), atSize(80, 30))
 	grpSelect(t, h, "drop.example.com")
 	nrwFilter(h, "zed")
-	if got := grpSel(h); !strings.HasPrefix(got, "▸ zed-a.example.com") {
+	if got := grpSel(h); !strings.HasPrefix(got, "zed-a.example.com") {
 		t.Errorf("under the filter the selection is %q, want the row above, zed-a.example.com:\n%s", got, h.bodyText())
 	}
 }

@@ -8,51 +8,95 @@ import (
 	"github.com/rafaelh/nyx/internal/term/sanitize"
 )
 
-// The snippet window, in runes: how much of the line before the match is kept, and the most of
-// the line kept in all. A line cut at either end shows "…" there, as GitHub's results do.
+// The snippet window, in runes: how much of the matched line before the match is kept, and the
+// most of any line kept in all. A line cut at either end shows "…" there, as GitHub's results do.
+// snippetContext is how many lines either side of the matched line are kept, as many as the
+// fragment holds, and tabWidth how many spaces a tab is drawn as.
 const (
-	snippetBefore = 40
-	snippetMax    = 160
+	snippetBefore  = 40
+	snippetMax     = 160
+	snippetContext = 3
+	tabWidth       = 4
 )
 
-// snippet is the line of it's first content fragment that holds root, as GitHub shows a match:
-// the one line, without its indentation, cut to a window around the first match of root, matched
-// regardless of ASCII case. It is "" when no content fragment holds root, as when only the path
-// matched. GitHub's own match indices are not used, as they do not count bytes.
+// snippet is the lines of the first content fragment that holds root around the line it is on:
+// up to snippetContext lines either side, as many as the fragment holds, without the blank lines
+// at either end or the indentation they all share. root is matched regardless of ASCII case. It
+// is "" when no content fragment holds root, as when only the path matched. GitHub's own match
+// indices are not used, as they do not count bytes.
 func snippet(root string, it match) string {
 	for _, tm := range it.TextMatches {
 		if tm.Property != "" && tm.Property != "content" {
 			continue
 		}
-		if i := indexFold(tm.Fragment, root); i >= 0 {
-			return cutLine(tm.Fragment, i, i+len(root))
+		fr := strings.ReplaceAll(tm.Fragment, "\t", strings.Repeat(" ", tabWidth))
+		if i := indexFold(fr, root); i >= 0 {
+			return block(fr, i, i+len(root))
 		}
 	}
 	return ""
 }
 
-// cutLine is the line of s that holds s[from:to], trimmed and cut to the snippet window, then
-// sanitised.
-func cutLine(s string, from, to int) string {
-	start := strings.LastIndexByte(s[:from], '\n') + 1
-	end := len(s)
-	if j := strings.IndexByte(s[to:], '\n'); j >= 0 {
-		end = to + j
+// block is the lines of s around the one that holds s[from:to], which has no line break, joined
+// by "\n". The matched line is cut to the snippet window around the match; every other line is
+// cut at its end. Each line is sanitised.
+func block(s string, from, to int) string {
+	lines := strings.Split(s, "\n")
+	for i, l := range lines {
+		lines[i] = strings.TrimRightFunc(l, unicode.IsSpace) // and a CRLF's "\r"
 	}
-	before := strings.TrimLeftFunc(s[start:from], unicode.IsSpace)
-	after := strings.TrimRightFunc(s[to:end], unicode.IsSpace)
+	k := strings.Count(s[:from], "\n")
+	at := from - (strings.LastIndexByte(s[:from], '\n') + 1)
+	lo, hi := max(k-snippetContext, 0), min(k+snippetContext, len(lines)-1)
+	for lo < k && lines[lo] == "" {
+		lo++
+	}
+	for hi > k && lines[hi] == "" {
+		hi--
+	}
+	window := lines[lo : hi+1]
+	indent := len(lines[k])
+	for _, l := range window {
+		if l != "" {
+			indent = min(indent, len(l)-len(strings.TrimLeft(l, " ")))
+		}
+	}
+	out := make([]string, len(window))
+	for i, l := range window {
+		l = l[min(indent, len(l)):]
+		if lo+i == k {
+			out[i] = cutAround(l, at-indent, at-indent+to-from)
+		} else {
+			out[i] = cutEnd(l)
+		}
+	}
+	return strings.Join(out, "\n")
+}
+
+// cutAround is line, which holds line[from:to], cut to the snippet window around it, then
+// sanitised.
+func cutAround(line string, from, to int) string {
+	before, after := line[:from], line[to:]
 	head := ""
 	if n := utf8.RuneCountInString(before); n > snippetBefore {
 		before = strings.TrimLeftFunc(dropRunes(before, n-snippetBefore), unicode.IsSpace)
 		head = "…"
 	}
 	tail := ""
-	room := max(snippetMax-utf8.RuneCountInString(before)-utf8.RuneCountInString(s[from:to]), 0)
+	room := max(snippetMax-utf8.RuneCountInString(before)-utf8.RuneCountInString(line[from:to]), 0)
 	if utf8.RuneCountInString(after) > room {
 		after = strings.TrimRightFunc(keepRunes(after, room), unicode.IsSpace)
 		tail = "…"
 	}
-	return strings.TrimSpace(sanitize.Text(head + before + s[from:to] + after + tail))
+	return strings.TrimRightFunc(sanitize.Text(head+before+line[from:to]+after+tail), unicode.IsSpace)
+}
+
+// cutEnd is line cut to snippetMax runes, with "…" where it was cut, then sanitised.
+func cutEnd(line string) string {
+	if utf8.RuneCountInString(line) > snippetMax {
+		line = strings.TrimRightFunc(keepRunes(line, snippetMax), unicode.IsSpace) + "…"
+	}
+	return strings.TrimRightFunc(sanitize.Text(line), unicode.IsSpace)
 }
 
 // dropRunes is s without its first n runes.

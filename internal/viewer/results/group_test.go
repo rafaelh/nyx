@@ -499,3 +499,14 @@ func TestRead_GroupsTheSections(t *testing.T) {
 	checkWhole(t, section(t, r, "ips.csv"))
 	checkWhole(t, section(t, r, "subdomains.txt"))
 }
+
+// A Code column keeps its line breaks, each line cleaned, and loses the quote nyx put before a
+// formula; another column is one line.
+func TestParseCSV_CodeKeepsLines(t *testing.T) {
+	t.Parallel()
+	s := csvSection(t, "code-mentions.csv", []string{"repository", "snippet"},
+		fields{"repository": "a\nb", "snippet": "'=x\r\n  y\x1b[31m\n\tz"})
+	if got := s.Rows[0]; got[0].Text != "a b" || got[1].Text != "=x\n  y\n z" {
+		t.Errorf("repository %q snippet %q", got[0].Text, got[1].Text)
+	}
+}

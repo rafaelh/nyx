@@ -27,7 +27,8 @@ For tab completion, add `source <(nyx completion zsh)` to `~/.zshrc` (or
 nyx setup                              # store API keys and settings in the config file
 nyx recon example.com --passive        # third-party sources only; nothing at the target is contacted
 nyx recon example.com                  # all procedures, including contact with target-owned systems
-nyx recon -e example-com               # re-run or resume an existing engagement by name
+nyx recon -e example-com               # refresh an existing engagement by name
+nyx recon -e example-com --resume      # only do new or unfinished work in it
 nyx cve CVE-2021-44228                 # look a CVE up in the NVD
 nyx ip 1.1.1.1                         # who runs an address, and what is known about it
 ```

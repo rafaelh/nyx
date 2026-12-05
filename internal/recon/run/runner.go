@@ -72,8 +72,11 @@ type Config struct {
 	Clock               func() time.Time
 	Passive             bool
 	AllowLargeNetblocks bool
-	Redo                string
-	NoFsync             bool // skip disk syncs in tests; see output.NewWriter
+	// Redo names one procedure to perform again in full. A run with Redo or Resume refreshes no
+	// other procedure; otherwise see startRun.
+	Redo    string
+	Resume  bool
+	NoFsync bool // skip disk syncs in tests; see output.NewWriter
 	// Abusive supplies the network and ASN snapshot used by findings. Nil selects the
 	// embedded snapshot.
 	Abusive *abusive.Snapshot
@@ -237,6 +240,9 @@ func (r *Runner) Run(ctx context.Context) (Result, error) {
 			return Result{}, err
 		}
 	}
+	if err := r.startRun(); err != nil {
+		return Result{}, err
+	}
 	if err := output.Sweep(eng.Dir()); err != nil {
 		return Result{}, err
 	}
@@ -274,6 +280,9 @@ func (r *Runner) Run(ctx context.Context) (Result, error) {
 		return Result{}, err
 	}
 	if err = r.passes(ctx); err == nil {
+		if err := r.st.FinishRun(r.backlog()); err != nil {
+			return Result{}, err
+		}
 		// The final pass already rendered and counted this state.
 		return r.result(), nil
 	}
@@ -544,6 +553,9 @@ func (r *Runner) runProcedure(ctx context.Context, s Procedure, first bool) (boo
 	}
 	if r.abortErr(name) != nil {
 		return false, nil //nolint:nilerr // an aborted procedure sits out the rest of the run; its jobs are retried next run
+	}
+	if err := r.refresh(s); err != nil {
+		return false, err
 	}
 	sr, err := r.newProcedureRun(ctx, s)
 	if err != nil {

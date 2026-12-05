@@ -576,7 +576,7 @@ func TestWebService_RedoHTTPProbeRefreshesTheService(t *testing.T) {
 	}
 	title.Store("New")
 	before := s.hits()
-	x.mustRun("--crawl-pages", "0")
+	x.mustRun("--resume", "--crawl-pages", "0")
 	if s.hits() != before || x.service("http://a.example.com")["title"] != "Old" {
 		t.Error("a service is not re-probed without --redo")
 	}

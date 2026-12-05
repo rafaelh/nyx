@@ -860,17 +860,23 @@ func (s *Store) Redo(procedure string) error {
 		if _, err := tx.Exec("DELETE FROM jobs WHERE procedure=?", procedure); err != nil {
 			return nil, err
 		}
-		names, err := queryAll(tx, scanString, "SELECT DISTINCT kind FROM observations WHERE producer=?", procedure)
-		if err != nil {
-			return nil, err
-		}
-		kinds := map[string]bool{}
-		for _, k := range names {
-			kinds[k] = true
-		}
-		_, err = tx.Exec(setMetaSQL, "redo:"+procedure, s.today())
-		return kinds, err
+		return s.markRedo(tx, procedure)
 	})
+}
+
+// markRedo marks procedure for a redo sweep after its completion markers were removed, and
+// returns the kinds it has observed, whose support changed.
+func (s *Store) markRedo(tx *sql.Tx, procedure string) (map[string]bool, error) {
+	names, err := queryAll(tx, scanString, "SELECT DISTINCT kind FROM observations WHERE producer=?", procedure)
+	if err != nil {
+		return nil, err
+	}
+	kinds := map[string]bool{}
+	for _, k := range names {
+		kinds[k] = true
+	}
+	_, err = tx.Exec(setMetaSQL, "redo:"+procedure, s.today())
+	return kinds, err
 }
 
 // update flushes queued work before running fn in a transaction. After commit it increments
@@ -897,11 +903,7 @@ func (s *Store) update(fn func(*sql.Tx) (map[string]bool, error)) error {
 
 // PendingRedo lists procedures whose redo has not finished.
 func (s *Store) PendingRedo() ([]string, error) {
-	keys, err := queryAll(s.db, scanString, "SELECT key FROM meta WHERE key LIKE 'redo:%' ORDER BY key")
-	for i, k := range keys {
-		keys[i] = strings.TrimPrefix(k, "redo:")
-	}
-	return keys, err
+	return s.metaSuffixes("redo:")
 }
 
 // FinishRedo removes observations for jobs absent from valid and clears the pending-redo

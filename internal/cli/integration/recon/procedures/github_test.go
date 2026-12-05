@@ -218,9 +218,9 @@ func TestGitHub_NotConfiguredWithoutKey(t *testing.T) {
 }
 
 // Code-search output stores location, matching hostnames, whether the repository is archived and
-// the one line the root was matched on, without retaining the rest of the fragments or inferring
-// secrets.
-func TestGitHub_RowsHostnamesAndOnlyTheMatchedLine(t *testing.T) {
+// the line the root was matched on with up to three lines either side, without retaining the rest
+// of the fragments or inferring secrets.
+func TestGitHub_RowsHostnamesAndTheLinesAroundTheMatch(t *testing.T) {
 	t.Parallel()
 	const (
 		secretA = "password=hunter2-SECRETWORD"
@@ -229,7 +229,7 @@ func TestGitHub_RowsHostnamesAndOnlyTheMatchedLine(t *testing.T) {
 	u1, u2 := ghURL("octocat/infra", "deploy/hosts.yml"), ghURL("someone/dotfiles", "notes.txt")
 	g := newGH(map[string][]ghFile{"example.com": {
 		{repo: "octocat/infra", path: "deploy/hosts.yml", fragments: []string{
-			"ci: internal-jenkins.example.com:8080\n" + secretA,
+			"ci: internal-jenkins.example.com:8080\nretries: 3\ntimeout: 30\nuser: ci\n" + secretA,
 			"also vpn.example.com and cdn.example.org and example.com " + secretB,
 			// Escapes that run into a name do not make a longer one.
 			`next=https%3A%2F%2Fsso.example.com%2Fin "a\nwiki.example.com" \\files.example.com\share`,
@@ -255,7 +255,7 @@ func TestGitHub_RowsHostnamesAndOnlyTheMatchedLine(t *testing.T) {
 	}
 	if r := clitest.Find(rows, "url", u1); r == nil || r["repository"] != "octocat/infra" || r["path"] != "deploy/hosts.yml" ||
 		r["hostnames"] != "files.example.com;internal-jenkins.example.com;sso.example.com;vpn.example.com;wiki.example.com" || r["root"] != "example.com" || r["current"] != "true" ||
-		r["archived"] != "false" || r["snippet"] != "ci: internal-jenkins.example.com:8080" {
+		r["archived"] != "false" || r["snippet"] != "ci: internal-jenkins.example.com:8080\nretries: 3\ntimeout: 30\nuser: ci" {
 		t.Errorf("row for %s = %v", u1, r)
 	}
 	// Personal repositories are valid; root names and external names do not become row
@@ -286,8 +286,8 @@ func TestGitHub_RowsHostnamesAndOnlyTheMatchedLine(t *testing.T) {
 	if cands := w.table(clitest.Engagement, "candidates.csv"); clitest.Find(cands, "value", "cdn.example.org") != nil || clitest.Find(cands, "value", "attacker.net") != nil {
 		t.Errorf("a name outside scope is not even a candidate: %s", w.file(clitest.Engagement, "candidates.csv"))
 	}
-	// Only the matched line: nothing else of the fragments is kept anywhere, and nothing is a
-	// finding.
+	// Only the lines around the match: nothing further from it, nor any other fragment, is kept
+	// anywhere, and nothing is a finding.
 	for _, text := range []string{secretA, "hunter2", secretB} {
 		if hits := w.anywhere(clitest.Engagement, text); len(hits) > 0 {
 			t.Errorf("fragment text %q written to %v", text, hits)

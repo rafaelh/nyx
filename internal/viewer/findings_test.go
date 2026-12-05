@@ -65,8 +65,9 @@ func TestFindings_TagHostsInTheHostsTab(t *testing.T) {
 	mustNotHave(t, h.bodyText(), "(finding", "(2 findings)")
 }
 
-// Opening a row in a tagged group shows each finding after its columns: "finding:", the severity
-// and what it is in the severity's colour, then its detail hanging under it.
+// Opening a row in a tagged group shows its findings after the columns its line does not draw:
+// "findings:", then each finding after a bullet, the severity and what it is in the severity's
+// colour, then its detail hanging under it, past the bullet.
 func TestFindings_RowDetailShowsTheFindings(t *testing.T) {
 	t.Parallel()
 	const d = palette.TrueColor
@@ -74,14 +75,9 @@ func TestFindings_RowDetailShowsTheFindings(t *testing.T) {
 	i := openDetail(t, h, "Hosts", "target-a.example.net", 10)
 	got := detail(h, i, 10)
 	want := []string{
-		"name: a.example.com",
-		"type: CNAME",
-		"value: target-a.example.net",
-		"source: resolve",
-		"first_seen: 2026-10-01",
-		"last_seen: 2026-10-30",
-		"finding: low takeover dangling-alias",
-		"         a.example.com is an alias of target-a.example.net, which leads to no address",
+		"name: a.example.com", // the grouping column; at 120 columns the line draws every other
+		"findings: • low takeover dangling-alias",
+		"            a.example.com is an alias of target-a.example.net, which leads to no address",
 	}
 	trimmed := make([]string, len(got))
 	for k, l := range got {
@@ -90,13 +86,71 @@ func TestFindings_RowDetailShowsTheFindings(t *testing.T) {
 	if !slices.Equal(trimmed, want) {
 		t.Fatalf("the detail is\n%s\nwant\n%s", strings.Join(trimmed, "\n"), strings.Join(want, "\n"))
 	}
-	at := h.find("finding: low takeover")
+	at := h.find("findings: • low takeover")
 	checkCell(t, d, h.rawBody()[at], "low takeover dangling-alias", "severity-low", "the finding")
 
 	// A row of a group no finding names shows none.
 	h.press("enter")
 	i = openDetail(t, h, "Hosts", "192.0.2.30", 10)
-	mustNotHave(t, strings.Join(detail(h, i, 10), "\n"), "finding:")
+	mustNotHave(t, strings.Join(detail(h, i, 10), "\n"), "findings:")
+}
+
+// In the Hosts tab, a TXT line whose host a current finding names has a fold marker, and enter
+// opens the findings under it, from where an ungrouped row's detail starts; enter on one of them
+// closes it again, selecting the line. A line no finding names has no marker and does not open.
+func TestFindings_TextLineOpensItsFindings(t *testing.T) {
+	t.Parallel()
+	const d = palette.TrueColor
+	h := open(t, fndResults(), atSize(120, 40), atDepth(d))
+	h.toTab("Hosts")
+	for _, c := range []struct{ line, marked string }{
+		{"a.example.com (finding)", "▸ a.example.com"},
+		{"b.example.com (2 findings)", "▸ b.example.com"},
+	} {
+		if i := h.find(c.line); i < 0 || !strings.Contains(h.body()[i], c.marked) {
+			t.Errorf("the TXT line %q is not marked %q:\n%s", c.line, c.marked, h.bodyText())
+		}
+	}
+
+	i := openDetail(t, h, "Hosts", "b.example.com (2 findings)", detailAt)
+	if _, l := h.selected(); !strings.Contains(l, "▾ b.example.com") {
+		t.Errorf("the opened TXT line is not marked open: %q", l)
+	}
+	got := strings.Join(detail(h, i, detailAt), "\n")
+	for _, want := range []string{"findings: • high ports", "• medium web-posture missing-hsts", "no HSTS"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("the findings of b.example.com lack %q:\n%s", want, got)
+		}
+	}
+	at := h.find("findings: • high ports")
+	checkCell(t, d, h.rawBody()[at], "high ports", "severity-high", "the finding")
+
+	h.press("down")
+	if _, l2 := h.footer(); !strings.Contains(l2, "Hide details") {
+		t.Errorf("on a finding of a TXT line the footer is %q, want Hide details", l2)
+	}
+	h.press("enter")
+	if j, l := h.selected(); j != i || !strings.Contains(l, "▸ b.example.com") {
+		t.Errorf("enter on a finding selects %d %q, want the closed line %d", j, l, i)
+	}
+	if strings.Contains(h.bodyText(), "findings: • high ports") {
+		t.Errorf("the findings stay open:\n%s", h.bodyText())
+	}
+
+	for range 40 {
+		if _, l := h.selected(); strings.TrimSpace(strings.TrimPrefix(l, ">")) == "c.example.com" {
+			break
+		}
+		h.press("down")
+	}
+	before := h.bodyText()
+	if _, l2 := h.footer(); strings.Contains(l2, "Details") {
+		t.Errorf("on c.example.com, which no current finding names, the footer offers %q", l2)
+	}
+	h.press("enter")
+	if h.bodyText() != before {
+		t.Errorf("enter on c.example.com changed the body:\n%s", h.bodyText())
+	}
 }
 
 // Outside the Hosts tab, a row's detail ends with the current findings about it, as its file's
@@ -131,27 +185,62 @@ func TestFindings_RowDetailShowsTheFindingsAboutIt(t *testing.T) {
 
 	i := openDetail(t, h, "Services", "mx.example.com", 8)
 	got := strings.Join(detail(h, i, 8), "\n")
-	for _, want := range []string{"root: example.com", "finding: medium email dmarc-missing", "no DMARC record at _dmarc.example.com"} {
+	for _, want := range []string{"findings: • medium email dmarc-missing", "no DMARC record at _dmarc.example.com"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("the detail lacks %q:\n%s", want, got)
 		}
 	}
 	mustNotHave(t, got, "spf-missing", "ports", "missing-hsts")
-	at := h.find("finding: medium email")
+	at := h.find("findings: • medium email")
 	checkCell(t, d, h.rawBody()[at], "medium email dmarc-missing", "severity-medium", "the finding")
 
-	// A root no finding names shows none.
+	// A root no finding names shows none, and here leaves its row nothing to open.
 	h.press("enter")
-	i = openDetail(t, h, "Services", "mx.example.org", 8)
-	mustNotHave(t, strings.Join(detail(h, i, 8), "\n"), "finding:")
+	grpSelect(t, h, "mx.example.org")
 	h.press("enter")
+	if i, l := h.selected(); strings.ContainsAny(l, "▸▾") || len(detail(h, i, 8)) > 0 {
+		t.Errorf("the row %q, which its line shows whole and no finding names, opens:\n%s", l, h.bodyText())
+	}
 	h.press("home")
 
 	i = openDetail(t, h, "Services", "telnetd", 10)
-	if got := strings.Join(detail(h, i, 10), "\n"); !strings.Contains(got, "finding: high ports") {
+	if got := strings.Join(detail(h, i, 10), "\n"); !strings.Contains(got, "findings: • high ports") {
 		t.Errorf("the detail of port 23 lacks its finding:\n%s", got)
 	}
 	h.press("enter")
 	i = openDetail(t, h, "Services", "443", 10)
-	mustNotHave(t, strings.Join(detail(h, i, 10), "\n"), "finding:")
+	mustNotHave(t, strings.Join(detail(h, i, 10), "\n"), "findings:")
+}
+
+// A detail's findings are a list under one "findings:" label, highest severity first, each
+// after a bullet with its detail hanging past the bullet; findings of a severity keep their order.
+func TestFindings_ListedHighestSeverityFirst(t *testing.T) {
+	t.Parallel()
+	fs := []results.Finding{
+		{Severity: "info", What: "email spf-soft"},
+		{Severity: "low", What: "takeover dangling-alias", Detail: "a leads nowhere"},
+		{Severity: "high", What: "ports"},
+		{Severity: "medium", What: "web-posture missing-hsts", Detail: "no HSTS"},
+		{Severity: "high", What: "storage public-bucket"},
+	}
+	var got []string
+	for _, dl := range findingLines(fs, 0, 0, 80) {
+		lead := pad(dl.indent)
+		if dl.name != "" {
+			lead = dl.name + ": "
+		}
+		got = append(got, lead+dl.text)
+	}
+	want := []string{
+		"findings: • high ports",
+		"          • high storage public-bucket",
+		"          • medium web-posture missing-hsts",
+		"            no HSTS",
+		"          • low takeover dangling-alias",
+		"            a leads nowhere",
+		"          • info email spf-soft",
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("the findings are\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
 }

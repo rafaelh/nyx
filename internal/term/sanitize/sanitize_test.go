@@ -36,3 +36,11 @@ func TestLine(t *testing.T) {
 		t.Errorf("Line = %q, want %q", got, want)
 	}
 }
+
+// Lines keeps line breaks as "\n", cleaning each line as Line does.
+func TestLines(t *testing.T) {
+	t.Parallel()
+	if got, want := sanitize.Lines("a\r\n\tb\x1b[31m\nc\rd e"), "a\n b\nc d e"; got != want {
+		t.Errorf("Lines = %q, want %q", got, want)
+	}
+}

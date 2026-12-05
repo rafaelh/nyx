@@ -12,10 +12,10 @@ import (
 
 // --- Hostnames below a root added later, from the names the web procedures kept ---
 
-// withRoot runs again in the same engagement with example.org added as a root, adding args.
+// withRoot resumes the same engagement with example.org added as a root, adding args.
 func (x *web) withRoot(args ...string) {
 	x.t.Helper()
-	x.mustRun(append([]string{"-e", clitest.Engagement, "example.org"}, args...)...)
+	x.mustRun(append([]string{"--resume", "-e", clitest.Engagement, "example.org"}, args...)...)
 }
 
 // keptNames are the names of the text_names records, by record key.

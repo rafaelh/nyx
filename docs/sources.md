@@ -28,8 +28,8 @@ the five regional registries: `rdap.arin.net`, `rdap.db.ripe.net`, `rdap.apnic.n
   `evidence_count` is the number of netblocks. Pass it as `--org` to search the registries for its
   own netblocks.
 - **Quota and refresh.** A 429 from any server stops the procedure for the run, with one WARN line; the
-  jobs that remain are retried on the next run. Each lookup is made once per engagement and
-  refreshed only by `--redo rdap`. The bootstrap file is fetched once per run. The jobs are keyed
+  jobs that remain are retried on the next run. Each lookup is made once and repeated when a re-run
+  [refreshes the engagement](output.md#running-an-engagement-again) or by `--redo rdap`. The bootstrap file is fetched once per run. The jobs are keyed
   by address and organisation, not by the scope, so an address that becomes eligible later is looked
   up then.
 
@@ -48,15 +48,16 @@ its domain is the network's. And when every in-scope name on the address is one
 party's other customers. Neither gives a candidate. UDP
 services are not recorded. A 404 is an address Shodan does not know: the job completes with
 nothing. The `shodan` netblock search also records the ports it returns, so the addresses it
-returned need no lookup. An engagement that ran `shodan` before it recorded ports gets them only
-after `--redo shodan`, and the summary says when a netblock search was truncated.
+returned need no lookup. An engagement that ran `shodan` before it recorded ports gets them on its
+next refresh or after `--redo shodan`, and the summary says when a netblock search was truncated.
 
 - **Cap.** At most `shodan.max_hosts` addresses (default 500) are looked up per run, in address
   order. The rest are deferred, which is not a failure: the procedure shows `done`, and the number of
   addresses deferred is under `Deferred to the next run` (the unit of that number is addresses).
-- **Refresh.** Shodan's data for an address is refreshed only by `--redo shodan-host`. The job is
-  keyed by the address and not by the scope, so a hostname under a root you promote later was
-  recorded only as a candidate root, and becomes a hostname after `--redo shodan-host`.
+- **Refresh.** Shodan's data for an address is refreshed when a re-run on a later day
+  [refreshes the engagement](output.md#running-an-engagement-again), or by `--redo shodan-host`. The job is keyed by the address and
+  not by the scope, so a hostname under a root you promote later was recorded only as a candidate
+  root, and becomes a hostname after the next refresh or `--redo shodan-host`.
 - **Banners.** Shodan's banner is cut to its first line or 256 characters, whichever is shorter,
   and escaped like nyx's own. When both have a banner, nyx's is shown.
 - **Never connected to.** A TCP port Shodan reports outside the configured `--ports` list is shown
@@ -102,14 +103,14 @@ its address (see [Names on in-scope addresses](#names-on-in-scope-addresses)).
   SecurityTrails key also stops the procedure, HackerTarget lookups included.
 - **IPv6.** HackerTarget cannot answer an IPv6 address, so one is asked only with
   `keys.securitytrails`, and gets its job when the key is added.
-- **Refresh.** Each address is asked once per engagement, and new results arrive only with
-  `--redo reverseip`. The job is keyed by the address, the cap and whether the address is inside an
+- **Refresh.** Each address is asked once, and asked again when a re-run on a later day
+  [refreshes the engagement](output.md#running-an-engagement-again) or with `--redo reverseip`. The job is keyed by the address, the cap and whether the address is inside an
   in-scope netblock, so an address asked before its netblock came into scope is asked once more
   after, to keep the names it hosts. The rest of the scope is not in the key, so a hostname under a
   root you promote later was recorded only as a candidate root, and becomes a hostname after
-  `--redo reverseip`. A SecurityTrails key added later is used only for the addresses not yet
-  asked, so an IPv4 address HackerTarget already answered reaches SecurityTrails only after
-  `--redo reverseip`.
+  the next refresh or `--redo reverseip`. A SecurityTrails key added later is used only for the
+  addresses not yet asked, so an IPv4 address HackerTarget already answered reaches SecurityTrails
+  only on the next refresh or after `--redo reverseip`.
 - **Candidates.** A candidate root found on two or more addresses is `medium` in `candidates.csv`,
   with `reverseip` in `sources`. It never calls Shodan: Shodan's hostnames for an address come from
   `shodan-host`.
@@ -137,8 +138,9 @@ skipped, and a non-public address is never sent anywhere.
   `<address>|outside`, so an address that later comes into an in-scope netblock is looked up again
   as one of its addresses.
 - **Quota and refresh.** A 429 from RIPEstat or InternetDB stops that procedure for the run, and
-  the jobs that remain are retried on the next run. Each address is asked once per engagement,
-  and is asked again only with `--redo geolocation`, `--redo internetdb` or `--redo rdns`. The
+  the jobs that remain are retried on the next run. Each address is asked once, and asked again
+  when a re-run [refreshes the engagement](output.md#running-an-engagement-again) or with `--redo geolocation`, `--redo internetdb`
+  or `--redo rdns`. The
   jobs are keyed by the address alone, so an address is asked when it is first found unshared.
 - **In `nyx view`.** These five columns are left out of the table. Open an address's row to see
   them.
@@ -168,18 +170,21 @@ root's name.
 - **What is recorded.** Only public repositories are recorded, whatever the key: a match in a private
   or internal repository, which the account's own access can reveal, is dropped silently. Each match is a row in `code-mentions.csv` with its `repository`, file `path`
   and `url` on GitHub, the `hostnames` that the returned fragment names under an in-scope root,
-  whether the repository is `archived`, and a `snippet`: the line of the file the root was found on.
+  whether the repository is `archived`, and a `snippet`: the lines of the file around the root.
   Those hostnames are also recorded as hostnames, so a forgotten internal name can be resolved like
   any other. The root itself is not listed, since every match mentions it. A name found in a
   fragment that is under no in-scope root is ignored. Repository, path, URL and snippet are
   sanitised like any text from outside. Personal-account repositories are recorded like any other,
   including those of the signed-in account.
-- **Snippet.** GitHub returns a fragment of each file around the match, and nyx keeps one line of
-  it, as GitHub's search results show a match: the first line of the file's content that holds the
-  root (in any case), without its indentation. A long line is cut to the 40 characters before the
-  match and 160 in all, with `…` where it was cut. The other lines of the fragment are not written to
-  a file or the engagement database. A match only in the file's path has no snippet. GitHub's API
-  gives no line numbers, so none are recorded.
+- **Snippet.** GitHub returns a fragment of each file around the match. nyx keeps the first line
+  of the file's content that holds the root (in any case), with up to three lines either side, as
+  many as the fragment holds. Blank lines at either end and the indentation every kept line shares
+  are dropped, and a tab becomes four spaces. The matched line is cut to the 40 characters before
+  the match and 160 in all, and any other line to 160, with `…` where a line was cut. The rest of
+  the fragment is not written to a file or the engagement database. The snippet's lines are
+  separated by line breaks in its CSV cell. A match only in the file's path has no snippet. GitHub's
+  API gives no line numbers, so none are recorded. `nyx view` shows the snippet in a box in the
+  mention's detail, coloured as the file's language.
 - **Archived.** Code search does not say whether a repository is archived, so after searching a
   root the procedure asks GitHub's GraphQL API (`api.github.com/graphql`, with the same token),
   100 repositories to a query, about each repository it recorded. `archived` is `true` or `false`,
@@ -197,15 +202,19 @@ root's name.
   results, the last it serves. `github.max_results` counts only recorded public matches, so nyx reads
   further pages to fill it. GitHub cannot be asked for public code only, so private matches count
   towards its 1,000-result ceiling and can hide public ones beyond it.
-- **Refresh.** A root's search completes once. New mentions appear only after `--redo github`, or when
-  `github.max_results` changes, which searches again. A root added to scope later is searched in the
+- **Refresh.** A root's search completes once. New mentions appear when a re-run on a later day
+  [refreshes the engagement](output.md#running-an-engagement-again), after `--redo github`, or when `github.max_results` changes,
+  which searches again. A root added to scope later is searched in the
   next run. The job is keyed by the root and the cap, not by the scope, so a hostname under a root
-  you add later was ignored and is recorded only after `--redo github`. After a redo, a match that is
+  you add later was ignored and is recorded only after the next refresh or `--redo github`.
+  After a refresh or redo, a match that is
   gone is marked not current, and its row keeps only its URL (which names the repository and the path).
   A file that mentions two roots is one row, from the root searched last.
 - **Earlier engagements.** A mention recorded before nyx recorded snippets and archived repositories
-  has an empty `snippet` and `archived` until `--redo github`. An engagement recorded before nyx recorded public repositories only keeps
-  its earlier code-search rows until `--redo github`. After the redo, `code-mentions.csv` and the
+  has an empty `snippet` and `archived` until the search is refreshed. A snippet recorded before nyx
+  kept the lines around the match is the matched line alone until then. An engagement recorded
+  before nyx recorded public repositories only keeps its earlier code-search rows until then. A
+  search is refreshed by a re-run on a later day or by `--redo github`. After that, `code-mentions.csv` and the
   exports list no repository, path or URL from a private repository, and a name only private code
   gave stays on record as not current, like any name a redo no longer finds.
 
@@ -243,8 +252,8 @@ under `--passive`; nothing is sent to the target's own servers but DNS lookups.
   (`dev.example.com` for `api.dev.example.com`). So with `staging.a.example.com` and `api.b.example.com` found, it tries
   `staging.b.example.com` and `api.a.example.com`. Names found meanwhile, by any procedure, are
   learned from in the same run, until a round adds nothing new or the cap is spent.
-  - **Once.** Each name is tried once per engagement, whatever the answer; `--redo learned-names`
-    tries them again. A name already known is not tried, nor a parent name (below), nor a wordlist
+  - **Once.** Each name is tried once, whatever the answer, until a re-run
+    [refreshes the engagement](output.md#running-an-engagement-again) or `--redo learned-names` tries them again. A name already known is not tried, nor a parent name (below), nor a wordlist
     word directly under an input root while `permutations` is on (its wordlist job asks it). With
     `--skip permutations` learning tries those words too.
   - **Cap and order.** `learned_names.max_names` (`--learned-names-max-names`, default 50,000)
@@ -280,9 +289,9 @@ an organisation serves from its netblocks are probed and reported without promot
 
 - **Which names.** A candidate is looked up when a source other than `in-netblock` found it. Up to
   `in_netblock.max_lookups` are asked in one run (default 1,000); the rest are deferred to the next
-  run and counted under `Deferred to the next run`. A candidate is asked once per engagement, and
-  again after `--redo in-netblock` (which also asks again each name in scope by its address) or
-  once it has stopped being a candidate and is found again. A candidate looked up before a
+  run and counted under `Deferred to the next run`. A candidate is asked once, and asked again
+  when a re-run [refreshes the engagement](output.md#running-an-engagement-again), after `--redo in-netblock` (both also ask again
+  each name in scope by its address), or once it has stopped being a candidate and is found again. A candidate looked up before a
   netblock came into scope is judged against it without being asked again.
 - **The rule.** A name enters scope when an address of its lookup is inside an in-scope netblock,
   unless the name is excluded, an address of its lookup is in an excluded CIDR, or it is generic: a
@@ -306,8 +315,8 @@ an organisation serves from its netblocks are probed and reported without promot
   domain in the text of its responses are ignored. The registrable domain is a candidate root with
   the source `in-netblock`, and is not looked up on that evidence alone. A wildcard of a zone that
   is itself in scope by its address is detected as for any zone in scope.
-- **Leaving.** A name stays in scope only while the rule holds. When its lookup, asked again after
-  `--redo in-netblock`, no longer gives an address inside an in-scope netblock, or the name is
+- **Leaving.** A name stays in scope only while the rule holds. When its lookup, asked again by a refresh
+  or `--redo in-netblock`, no longer gives an address inside an in-scope netblock, or the name is
   excluded, or no source but `in-netblock` finds it any more, it is a candidate (or excluded, or
   gone) again, and `changes.csv` reports it. A name found only by probing a name in scope by its
   address (in its certificate or redirects, say) does not count as found by another source, so two
@@ -346,7 +355,7 @@ configured resolvers (the public ones by default), so it runs under `--passive`.
   next run. SERVFAIL, NXDOMAIN and an empty answer are results, so a broken delegated zone never
   keeps a run partial.
 - **Cost.** About 3 lookups for each name below a root that is not an alias, and 16 more for each
-  delegated zone, once per engagement; there is no cap. `--skip dnsrecords` turns it off and leaves
+  delegated zone, once per refresh; there is no cap. `--skip dnsrecords` turns it off and leaves
   the roots' lookups, and `--redo dnsrecords` asks every name again.
 
 ## Hostnames in responses
@@ -418,12 +427,12 @@ found this way is resolved, probed and crawled like any other in-scope hostname.
   `text-names` contact nothing and run under `--passive` too, reading the banners and names an
   earlier active run kept.
 - **A root added later.** A banner already kept is read again for a new root on the next run,
-  passive or not, without connecting to the port again; a banner that changes when `--redo ports`
-  reads it again replaces the names read from the old one. The `text-names` procedure does the
+  passive or not, without connecting to the port again; a banner that changes when a refresh or
+  `--redo ports` reads it again replaces the names read from the old one. The `text-names` procedure does the
   same for the web responses, from the names they kept: a name below the new root is taken on the
   next run without the page or script being requested again, and counts against the cap of the
   service (or origin-check answer) that gave it, as if it had been taken when the response was
   read. A response read again that no longer names it replaces the names taken from the old one.
   A name the web responses did not keep (one past the first 2,000, or under a top-level domain
-  not on the public list, such as `.local`) still takes `--redo` of the procedure that read it
-  (`--redo crawl`, say), as nyx does not keep the responses themselves.
+  not on the public list, such as `.local`) still takes a refresh or `--redo` of the procedure that
+  read it (`--redo crawl`, say), as nyx does not keep the responses themselves.

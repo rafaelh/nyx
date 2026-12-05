@@ -453,13 +453,19 @@ func (c *frameCheck) wantHeading(col int, marker, text string) int {
 	return i
 }
 
-// row is the line of the row of ip, drawn at column 8 after its fold marker at 6, or -1.
+// row is the line of the row of ip, drawn at column 8, or -1. A row has a fold marker at 6 only
+// when it has a detail to open.
 func (c *frameCheck) row(ip string) int {
-	return c.find(2, 6, func(s string) bool {
-		_, cells, ok := strings.Cut(s, " ")
-		return ok && (strings.HasPrefix(s, "▸ ") || strings.HasPrefix(s, "▾ ")) &&
-			(strings.HasPrefix(cells, ip+" ") || cells == ip)
-	})
+	for i, l := range c.body {
+		rs := []rune(l)
+		if len(rs) <= 8 || strings.TrimSpace(string(rs[2:6])) != "" || !strings.ContainsRune(" ▸▾", rs[6]) || rs[7] != ' ' {
+			continue
+		}
+		if cells := string(rs[8:]); strings.HasPrefix(cells, ip+" ") || cells == ip {
+			return i
+		}
+	}
+	return -1
 }
 
 // header is the line of the column header row, drawn at column 8, or -1; more than one is a

@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strconv"
 
+	"github.com/rafaelh/nyx/internal/recon/output/schema"
 	"github.com/rafaelh/nyx/internal/term/screen"
 	"github.com/rafaelh/nyx/internal/viewer/results"
 )
@@ -103,8 +104,8 @@ type tabView struct {
 	top   int     // the first line in view
 }
 
-// newTabView is the tab t with its rows arranged for n. read reports whether t was read, rather
-// than being a fixed tab before the first read.
+// newTabView is the tab t with its rows arranged for n, and the files the schema marks Folded
+// folded. read reports whether t was read, rather than being a fixed tab before the first read.
 func newTabView(t results.Tab, read bool, n narrowing) *tabView {
 	tv := &tabView{
 		name: t.Name, sections: t.Sections, empty: read && len(t.Sections) == 0, at: -1,
@@ -125,6 +126,9 @@ func newTabView(t results.Tab, read bool, n narrowing) *tabView {
 			tv.foldNames[i] += "\x00" + strconv.Itoa(n)
 		}
 		seen[sec.File]++
+		if f, ok := schema.Lookup(sec.File); ok && f.Folded {
+			tv.folded[tv.foldNames[i]] = true
+		}
 		if sec.Grouped {
 			// A group's key is unique within its section: one group per value, and at most one
 			// (none) and one (no longer current).
@@ -252,6 +256,7 @@ func (t *tabView) addSection(add func(ref), si int) {
 	if sec.Format == results.TXT {
 		for _, ri := range ar.Groups[0] {
 			add(ref{kind: kindText, section: s, row: int32(ri)})
+			t.addDetail(add, si, 0, ri)
 		}
 		return
 	}
@@ -276,23 +281,66 @@ func (t *tabView) addSection(add func(ref), si int) {
 
 // addRows adds the rows of group gi of section si, each followed by its detail when it is open.
 func (t *tabView) addRows(add func(ref), si, gi int) {
-	sec, ly := t.sections[si], t.layouts[si]
 	s, gs := int32(si), int32(gi)
 	for _, ri := range t.arranged[si].Groups[gi] {
 		add(ref{kind: kindRow, section: s, group: gs, row: int32(ri)})
-		key := rowKey{si, ri}
-		if !t.open[key] {
-			continue
-		}
-		dl, ok := t.details[key]
-		if !ok {
-			dl = detailLines(sec, ly, sec.Rows[ri], t.width, t.rowFindings(si, gi, ri), t.techs.About(sec, sec.Rows[ri]))
-			t.details[key] = dl
-		}
-		for di := range dl {
-			add(ref{kind: kindDetail, section: s, group: gs, row: int32(ri), detail: int32(di)})
-		}
+		t.addDetail(add, si, gi, ri)
 	}
+}
+
+// addDetail adds the detail lines of row ri, in group gi of section si, when it is open: a CSV
+// row's (detailLines), or a TXT line's, the findings that name its host (hostFindings).
+func (t *tabView) addDetail(add func(ref), si, gi, ri int) {
+	key := rowKey{si, ri}
+	if !t.open[key] {
+		return
+	}
+	dl, ok := t.details[key]
+	if !ok {
+		sec := t.sections[si]
+		if sec.Format == results.TXT {
+			dl = findingLines(t.hostFindings(sec.Rows[ri][0].Text), 0, t.detailAt(si), t.width)
+		} else {
+			dl = detailLines(sec, t.layouts[si], sec.Rows[ri], t.width, t.rowFindings(si, gi, ri), t.techs.About(sec, sec.Rows[ri]))
+		}
+		t.details[key] = dl
+	}
+	for di := range dl {
+		add(ref{kind: kindDetail, section: int32(si), group: int32(gi), row: int32(ri), detail: int32(di)})
+	}
+}
+
+// detailAt is the column the detail lines of section si start at. A TXT line has no layout; its
+// detail starts where an ungrouped CSV row's does, as its text starts where such a row's cells do.
+func (t *tabView) detailAt(si int) int {
+	if t.sections[si].Format == results.TXT {
+		return textCol + detailIndent
+	}
+	return t.layouts[si].detailAt()
+}
+
+// hasDetail reports whether the CSV row or TXT line r has a detail to show, which enter opens: for
+// a row, a column its line does not show whole, or a finding or technology about it; for a TXT
+// line, a finding that names its host.
+func (t *tabView) hasDetail(r ref) bool {
+	si, gi, ri := int(r.section), int(r.group), int(r.row)
+	if dl, ok := t.details[rowKey{si, ri}]; ok {
+		return len(dl) > 0
+	}
+	sec := t.sections[si]
+	if sec.Format == results.TXT {
+		return len(t.hostFindings(sec.Rows[ri][0].Text)) > 0
+	}
+	return hasDetail(sec, t.layouts[si], sec.Rows[ri], len(t.rowFindings(si, gi, ri)), len(t.techs.About(sec, sec.Rows[ri])))
+}
+
+// parentKind is the kind of the line a detail line of section si belongs to: a TXT line or a CSV
+// row.
+func (t *tabView) parentKind(si int) lineKind {
+	if t.sections[si].Format == results.TXT {
+		return kindText
+	}
+	return kindRow
 }
 
 // groupFindings are the findings that name the value of group gi of section si; none for a
@@ -314,12 +362,13 @@ func (t *tabView) hostFindings(host string) []results.Finding {
 }
 
 // rowFindings are the findings the detail of row ri, in group gi of section si, ends with: those
-// of its group (groupFindings), then those about the row (results.Findings.About) not among them.
+// of its group (groupFindings), then those about the row (results.Findings.About) not among them,
+// each only when it fits the row (results.Finding.Fits).
 func (t *tabView) rowFindings(si, gi, ri int) []results.Finding {
-	sec := t.sections[si]
-	fs := t.groupFindings(si, gi)
-	for _, f := range t.findings.About(sec, sec.Rows[ri]) {
-		if !slices.Contains(fs, f) {
+	sec, row := t.sections[si], t.sections[si].Rows[ri]
+	var fs []results.Finding
+	for _, f := range slices.Concat(t.groupFindings(si, gi), t.findings.About(sec, row)) {
+		if f.Fits(sec, row) && !slices.Contains(fs, f) {
 			fs = append(fs, f)
 		}
 	}
@@ -439,8 +488,8 @@ func (t *tabView) scroll(room int) {
 }
 
 // enter folds or unfolds the selected section or group heading, shows or hides the selected
-// row's detail, and hides the detail of the selected detail line, selecting its row. It reports
-// whether the lines changed.
+// row's or TXT line's detail when it has one, and hides the detail of the selected detail line,
+// selecting its row or line. It reports whether the lines changed.
 func (t *tabView) enter() bool {
 	r, ok := t.selected()
 	if !ok {
@@ -449,12 +498,15 @@ func (t *tabView) enter() bool {
 	switch r.kind {
 	case kindHeading, kindGroup:
 		t.toggleFold(r)
-	case kindRow:
+	case kindRow, kindText:
+		if !t.hasDetail(r) {
+			return false
+		}
 		key := rowKey{int(r.section), int(r.row)}
 		t.open[key] = !t.open[key]
 	case kindDetail:
 		delete(t.open, rowKey{int(r.section), int(r.row)})
-		t.id = t.identOf(ref{kind: kindRow, section: r.section, group: r.group, row: r.row})
+		t.id = t.identOf(ref{kind: t.parentKind(int(r.section)), section: r.section, group: r.group, row: r.row})
 	default:
 		return false
 	}

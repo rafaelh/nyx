@@ -65,11 +65,10 @@ func TestWebPlumbing_FilesAreSortedSafeDatedAndCounted(t *testing.T) {
 	if strings.Join(printed, ",") != "http://a.example.com,http://b.example.com" {
 		t.Errorf("printed web services = %v", printed)
 	}
-	for _, cat := range []string{"web services", "urls"} {
-		file := map[string]string{"web services": "web-services.csv", "urls": "urls.csv"}[cat]
-		rows := len(current(x.table(clitest.Engagement, file)))
-		if got := x.h.Total(cat); got != rows || rows == 0 {
-			t.Errorf("summary %s = %d, %s has %d current rows", cat, got, file, rows)
+	for cat, rows := range map[string][]map[string]string{"web services": x.services(), "urls": x.urls()} {
+		n := len(current(rows))
+		if got := x.h.Total(cat); got != n || n == 0 {
+			t.Errorf("summary %s = %d, its files have %d current rows", cat, got, n)
 		}
 	}
 	sums := clitest.OfType(evs, "summary")
@@ -81,7 +80,7 @@ func TestWebPlumbing_FilesAreSortedSafeDatedAndCounted(t *testing.T) {
 
 	// An idle rerun preserves output and state.
 	before := map[string]string{}
-	for _, f := range []string{"web-services.csv", "urls.csv", "subdomains.txt"} {
+	for _, f := range []string{"web-services.csv", "urls.csv", "unfetched-urls.csv", "subdomains.txt"} {
 		before[f] = x.file(clitest.Engagement, f)
 	}
 	x.mustRun()

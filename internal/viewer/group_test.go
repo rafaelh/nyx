@@ -171,15 +171,10 @@ func TestGroup_AFileWithoutItsGroupingColumnIsUngrouped(t *testing.T) {
 		t.Errorf("the header row %q does not start at column 6", header)
 	}
 	mustNotHave(t, header, "+")
+	// The row draws every column, so has no detail and no marker before it.
 	row, _ := grpLine(t, h, "2001:db8::1")
-	if colOf(row, "AAAA") != 6 || colOf(row, "▸") != 4 {
-		t.Errorf("the row %q does not start at column 6 after its marker at 4", row)
-	}
-	grpSelect(t, h, "2001:db8::1")
-	h.press("enter")
-	l, _ := grpLine(t, h, "type: AAAA")
-	if colOf(l, "type:") != 8 {
-		t.Errorf("the detail line %q does not start at column 8", l)
+	if colOf(row, "AAAA") != 6 || strings.ContainsAny(row, "▸▾") {
+		t.Errorf("the row %q does not start at column 6 with no marker", row)
 	}
 }
 
@@ -188,7 +183,8 @@ func TestGroup_AFileWithoutItsGroupingColumnIsUngrouped(t *testing.T) {
 // details at 10, while an ungrouped file's are at 6 after a marker at 4, and 8.
 func TestGroup_TheHeaderRowIsDrawnOnceAndTheColumnsAlign(t *testing.T) {
 	t.Parallel()
-	ips := csvFile("ips.csv", dated("ip", "asn", "owner"), current("192.0.2.5", "AS64500", "Example"))
+	owner := "Example Networks Incorporated of Somewhere" // too wide to draw whole, so in the detail
+	ips := csvFile("ips.csv", dated("ip", "asn", "owner"), current("192.0.2.5", "AS64500", owner))
 	h := grpOpen(t, build(tabs{"Hosts": {ips}, "Findings": {grpEmail()}}))
 
 	at := grpHeaderRow(t, h, "root", "type", "detail")
@@ -226,10 +222,6 @@ func TestGroup_TheHeaderRowIsDrawnOnceAndTheColumnsAlign(t *testing.T) {
 	if colOf(sev, "severity:") != 10 || !strings.Contains(sev, "severity: high") {
 		t.Errorf("the grouped row's detail line is %q, want severity: high at column 10", sev)
 	}
-	root, _ := grpLine(t, h, "root:")
-	if colOf(root, "root: a.example.com") != 10 {
-		t.Errorf("the grouped row's detail line is %q, want root: a.example.com at column 10", root)
-	}
 
 	h.toTab("Hosts")
 	row, _ := grpLine(t, h, "AS64500")
@@ -238,9 +230,9 @@ func TestGroup_TheHeaderRowIsDrawnOnceAndTheColumnsAlign(t *testing.T) {
 	}
 	grpSelect(t, h, "AS64500")
 	h.press("enter")
-	ip, _ := grpLine(t, h, "ip:")
-	if colOf(ip, "ip: 192.0.2.5") != 8 {
-		t.Errorf("the ungrouped row's detail line is %q, want ip: 192.0.2.5 at column 8", ip)
+	l, _ := grpLine(t, h, "owner:")
+	if colOf(l, "owner: "+owner) != 8 {
+		t.Errorf("the ungrouped row's detail line is %q, want owner: %s at column 8", l, owner)
 	}
 }
 
@@ -498,22 +490,35 @@ func TestGroup_ZUnfoldsEverySectionAndGroup(t *testing.T) {
 	}
 }
 
-// B6: z, g and Z leave an opened detail open.
+// B6: z, g and Z leave an opened detail open. At 80 columns a row's detail is only its grouping
+// column, as its line draws the others.
 func TestGroup_TheFoldKeysLeaveDetailsOpen(t *testing.T) {
 	t.Parallel()
 	h := grpOpen(t, grpFindings(), atSize(80, 40))
 	grpSelect(t, h, " t1 ")
 	h.press("enter")
-	mustHave(t, h.bodyText(), "type: t1")
+	opened := func() bool {
+		at := h.find(" t1 ")
+		return at >= 0 && at+1 < len(h.body()) && strings.Contains(h.body()[at+1], "severity: high")
+	}
+	if !opened() {
+		t.Errorf("the t1 row's detail is not open:\n%s", h.bodyText())
+	}
 	h.press("z")
-	mustNotHave(t, h.bodyText(), "type: t1")
+	mustNotHave(t, h.bodyText(), "severity: high")
 	h.press("Z")
-	mustHave(t, h.bodyText(), "type: t1")
+	if !opened() {
+		t.Errorf("after z and Z the t1 row's detail is not open:\n%s", h.bodyText())
+	}
 	h.press("g")
-	mustNotHave(t, h.bodyText(), "type: t1")
+	mustNotHave(t, h.bodyText(), "severity: high")
 	h.press("g")
-	mustHave(t, h.bodyText(), "type: t1")
-	mustNotHave(t, h.bodyText(), "type: t4")
+	if !opened() {
+		t.Errorf("after g and g the t1 row's detail is not open:\n%s", h.bodyText())
+	}
+	if n := strings.Count(h.bodyText(), "severity: high"); n != 1 {
+		t.Errorf("%d details are open, want only the t1 row's:\n%s", n, h.bodyText())
+	}
 }
 
 // D6: the fold and heading keys do nothing in the chooser, with the key list open or on an
@@ -609,9 +614,9 @@ func TestGroup_BracketsFromARowOrADetailLine(t *testing.T) {
 			h := grpOpen(t, grpFindings())
 			grpSelect(t, h, " t4 ")
 			if c.detail {
-				h.press("enter", "down", "down")
-				if _, l := h.selected(); !strings.Contains(l, "root:") {
-					t.Fatalf("the selection is %q, want the row's root detail line", l)
+				h.press("enter", "down")
+				if _, l := h.selected(); !strings.Contains(l, "severity:") {
+					t.Fatalf("the selection is %q, want the row's severity detail line", l)
 				}
 			}
 			h.press(c.key)

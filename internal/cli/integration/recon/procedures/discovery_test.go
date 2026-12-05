@@ -510,7 +510,7 @@ func TestPermutations_CapAndSettingsChangeJobs(t *testing.T) {
 	if len(before) == 0 {
 		t.Fatal("no permutation jobs recorded")
 	}
-	w.run("--passive", "--wordlist", wl, "--permutations-max", "6", "example.com")
+	w.run("--resume", "--passive", "--wordlist", wl, "--permutations-max", "6", "example.com")
 	afterCap := w.h.Completed(clitest.Engagement, "permutations")
 	if len(afterCap) <= len(before) {
 		t.Errorf("changing the cap must create new seed jobs: %d -> %d", len(before), len(afterCap))
@@ -518,7 +518,7 @@ func TestPermutations_CapAndSettingsChangeJobs(t *testing.T) {
 	if err := os.WriteFile(wl, []byte("dev\nboth\nstaging\nextra\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	w.run("--passive", "--wordlist", wl, "--permutations-max", "6", "example.com")
+	w.run("--resume", "--passive", "--wordlist", wl, "--permutations-max", "6", "example.com")
 	afterWL := w.h.Completed(clitest.Engagement, "permutations")
 	if len(afterWL) <= len(afterCap) {
 		t.Errorf("changing the wordlist must create new jobs: %d -> %d", len(afterCap), len(afterWL))

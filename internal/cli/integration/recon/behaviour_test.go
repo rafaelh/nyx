@@ -239,12 +239,12 @@ func TestResumeOnlyNewJobs(t *testing.T) {
 		t.Fatalf("first run: %v", st.Executed())
 	}
 	st.Reset()
-	h.Recon("-e", "a.com", "--ports", "80,443")
+	h.Recon("--resume", "-e", "a.com", "--ports", "80,443")
 	if len(st.Executed()) != 0 {
 		t.Errorf("second run repeated jobs: %v", st.Executed())
 	}
 	st.Reset()
-	h.Recon("-e", "a.com", "--ports", "80,443,8080")
+	h.Recon("--resume", "-e", "a.com", "--ports", "80,443,8080")
 	if got := st.Executed(); len(got) != 1 || got[0] != "h:8080" {
 		t.Errorf("added port: %v", got)
 	}
@@ -258,11 +258,11 @@ func TestKeyEncodedSettingCreatesNewJobs(t *testing.T) {
 	h := clitest.New(t, st)
 	h.Recon("a.com")
 	st.Reset()
-	h.Recon("-e", "a.com")
+	h.Recon("--resume", "-e", "a.com")
 	if len(st.Executed()) != 0 {
 		t.Fatal("unchanged settings repeated work")
 	}
-	h.Recon("-e", "a.com", "--crawl-depth", "3")
+	h.Recon("--resume", "-e", "a.com", "--crawl-depth", "3")
 	if got := st.Executed(); len(got) != 1 || !strings.Contains(got[0], "depth=3") {
 		t.Errorf("%v", got)
 	}
@@ -505,7 +505,7 @@ func TestRedactedJobKeyCompletes(t *testing.T) {
 	if code := h.ReconContext(ctx, "a.com"); code != 0 {
 		t.Fatalf("exit %d (the run must end on its own): %s", code, h.Stderr.String())
 	}
-	if code := h.ReconContext(ctx, "-e", "a.com"); code != 0 {
+	if code := h.ReconContext(ctx, "--resume", "-e", "a.com"); code != 0 {
 		t.Fatalf("exit %d: %s", code, h.Stderr.String())
 	}
 	if got := st.Executed(); len(got) != 1 {
@@ -759,7 +759,7 @@ func TestProcedureStatesAndFound(t *testing.T) {
 	checkFoundLines(t, evs)
 	checkStatesSummary(t, evs)
 	// Re-run: nothing new is printed, previously-done procedures say so.
-	h.Recon("-e", "a.com", "--json")
+	h.Recon("--resume", "-e", "a.com", "--json")
 	evs = h.Events()
 	if len(clitest.OfType(evs, "found")) != 0 {
 		t.Errorf("records already known must not be printed again: %v", clitest.OfType(evs, "found"))

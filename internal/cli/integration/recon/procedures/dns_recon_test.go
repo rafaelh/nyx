@@ -441,7 +441,7 @@ func TestDNSRecon_ChangedResolversRedoNoCompletedJob(t *testing.T) {
 	}
 	first.Drop("example.org") // the first resolver never answers for it, so its job fails
 	h.Set("dns.resolvers", []string{first.Addr})
-	args := dnsReconArgs(true, "--debug", "-e", clitest.Engagement, "example.com", "example.org")
+	args := dnsReconArgs(true, "--resume", "--debug", "-e", clitest.Engagement, "example.com", "example.org")
 	partialFailed(h, h.Recon(args...), "resolve", 1)
 	if got := h.Completed(clitest.Engagement, "resolve"); !slices.Equal(got, []string{"example.com"}) {
 		t.Fatalf("completed resolve jobs = %v, want example.com", got)
@@ -452,7 +452,7 @@ func TestDNSRecon_ChangedResolversRedoNoCompletedJob(t *testing.T) {
 	stored, firstQueries := reconStoredJobs(h, clitest.Engagement), first.Total()
 
 	h.Set("dns.resolvers", []string{second.Addr})
-	if code := h.Recon(dnsReconArgs(true, "-e", clitest.Engagement, "example.com", "example.org")...); code != 0 {
+	if code := h.Recon(dnsReconArgs(true, "--resume", "-e", clitest.Engagement, "example.com", "example.org")...); code != 0 {
 		t.Fatalf("the second run: exit %d\n%s", code, h.Stderr.String())
 	}
 	if n := second.Count("example.com", "A") + second.Count("example.com", "AAAA"); n != 0 {

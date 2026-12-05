@@ -513,7 +513,10 @@ func mustAddrPort(s string) netip.AddrPort { return netip.MustParseAddrPort(s) }
 
 func (x *web) services() []map[string]string { return x.table(clitest.Engagement, "web-services.csv") }
 
-func (x *web) urls() []map[string]string { return x.table(clitest.Engagement, "urls.csv") }
+// urls are the rows of urls.csv and unfetched-urls.csv: every URL, fetched or not.
+func (x *web) urls() []map[string]string {
+	return append(x.table(clitest.Engagement, "urls.csv"), x.table(clitest.Engagement, "unfetched-urls.csv")...)
+}
 
 func (x *web) service(url string) map[string]string {
 	x.t.Helper()

@@ -208,7 +208,7 @@ func TestTLS_ExistingRecordsHaveDerivedTrustAndNoVersionUntilRedo(t *testing.T) 
 		t.Fatal(err)
 	}
 	before := s.hits()
-	x.mustRun("--crawl-pages", "0")
+	x.mustRun("--resume", "--crawl-pages", "0")
 	if s.hits() != before {
 		t.Errorf("a plain re-run sent %d requests to a probed service", s.hits()-before)
 	}
@@ -247,7 +247,7 @@ func TestTLS_FindingsGoNotCurrentAfterRedoAgainstFixedService(t *testing.T) {
 	}
 
 	fixed.Store(true)
-	x.mustRun("--crawl-pages", "0") // not probed again: nothing changes
+	x.mustRun("--resume", "--crawl-pages", "0") // not probed again: nothing changes
 	if len(x.certTypes()) != 1 {
 		t.Errorf("a plain re-run changed the findings: %v", x.certTypes())
 	}

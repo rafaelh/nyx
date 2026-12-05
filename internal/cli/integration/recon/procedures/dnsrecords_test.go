@@ -158,7 +158,7 @@ func TestDNSRecords_SubdomainIsAskedOnceForEachType(t *testing.T) {
 	}
 
 	before := w.dns.Total()
-	drRun(t, w, "-e", clitest.Engagement)
+	drRun(t, w, "--resume", "-e", clitest.Engagement)
 	if got := w.dns.Total() - before; got != 0 {
 		t.Errorf("the second run sent %d DNS queries, want 0", got)
 	}
@@ -752,7 +752,7 @@ func TestDNSRecords_TimeoutFailsOnlyThatLookup(t *testing.T) {
 
 	w.dns.UndropType("app.example.com", "TXT")
 	before := w.dns.Total()
-	drRun(t, w, "-e", clitest.Engagement)
+	drRun(t, w, "--resume", "-e", clitest.Engagement)
 	if got := w.dns.Total() - before; got != 1 {
 		t.Errorf("the next run sent %d DNS queries, want the one TXT lookup", got)
 	}
@@ -834,7 +834,7 @@ func TestDNSRecords_SkipAndRedo(t *testing.T) {
 		t.Errorf("a skipped dnsrecords completed %v", jobs)
 	}
 
-	drRun(t, w, "-e", clitest.Engagement)
+	drRun(t, w, "--resume", "-e", clitest.Engagement)
 	drWantCounts(t, w, "app.example.com", 1, "dnsrecords is no longer skipped", drTypes...)
 	drRun(t, w, "--redo", "dnsrecords", "-e", clitest.Engagement)
 	drWantCounts(t, w, "app.example.com", 2, "--redo dnsrecords", drTypes...)

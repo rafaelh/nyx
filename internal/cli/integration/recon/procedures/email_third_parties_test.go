@@ -503,7 +503,7 @@ func TestEmailMTASTS_ExistingEngagementRerunsOnce(t *testing.T) {
 	if len(keys) != 1 || !strings.HasSuffix(keys[0], "|mta-sts|addrs") || !strings.HasPrefix(keys[0], "example.com|dkim=") {
 		t.Fatalf("job keys = %v", keys)
 	}
-	runRoot(t, w, "-e", clitest.Engagement, "--no-permutations")
+	runRoot(t, w, "--resume", "-e", clitest.Engagement, "--no-permutations")
 	if n := w.dns.Count("_mta-sts.example.com", "TXT"); n != 1 {
 		t.Fatalf("an unchanged engagement asked again: %d", n)
 	}
@@ -513,14 +513,14 @@ func TestEmailMTASTS_ExistingEngagementRerunsOnce(t *testing.T) {
 	if _, err := db.Exec("UPDATE jobs SET key = replace(key, '|mta-sts', '') WHERE procedure = 'email'"); err != nil {
 		t.Fatal(err)
 	}
-	runRoot(t, w, "-e", clitest.Engagement, "--no-permutations")
+	runRoot(t, w, "--resume", "-e", clitest.Engagement, "--no-permutations")
 	if n := w.dns.Count("_mta-sts.example.com", "TXT"); n != 2 {
 		t.Errorf("the old job was not run again: %d lookups", n)
 	}
 	if got := w.h.Completed(clitest.Engagement, "email"); len(got) < 1 || !strings.HasSuffix(got[len(got)-1], "|mta-sts|addrs") {
 		t.Errorf("job keys = %v", got)
 	}
-	runRoot(t, w, "-e", clitest.Engagement, "--no-permutations")
+	runRoot(t, w, "--resume", "-e", clitest.Engagement, "--no-permutations")
 	if n := w.dns.Count("_mta-sts.example.com", "TXT"); n != 2 {
 		t.Errorf("the jobs ran a third time: %d lookups", n)
 	}

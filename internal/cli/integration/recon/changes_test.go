@@ -182,7 +182,7 @@ func TestChanges_CertificateCrossesItsExpiryWithNoContact(t *testing.T) {
 	}
 	crtsh.Reset()
 	h.Now = time.Date(2026, 11, 25, 9, 0, 0, 0, time.UTC) // the certificate has expired
-	if code := h.Recon("-e", "a.com", "--json"); code != 0 {
+	if code := h.Recon("--resume", "-e", "a.com", "--json"); code != 0 {
 		t.Fatal(h.Stderr.String())
 	}
 	if got := ran(crtsh); len(got) != 0 {
@@ -216,11 +216,11 @@ func TestChanges_CertificateCrossesItsExpiryWithNoContact(t *testing.T) {
 
 	// The same comparison on the console: a third day, a fresh baseline.
 	h2 := clitest.New(t, clitest.NewSrc("crtsh", clitest.Finds("k1", clitest.List(host("old.a.com"), certSvc("old.a.com", "2026-11-20")))))
-	if code := h2.Recon("a.com"); code != 0 {
+	if code := h2.Recon("--resume", "a.com"); code != 0 {
 		t.Fatal(h2.Stderr.String())
 	}
 	h2.Now = time.Date(2026, 11, 25, 9, 0, 0, 0, time.UTC)
-	if code := h2.Recon("-e", "a.com"); code != 0 {
+	if code := h2.Recon("--resume", "-e", "a.com"); code != 0 {
 		t.Fatal(h2.Stderr.String())
 	}
 	out := h2.Stdout.String()
@@ -314,7 +314,7 @@ func TestChanges_DeferredJobsAreNotGone(t *testing.T) {
 		t.Fatal(h.Stderr.String())
 	}
 	jobs = []run.Job{{Key: "c0", Cost: 1}, {Key: "c1", Cost: 1}, {Key: "c2", Cost: 1}}
-	if code := h.Recon("-e", "a.com"); code != 0 {
+	if code := h.Recon("--resume", "-e", "a.com"); code != 0 {
 		t.Fatal(h.Stderr.String())
 	}
 	wantChanges(t, h, "new hostname c1.a.com")

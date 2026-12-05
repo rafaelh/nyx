@@ -2,6 +2,7 @@ package viewer
 
 import (
 	"maps"
+	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -199,7 +200,7 @@ func (m *model) clearFilter() {
 // shown is the selection as what it shows, found again after a re-read by file and values
 // rather than by index.
 type shown struct {
-	kind   lineKind // kindHeading, kindGroup, kindRow (a detail line too) or kindText
+	kind   lineKind // kindHeading, kindGroup, kindRow or kindText (a detail line is its row's or line's)
 	file   string   // the section's foldName
 	group  groupKey
 	values map[string]string // a row's cells by column name, without current and the dates
@@ -217,8 +218,13 @@ func (t *tabView) shownOf() (shown, bool) {
 	switch r.kind {
 	case kindGroup:
 		s.group = t.keyOf(si, int(r.group))
-	case kindRow, kindDetail:
-		s.kind = kindRow
+	case kindDetail:
+		if s.kind = t.parentKind(si); s.kind == kindText {
+			s.text = t.sections[si].Rows[r.row][0].Text
+		} else {
+			s.values = rowValues(t.sections[si], int(r.row))
+		}
+	case kindRow:
 		s.values = rowValues(t.sections[si], int(r.row))
 	case kindText:
 		s.text = t.sections[si].Rows[r.row][0].Text
@@ -275,11 +281,12 @@ func (t *tabView) reselect(s shown, at int) {
 }
 
 // carry gives the tab, as read again and arranged, what old had: the folds of the files and
-// groups it still has, the selection by what it showed, and the scroll.
+// groups it still has, the selection by what it showed, and the scroll. A file old did not have
+// keeps the fold it starts with.
 func (t *tabView) carry(old *tabView, width int) {
 	for si := range t.sections {
-		if name := t.foldName(si); old.folded[name] {
-			t.folded[name] = true
+		if name := t.foldName(si); slices.Contains(old.foldNames, name) {
+			t.folded[name] = old.folded[name]
 		}
 	}
 	for k := range t.groupKeys() {

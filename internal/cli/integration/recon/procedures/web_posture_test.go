@@ -218,7 +218,7 @@ func TestWebPosture_ExistingEngagementGainsPostureOnlyAfterRedo(t *testing.T) {
 		}
 	}
 	before := s.hits()
-	x.mustRun("--crawl-pages", "0")
+	x.mustRun("--resume", "--crawl-pages", "0")
 	if s.hits() != before {
 		t.Errorf("a plain re-run sent %d requests to a probed service", s.hits()-before)
 	}
@@ -259,7 +259,7 @@ func TestWebPosture_FixedConditionGoesNotCurrentAfterRedo(t *testing.T) {
 
 	// Without a redo the probe does not look again, so nothing changes.
 	p.bad.Store(false)
-	x.mustRun("--crawl-pages", "0")
+	x.mustRun("--resume", "--crawl-pages", "0")
 	if got := len(x.postureTypes()); got != 4 {
 		t.Errorf("a plain re-run changed the findings: %d current", got)
 	}

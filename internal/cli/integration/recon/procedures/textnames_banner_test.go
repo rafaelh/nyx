@@ -159,7 +159,7 @@ func TestBannerNames_ReportedRecheck(t *testing.T) {
 	f := p.shodan()
 	f.setHost(appHost, hostJSON(appHost, nil, tcp(25, "")))
 	srv := p.serve(appHost, 25, "220 recheck.example.com ESMTP\r\n")
-	p.sweep(ports)
+	p.sweep(ports, "--resume")
 
 	if !slices.Contains(p.checked(), appHost+":25|reported") || srv.conns.Load() != 1 {
 		t.Fatalf("precondition: one recheck of the reported port; jobs %v, connections %d", p.checked(), srv.conns.Load())
@@ -417,7 +417,7 @@ func TestBannerNames_RootAddedLater(t *testing.T) {
 			wantTaken(t, p.web, "banner-names", "mx1.example.com")
 			wantNotRecorded(t, p.web, "mx.example.org")
 
-			args := []string{"-e", clitest.Engagement, "example.org"}
+			args := []string{"--resume", "-e", clitest.Engagement, "example.org"}
 			if passive {
 				args = append(args, "--passive")
 			}

@@ -17,9 +17,12 @@ func cell(text string) Cell {
 	return Cell{Text: text, Width: layout.Measure(text)}
 }
 
-// cleanCell sanitises a CSV value, then drops the quote nyx puts before a leading =, +, - or @
-// so that a spreadsheet does not read a formula.
-func cleanCell(raw string) Cell {
+// cleanCell sanitises a CSV value, keeping its line breaks when it is code, then drops the quote
+// nyx puts before a leading =, +, - or @ so that a spreadsheet does not read a formula.
+func cleanCell(raw string, code bool) Cell {
+	if code {
+		return cell(schema.UnquoteFormula(sanitize.Lines(raw)))
+	}
 	return cell(schema.UnquoteFormula(sanitize.Line(raw)))
 }
 
@@ -29,6 +32,7 @@ func parseCSV(s *Section, data []byte) {
 	r := csv.NewReader(bytes.NewReader(data))
 	var header []Cell
 	var rows [][]Cell
+	var code []bool // the Code columns, which keep their line breaks
 	for first := true; ; first = false {
 		rec, err := r.Read()
 		if errors.Is(err, io.EOF) {
@@ -43,11 +47,15 @@ func parseCSV(s *Section, data []byte) {
 			if first {
 				cells[i] = cell(sanitize.Line(v))
 			} else {
-				cells[i] = cleanCell(v)
+				cells[i] = cleanCell(v, i < len(code) && code[i])
 			}
 		}
 		if first {
 			header = cells
+			code = make([]bool, len(cells))
+			for i, h := range cells {
+				code[i] = schema.ColumnOf(s.File, h.Text).Type == schema.Code
+			}
 		} else {
 			rows = append(rows, cells)
 		}

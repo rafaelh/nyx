@@ -2,6 +2,7 @@ package procedures_test
 
 import (
 	"fmt"
+	"net/http"
 	"slices"
 	"strings"
 	"testing"
@@ -126,12 +127,14 @@ func TestArchive_CapIsRoundRobinDeterministicAndPartOfTheJobKey(t *testing.T) {
 	crtsh := x.completedKeys("crtsh")
 
 	y := archiveWorld(t)
-	y.mustPassive("--archive-max-urls", "4")
-	if a, b := x.file(clitest.Engagement, "urls.csv"), y.file(clitest.Engagement, "urls.csv"); a != b {
-		t.Errorf("the capped selection is not deterministic:\n%s\n--\n%s", a, b)
+	y.mustPassive("--resume", "--archive-max-urls", "4")
+	for _, f := range []string{"urls.csv", "unfetched-urls.csv"} {
+		if a, b := x.file(clitest.Engagement, f), y.file(clitest.Engagement, f); a != b {
+			t.Errorf("the capped selection is not deterministic in %s:\n%s\n--\n%s", f, a, b)
+		}
 	}
 
-	x.mustPassive("--archive-max-urls", "6")
+	x.mustPassive("--resume", "--archive-max-urls", "6")
 	if got := x.urlSet(); len(got) != 6 {
 		t.Errorf("raising the cap kept %v", got)
 	}
@@ -193,6 +196,38 @@ func TestArchive_AnExclusionAddedLaterHidesArchivedURLs(t *testing.T) {
 		t.Errorf("current urls = %d, want the 4 under a.example.com", cur)
 	}
 	if got := x.h.Total("urls"); got != cur {
-		t.Errorf("summary urls = %d but urls.csv has %d current rows: both must use the same filter", got, cur)
+		t.Errorf("summary urls = %d but the URL files have %d current rows: both must use the same filter", got, cur)
+	}
+}
+
+// An archived URL the crawl fetched goes in urls.csv with its status; one nyx never fetched goes
+// in unfetched-urls.csv, which has no status, title or technologies.
+func TestArchive_UnfetchedURLsHaveTheirOwnFile(t *testing.T) {
+	t.Parallel()
+	x := newWeb(t)
+	x.host("a.example.com", "203.0.113.5")
+	x.plain("203.0.113.5", 80, routes(map[string]http.HandlerFunc{
+		"/":       page(`<html><body><a href="/linked">l</a></body></html>`),
+		"/linked": page(`<html><head><title>Linked</title></head><body>linked</body></html>`),
+	}))
+	x.waybackURLs("http://a.example.com/linked", "http://a.example.com/old.php?sid=1")
+	x.mustRun()
+
+	fetched := x.table(clitest.Engagement, "urls.csv")
+	if r := clitest.Find(fetched, "url", "http://a.example.com/linked"); r == nil || r["status"] != "200" || r["found_by"] != "crawl,wayback" {
+		t.Errorf("urls.csv row for /linked = %v, want status 200 found by crawl,wayback", r)
+	}
+	if r := clitest.Find(fetched, "url", "http://a.example.com/old.php?sid=1"); r != nil {
+		t.Errorf("urls.csv lists an unfetched URL: %v", r)
+	}
+	if hdr, _, _ := strings.Cut(x.file(clitest.Engagement, "unfetched-urls.csv"), "\n"); hdr != "url,host,found_by,current,first_seen,last_seen" {
+		t.Errorf("unfetched-urls.csv header = %q", hdr)
+	}
+	unfetched := x.table(clitest.Engagement, "unfetched-urls.csv")
+	if got := col(unfetched, "url"); !slices.Equal(got, []string{"http://a.example.com/old.php?sid=1"}) {
+		t.Errorf("unfetched-urls.csv urls = %v", got)
+	}
+	if r := clitest.Find(unfetched, "url", "http://a.example.com/old.php?sid=1"); r == nil || r["host"] != "a.example.com" || r["found_by"] != "wayback" {
+		t.Errorf("unfetched-urls.csv row = %v", r)
 	}
 }

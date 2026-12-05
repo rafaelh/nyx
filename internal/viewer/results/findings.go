@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/rafaelh/nyx/internal/knowledge/dnsname"
 	"github.com/rafaelh/nyx/internal/knowledge/weburl"
 	"github.com/rafaelh/nyx/internal/recon/output/schema"
 )
@@ -12,6 +13,7 @@ import (
 // row names, or in the detail of a row it is about.
 type Finding struct {
 	Severity string // the row's severity: high, medium, low, or as written
+	Category string // the file's category: "takeover"
 	What     string // the file's category, then the row's type: "takeover dangling-alias"
 	// Detail is the row's detail column; in a file without one, the row's other non-empty
 	// columns as "name: value", joined with ", ".
@@ -61,6 +63,16 @@ func Worst(fs []Finding) string {
 	return slices.MinFunc(fs, func(a, b Finding) int {
 		return severityRank(a.Severity) - severityRank(b.Severity)
 	}).Severity
+}
+
+// BySeverity is a copy of fs, highest severity first: high, medium, low, then any other. Findings
+// of the same severity keep their order.
+func BySeverity(fs []Finding) []Finding {
+	out := slices.Clone(fs)
+	slices.SortStableFunc(out, func(a, b Finding) int {
+		return severityRank(a.Severity) - severityRank(b.Severity)
+	})
+	return out
 }
 
 // FindingsOf are the current findings of the risk files in tabs. By host, they are those that
@@ -123,7 +135,8 @@ func categoryOf(file string) string {
 // findingOf is row of the risk file sec as a finding.
 func findingOf(sec Section, row []Cell) Finding {
 	at := func(name string) string { return CellAt(row, ColumnIndex(sec.Header, name)).Text }
-	f := Finding{Severity: at("severity"), What: strings.TrimSpace(categoryOf(sec.File) + " " + at("type")), Detail: at("detail")}
+	category := categoryOf(sec.File)
+	f := Finding{Severity: at("severity"), Category: category, What: strings.TrimSpace(category + " " + at("type")), Detail: at("detail")}
 	if ColumnIndex(sec.Header, "detail") >= 0 {
 		return f
 	}
@@ -139,7 +152,8 @@ func findingOf(sec Section, row []Cell) Finding {
 	return f
 }
 
-// namedHosts are the distinct lower-cased hosts and addresses row of sec names.
+// namedHosts are the distinct lower-cased hosts and addresses row of sec names: an MX record's
+// value names its host, without the preference.
 func namedHosts(sec Section, row []Cell) []string {
 	var out []string
 	add := func(h string) {
@@ -157,6 +171,9 @@ func namedHosts(sec Section, row []Cell) []string {
 		case schema.URL:
 			add(weburl.HostOfURL(v))
 		case schema.Host, schema.Address, schema.ByColumn, schema.ByContent:
+			if col.Type == schema.ByColumn && CellAt(row, ColumnIndex(sec.Header, col.By)).Text == "MX" {
+				v, _ = dnsname.MX(v) // "preference host", or "" for a malformed or null record
+			}
 			if col.Sep == "" {
 				add(v)
 				continue

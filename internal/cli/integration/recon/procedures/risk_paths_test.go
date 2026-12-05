@@ -91,7 +91,7 @@ func TestSensitivePaths_RequestedOnceAndMatched(t *testing.T) {
 	}
 
 	// A second run asks nothing again.
-	x.mustRun("--crawl-pages", "0", "--sensitive-paths", x.pathsFile(pathsYAML))
+	x.mustRun("--resume", "--crawl-pages", "0", "--sensitive-paths", x.pathsFile(pathsYAML))
 	if www.count("/.env") != 1 || plain.count("/.env") != 1 {
 		t.Error("a second run repeated a completed job")
 	}
@@ -128,7 +128,7 @@ func TestSensitivePaths_TransientFailureRetried(t *testing.T) {
 		t.Errorf("flagged = %v", got)
 	}
 	broken.Store(false)
-	x.mustRun("--crawl-pages", "0", "--sensitive-paths", file)
+	x.mustRun("--resume", "--crawl-pages", "0", "--sensitive-paths", file)
 	if s.count("/.env") != 2 || s.count("/.git/config") != 1 || s.count("/backup.gz") != 1 {
 		t.Errorf("counts after the retry: .env %d, .git/config %d, backup.gz %d", s.count("/.env"), s.count("/.git/config"), s.count("/backup.gz"))
 	}
@@ -229,7 +229,7 @@ func TestSensitivePaths_EditedEntrySupersedesOldHit(t *testing.T) {
 		t.Fatalf("flagged = %v", got)
 	}
 	edited := strings.Replace(pathsYAML, `'\[core\]'`, `'\[nothing-matches\]'`, 1)
-	x.mustRun("--crawl-pages", "0", "--sensitive-paths", x.pathsFile(edited))
+	x.mustRun("--resume", "--crawl-pages", "0", "--sensitive-paths", x.pathsFile(edited))
 	if s.count("/.git/config") != 2 || s.count("/.env") != 1 || s.count("/backup.gz") != 1 {
 		t.Errorf("requests: .git/config %d, .env %d, backup.gz %d", s.count("/.git/config"), s.count("/.env"), s.count("/backup.gz"))
 	}
@@ -240,7 +240,7 @@ func TestSensitivePaths_EditedEntrySupersedesOldHit(t *testing.T) {
 		t.Errorf("the superseded hit is still in the summary: %v", got)
 	}
 	// Restoring the entry asks again, since the old job was forgotten.
-	x.mustRun("--crawl-pages", "0", "--sensitive-paths", x.pathsFile(pathsYAML))
+	x.mustRun("--resume", "--crawl-pages", "0", "--sensitive-paths", x.pathsFile(pathsYAML))
 	if s.count("/.git/config") != 3 {
 		t.Errorf("restored entry: .git/config requested %d times", s.count("/.git/config"))
 	}

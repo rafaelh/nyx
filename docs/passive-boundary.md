@@ -70,7 +70,8 @@ registries' RDAP servers; see [RDAP](sources.md#rdap-netblocks-and-registrants).
 
 The `providerranges` procedure fetches the address ranges that seven providers publish: AWS, GCP,
 Cloudflare (IPv4 and IPv6), Fastly, DigitalOcean, Oracle Cloud and Linode. Each list is its own
-job, fetched once per engagement and refreshed only by `--redo providerranges`. A list that fails
+job, fetched once and refreshed when a re-run
+[refreshes the engagement](output.md#running-an-engagement-again) or by `--redo providerranges`. A list that fails
 to download, or has no ranges in it, is a failed job (named by `--debug`): the ranges fetched
 before keep applying. Azure is classified by ASN only, because Microsoft publishes its ranges at a
 changing URL.

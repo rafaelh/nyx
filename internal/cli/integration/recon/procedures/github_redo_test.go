@@ -185,7 +185,7 @@ func TestGitHub_RedoClearsEarlierPrivateRows(t *testing.T) {
 	// already gone is not listed, and nothing is searched again.
 	w.useReal()
 	w.on(3)
-	if code := w.run("--passive", "-e", clitest.Engagement); code != 0 {
+	if code := w.run("--resume", "--passive", "-e", clitest.Engagement); code != 0 {
 		t.Fatalf("run 3: exit %d", code)
 	}
 	rows := w.table(clitest.Engagement, "code-mentions.csv")

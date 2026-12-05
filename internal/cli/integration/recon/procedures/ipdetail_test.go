@@ -139,7 +139,7 @@ func TestIPDetail_FillsTheAddressRow(t *testing.T) {
 		t.Errorf("rdns jobs = %v, want 8.8.4.4|outside", x.h.Completed(clitest.Engagement, "rdns"))
 	}
 
-	if code := x.scan("-e", clitest.Engagement); code != 0 {
+	if code := x.scan("--resume", "-e", clitest.Engagement); code != 0 {
 		t.Fatalf("second run: exit %d", code)
 	}
 	if geo, idb := x.asked(); !slices.Equal(geo, []string{"8.8.4.4"}) || !slices.Equal(idb, []string{"8.8.4.4"}) {

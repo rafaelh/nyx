@@ -218,7 +218,7 @@ func TestUnkeyed_HackerTargetEmptyBodies(t *testing.T) {
 				t.Errorf("completed = %v", done)
 			}
 			before := len(w.requests("api.hackertarget.com"))
-			w.run("--passive", "example.com")
+			w.run("--resume", "--passive", "example.com")
 			if after := len(w.requests("api.hackertarget.com")); after != before {
 				t.Errorf("an empty answer must not be retried: %d requests, then %d", before, after)
 			}
@@ -430,7 +430,7 @@ func TestUnkeyed_RerunResolvesOnlyAddedNames(t *testing.T) {
 		t.Fatalf("skipped procedure made %d requests", n)
 	}
 
-	if code := w.run("--passive", "--no-permutations", "-e", clitest.Engagement); code != 0 {
+	if code := w.run("--resume", "--passive", "--no-permutations", "-e", clitest.Engagement); code != 0 {
 		t.Fatalf("exit %d\n%s", code, w.h.Stderr.String())
 	}
 	if n := len(w.requests("crt.sh")); n != crtBefore {

@@ -556,7 +556,7 @@ func TestTextNames_CapPerService(t *testing.T) {
 
 	// A plain re-run.
 	subs, hits := x.lines(clitest.Engagement, "subdomains.txt"), s.hits()
-	x.mustRun()
+	x.mustRun("--resume")
 	if s.hits() != hits {
 		t.Errorf("a plain re-run sent %d requests", s.hits()-hits)
 	}
@@ -986,7 +986,7 @@ func TestTextNames_RerunAfterSuccess(t *testing.T) {
 		return all
 	}
 	before, hits := files(), www.hits()+port.hits()
-	x.mustRun()
+	x.mustRun("--resume")
 	if n := www.hits() + port.hits() - hits; n != 0 {
 		t.Errorf("the re-run sent %d requests", n)
 	}

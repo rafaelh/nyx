@@ -185,7 +185,8 @@ func (m *model) selection() (*tabView, ref, bool) {
 	return t, r, ok
 }
 
-// enterHint is what enter does on the selected line: on a heading, a CSV row or a detail line.
+// enterHint is what enter does on the selected line: on a heading, a CSV row or TXT line with a
+// detail, or a detail line.
 func enterHint(m *model) string {
 	t, r, ok := m.selection()
 	if !ok {
@@ -194,11 +195,14 @@ func enterHint(m *model) string {
 	switch r.kind {
 	case kindHeading, kindGroup:
 		return screen.Pick(t.isFolded(r), "Unfold", "Fold")
-	case kindRow:
+	case kindRow, kindText:
+		if !t.hasDetail(r) {
+			return ""
+		}
 		return screen.Pick(t.open[rowKey{int(r.section), int(r.row)}], "Hide details", "Details")
 	case kindDetail:
 		return "Hide details"
-	case kindHeader, kindText, kindProblem, kindBlank, kindEmpty:
+	case kindHeader, kindProblem, kindBlank, kindEmpty:
 	}
 	return ""
 }

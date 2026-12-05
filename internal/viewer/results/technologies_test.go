@@ -25,7 +25,7 @@ func techNames(ts []Technology) string {
 
 // A row of any file other than the technologies file is about the technologies seen on the hosts
 // and addresses it names, on its port when it has one, each name and version once; a row no
-// longer current, and the technologies file's own, are about none.
+// longer current, the technologies file's own, and an unfetched URL's, are about none.
 func TestTechnologies_AboutTheHostsARowNames(t *testing.T) {
 	t.Parallel()
 	techs := csvSection(t, TechnologiesFile, defaultHeader(t, TechnologiesFile),
@@ -46,7 +46,10 @@ func TestTechnologies_AboutTheHostsARowNames(t *testing.T) {
 	urls := csvSection(t, "urls.csv", defaultHeader(t, "urls.csv"),
 		fields{"url": "https://www.example.com/a", "host": "www.example.com", "current": "true"},
 	)
-	ts := TechnologiesOf([]Tab{{Name: "Hosts", Sections: []Section{resolutions}}, {Name: "Web", Sections: []Section{urls, techs}}, {Name: "Services", Sections: []Section{ports}}})
+	unfetched := csvSection(t, "unfetched-urls.csv", defaultHeader(t, "unfetched-urls.csv"),
+		fields{"url": "https://www.example.com/?sid=1", "host": "www.example.com", "current": "true"},
+	)
+	ts := TechnologiesOf([]Tab{{Name: "Hosts", Sections: []Section{resolutions}}, {Name: "Web", Sections: []Section{urls, techs, unfetched}}, {Name: "Services", Sections: []Section{ports}}})
 
 	nginx := "Nginx 1.25.3 Web servers,Reverse proxies"
 	for _, c := range []struct {
@@ -61,6 +64,7 @@ func TestTechnologies_AboutTheHostsARowNames(t *testing.T) {
 		{"a port's own technologies", ports, 1, "jQuery 3.6.0 JavaScript libraries | " + nginx},
 		{"a URL's host", urls, 0, "jQuery 3.6.0 JavaScript libraries | " + nginx},
 		{"the technologies file's own row", techs, 0, ""},
+		{"an unfetched URL's host, which nyx has no response from", unfetched, 0, ""},
 	} {
 		if got := techNames(ts.About(c.sec, c.sec.Rows[c.row])); got != c.want {
 			t.Errorf("%s: About = %q, want %q", c.name, got, c.want)

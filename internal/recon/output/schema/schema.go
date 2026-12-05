@@ -37,7 +37,7 @@ const (
 	Status                 // an HTTP status code
 	ByColumn               // a host or an address, as the row's Column.By column says
 	ByContent              // a host or an address, as the value itself shows
-	Code                   // a line of source code, which nyx view highlights in a row's detail
+	Code                   // lines of source code, which nyx view highlights in a row's detail
 )
 
 // IsLevel reports whether a column of type t holds high, medium or low.
@@ -81,6 +81,11 @@ type File struct {
 	// GroupTag names a true/false column that nyx view shows beside a group's heading, as the
 	// column's name, when a row of the group has it true.
 	GroupTag string
+	// Folded marks a file nyx view shows folded until it is unfolded.
+	Folded bool
+	// NoTechnologies marks a file whose rows name hosts that nyx has no response from, so nyx view
+	// lists no technologies in their detail.
+	NoTechnologies bool
 }
 
 // Link matches a file's rows to the findings of one category: a finding is about a row when the

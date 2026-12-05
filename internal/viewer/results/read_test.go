@@ -21,7 +21,7 @@ var wantTabs = []struct {
 }{
 	{"Scope", []string{"scope.csv", "candidates.csv", "excluded.csv"}},
 	{"Hosts", []string{"subdomains.txt", "unresolved.txt", "wildcard-excluded.txt", "resolutions.csv", "ips.csv", "provider-hosts.csv"}},
-	{"Web", []string{"web-services.csv", "urls.csv", "technologies.csv"}},
+	{"Web", []string{"web-services.csv", "urls.csv", "technologies.csv", "unfetched-urls.csv"}},
 	{"Services", []string{"open-ports.csv", "email-posture.csv"}},
 	{"Third parties", []string{"third-parties.csv", "code-mentions.csv"}},
 	{"Findings", []string{

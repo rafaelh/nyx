@@ -621,9 +621,9 @@ func TestView_ChangesNothingAndContactsNothing(t *testing.T) {
 	})
 	opened(t, h, code)
 	text := clitest.ScreenText(h.Stdout.String())
-	// The session opened a row's detail. Every file is read at open and again by r, whatever
+	// The session opened a row's detail, which holds its grouping column. Every file is read at open and again by r, whatever
 	// tabs are visited, so the checks below cover all of them.
-	if !strings.Contains(text, "last_seen:") {
+	if !strings.Contains(text, "type: scope-type") {
 		t.Error("the session never drew a row's detail")
 	}
 	if !rereadShown {

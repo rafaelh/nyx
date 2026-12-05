@@ -16,24 +16,52 @@ type codeRun struct {
 	bold       bool
 }
 
-// ellipsis marks where a snippet was cut from its line.
+// ellipsis marks where a snippet's line was cut.
 const ellipsis = "…"
 
-// highlight is code in runs: coloured as the language path's name says it is, when chroma knows
-// one, with each match of match (in any ASCII case) bold in code-match, and the "…" a cut end
-// shows faint. A lexer that does not give back code exactly leaves it uncoloured.
-func highlight(code, path, match string) []codeRun {
-	body, head := strings.CutPrefix(code, ellipsis)
-	body, tail := strings.CutSuffix(body, ellipsis)
-	runs := lex(body, path)
-	runs = overlay(runs, body, match)
-	if head {
-		runs = append([]codeRun{{text: ellipsis, role: "faint"}}, runs...)
+// highlight is code, one or more lines, in runs a line: coloured as the language path's name
+// says it is, when chroma knows one, with each match of match (in any ASCII case) bold in
+// code-match, and the "…" a cut end of a line shows faint. The lines are lexed together, so that
+// a token that spans lines is coloured on each. A lexer that does not give back code exactly
+// leaves it uncoloured.
+func highlight(code, path, match string) [][]codeRun {
+	lines := strings.Split(code, "\n")
+	head, tail := make([]bool, len(lines)), make([]bool, len(lines))
+	for i, l := range lines {
+		l, head[i] = strings.CutPrefix(l, ellipsis)
+		lines[i], tail[i] = strings.CutSuffix(l, ellipsis)
 	}
-	if tail {
-		runs = append(runs, codeRun{text: ellipsis, role: "faint"})
+	body := strings.Join(lines, "\n")
+	out := splitLines(overlay(lex(body, path), body, match))
+	for i := range out {
+		if head[i] {
+			out[i] = append([]codeRun{{text: ellipsis, role: "faint"}}, out[i]...)
+		}
+		if tail[i] {
+			out[i] = append(out[i], codeRun{text: ellipsis, role: "faint"})
+		}
 	}
-	return runs
+	return out
+}
+
+// splitLines is runs, which may hold line breaks, a line at a time: one more line than they hold
+// breaks.
+func splitLines(runs []codeRun) [][]codeRun {
+	out := [][]codeRun{nil}
+	for _, r := range runs {
+		for {
+			part, rest, broke := strings.Cut(r.text, "\n")
+			if part != "" {
+				out[len(out)-1] = append(out[len(out)-1], codeRun{text: part, role: r.role, bold: r.bold})
+			}
+			if !broke {
+				break
+			}
+			out = append(out, nil)
+			r.text = rest
+		}
+	}
+	return out
 }
 
 // lex is code in the roles of its tokens, or one plain run when no lexer is known for path or
@@ -54,19 +82,23 @@ func lex(code, path string) []codeRun {
 	var runs []codeRun
 	var got strings.Builder
 	for _, tok := range it.Tokens() {
-		text := strings.ReplaceAll(tok.Value, "\n", "") // a lexer may end the line it was given
-		if text == "" {
+		if tok.Value == "" {
 			continue
 		}
-		got.WriteString(text)
+		got.WriteString(tok.Value)
 		role := codeRole(tok.Type)
 		if n := len(runs); n > 0 && runs[n-1].role == role {
-			runs[n-1].text += text
+			runs[n-1].text += tok.Value
 			continue
 		}
-		runs = append(runs, codeRun{text: text, role: role})
+		runs = append(runs, codeRun{text: tok.Value, role: role})
 	}
-	if got.String() != code {
+	if got.String() == code+"\n" { // a lexer may end the last line it was given
+		last := &runs[len(runs)-1]
+		if last.text = strings.TrimSuffix(last.text, "\n"); last.text == "" {
+			runs = runs[:len(runs)-1]
+		}
+	} else if got.String() != code {
 		return plain
 	}
 	return runs

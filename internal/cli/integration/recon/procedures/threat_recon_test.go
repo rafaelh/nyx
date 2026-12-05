@@ -160,7 +160,7 @@ func TestThreatRecon_ANewerCopyReachesTheNextRun(t *testing.T) { // mutation tar
 
 	// Downloaded, and newer: DROP holds only .1.
 	threatfixture.WriteDownloadedDrop(t, x.h, threatfixture.DownloadedAt, []spamhaus.NetworkEntry{tdt.DropNet("203.0.113.1/32", "SBL3001", "ripencc")}, nil)
-	x.mustPassive()
+	x.mustPassive("--resume")
 	if got := x.dns.Total() - queries; got != 0 {
 		t.Errorf("the second run sent %d DNS queries, want none", got)
 	}

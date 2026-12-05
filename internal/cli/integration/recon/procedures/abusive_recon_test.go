@@ -261,7 +261,7 @@ func TestAbusiveRecon_OriginFailuresAndRetries(t *testing.T) {
 		return n
 	}
 	before := count()
-	x.mustPassive("--cidr", "198.51.100.0/22")
+	x.mustPassive("--resume", "--cidr", "198.51.100.0/22")
 	after := count()
 	if after[0] != before[0] || after[1] != before[1] || after[2] != before[2]+1 {
 		t.Errorf("origin queries per unit went from %v to %v: only the failed unit is asked again", before, after)
@@ -456,7 +456,7 @@ func TestAbusiveRecon_ARebuiltSnapshotReachesAnOldEngagement(t *testing.T) {
 	queries, hits := x.dns.Total(), x.h.Network()
 
 	x.h.Abusive = snapB
-	x.mustPassive()
+	x.mustPassive("--resume")
 	if got := x.dns.Total() - queries; got != 0 {
 		t.Errorf("the second run sent %d DNS queries, want none", got)
 	}

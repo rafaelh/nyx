@@ -289,7 +289,7 @@ func TestLearnedNames_SecondRunWithNothingNewAsksNothing(t *testing.T) {
 	learnWantA(t, w, 1, "tried once in the first run", learnBasicTried...)
 
 	before := w.dns.Total()
-	learnMustRun(w, wl, "example.com")
+	learnMustRun(w, wl, "--resume", "example.com")
 	if after := w.dns.Total(); after != before {
 		t.Errorf("the second run sent %d DNS queries, want 0", after-before)
 	}
@@ -302,7 +302,7 @@ func TestLearnedNames_TriedOnceUntilRedone(t *testing.T) {
 	w, wl := learnBasic(t)
 	learnMustRun(w, wl, "example.com")
 	learnWantA(t, w, 1, "tried in the first run", learnBasicTried...)
-	learnMustRun(w, wl, "example.com")
+	learnMustRun(w, wl, "--resume", "example.com")
 	learnWantA(t, w, 1, "an NXDOMAIN answer is not asked again", learnBasicTried...)
 
 	learnMustRun(w, wl, "example.com", "--redo", "learned-names")
@@ -503,7 +503,7 @@ func TestLearnedNames_CapTriesTheHighestRankedAndDefersTheRest(t *testing.T) {
 		t.Errorf("a deferring learned-names must show done, got %q", st)
 	}
 
-	learnMustRun(w, wl, "example.com")
+	learnMustRun(w, wl, "--resume", "example.com")
 	learnWantA(t, w, 1, "each name is tried once over the two runs", learnRanked...)
 	if n := clitest.DeferredOf(t, w.h, "learned-names"); n != 0 {
 		t.Errorf("learned-names deferred after the last run = %d, want 0", n)
@@ -724,7 +724,7 @@ func TestLearnedNames_TimeoutFailsOnlyThatName(t *testing.T) {
 
 	before := learnA(w, others...)
 	w.dns.Undrop("staging.b.example.com")
-	learnMustRun(w, wl, "example.com")
+	learnMustRun(w, wl, "--resume", "example.com")
 	if after := learnA(w, others...); !maps.Equal(before, after) {
 		t.Errorf("the re-run asked names that had completed: before %v, after %v", before, after)
 	}

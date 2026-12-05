@@ -70,7 +70,8 @@ the candidate hostnames under it, so a root found by reverse WHOIS and a hostnam
 a redirect support each other. A hostname keeps its own rank.
 
 Confidence is worked out again on every run from the jobs that currently support the candidate.
-After `--redo` of a procedure whose results no longer support a candidate, it drops. Rows are sorted by
+After a [refresh](output.md#running-an-engagement-again) or `--redo` of a procedure whose results no
+longer support a candidate, it drops. Rows are sorted by
 confidence (high first), then by evidence count (most first), then by value. A row that is not
 current sorts last and shows the confidence it last had.
 

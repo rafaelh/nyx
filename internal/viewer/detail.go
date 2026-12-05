@@ -1,6 +1,7 @@
 package viewer
 
 import (
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -9,6 +10,10 @@ import (
 	"github.com/rafaelh/nyx/internal/term/screen"
 	"github.com/rafaelh/nyx/internal/viewer/results"
 )
+
+// technologiesName names both a row's own technologies column and the technologies from
+// technologies.csv that end its detail.
+const technologiesName = "technologies"
 
 // detailLine is one line of a CSV row's detail. The first line of a column starts with the
 // column's name; the others, and the other items of a list column, hang under the value.
@@ -22,18 +27,18 @@ type detailLine struct {
 	runs []codeRun
 }
 
-// detailLines gives every non-empty column of row as "name: value", in file order, whole and
-// wrapped to a body of width columns. A list column has one item per line. A Code column is
-// highlighted, and wrapped where the width ends. The current column is
-// given only when it says the row is not current: "current: true" would be on nearly every row.
-// Then each of fs, the findings that name the row's host, is "finding: severity what" in the
-// severity's colour, with its detail hanging under it, and each of ts, the technologies seen on
-// the hosts the row names, is "technology: name version (categories)".
+// detailLines gives every non-empty column of row that its line does not already show
+// (inDetail) as "name: value", in file order, whole and wrapped to a body of width columns. A
+// list column has one item per line. A Code column is highlighted, and wrapped where the width
+// ends. Then fs, the findings that name the row's host, follow "findings:", highest severity
+// first (findingLines). Last, ts, the technologies seen on the
+// hosts the row names, follow "technologies:", one "name version (categories)" a line. When ts is
+// not empty, the row's own technologies column is left out: ts covers what it lists.
 func detailLines(sec results.Section, ly secLayout, row []results.Cell, width int, fs []results.Finding, ts []results.Technology) []detailLine {
 	var out []detailLine
 	for i, h := range sec.Header {
 		c := results.CellAt(row, i)
-		if c.Text == "" || (h.Text == "current" && c.Text == "true") {
+		if !inDetail(sec, ly, row, i) || (len(ts) > 0 && h.Text == technologiesName) {
 			continue
 		}
 		items := []string{c.Text}
@@ -68,13 +73,85 @@ func detailLines(sec results.Section, ly secLayout, row []results.Cell, width in
 	return append(out, technologyLines(ts, len(sec.Header)+len(fs), ly.detailAt(), width)...)
 }
 
+// hasDetail reports whether row has a detail to show (detailLines): a column its line does not
+// already show, or a finding or technology about it.
+func hasDetail(sec results.Section, ly secLayout, row []results.Cell, nf, nt int) bool {
+	if nf > 0 || nt > 0 {
+		return true
+	}
+	for i := range sec.Header {
+		if inDetail(sec, ly, row, i) {
+			return true
+		}
+	}
+	return false
+}
+
+// inDetail reports whether column i of row is in its detail: it has a value that the row's line
+// does not show. The line shows a column it draws whole, not cut with "…", and shows that the
+// row is not current by drawing it faint and marked; "current: true" would be on nearly every
+// row, so is never shown.
+func inDetail(sec results.Section, ly secLayout, row []results.Cell, i int) bool {
+	c := results.CellAt(row, i)
+	switch {
+	case c.Text == "":
+		return false
+	case i == results.CurrentColumn(sec):
+		return false
+	case sec.Header[i].Text == "current" && c.Text == "true":
+		return false
+	}
+	for j, ci := range ly.cols {
+		if ci == i {
+			return c.Width > ly.widths[j]
+		}
+	}
+	return true
+}
+
 // codeLines are the detail lines of the Code column col, called name, whose value is code: it
-// highlighted, as its row's path and match columns say, and wrapped to avail cells after prefix.
+// highlighted, as its row's path and match columns say, in a faint box after prefix, which
+// starts on the name's line and is at most avail cells wide. A line wider than the box wraps
+// where the width ends. With too little room for a box, the lines are drawn without one.
 func codeLines(col int, name string, prefix, avail int, st colStyle, code string, row []results.Cell) []detailLine {
-	runs := highlight(code, results.CellAt(row, st.byIdx).Text, results.CellAt(row, st.matchIdx).Text)
-	var out []detailLine
-	for sub, line := range wrapRuns(runs, avail) {
+	lines := highlight(code, results.CellAt(row, st.byIdx).Text, results.CellAt(row, st.matchIdx).Text)
+	const frame = 4 // "│ " and " │"
+	if avail <= frame {
+		var runs [][]codeRun
+		for _, l := range lines {
+			runs = append(runs, wrapRuns(l, avail)...)
+		}
+		return codeDetail(col, name, prefix, runs)
+	}
+	inner := 1
+	for _, l := range lines {
+		inner = max(inner, layout.Measure(runsText(l)))
+	}
+	inner = min(inner, avail-frame)
+	border := func(left, right string) []codeRun {
+		return []codeRun{{text: left + strings.Repeat("─", inner+2) + right, role: screen.RoleFaint}}
+	}
+	runs := [][]codeRun{border("╭", "╮")}
+	for _, l := range lines {
+		for _, w := range wrapRuns(l, inner) {
+			fill := pad(inner - layout.Measure(runsText(w)))
+			runs = append(runs, slices.Concat([]codeRun{{text: "│ ", role: screen.RoleFaint}}, w,
+				[]codeRun{{text: fill}, {text: " │", role: screen.RoleFaint}}))
+		}
+	}
+	runs = append(runs, border("╰", "╯"))
+	return codeDetail(col, name, prefix, runs)
+}
+
+// codeDetail are the detail lines of the Code column col, called name, that draw runs, a line
+// each, after prefix.
+func codeDetail(col int, name string, prefix int, runs [][]codeRun) []detailLine {
+	out := make([]detailLine, 0, len(runs))
+	for sub, line := range runs {
 		dl := detailLine{col: col, sub: sub, indent: prefix, text: runsText(line), runs: line}
+		if dl.runs == nil {
+			dl.runs = []codeRun{} // an empty line of code is still drawn as code
+		}
 		if sub == 0 {
 			dl.name = name
 		}
@@ -92,53 +169,102 @@ func runsText(runs []codeRun) string {
 	return b.String()
 }
 
-// findingLines are the detail lines of fs, each finding a column numbered from col on, so that a
-// selection on one is found again. They start at the column at, in a body width columns wide.
+// findingBullet marks the start of each finding in a detail.
+const findingBullet = "• "
+
+// findingLines are the detail lines of fs, highest severity first, each finding a column numbered
+// from col on, so that a selection on one is found again. They start at the column at, in a body
+// width columns wide. The first is named "findings"; each finding hangs under it after a faint
+// bullet, its severity and what it is in the severity's colour, with its detail hanging under
+// that, past the bullet.
 func findingLines(fs []results.Finding, col, at, width int) []detailLine {
-	const name = "finding"
+	const name = "findings"
 	prefix := len(name) + 2
-	avail := max(width-at-prefix, 1)
+	bw := len([]rune(findingBullet))
+	avail := max(width-at-prefix-bw, 1)
 	var out []detailLine
-	for k, f := range fs {
+	for k, f := range results.BySeverity(fs) {
 		sub := 0
 		head := strings.TrimSpace(f.Severity + " " + f.What)
-		for _, it := range []struct{ text, role string }{{head, levelRole("severity-", f.Severity)}, {f.Detail, ""}} {
-			if it.text == "" {
-				continue
+		role := levelRole("severity-", f.Severity)
+		for _, text := range wrapValue(head, avail) {
+			lead := pad(bw)
+			if sub == 0 {
+				lead = findingBullet
 			}
-			for _, text := range wrapValue(it.text, avail) {
-				dl := detailLine{col: col + k, sub: sub, indent: prefix, text: text, role: it.role}
-				if sub == 0 {
-					dl.name = name
-				}
-				out = append(out, dl)
-				sub++
-			}
+			runs := []codeRun{{text: lead, role: screen.RoleFaint}, {text: text, role: role, bold: role == "severity-high"}}
+			out = append(out, detailLine{col: col + k, sub: sub, indent: prefix, text: lead + text, runs: runs})
+			sub++
 		}
+		if f.Detail == "" {
+			continue
+		}
+		for _, text := range wrapValue(f.Detail, avail) {
+			out = append(out, detailLine{col: col + k, sub: sub, indent: prefix + bw, text: text})
+			sub++
+		}
+	}
+	if len(out) > 0 {
+		out[0].name = name
 	}
 	return out
 }
 
 // technologyLines are the detail lines of ts, each technology a column numbered from col on, so
 // that a selection on one is found again. They start at the column at, in a body width columns
-// wide.
+// wide. The first is named "technologies"; the rest hang under it, one technology a line, with
+// its name, version and categories in their own colours.
 func technologyLines(ts []results.Technology, col, at, width int) []detailLine {
-	const name = "technology"
+	const name = technologiesName
 	prefix := len(name) + 2
 	avail := max(width-at-prefix, 1)
 	var out []detailLine
 	for k, tc := range ts {
-		text := strings.TrimSpace(tc.Name + " " + tc.Version)
-		if len(tc.Categories) > 0 {
-			text += " (" + strings.Join(tc.Categories, ", ") + ")"
-		}
+		runs := technologyRuns(tc)
+		text := runsText(runs)
+		pos := 0
 		for sub, line := range wrapValue(text, avail) {
 			dl := detailLine{col: col + k, sub: sub, indent: prefix, text: line}
-			if sub == 0 {
+			if i := strings.Index(text[pos:], line); i >= 0 {
+				dl.runs = sliceRuns(runs, pos+i, pos+i+len(line))
+				pos += i + len(line)
+			}
+			if k == 0 && sub == 0 {
 				dl.name = name
 			}
 			out = append(out, dl)
 		}
+	}
+	return out
+}
+
+// technologyRuns are tc's name, version and categories, "name version (categories)", each in
+// its own role.
+func technologyRuns(tc results.Technology) []codeRun {
+	runs := []codeRun{{text: tc.Name, role: "technology"}}
+	if tc.Version != "" {
+		runs = append(runs, codeRun{text: " "}, codeRun{text: tc.Version, role: "technology-version"})
+	}
+	if len(tc.Categories) > 0 {
+		cats := "(" + strings.Join(tc.Categories, ", ") + ")"
+		runs = append(runs, codeRun{text: " "}, codeRun{text: cats, role: "technology-category"})
+	}
+	if tc.Name == "" && len(runs) > 1 {
+		runs = runs[2:] // no name: drop it and the space after it
+	}
+	return runs
+}
+
+// sliceRuns are the parts of runs between the bytes from and to of their text.
+func sliceRuns(runs []codeRun, from, to int) []codeRun {
+	var out []codeRun
+	pos := 0
+	for _, r := range runs {
+		lo, hi := max(from, pos), min(to, pos+len(r.text))
+		if lo < hi {
+			out = append(out, codeRun{text: r.text[lo-pos : hi-pos], role: r.role, bold: r.bold})
+		}
+		pos += len(r.text)
 	}
 	return out
 }

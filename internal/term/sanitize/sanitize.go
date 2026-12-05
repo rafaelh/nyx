@@ -18,6 +18,16 @@ var lineBreaks = strings.NewReplacer("\n", " ", "\r", " ", "\v", " ", "\f", " ",
 // Line also replaces line breaks with spaces for single-line display.
 func Line(s string) string { return Text(lineBreaks.Replace(s)) }
 
+// Lines is Line applied to each line of s, so that its line breaks are kept as "\n". A "\r"
+// before a "\n" is dropped; any other line break is replaced as Line replaces it.
+func Lines(s string) string {
+	parts := strings.Split(strings.ReplaceAll(s, "\r\n", "\n"), "\n")
+	for i, p := range parts {
+		parts[i] = Line(p)
+	}
+	return strings.Join(parts, "\n")
+}
+
 // Squash is Line with each run of whitespace collapsed to one space and the ends trimmed, so
 // that terminal wrapping and plain layout see the same words.
 func Squash(s string) string { return strings.Join(strings.Fields(Line(s)), " ") }

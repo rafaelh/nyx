@@ -17,7 +17,9 @@ const proceduresFooter = `Third-party procedures ask public sources and the conf
 run under --passive. Target procedures contact the target's own systems: they are skipped under --passive. A procedure
 with no contact reads only what nyx already stored and runs under --passive. A procedure with a KEY needs keys.<KEY>: without it
 the procedure is not-configured, or left out of the run's output when its source has no free plan. A key in
-brackets is optional. With keys.github empty, the github procedure uses the sign-in of the gh CLI instead. --redo <procedure> performs every job of one procedure again, and --skip <procedure>
+brackets is optional. With keys.github empty, the github procedure uses the sign-in of the gh CLI instead. A re-run of an engagement
+performs every procedure's jobs again (a procedure with a KEY keeps those it completed that day), and continues a run cut short;
+--resume does only new or unfinished work. --redo <procedure> performs every job of one procedure again, and --skip <procedure>
 turns one off, except the procedures marked *, which other procedures' safety depends on.`
 
 // proceduresHelp lists procedures in registry order, their contacts, keys and purpose, followed by

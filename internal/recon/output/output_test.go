@@ -168,6 +168,24 @@ func TestCSVSafety(t *testing.T) {
 	}
 }
 
+// A Code column keeps its line breaks, each line cleaned and the first neutralised as a formula
+// would be; the file's other columns are still one line.
+func TestCSVSafety_CodeKeepsLines(t *testing.T) {
+	t.Parallel()
+	dir := newDir(t)
+	cols := []string{"repository", "path", "url", "hostnames", "root", "archived", "snippet"}
+	files := []output.File{{Name: "code-mentions.csv", Format: output.CSV, Columns: cols, Rows: rows(
+		output.Row{Cells: []string{"a\nb", "", "", "", "", "", "=x\r\n  y\x1b[31m\n\tz"}, Current: true},
+	)}}
+	if err := output.Render(dir, files, output.Snapshot{}, false); err != nil {
+		t.Fatal(err)
+	}
+	r := readCSV(t, dir, "code-mentions.csv")[1]
+	if r[0] != "ab" || r[6] != "'=x\n  y\n z" {
+		t.Errorf("repository %q snippet %q, want %q %q", r[0], r[6], "ab", "'=x\n  y\n z")
+	}
+}
+
 // Rendered through .nyx/tmp then renamed; no leftovers; sweep clears stale temp files.
 func TestAtomicRenderAndSweep(t *testing.T) {
 	t.Parallel()
@@ -211,7 +229,7 @@ func TestDefaultRegistry(t *testing.T) {
 			}
 		}
 	}
-	if strings.Join(names, ",") != "scope.csv,candidates.csv,excluded.csv,subdomains.txt,unresolved.txt,wildcard-excluded.txt,resolutions.csv,ips.csv,provider-hosts.csv,web-services.csv,urls.csv,technologies.csv,open-ports.csv,email-posture.csv,third-parties.csv,code-mentions.csv,risk-takeover.csv,risk-storage.csv,risk-sensitive-paths.csv,risk-email.csv,risk-ports.csv,risk-certificates.csv,risk-web-posture.csv,risk-eol-software.csv,risk-origin-exposure.csv,risk-abusive-network.csv,storage-unattributed.csv,changes.csv" {
+	if strings.Join(names, ",") != "scope.csv,candidates.csv,excluded.csv,subdomains.txt,unresolved.txt,wildcard-excluded.txt,resolutions.csv,ips.csv,provider-hosts.csv,web-services.csv,urls.csv,technologies.csv,unfetched-urls.csv,open-ports.csv,email-posture.csv,third-parties.csv,code-mentions.csv,risk-takeover.csv,risk-storage.csv,risk-sensitive-paths.csv,risk-email.csv,risk-ports.csv,risk-certificates.csv,risk-web-posture.csv,risk-eol-software.csv,risk-origin-exposure.csv,risk-abusive-network.csv,storage-unattributed.csv,changes.csv" {
 		t.Errorf("default files = %v", names)
 	}
 }

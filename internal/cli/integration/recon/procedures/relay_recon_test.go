@@ -767,7 +767,7 @@ func TestRelayRecon_CompletedTargetJobsAreNotRedone(t *testing.T) {
 		} else {
 			rw.h.Relay("")
 		}
-		rw.mustRun(true, "--crawl-pages", "0")
+		rw.mustRun(true, "--resume", "--crawl-pages", "0")
 		if step.relay != nil {
 			if got := reconTargetDests(step.relay); len(got) != 0 {
 				t.Errorf("%s: the relay was asked to connect to targets %v; their jobs were complete", step.name, got)

@@ -358,7 +358,7 @@ func TestContract_PanicInAJobFailsOnlyThatJob(t *testing.T) {
 	}
 	armed = false
 	st.Reset()
-	if code := h.Recon("-e", "a.com"); code != 0 {
+	if code := h.Recon("--resume", "-e", "a.com"); code != 0 {
 		t.Fatalf("exit %d", code)
 	}
 	if got := clitest.Sorted(st.Executed()); !slices.Equal(got, []string{"c001", "c003", "c005"}) {
@@ -370,7 +370,7 @@ func TestContract_PanicInAJobFailsOnlyThatJob(t *testing.T) {
 	enum := &testkit.Procedure{ProcedureName: "enum", Kind: run.ThirdParty, JobsFn: func(run.View) []run.Job { panic("enum boom") }}
 	after := &testkit.Procedure{ProcedureName: "after", Kind: run.ThirdParty, JobsFn: func(run.View) []run.Job { return testkit.Keys("a", 1) }}
 	h = clitest.New(t, enum, after)
-	if code := h.Recon("a.com", "--json"); code != 7 {
+	if code := h.Recon("--resume", "a.com", "--json"); code != 7 {
 		t.Fatalf("exit %d\n%s", code, h.Stderr.String())
 	}
 	if len(after.Executed()) != 1 {
@@ -400,7 +400,7 @@ func TestContract_TargetContactNeedsNoAcknowledgement(t *testing.T) {
 		t.Errorf("WARN lines %q", w)
 	}
 	st.Reset()
-	if code := h.Recon("-e", "a.com", "b.com"); code != 0 || !slices.Equal(st.Executed(), []string{"r:b.com"}) {
+	if code := h.Recon("--resume", "-e", "a.com", "b.com"); code != 0 || !slices.Equal(st.Executed(), []string{"r:b.com"}) {
 		t.Errorf("a later run: exit %d, executed %v", code, st.Executed())
 	}
 }

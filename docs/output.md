@@ -40,15 +40,17 @@ and run lock. Leave it intact.
 | File | What you'll find |
 | --- | --- |
 | `web-services.csv` | HTTP status, page title, server, technologies, redirects, TLS details, web posture evidence and web identifiers for each service. |
-| `urls.csv` | URLs found by crawling, in scripts on crawled pages or in web archives. Each row gives the source and status. A crawled HTML page also has its first `<title>`, when available. A URL nyx fetched lists the `technologies` its response showed. |
+| `urls.csv` | URLs nyx fetched, found by crawling, in scripts on crawled pages or in web archives. Each row gives the source and status. A crawled HTML page also has its first `<title>`, when available. `technologies` lists what the response showed. |
 | `technologies.csv` | Each technology seen on each host and port, with its version, categories and CPE. [Reading technologies](#reading-technologies) |
+| `unfetched-urls.csv` | URLs nyx has no response from, with the source of each. Most come from web archives, which list every variation of a page's parameters separately. Others are links the crawl recorded but did not fetch, or fetched without an answer. |
 | `open-ports.csv` | Open TCP ports observed by nyx or reported by Shodan, with banner, source and confirmation status. Recognised SSH, FTP and SMTP banners can supply `product` and `version`. When Shodan recorded an HTTP response, `technologies` lists what its headers and page showed. [Shodan per address](sources.md#shodan-per-address) |
 | `email-posture.csv` | SPF, DMARC and MX results per root. `mx_self_hosted` lists mail hosts the organisation runs, separated by `;`. For roots with a mail host, `mta_sts` is `present` if exactly one TXT record at `_mta-sts.<root>` begins with `v=STSv1`, and `absent` otherwise. Roots without a mail host have a blank value. |
 | `third-parties.csv` | Dependencies of each input root, including its subdomains. For `spf`, domains named in a record nyx asked for directly have depth 0, and those reached only through an include or redirect have depth 1 or more. [Reading dependency rows](#reading-dependency-rows) |
-| `code-mentions.csv` | Public GitHub files that mention an in-scope root. Each match identifies the repository, path, URL, root searched and matching hostnames (separated by `;`). When available, `archived` gives the repository status and `snippet` shows the matching line. A match that is no longer current keeps only its URL and history columns. [GitHub code search](sources.md#github-code-search) |
+| `code-mentions.csv` | Public GitHub files that mention an in-scope root. Each match identifies the repository, path, URL, root searched and matching hostnames (separated by `;`). When available, `archived` gives the repository status and `snippet` shows the matching line with up to three lines either side, separated by line breaks. A match that is no longer current keeps only its URL and history columns. [GitHub code search](sources.md#github-code-search) |
 
 Engagements created before nyx limited GitHub searches to public repositories keep their
-earlier matches until `--redo github`. The `.nyx` database retains those records after the redo.
+earlier matches until the search is [refreshed](#running-an-engagement-again) or `--redo github`
+runs. The `.nyx` database retains those records after the refresh or redo.
 Share the output files and keep `.nyx/` private.
 
 ### Findings and changes
@@ -162,6 +164,29 @@ domain. In `provider-hosts.csv`, the same hostname lists that domain as `provide
 `service` blank. If `www.example.com` points to `lb.example-hosting.net` and the organisation
 owns both domains, add `example-hosting.net` as another root so nyx recognises it as in scope.
 
+## Running an engagement again
+
+A plain re-run of an existing engagement (`nyx recon -e <name>`) refreshes it. Each procedure
+performs its earlier jobs again when the run reaches it, and a result its jobs no longer find
+becomes `gone` in `changes.csv` and has `current=false`.
+
+- **A run cut short.** A run that is interrupted, reaches its `--timeout` or fails leaves its
+  refresh in progress. The next run carries on from where it stopped rather than starting again,
+  so repeated runs under a deadline still finish.
+- **A backlog.** A procedure that deferred jobs to the next run under its per-run cap, or stopped
+  on a 429 or a rejected key, is not refreshed again until a run completes its remaining jobs.
+  Otherwise each run would repeat the same first part of its work.
+- **Sources that take a key.** A procedure that uses an API key, such as `shodan-host`,
+  `reverseip` or `dnshistory`, keeps the jobs it completed the same day (UTC), so two runs in
+  one day don't spend the quota twice.
+- **Procedures that don't run.** A procedure turned off by `--skip`, a target procedure under
+  `--passive` or one without its key keeps its earlier results. The next run that runs it
+  refreshes it.
+- **`--resume`** keeps earlier results and does only new or unfinished work: jobs not yet
+  completed, failed jobs, and the jobs that new scope or a changed setting adds.
+- **`--redo <procedure>`** performs every job of that one procedure again, and does only new or
+  unfinished work in the rest.
+
 ## What changed since the last run
 
 On a repeat run, nyx compares current results at the start and end of the invocation.
@@ -242,7 +267,7 @@ any current findings. Press `c` to narrow the view to current records or `esc` t
 | --- | --- |
 | Scope | `scope.csv`, `candidates.csv`, `excluded.csv` |
 | Hosts | `subdomains.txt`, `unresolved.txt`, `wildcard-excluded.txt`, `resolutions.csv`, `ips.csv`, `provider-hosts.csv` |
-| Web | `web-services.csv`, `urls.csv`, `technologies.csv` |
+| Web | `web-services.csv`, `urls.csv`, `technologies.csv`, `unfetched-urls.csv` |
 | Services | `open-ports.csv`, `email-posture.csv` |
 | Third parties | `third-parties.csv`, `code-mentions.csv` |
 | Findings | `risk-*.csv` files, then `storage-unattributed.csv` |
@@ -251,6 +276,8 @@ any current findings. Press `c` to narrow the view to current records or `esc` t
 
 The first seven tabs always appear. Each file has a heading and row count. If a file cannot
 be read or parsed, its section shows the error and the other files remain available.
+`unfetched-urls.csv` starts folded. Once you unfold it, it stays unfolded when you read the
+files again.
 
 ### Keys and mouse controls
 
@@ -259,7 +286,7 @@ be read or parsed, its section shows the error and the other files remain availa
 | Switch tabs | `←` / `→`, `shift+tab` / `tab`, or click a tab |
 | Move through rows | `↑` / `↓` or `k` / `j` for one line, `pgup` / `pgdn` for a page, `home` / `end` for the first or last line. The mouse wheel scrolls. |
 | Jump to the previous or next file or group heading | `[` / `]` |
-| Fold or unfold a heading, or show or hide a row's details | `enter` or click |
+| Fold or unfold a heading, or show or hide a row's details or a text-file entry's findings | `enter` or click |
 | Fold all files in this tab | `z` |
 | Fold all groups, or reopen them if all are folded | `g` |
 | Unfold all files and groups | `Z` |
@@ -276,21 +303,23 @@ unfold keys also preserve open row details.
 
 ### Reading rows and related findings
 
-A `▸` marks a collapsed heading or row and `▾` marks an expanded one. Tables dim older rows
+A `▸` marks a collapsed heading or row and `▾` marks an expanded one. A row whose line already
+shows everything about it has no marker and does not open. Tables dim older rows
 except in `changes.csv`. With `NO_COLOR` or `TERM=dumb`, markers identify the selection, older
 rows and folds. Text files show one value per line.
 
 If a value exceeds a third of the screen width, the table shortens it with `…`. When columns
 still do not fit, the viewer drops the timestamps first and reports how many columns are hidden.
-Open a row to see every non-empty value, including full text, timestamps and the grouping column.
-The table omits `current`. Row details show `current: false` for older records.
+Open a row to see the non-empty values its line does not show in full: shortened text, hidden
+columns such as the timestamps, and the grouping column. The table omits `current`, and dims
+older rows instead.
 
 | Files | Grouped by |
 | --- | --- |
 | `risk-*.csv`, `storage-unattributed.csv` | `severity`, in high, medium, low order, followed by other values |
 | `resolutions.csv` | `name` |
 | `open-ports.csv` | `ip` |
-| `urls.csv`, `web-services.csv` | `host` |
+| `urls.csv`, `unfetched-urls.csv`, `web-services.csv` | `host` |
 | `technologies.csv` | `technology` |
 | `third-parties.csv` | `root` |
 | `code-mentions.csv` | `repository` |
@@ -305,8 +334,19 @@ as a single table.
 
 In **Hosts**, a `(finding)` or `(2 findings)` tag beside a DNS group or text-file entry means
 that current findings reference that host or address. The tag takes the highest severity's
-colour. Open a row in the group to read each finding's severity, category, type and detail
-(or other available columns). The following files link individual records to findings in their row details.
+colour. Open a row in the group, or the text-file entry itself, to read each finding's severity,
+category, type and detail (or other available columns). The details list the findings under one
+`findings:` label, one bullet each, highest severity first. A text-file entry lists every finding
+that references its host. A DNS record's details list only the findings that fit its type:
+
+| Record type | Findings in its details |
+| --- | --- |
+| `A`, `AAAA`, and their `-historical` forms | Every category except email and takeover. |
+| `CNAME` | Takeover. |
+| `MX`, `TXT` | Email, such as a missing DMARC record. |
+| Any other, such as `NS`, `SOA`, `CAA` or `SRV` | None. |
+
+The following files link individual records to findings in their row details.
 
 | Open a row in | Related findings |
 | --- | --- |
@@ -317,9 +357,14 @@ colour. Open a row in the group to read each finding's severity, category, type 
 | `email-posture.csv` | Email findings for the root, such as a missing DMARC record. |
 
 In every tab, a row's details end with the technologies seen on the hosts and addresses it
-names, one `technology:` line each, with the version and categories. A row with a `port`
-column lists only the technologies seen on that port. These come from `technologies.csv`, so
-results written before it existed show none until `nyx recon` writes the files again.
+names, under `technologies:`, one a line with its version and categories. A row with a `port`
+column lists only the technologies seen on that port. A row of `unfetched-urls.csv` lists none,
+because nyx has no response from it. In `resolutions.csv`, only address records (`A`, `AAAA`
+and their `-historical` forms) list everything seen on their name and address. An `MX` record
+lists only the mail technologies (Wappalyzer's Email and Webmail categories) seen on its name
+and mail server. Other records list none. These come from `technologies.csv`, so
+results written before it existed show none until `nyx recon` writes the files again. When
+they list any, the details leave out the row's own `technologies` column, which they cover.
 
 ### Filtering, sorting and refreshing
 

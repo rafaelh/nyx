@@ -478,7 +478,7 @@ func TestOrigin_ChangedTitleChecksAgain(t *testing.T) {
 	if got := wwwGets(x.sibling, "https"); got != 1 {
 		t.Fatalf("first run: %d jobs", got)
 	}
-	x.mustRun() // nothing changed: nothing is sent again
+	x.mustRun("--resume") // nothing changed: nothing is sent again
 	if got := wwwGets(x.sibling, "https"); got != 1 {
 		t.Errorf("an unchanged pair was checked again: %d", got)
 	}

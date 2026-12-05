@@ -361,7 +361,7 @@ func TestPorts_AddedPortChecksOnlyTheNewPort(t *testing.T) {
 	s8080 := p.serve("203.0.113.250", 8080, hello)
 	s9999 := p.serve("203.0.113.250", 9999, hello)
 	p.sweep([]int{8080})
-	p.sweep([]int{8080, 9999})
+	p.sweep([]int{8080, 9999}, "--resume")
 	if s8080.conns.Load() != 1 || s9999.conns.Load() != 1 {
 		t.Errorf("connections: 8080=%d 9999=%d, want 1 and 1", s8080.conns.Load(), s9999.conns.Load())
 	}
@@ -485,7 +485,7 @@ func TestPorts_CompletedJobsAreNotRetried(t *testing.T) {
 	if got := p.openPortKeys(); !slices.Equal(got, []string{"203.0.113.250:7001"}) {
 		t.Errorf("open ports = %v", got)
 	}
-	p.sweep([]int{7001, 7005, 7006})
+	p.sweep([]int{7001, 7005, 7006}, "--resume")
 	if s := clitest.LastState(p.h.Events(), "ports"); s == nil || s.StringValue("state") != "done-previously" {
 		t.Errorf("second run: %v, want every job skipped (done-previously)", s)
 	}
@@ -607,7 +607,7 @@ func TestPorts_ExclusionHidesAnOpenPortButNotTheView(t *testing.T) {
 	if got := p.openPortKeys(); !slices.Equal(got, []string{"203.0.113.250:7001", "203.0.113.7:7001"}) || p.h.Total("open ports (confirmed)") != 2 {
 		t.Fatalf("before the exclusion: rows=%v summary=%d", got, p.h.Total("open ports (confirmed)"))
 	}
-	p.sweep([]int{7001}, "-x", "203.0.113.7/32")
+	p.sweep([]int{7001}, "--resume", "-x", "203.0.113.7/32")
 	if got := p.openPortKeys(); !slices.Equal(got, []string{"203.0.113.250:7001"}) {
 		t.Errorf("open-ports.csv after the exclusion = %v", got)
 	}

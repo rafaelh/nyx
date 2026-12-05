@@ -83,6 +83,10 @@ var tabs = []Tab{
 		{Name: "technologies.csv", Columns: []Column{
 			c("technology"), c("version"), l("categories"), c("cpe"), as("host", ByContent), c("port"), c("url"), l("found_by"),
 		}, GroupBy: "technology"},
+		// The URLs nyx has no response from, which are mostly the many archived variants of a
+		// page: last, and folded, so that they do not bury the URLs that answered.
+		{Name: "unfetched-urls.csv", Columns: []Column{c("url"), c("host"), {Name: "found_by", Sep: ","}},
+			GroupBy: "host", GroupFromURL: "url", Folded: true, NoTechnologies: true},
 	}},
 	{Name: TabServices, Files: []File{
 		{Name: "open-ports.csv", Columns: []Column{

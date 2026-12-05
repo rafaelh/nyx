@@ -33,6 +33,7 @@ var listColumns = []struct {
 	{";", "urls.csv", []string{"technologies"}},
 	{";", "technologies.csv", []string{"categories", "found_by"}},
 	{",", "urls.csv", []string{"found_by"}},
+	{",", "unfetched-urls.csv", []string{"found_by"}},
 }
 
 // wholeColumns are free text that may hold a separator but is shown whole.
@@ -146,6 +147,7 @@ var groupColumns = map[string]string{
 	"resolutions.csv":          "name",
 	"open-ports.csv":           "ip",
 	"urls.csv":                 "host",
+	"unfetched-urls.csv":       "host",
 	"web-services.csv":         "host",
 	"third-parties.csv":        "root",
 	"code-mentions.csv":        "repository",

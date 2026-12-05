@@ -25,7 +25,7 @@ import (
 type reconOptions struct {
 	domainsFile, excludeFile, engagement, redo, configPath string
 	orgs, asns, cidrs, exclude                             []string
-	passive, allowLarge, palette                           bool
+	passive, allowLarge, resume, palette                   bool
 	timeout                                                string
 }
 
@@ -37,7 +37,7 @@ const configDefaultText = "(default $XDG_CONFIG_HOME/nyx/config.yaml, else ~/.co
 
 // reconEveryday limits root help to common flags; command help includes tuning settings.
 var reconEveryday = []string{"domains-file", "org", "asn", "cidr", "exclude", "exclude-file", "engagement",
-	"passive", "redo", "skip", "allow-large-netblocks", "timeout", "config", "output-dir"}
+	"passive", "redo", "resume", "skip", "allow-large-netblocks", "timeout", "config", "output-dir"}
 
 // interruptedRecon handles cleanup after a signal ends recon.
 const interruptedRecon = "completed work is saved; run the same command again to continue"
@@ -52,9 +52,11 @@ func newReconCommand(inv *invocation) *cobra.Command {
 		Long: "recon records a target's hosts, IPs, web services, URLs and open ports, plus a severity-ranked\n" +
 			"list of obvious exposures, using only third-party sources and the kind of contact any member of\n" +
 			"the public could make. Results go to the console and to TXT/CSV files in an engagement directory.\n" +
-			"Re-run with the same engagement (nyx recon -e <name>) to resume.",
+			"Re-run with the same engagement (nyx recon -e <name>) to refresh its results, or add --resume to\n" +
+			"do only new or unfinished work. A run cut short is continued by the next run.",
 		Example: "  nyx recon example.com --json --timeout 30m\n" +
 			"  nyx recon example.com --org 'Example Pty Ltd' --json --timeout 30m\n" +
+			"  nyx recon -e example.com --resume --json --timeout 30m\n" +
 			"  nyx recon -e example.com --redo crtsh --json --timeout 30m",
 		Args: cobra.ArbitraryArgs,
 		Annotations: map[string]string{
@@ -80,6 +82,7 @@ func newReconCommand(inv *invocation) *cobra.Command {
 	f.BoolVar(&o.passive, "passive", false, "Use third-party sources only; never contact target-owned systems")
 	f.BoolVar(&o.allowLarge, "allow-large-netblocks", false, "Proceed even if in-scope IPv4 netblocks exceed --netblock-limit")
 	f.StringVar(&o.redo, "redo", "", "Re-perform every job of one procedure (see nyx help procedures)")
+	f.BoolVar(&o.resume, "resume", false, "Do only new or unfinished work; keep earlier results instead of refreshing them")
 	f.Var(timeoutFlag(&o.timeout), "timeout", "Stop by this deadline, e.g. 30m or 2h, and exit 7; run again to carry on (default: none)")
 	f.BoolVar(&o.palette, "palette", false, "Print the colour palette sheet and exit")
 	_ = f.MarkHidden("palette") // only fails for an unknown flag
@@ -194,7 +197,7 @@ func runRecon(ctx context.Context, inv *invocation, cmd *cobra.Command, position
 	runner := run.New(run.Config{
 		Engagement: eng, Settings: settings, Procedures: d.Procedures, Egress: eg, Emitter: em,
 		Files: d.Files, Clock: d.Clock,
-		Passive: o.passive, AllowLargeNetblocks: o.allowLarge, Redo: o.redo, NoFsync: d.NoFsync, Abusive: threat.Abusive, Drop: &threat.Drop,
+		Passive: o.passive, AllowLargeNetblocks: o.allowLarge, Redo: o.redo, Resume: o.resume, NoFsync: d.NoFsync, Abusive: threat.Abusive, Drop: &threat.Drop,
 		KeyFrom: borrowed.keyFrom, StartNotes: borrowed.notes, StartWarnings: borrowed.warnings,
 		Relay: relay.String(),
 	})

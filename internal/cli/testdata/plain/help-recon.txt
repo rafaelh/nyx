@@ -1,12 +1,14 @@
 Examples:
   nyx recon example.com --json --timeout 30m
   nyx recon example.com --org 'Example Pty Ltd' --json --timeout 30m
+  nyx recon -e example.com --resume --json --timeout 30m
   nyx recon -e example.com --redo crtsh --json --timeout 30m
 
 recon records a target's hosts, IPs, web services, URLs and open ports, plus a severity-ranked
 list of obvious exposures, using only third-party sources and the kind of contact any member of
 the public could make. Results go to the console and to TXT/CSV files in an engagement directory.
-Re-run with the same engagement (nyx recon -e <name>) to resume.
+Re-run with the same engagement (nyx recon -e <name>) to refresh its results, or add --resume to
+do only new or unfinished work. A run cut short is continued by the next run.
 
 Usage:
   nyx recon [domain...] [flags]
@@ -25,6 +27,7 @@ Flags:
       --passive                                     Use third-party sources only; never contact target-owned systems
       --allow-large-netblocks                       Proceed even if in-scope IPv4 netblocks exceed --netblock-limit
       --redo string                                 Re-perform every job of one procedure (see nyx help procedures)
+      --resume                                      Do only new or unfinished work; keep earlier results instead of refreshing them
       --timeout duration                            Stop by this deadline, e.g. 30m or 2h, and exit 7; run again to carry on (default: none)
       --config string                               Config file (default $XDG_CONFIG_HOME/nyx/config.yaml, else ~/.config/nyx/config.yaml)
       --socks5 host:port                            Send all traffic through the SOCKS5 relay at host:port for this run (overrides egress.socks5)

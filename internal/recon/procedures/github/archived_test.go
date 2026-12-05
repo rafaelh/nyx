@@ -31,7 +31,7 @@ func codeMentionAttrs(t *testing.T, obs []run.Observation) map[string]kinds.Code
 	return out
 }
 
-// Each mention records the line it was found on and whether its repository is archived, which
+// Each mention records the lines around the one it was found on and whether its repository is archived, which
 // one GraphQL query asks about each repository once, by variables.
 func TestRun_RecordsSnippetAndArchived(t *testing.T) {
 	t.Parallel()
@@ -50,7 +50,7 @@ func TestRun_RecordsSnippetAndArchived(t *testing.T) {
 	for name, want := range map[string]struct {
 		snippet  string
 		archived bool
-	}{"old": {"url: https://old.example.com/", true}, "old2": {"url: https://old.example.com/", true}, "new": {"see example.com", false}} {
+	}{"old": {"x\n  url: https://old.example.com/\ny", true}, "old2": {"x\n  url: https://old.example.com/\ny", true}, "new": {"see example.com", false}} {
 		a := got[itemURL(name)]
 		if a.Snippet != want.snippet || a.Archived == nil || *a.Archived != want.archived {
 			t.Errorf("%s: snippet %q archived %v, want %q %v", name, a.Snippet, a.Archived, want.snippet, want.archived)

@@ -142,7 +142,6 @@ func (m *model) line(t *tabView, i int) string {
 	if int(r.section) < len(t.sections) {
 		sec = t.sections[r.section]
 	}
-	rowW := max(m.width-rowCol, 1)
 	switch r.kind {
 	case kindBlank:
 		return ""
@@ -174,16 +173,30 @@ func (m *model) line(t *tabView, i int) string {
 	case kindHeader:
 		return screen.Fit(m.headerRow(sec, t.layouts[r.section]), m.width)
 	case kindText:
-		text := sec.Rows[r.row][0]
-		tag, tagW := m.findingTag(t.hostFindings(text.Text))
-		shown, _ := cut(text.Text, text.Width, max(rowW-tagW, 1))
-		return screen.Fit(append(screen.Line{pointer, screen.Plain(pad(rowCol - 1)), screen.Plain(shown)}, tag...), m.width)
+		return m.textLine(t, sec, r, pointer)
 	case kindDetail:
 		return screen.Fit(m.detailRow(t, r, pointer), m.width)
 	case kindRow:
 		return m.rowLine(t, sec, r, pointer)
 	}
 	return ""
+}
+
+// textLine draws a TXT line after its fold marker, faint, which shows whether its findings are
+// open; a line no finding names has none. The findings that name its host tag it.
+func (m *model) textLine(t *tabView, sec results.Section, r ref, pointer layout.Span) string {
+	text := sec.Rows[r.row][0]
+	fs := t.hostFindings(text.Text)
+	marker := screen.Plain(" ")
+	if len(fs) > 0 {
+		marker = m.paint(screen.RoleFaint, screen.Pick(t.open[rowKey{int(r.section), int(r.row)}], "▾", "▸"))
+	}
+	tag, tagW := m.findingTag(fs)
+	shown, _ := cut(text.Text, text.Width, max(m.width-textCol-tagW, 1))
+	l := screen.Line{
+		pointer, screen.Plain(pad(rowCol - 1)), marker, screen.Plain(pad(markerWidth - 1)), screen.Plain(shown),
+	}
+	return screen.Fit(append(l, tag...), m.width)
 }
 
 // groupHeading draws a group's heading: its fold marker and value in the grouping column's
@@ -253,7 +266,8 @@ func (t *tabView) count(si, shown, total int, one, many string) string {
 	return strconv.Itoa(shown) + " of " + layout.Count(total, one, many)
 }
 
-// rowLine draws a CSV row after its fold marker, faint, which shows whether its details are open.
+// rowLine draws a CSV row after its fold marker, faint, which shows whether its details are open;
+// a row with no detail to show has none.
 // A row no longer current is drawn all in faint, with a mark, except in changes.csv.
 func (m *model) rowLine(t *tabView, sec results.Section, r ref, pointer layout.Span) string {
 	ly, row := t.layouts[r.section], sec.Rows[r.row]
@@ -262,7 +276,10 @@ func (m *model) rowLine(t *tabView, sec results.Section, r ref, pointer layout.S
 	if dim {
 		mark = m.paint(screen.RoleFaint, "·")
 	}
-	marker := screen.Pick(t.open[rowKey{int(r.section), int(r.row)}], "▾", "▸")
+	marker := " "
+	if t.hasDetail(r) {
+		marker = screen.Pick(t.open[rowKey{int(r.section), int(r.row)}], "▾", "▸")
+	}
 	l := screen.Line{
 		pointer, mark, screen.Plain(pad(ly.indent - markerWidth - gutterWidth)),
 		m.paint(screen.RoleFaint, marker), screen.Plain(pad(markerWidth - 1)),
@@ -313,7 +330,7 @@ func (m *model) headerRow(sec results.Section, ly secLayout) screen.Line {
 // detailRow is a line of a row's detail: name: value, the value in its column's colour.
 func (m *model) detailRow(t *tabView, r ref, pointer layout.Span) screen.Line {
 	dl := t.details[rowKey{int(r.section), int(r.row)}][r.detail]
-	l := screen.Line{pointer, screen.Plain(pad(t.layouts[r.section].detailAt() - 1))}
+	l := screen.Line{pointer, screen.Plain(pad(t.detailAt(int(r.section)) - 1))}
 	if dl.name != "" {
 		l = append(l, m.bold("header", dl.name+":"), screen.Plain(" "))
 	} else {

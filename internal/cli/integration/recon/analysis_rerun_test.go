@@ -84,7 +84,7 @@ func TestAnalysisRerun_FindingsRederivedWithoutJobsRows(t *testing.T) {
 	findings := clitest.QueryStrings(t, db, "SELECT key FROM records WHERE kind='finding'")
 
 	h.Now = h.Now.Add(48 * time.Hour)
-	if code := h.Recon("-e", "a.com"); code != 0 {
+	if code := h.Recon("--resume", "-e", "a.com"); code != 0 {
 		t.Fatalf("second run exit %d: %s", code, h.Stderr.String())
 	}
 	if n := len(seed.Executed()); n != 1 {

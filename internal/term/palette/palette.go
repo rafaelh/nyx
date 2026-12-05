@@ -299,7 +299,8 @@ var fgGroups = []fgGroup{
 	// in a lighter tint of the role's colour, halfway to white; at 16 colours it takes the role's
 	// bright code, or bright white when the role's is already bright. The code- roles highlight a
 	// code mention's snippet in Dracula's syntax colours; code-match, drawn bold, is the root it
-	// matched, in host's blue.
+	// matched, in host's blue. The technology roles colour a technology in a row's detail: its
+	// name in Dracula's green, its version in a mint teal and its categories in a quieter sage.
 	{Viewer, []fgEntry{
 		{"heading", fgOnly([3]uint8{128, 255, 234}, 96)},
 		{"header", fgOnly([3]uint8{248, 248, 242}, 37)},
@@ -331,6 +332,9 @@ var fgGroups = []fgGroup{
 		{"code-name", fgOnly([3]uint8{80, 250, 123}, 32)},
 		{"code-comment", fgOnly([3]uint8{98, 114, 164}, 90)},
 		{"code-match", fgOnly([3]uint8{130, 170, 255}, 94)},
+		{"technology", fgOnly([3]uint8{80, 250, 123}, 92)},
+		{"technology-version", fgOnly([3]uint8{94, 234, 190}, 36)},
+		{"technology-category", fgOnly([3]uint8{130, 178, 148}, 32)},
 		{"faint", faint},
 	}},
 }

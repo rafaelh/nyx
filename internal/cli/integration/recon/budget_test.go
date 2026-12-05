@@ -117,10 +117,19 @@ func TestBudget_RemainderRunsNextTime(t *testing.T) {
 			t.Errorf("run %d deferred = %d, want %d", i+1, n, wantDeferred[i])
 		}
 	}
-	// Nothing left: the procedure has nothing to do and runs nothing.
-	h.Recon("--json", "-e", "a.com")
+	// Nothing left: a resumed run has nothing to do and runs nothing.
+	h.Recon("--json", "--resume", "-e", "a.com")
 	if got := ran(st); len(got) != 5 {
 		t.Errorf("a finished procedure ran again: %v", got)
+	}
+	// Once caught up, a plain run refreshes from the start, and the next continues the
+	// refresh's backlog rather than starting it again.
+	for _, w := range [][]string{{"c0", "c1"}, {"c2", "c3"}} {
+		h.Recon("--json", "-e", "a.com")
+		all = append(all, w...)
+		if got := ran(st); !slices.Equal(got, clitest.Sorted(all)) {
+			t.Errorf("refreshing: executed = %v, want %v", got, clitest.Sorted(all))
+		}
 	}
 }
 

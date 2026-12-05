@@ -9,10 +9,10 @@ import (
 )
 
 // The columns of the body: the gutter holds the pointer and then the dim mark, headings start at
-// headingCol, and TXT lines and a table row's fold marker at rowCol. In a grouped section group
+// headingCol, and a TXT line's and a table row's fold marker at rowCol. In a grouped section group
 // headings start at groupHeadingCol, and a row's fold marker at groupRowCol. A table's header row
-// and cells start markerWidth after its rows' fold marker, and a row's detail lines start
-// detailIndent further in than its cells.
+// and cells, and a TXT line's text (textCol), start markerWidth after the fold marker, and a row's
+// or TXT line's detail lines start detailIndent further in than its cells or text.
 const (
 	gutterWidth     = 2
 	headingCol      = 2
@@ -22,6 +22,7 @@ const (
 	markerWidth     = 2
 	detailIndent    = 2
 	columnGap       = 2
+	textCol         = rowCol + markerWidth
 )
 
 // secShape is what a CSV section's columns are whatever the width: their colour rules, how wide

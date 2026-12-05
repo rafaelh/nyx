@@ -61,8 +61,8 @@ func TestJSParse_FetchesSameHostScriptsOnce(t *testing.T) {
 		"/vendor/lib.js": js(`x("/api/lib")`),
 	})
 	x.mustRun()
-	x.mustRun()
-	x.mustRun("--crawl-pages", "50")
+	x.mustRun("--resume")
+	x.mustRun("--resume", "--crawl-pages", "50")
 	if got := x.jsparseURLs(); !slices.Equal(got, []string{"http://a.example.com/api/lib", "http://a.example.com/api/v1/users"}) {
 		t.Errorf("recorded %v", got)
 	}
@@ -151,7 +151,7 @@ func TestJSParse_RedirectsAndFailures(t *testing.T) {
 	b := x.plain("203.0.113.6", 80, routes(map[string]http.HandlerFunc{"/target.js": js(`x("/api/from-target")`)}))
 	// The script that times out fails its job on both runs, and only that one.
 	for range 2 {
-		x.partialRun("jsparse", 1)
+		x.partialRun("jsparse", 1, "--resume")
 	}
 
 	if a.count("/new.js") != 1 {

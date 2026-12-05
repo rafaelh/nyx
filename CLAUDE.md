@@ -28,7 +28,8 @@ Check the current code and tests before treating a documented detail as a requir
   Preserve exit codes, error codes and existing JSON field names and types.
 - Preserve stored attribute JSON names so old engagements can resume. Include every input
   and setting that changes a job's work in its key. Record a negative result as completed
-  so later runs retry only unfinished or failed work.
+  so a resumed run retries only unfinished or failed work. A plain re-run refreshes every
+  procedure; see `internal/recon/run/refresh.go` and `--resume`.
 - CSV columns can change. Update `internal/recon/output/schema` and [the output guide](docs/output.md)
   together when changing a file or its columns.
 

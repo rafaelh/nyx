@@ -171,7 +171,7 @@ func TestInNetblockLookup_EachCandidateIsAskedOnce(t *testing.T) {
 	}
 
 	before := lkAskedAll(x, lkIn, lkFar, lkRoot)
-	x.mustPassive("--cidr", lkCIDR)
+	x.mustPassive("--resume", "--cidr", lkCIDR)
 	if after := lkAskedAll(x, lkIn, lkFar, lkRoot); !maps.Equal(before, after) {
 		t.Errorf("a second run asked again: before %v, after %v", before, after)
 	}
@@ -266,7 +266,7 @@ func TestInNetblockLookup_ANetblockAddedLaterNeedsNoNewLookup(t *testing.T) {
 		t.Fatalf("%s entered scope with its address outside every netblock", lkFar)
 	}
 
-	x.mustPassive("--cidr", lkCIDR, "--cidr", "192.0.2.0/28")
+	x.mustPassive("--resume", "--cidr", lkCIDR, "--cidr", "192.0.2.0/28")
 	if !lkInScope(x, lkFar) {
 		t.Errorf("%s did not enter scope once its netblock did: %v", lkFar, x.lines(clitest.Engagement, "subdomains.txt"))
 	}
@@ -477,7 +477,7 @@ func TestInNetblockLookup_OffSendsNamesBackAndOnAsksNothingAgain(t *testing.T) {
 		t.Fatalf("%s did not enter scope with its rows: %v\n%s", lkIn, x.lines(clitest.Engagement, "subdomains.txt"), x.file(clitest.Engagement, "resolutions.csv"))
 	}
 
-	x.mustPassive("--cidr", lkCIDR, "--no-in-netblock")
+	x.mustPassive("--resume", "--cidr", lkCIDR, "--no-in-netblock")
 	if lkInScope(x, lkIn) {
 		t.Errorf("%s is still in subdomains.txt with promotion off", lkIn)
 	}
@@ -492,7 +492,7 @@ func TestInNetblockLookup_OffSendsNamesBackAndOnAsksNothingAgain(t *testing.T) {
 	}
 	lkWantAsked(t, x, 1, lkIn, lkFar, lkRoot)
 
-	x.mustPassive("--cidr", lkCIDR)
+	x.mustPassive("--resume", "--cidr", lkCIDR)
 	lkWantAsked(t, x, 1, lkIn, lkFar, lkRoot)
 	if !lkInScope(x, lkIn) {
 		t.Errorf("%s did not enter scope again from its kept lookup: %v", lkIn, x.lines(clitest.Engagement, "subdomains.txt"))
@@ -636,7 +636,7 @@ func TestInNetblockLookup_ATimeoutFailsOnlyThatLookup(t *testing.T) {
 
 	x.dns.Undrop("c.hosted.org")
 	before := lkAskedAll(x, names...)
-	x.mustPassive("--cidr", lkCIDR)
+	x.mustPassive("--resume", "--cidr", lkCIDR)
 	after := lkAskedAll(x, names...)
 	for _, n := range names[:2] {
 		if after[n] != before[n] {
@@ -673,7 +673,7 @@ func TestInNetblockLookup_NegativeAnswersCompleteTheLookup(t *testing.T) {
 		}
 	}
 	before := lkAskedAll(x, names...)
-	x.mustPassive("--cidr", lkCIDR)
+	x.mustPassive("--resume", "--cidr", lkCIDR)
 	if after := lkAskedAll(x, names...); !maps.Equal(before, after) {
 		t.Errorf("a completed lookup was asked again: before %v, after %v", before, after)
 	}
@@ -797,7 +797,7 @@ func TestInNetblockLookup_RerunAfterSuccessChangesNothing(t *testing.T) {
 	}
 	files, queries := lkFiles(t, x), x.dns.Total()
 
-	x.mustPassive("--cidr", lkCIDR)
+	x.mustPassive("--resume", "--cidr", lkCIDR)
 	if n := x.dns.Total() - queries; n != 0 {
 		t.Errorf("the re-run sent %d DNS queries, want none", n)
 	}

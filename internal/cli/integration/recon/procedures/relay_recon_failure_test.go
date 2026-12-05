@@ -329,7 +329,7 @@ func wantStoppedThenResumed(t *testing.T, rd *reconRelayDNS, jsonMode bool) {
 	if second := reconJobsCompleted(rd.h); reconStoredJobs(rd.h, clitest.Engagement) != first+second || second == 0 {
 		t.Errorf("the next run completed %d jobs; %d were stored before it and %d after", second, first, reconStoredJobs(rd.h, clitest.Engagement))
 	}
-	if code := rd.run(true); code != 0 || reconJobsCompleted(rd.h) != 0 {
+	if code := rd.run(true, "--resume"); code != 0 || reconJobsCompleted(rd.h) != 0 {
 		t.Errorf("a third run: exit %d, %d jobs completed; want 0 and none left", code, reconJobsCompleted(rd.h))
 	}
 	if rd.aroundRelay() != 0 {
@@ -367,7 +367,7 @@ func TestRelayRecon_RelayLostMidRunKeepsJobsInFlight(t *testing.T) {
 
 	working := rw.newRelay()
 	rw.setRelay(working)
-	rw.mustRun(true, "--crawl-pages", "0")
+	rw.mustRun(true, "--resume", "--crawl-pages", "0")
 	second := reconJobsCompleted(rw.h)
 	if !slices.Contains(rw.completedKeys("httpprobe"), "example.com:80") {
 		t.Error("the next run did not complete the probe of example.com:80")
@@ -376,7 +376,7 @@ func TestRelayRecon_RelayLostMidRunKeepsJobsInFlight(t *testing.T) {
 	if stored := reconStoredJobs(rw.h, clitest.Engagement); stored != first+second {
 		t.Errorf("%d jobs are stored after the runs completed %d and %d", stored, first, second)
 	}
-	rw.mustRun(true, "--crawl-pages", "0")
+	rw.mustRun(true, "--resume", "--crawl-pages", "0")
 	if n := reconJobsCompleted(rw.h); n != 0 {
 		t.Errorf("a third run completed %d jobs, want none left", n)
 	}
@@ -459,7 +459,7 @@ func TestRelayRecon_RelayWithoutIPv6KeepsIPv6Work(t *testing.T) {
 
 	rw.relay.Decide(func(egresstest.Connect) (egresstest.Action, bool) { return egresstest.Action{}, false })
 	before := v6()
-	rw.mustRun(true, args...)
+	rw.mustRun(true, slices.Concat(args, []string{"--resume"})...)
 	if n := reconJobsCompleted(rw.h); n != kept || kept == 0 {
 		t.Errorf("the next run completed %d jobs, want the %d IPv6 jobs kept", n, kept)
 	}

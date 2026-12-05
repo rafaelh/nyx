@@ -702,7 +702,7 @@ func TestRDAP_LookupsOnceAndRefreshedByRedo(t *testing.T) {
 	if first != 1 {
 		t.Fatalf("first run: %d lookups, want 1", first)
 	}
-	x.mustScan("-e", clitest.Engagement)
+	x.mustScan("--resume", "-e", clitest.Engagement)
 	if got := x.lookups(); got != first {
 		t.Errorf("a second run made %d lookups in all, want %d", got, first)
 	}
@@ -736,7 +736,7 @@ func TestRDAP_OrganisationSearchOnceAndRefreshedByRedo(t *testing.T) {
 	x := newRDAP(t)
 	acmeEntities(x)
 	x.mustScan("--org", "Acme Widgets Pty Ltd")
-	x.mustScan("-e", clitest.Engagement)
+	x.mustScan("--resume", "-e", clitest.Engagement)
 	if n := x.searches(clitest.HostARIN); n != 1 {
 		t.Errorf("ARIN searches = %d after two runs, want 1", n)
 	}

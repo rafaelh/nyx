@@ -473,7 +473,7 @@ func TestNSReverse_ExistingEngagementLooksUpAddressesOnce(t *testing.T) {
 	rerun := func() {
 		t.Helper()
 		x.fill()
-		if code := x.world.run("--passive", "--no-permutations", "-e", clitest.Engagement); code != 0 {
+		if code := x.world.run("--resume", "--passive", "--no-permutations", "-e", clitest.Engagement); code != 0 {
 			t.Fatalf("exit %d", code)
 		}
 	}

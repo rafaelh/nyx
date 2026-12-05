@@ -386,12 +386,12 @@ func TestReread_FindsHeadingsLinesAndDetailsAgain(t *testing.T) {
 		h, src := rrOpen(t, build(tabs{"Scope": {candidates(hostN(1), hostN(2), hostN(3))}}))
 		grpSelect(t, h, hostN(2))
 		h.press("enter", "down")
-		mustHave(t, h.bodyText(), "sources:")
+		mustHave(t, h.bodyText(), "first_seen:")
 		src.set(build(tabs{"Scope": {candidates(hostN(0), hostN(1), hostN(2), hostN(3))}}), nil)
 		rrReread(h)
 		_, l := rrSelected(t, h, hostN(2))
 		mustHave(t, l, "hostname")
-		mustNotHave(t, h.bodyText(), "sources:")
+		mustNotHave(t, h.bodyText(), "first_seen:")
 	})
 }
 

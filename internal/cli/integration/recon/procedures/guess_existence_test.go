@@ -227,7 +227,7 @@ func TestGuessExistence_SERVFAILRecordsNothingAndCompletes(t *testing.T) {
 	for _, g := range guessTried {
 		before[g.name] = w.dns.Count(g.name, "A")
 	}
-	if code := guessRun(w, wl); code != 0 {
+	if code := guessRun(w, wl, "--resume"); code != 0 {
 		t.Fatalf("second run: exit %d\n%s", code, w.h.Stderr.String())
 	}
 	for _, g := range guessTried {

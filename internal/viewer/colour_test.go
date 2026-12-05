@@ -288,7 +288,7 @@ func groupCol(file string) string {
 	return map[string]string{
 		"resolutions.csv": "name", "open-ports.csv": "ip", "urls.csv": "host", "web-services.csv": "host",
 		"third-parties.csv": "root", "code-mentions.csv": "repository", "scope.csv": "type", "changes.csv": "change",
-		"technologies.csv": "technology",
+		"technologies.csv": "technology", "unfetched-urls.csv": "host",
 	}[file]
 }
 
@@ -362,7 +362,7 @@ func fileTab(name string) string {
 		return "Scope"
 	case "subdomains.txt", "unresolved.txt", "wildcard-excluded.txt", "resolutions.csv", "ips.csv", "provider-hosts.csv":
 		return "Hosts"
-	case "web-services.csv", "urls.csv", "technologies.csv":
+	case "web-services.csv", "urls.csv", "technologies.csv", "unfetched-urls.csv":
 		return "Web"
 	case "open-ports.csv", "email-posture.csv":
 		return "Services"
@@ -433,6 +433,7 @@ func TestColour_EveryColumnOfEveryFileTakesItsRole(t *testing.T) {
 			h := open(t, res, atSize(600, 80), atDepth(d))
 			for _, s := range samples {
 				h.toTab(fileTab(s.file))
+				h.press("Z") // unfold the files that start folded
 				first, by := s.row[firstDrawn(s)], groupCol(s.file)
 				header, row, ok := rowAt(h, s.file, first)
 				if !ok {

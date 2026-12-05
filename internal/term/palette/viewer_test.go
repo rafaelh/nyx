@@ -46,6 +46,9 @@ var viewerRoles = []struct {
 	{"code-name", "32"},
 	{"code-comment", "90"},
 	{"code-match", "94"},
+	{"technology", "92"},
+	{"technology-version", "36"},
+	{"technology-category", "32"},
 	{"faint", "90"},
 }
 

@@ -4,6 +4,8 @@ import (
 	"cmp"
 	"slices"
 	"strings"
+
+	"github.com/rafaelh/nyx/internal/recon/output/schema"
 )
 
 // TechnologiesFile is the file whose rows say which technologies each host and port shows.
@@ -51,17 +53,21 @@ func TechnologiesOf(tabs []Tab) Technologies {
 
 // About are the technologies seen on the hosts and addresses row of sec names (the values of its
 // host and address columns and the hosts of its URL columns), and only on its port when it has
-// a port column with a value: each name and version once, sorted. A row no longer current, and a
-// row of the technologies file itself, has none.
+// a port column with a value, and in the resolutions file only those that fit its record type
+// (fitsRecord): each name and version once, sorted. A row no longer current, a row of the
+// technologies file itself, and a row of a file the schema marks NoTechnologies, has none.
 func (t Technologies) About(sec Section, row []Cell) []Technology {
 	if len(t.hosts) == 0 || sec.Format != CSV || sec.File == TechnologiesFile || IsOld(sec, row) {
+		return nil
+	}
+	if f, ok := schema.Lookup(sec.File); ok && f.NoTechnologies {
 		return nil
 	}
 	port := CellAt(row, ColumnIndex(sec.Header, "port")).Text
 	var out []Technology
 	for _, h := range namedHosts(sec, row) {
 		for _, tc := range t.hosts[h] {
-			if port != "" && tc.port != port {
+			if port != "" && tc.port != port || !tc.fitsRecord(sec, row) {
 				continue
 			}
 			if !slices.ContainsFunc(out, func(o Technology) bool { return o.Name == tc.Name && o.Version == tc.Version }) {

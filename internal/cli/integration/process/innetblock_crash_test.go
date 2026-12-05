@@ -121,7 +121,7 @@ func testLkInNetblockCrash(t *testing.T) {
 
 	// The second run adds their netblock, so its only work is listing their rows; it is killed
 	// in the transaction that writes them.
-	args := []string{"--cidr", "198.51.100.0/30", "--cidr", "192.0.2.0/28", "-e", "a.com"}
+	args := []string{"--resume", "--cidr", "198.51.100.0/30", "--cidr", "192.0.2.0/28", "-e", "a.com"}
 	ff := filepath.Join(t.TempDir(), "fault")
 	c2 := lkStartChild(t, out, d.Addr, "in-job-tx", ff, args...)
 	c2.waitFault(ff)

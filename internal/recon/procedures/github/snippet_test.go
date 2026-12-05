@@ -17,19 +17,24 @@ func fragments(frs ...string) match {
 	return m
 }
 
-// The snippet is the one line that holds the root, without its indentation, as GitHub shows it.
-func TestSnippet_IsTheMatchedLine(t *testing.T) {
+// The snippet is the line that holds the root with up to three lines either side, as many as
+// the fragment holds, without the indentation they share or blank lines at either end.
+func TestSnippet_IsTheMatchedLineInContext(t *testing.T) {
 	t.Parallel()
 	long := strings.Repeat("x", 200)
 	for _, c := range []struct{ name, fragment, want string }{
 		{"one line", `see https://example.com/x`, `see https://example.com/x`},
-		{"middle line, indented", "{\n    \"email\": \"mailto:support@example.com\"\n},", `"email": "mailto:support@example.com"`},
-		{"CRLF", "a\r\n\tb example.com c\r\nd", "b example.com c"},
+		{"indented, in context", "{\n    \"email\": \"mailto:support@example.com\"\n},", "{\n    \"email\": \"mailto:support@example.com\"\n},"},
+		{"shared indentation", "    a:\n      b: example.com\n    c", "a:\n  b: example.com\nc"},
+		{"three either side", "1\n2\n3\n4\n5 example.com\n6\n7\n8\n9", "2\n3\n4\n5 example.com\n6\n7\n8"},
+		{"blank ends", "\n\nx\n\nexample.com\n\n", "x\n\nexample.com"},
+		{"CRLF and tabs", "a\r\n\tb example.com c\r\nd", "a\n    b example.com c\nd"},
 		{"any ASCII case", "Visit WWW.Example.COM today", "Visit WWW.Example.COM today"},
-		{"first of two", "one example.com\ntwo example.com", "one example.com"},
+		{"first of two", "one example.com\ntwo example.com", "one example.com\ntwo example.com"},
 		{"cut before", strings.Repeat("a ", 30) + "example.com", "…" + strings.Repeat("a ", 20) + "example.com"},
 		{"cut after", "example.com " + long, "example.com " + strings.Repeat("x", snippetMax-len("example.com ")) + "…"},
-		{"sanitised", "a\x1b[31mred\x1b[0m\texample.com", "ared example.com"},
+		{"context cut", long + "\nexample.com", strings.Repeat("x", snippetMax) + "…\nexample.com"},
+		{"sanitised", "\x1b[2Jx\na\x1b[31mred\x1b[0m example.com", "x\nared example.com"},
 		{"not held", "nothing here", ""},
 	} {
 		if got := snippet("example.com", fragments(c.fragment)); got != c.want {

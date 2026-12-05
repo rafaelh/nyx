@@ -51,7 +51,7 @@ func TestStorage_AttributedByCNAME(t *testing.T) {
 		t.Errorf("summary = %v", got)
 	}
 	// A completed job is never repeated.
-	x.mustRun("--storage-max-names", "1")
+	x.mustRun("--resume", "--storage-max-names", "1")
 	if n := s3.count("GET", "/acme-assets"); n != 1 {
 		t.Errorf("a second run listed the bucket again (%d)", n)
 	}
@@ -244,7 +244,7 @@ func TestStorage_GuessedNamesCappedAndPassive(t *testing.T) {
 	n := len(x.src["s3.amazonaws.com"].requestLog())
 
 	// Raising the cap adds only the new jobs.
-	x.mustRun("--passive", "--storage-max-names", "5", "--org", "Acme Corp")
+	x.mustRun("--resume", "--passive", "--storage-max-names", "5", "--org", "Acme Corp")
 	got2 := x.completedKeys("storage")
 	if len(got2) <= len(got) {
 		t.Fatalf("no new jobs: %v", got2)
@@ -388,7 +388,7 @@ func TestStorage_AzureUnknownContainersComplete(t *testing.T) {
 	if n != 12 {
 		t.Errorf("container listings = %d, want 12", n)
 	}
-	x.mustRun("--storage-max-names", "1", "--crawl-pages", "0")
+	x.mustRun("--resume", "--storage-max-names", "1", "--crawl-pages", "0")
 	if again := len(listRequests(az)); again != n {
 		t.Errorf("completed containers were listed again: %d requests", again-n)
 	}
@@ -425,7 +425,7 @@ func TestStorage_AzureContainerRejectedWith400Completes(t *testing.T) {
 		t.Errorf("a container Azure rejected is not a takeover: %v", got)
 	}
 	n := len(listRequests(az))
-	x.mustRun("--storage-max-names", "1", "--crawl-pages", "0")
+	x.mustRun("--resume", "--storage-max-names", "1", "--crawl-pages", "0")
 	if again := len(listRequests(az)); again != n {
 		t.Errorf("completed containers were listed again: %d requests", again-n)
 	}

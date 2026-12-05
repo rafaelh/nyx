@@ -127,7 +127,7 @@ func TestCertificateFindings(t *testing.T) {
 
 	// Thirty days on, with nothing new requested, the expiring certificate has expired.
 	x.h.Now = x.h.Now.AddDate(0, 0, 30)
-	x.mustRun("--crawl-pages", "0")
+	x.mustRun("--resume", "--crawl-pages", "0")
 	if hits() != before {
 		t.Errorf("advancing the clock sent %d requests", hits()-before)
 	}
@@ -144,7 +144,7 @@ func TestCertificateFindings(t *testing.T) {
 
 	// --cert-expiry-days changes the window.
 	x.h.Now = x.h.Now.AddDate(0, 0, -30)
-	x.mustRun("--crawl-pages", "0", "--cert-expiry-days", "5")
+	x.mustRun("--resume", "--crawl-pages", "0", "--cert-expiry-days", "5")
 	by = map[string]map[string]string{}
 	for _, r := range current(x.rows("risk-certificates.csv")) {
 		by[r["url"]] = r

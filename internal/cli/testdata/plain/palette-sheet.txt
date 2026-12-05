@@ -85,6 +85,9 @@ viewer
   code-name
   code-comment
   code-match
+  technology
+  technology-version
+  technology-category
   faint
 log lines
 09:00:00 | DEBUG | a sample DEBUG message

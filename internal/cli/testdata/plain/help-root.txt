@@ -47,6 +47,7 @@ recon flags:
   -e, --engagement string       Engagement name (default: derived from the first input)
       --passive                 Use third-party sources only; never contact target-owned systems
       --redo string             Re-perform every job of one procedure (see nyx help procedures)
+      --resume                  Do only new or unfinished work; keep earlier results instead of refreshing them
       --skip stringArray        Procedure to turn off for this run (repeatable; replaces the skip setting, and none clears it; see nyx help procedures)
       --allow-large-netblocks   Proceed even if in-scope IPv4 netblocks exceed --netblock-limit
       --timeout duration        Stop by this deadline, e.g. 30m or 2h, and exit 7; run again to carry on (default: none)

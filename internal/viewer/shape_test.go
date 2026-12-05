@@ -28,7 +28,7 @@ func TestTabView_EnterFlattensWithoutLayingTheSectionsOutAgain(t *testing.T) {
 	t.Parallel()
 	sec := csvFile("notes.csv", dated("name"), current("alpha"), current("beta"))
 	tv := newTabView(results.Tab{Name: "Other", Sections: []results.Section{sec}}, true, narrowing{})
-	tv.rebuild(100)
+	tv.rebuild(30) // too narrow for last_seen, so a row has a detail
 	if len(tv.layouts) != 1 || len(tv.layouts[0].cols) == 0 {
 		t.Fatalf("layouts after rebuild = %+v, want one with columns", tv.layouts)
 	}

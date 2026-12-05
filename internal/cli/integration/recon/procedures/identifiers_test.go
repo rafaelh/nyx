@@ -799,7 +799,7 @@ func TestIdentifiers_ExistingEngagementGainsThemOnlyAfterRedo(t *testing.T) {
 		}
 	}
 	before := s.hits()
-	x.mustRun()
+	x.mustRun("--resume")
 	if s.hits() != before {
 		t.Errorf("a plain re-run sent %d requests", s.hits()-before)
 	}

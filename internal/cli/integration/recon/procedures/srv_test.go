@@ -160,7 +160,7 @@ func TestSRV_FailureFailsOnlyTheSRVJob(t *testing.T) {
 
 			w.dns.ClearRcodeType("_matrix._tcp.example.com", "SRV")
 			w.dns.Undrop("_matrix._tcp.example.com")
-			runRoot(t, w, "-e", clitest.Engagement)
+			runRoot(t, w, "--resume", "-e", clitest.Engagement)
 			if k := srvJobs(w); len(k) != 1 {
 				t.Errorf("the failed SRV job was not retried: %v", k)
 			}
@@ -189,7 +189,7 @@ func TestSRV_ExistingEngagementRunsOnlyTheNewJob(t *testing.T) {
 		t.Fatalf("setup: %v", k)
 	}
 	w.dns.SRV("_sip._tls.example.com", 10, 60, 5061, "sip.example.com")
-	runRoot(t, w, "-e", clitest.Engagement)
+	runRoot(t, w, "--resume", "-e", clitest.Engagement)
 
 	if k := srvJobs(w); len(k) != 1 {
 		t.Errorf("SRV jobs = %v, want the new one", k)
@@ -207,7 +207,7 @@ func TestSRV_ExistingEngagementRunsOnlyTheNewJob(t *testing.T) {
 			t.Errorf("%s queried %d times in all, want once before and once after", s, n)
 		}
 	}
-	runRoot(t, w, "-e", clitest.Engagement)
+	runRoot(t, w, "--resume", "-e", clitest.Engagement)
 	if n := w.dns.Count("_sip._tls.example.com", "SRV"); n != 2 {
 		t.Errorf("a further run repeated the SRV job: %d queries", n)
 	}
@@ -439,7 +439,7 @@ func TestSRV_WellKnownLabelsRepeatRootJobsOnce(t *testing.T) {
 	seedName := derived(w, "api")[0]
 	before := w.dns.Count(seedName, "A")
 
-	permRun(w, wl, "--permutations-max", "5")
+	permRun(w, wl, "--resume", "--permutations-max", "5")
 	if got := w.h.Completed(clitest.Engagement, "permutations"); len(got) != 4 || !slices.Contains(got, legacy) || !slices.Contains(got, rootKey) {
 		t.Errorf("jobs after the upgrade = %v, want the old three and the new root key %s", got, rootKey)
 	}
@@ -451,7 +451,7 @@ func TestSRV_WellKnownLabelsRepeatRootJobsOnce(t *testing.T) {
 	if n := w.dns.Count(seedName, "A"); n != before {
 		t.Errorf("seed name %s queried %d times, was %d: no seed job may repeat", seedName, n, before)
 	}
-	permRun(w, wl, "--permutations-max", "5")
+	permRun(w, wl, "--resume", "--permutations-max", "5")
 	if n := w.dns.Count("dev.example.com", "A"); n != 2 {
 		t.Errorf("a further run repeated the root job: %d queries", n)
 	}

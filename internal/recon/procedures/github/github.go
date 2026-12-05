@@ -42,7 +42,7 @@ const (
 )
 
 // Procedure searches GitHub code for each quoted in-scope input root. It stores repository/file
-// locations, whether each repository is archived, the line each match was found on and matching
+// locations, whether each repository is archived, the lines around each match and matching
 // in-scope hostnames, never whole fragments or inferred secrets.
 //
 // Jobs include root and result cap, so cap changes rerun searches. Other refreshes, including

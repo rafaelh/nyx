@@ -118,7 +118,7 @@ func TestProviderRanges_EachListIsItsOwnJobFetchedOnce(t *testing.T) {
 	}
 
 	// Another run fetches nothing.
-	w.run("--passive", "example.com")
+	w.run("--resume", "--passive", "example.com")
 	if n := requestCount(w, rangeHosts...); n != first {
 		t.Errorf("a second run made %d more range requests", n-first)
 	}
@@ -146,7 +146,7 @@ func TestProviderRanges_ExistingEngagementFetchesOnlyTheNewLists(t *testing.T) {
 	}
 
 	serveNewRanges(w)
-	if code := w.run("--passive", "example.com"); code != 0 {
+	if code := w.run("--resume", "--passive", "example.com"); code != 0 {
 		t.Fatalf("exit %d", code)
 	}
 	if got := w.h.Completed(clitest.Engagement, "providerranges"); !slices.Equal(got, allRangeJobs) {
