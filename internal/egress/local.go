@@ -43,8 +43,8 @@ type localResolver struct{ e *Egress }
 // Local returns the client for this machine's resolver.
 func (e *Egress) Local() LocalResolver { return &localResolver{e: e} }
 
-// localNet is the resolver to ask: this machine's own, or the fake the LocalResolverAddr test
-// hook names.
+// localNet is the resolver to ask: this machine's own, or the one LocalResolverAddr names
+// (dns.local_resolver, or a test's fake).
 func (e *Egress) localNet() *net.Resolver {
 	addr := e.opts.LocalResolverAddr
 	if addr == "" {

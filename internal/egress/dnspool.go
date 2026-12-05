@@ -44,40 +44,59 @@ func (p *dnsPool) checkout(key string) (net.Conn, error) {
 		p.mu.Unlock()
 		return nil, err
 	}
+	list, stale := p.freshLocked(key)
+	var got net.Conn
+	if n := len(list); n > 0 {
+		got, list = list[n-1].conn, list[:n-1]
+	}
+	p.storeLocked(key, list)
+	p.mu.Unlock()
+	closeAll(stale)
+	return got, nil
+}
+
+// checkin keeps conn, which gave a clean answer, for the resolver at key, dropping any that has
+// been idle too long. A connection beyond the idle limit for that resolver, or one returned once
+// the pool is stopped, is closed.
+func (p *dnsPool) checkin(key string, conn net.Conn) {
+	p.mu.Lock()
+	if p.down != nil {
+		p.mu.Unlock()
+		_ = conn.Close()
+		return
+	}
+	list, stale := p.freshLocked(key)
+	if len(list) >= dnsIdleMax {
+		stale = append(stale, conn)
+	} else {
+		list = append(list, idleConn{conn: conn, at: p.now()})
+	}
+	p.storeLocked(key, list)
+	p.mu.Unlock()
+	closeAll(stale)
+}
+
+// freshLocked gives the idle connections to the resolver at key that may still be used, and
+// removes those idle too long, which it gives separately for the caller to close once the lock
+// is released. The caller stores the list it keeps with storeLocked.
+func (p *dnsPool) freshLocked(key string) (list []idleConn, stale []net.Conn) {
 	now := p.now()
-	var stale []net.Conn
-	list := slices.DeleteFunc(p.idle[key], func(ic idleConn) bool {
+	list = slices.DeleteFunc(p.idle[key], func(ic idleConn) bool {
 		old := now.Sub(ic.at) > dnsIdleLimit
 		if old {
 			stale = append(stale, ic.conn)
 		}
 		return old
 	})
-	var got net.Conn
-	if n := len(list); n > 0 {
-		got, list = list[n-1].conn, list[:n-1]
-	}
+	return list, stale
+}
+
+func (p *dnsPool) storeLocked(key string, list []idleConn) {
 	if len(list) == 0 {
 		delete(p.idle, key)
 	} else {
 		p.idle[key] = list
 	}
-	p.mu.Unlock()
-	closeAll(stale)
-	return got, nil
-}
-
-// checkin keeps conn, which gave a clean answer, for the resolver at key. A connection beyond
-// the idle limit for that resolver, or one returned once the pool is stopped, is closed.
-func (p *dnsPool) checkin(key string, conn net.Conn) {
-	p.mu.Lock()
-	if p.down != nil || len(p.idle[key]) >= dnsIdleMax {
-		p.mu.Unlock()
-		_ = conn.Close()
-		return
-	}
-	p.idle[key] = append(p.idle[key], idleConn{conn: conn, at: p.now()})
-	p.mu.Unlock()
 }
 
 // drop closes every idle connection. The pool stays usable.
