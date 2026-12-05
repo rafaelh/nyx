@@ -30,7 +30,8 @@ const maxPages = 5
 // historical_address and ip evidence for reporting and ownership lookup, never current DNS
 // resolution or permission to probe.
 //
-// Each hostname is fetched once unless --redo dnshistory is used. Hosts becoming fronted later
+// A plain run refreshes each hostname's history, except that a job completed the same day (UTC)
+// is kept so two runs in one day don't spend the quota twice. Hosts becoming fronted later
 // become eligible then. dnshistory.max_hosts budgets jobs in name order, leaving the rest for
 // later runs.
 type Procedure struct{}

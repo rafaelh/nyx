@@ -113,6 +113,28 @@ func TestArchive_ArchivedURLsWithoutASchemeAreKept(t *testing.T) {
 	}
 }
 
+// An archived URL is kept only when its host is a hostname as recorded, so every URL row's
+// host matches a hostname row.
+func TestArchive_URLsWhoseHostIsNotACleanHostnameAreDropped(t *testing.T) {
+	t.Parallel()
+	x := newWeb(t)
+	x.waybackURLs("http://bücher.example.com/login", "http://foo!.example.com/x", "http://ok.example.com/y")
+	x.mustPassive()
+
+	if got, want := x.urlSet(), []string{"http://ok.example.com/y"}; !slices.Equal(got, want) {
+		t.Errorf("urls.csv = %v, want %v", got, want)
+	}
+	hosts := x.lines(clitest.Engagement, "subdomains.txt")
+	if !slices.Contains(hosts, "xn--bcher-kva.example.com") || slices.Contains(hosts, "bücher.example.com") {
+		t.Errorf("subdomains.txt = %v, want the punycode name only", hosts)
+	}
+	for _, r := range x.urls() {
+		if !slices.Contains(hosts, r["host"]) {
+			t.Errorf("url %s has host %q, which is not in subdomains.txt %v", r["url"], r["host"], hosts)
+		}
+	}
+}
+
 func TestArchive_CapIsRoundRobinDeterministicAndPartOfTheJobKey(t *testing.T) {
 	t.Parallel()
 	x := archiveWorld(t)

@@ -203,7 +203,10 @@ func pickURLs(raw []string, root string, max int) []archivedURL {
 			continue
 		}
 		pu, err := url.Parse(u)
-		if err != nil || !dnsname.Under(pu.Hostname(), root) || weburl.IsStaticAsset(pu.Path) {
+		// A host CleanName would change or reject (non-ASCII, invalid characters) would give a
+		// URL row whose host matches no hostname row.
+		if err != nil || input.CleanName(pu.Hostname()) != pu.Hostname() ||
+			!dnsname.Under(pu.Hostname(), root) || weburl.IsStaticAsset(pu.Path) {
 			continue
 		}
 		byHost[pu.Hostname()] = append(byHost[pu.Hostname()], u)
