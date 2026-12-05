@@ -166,6 +166,19 @@ func TestSave_FollowsARelativeSymlinkFromItsOwnDirectory(t *testing.T) {
 	}, true)
 }
 
+// A ".." in a link climbs from the directory the link is really in, as the kernel resolves it,
+// even when the config path reaches that directory through another symlink.
+func TestSave_FollowsARelativeSymlinkInASymlinkedDirectory(t *testing.T) {
+	t.Parallel()
+	saveThroughLink(t, func(t *testing.T, root string) (string, string, string) {
+		mkdirs(t, filepath.Join(root, "dotfiles", "nyx"), filepath.Join(root, "dotfiles", "shared"), filepath.Join(root, "home"))
+		link(t, filepath.Join(root, "dotfiles", "nyx"), filepath.Join(root, "home", "nyx"))
+		linkTo := filepath.Join("..", "shared", "config.yaml")
+		link(t, linkTo, filepath.Join(root, "dotfiles", "nyx", "config.yaml"))
+		return filepath.Join(root, "home", "nyx", "config.yaml"), filepath.Join(root, "dotfiles", "shared", "config.yaml"), linkTo
+	}, true)
+}
+
 func TestSave_ADanglingSymlinkCreatesItsTarget(t *testing.T) {
 	t.Parallel()
 	saveThroughLink(t, func(t *testing.T, root string) (string, string, string) {

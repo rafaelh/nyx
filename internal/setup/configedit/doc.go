@@ -68,6 +68,10 @@ func Parse(data []byte) (*Doc, error) {
 	if d.root.Kind != yaml.MappingNode {
 		return nil, errors.New("the top level of the file is not a mapping")
 	}
+	if len(d.root.Content) == 0 {
+		// Settings added to a file of "{}" are written as a block, not a one-line flow.
+		d.root.Style = 0
+	}
 	return d, nil
 }
 
@@ -165,19 +169,24 @@ func (d *Doc) block(parts []string, create bool) (*yaml.Node, []span, error) {
 				&yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"})
 			idxs = []int{len(cur.Content) - 2}
 		}
-		first := idxs[0]
-		blk := cur.Content[first+1]
-		if err := openBlock(blk, name); err != nil {
-			return nil, nil, err
-		}
-		for _, j := range slices.Backward(idxs[1:]) {
-			other := cur.Content[j+1]
-			if err := openBlock(other, name); err != nil {
+		// Check every spelling before merging so an error leaves the document unchanged.
+		for _, j := range idxs {
+			if err := openBlock(cur.Content[j+1], name); err != nil {
 				return nil, nil, err
 			}
-			blk.Content = append(blk.Content, other.Content...)
+		}
+		first := idxs[0]
+		blk := cur.Content[first+1]
+		var moved []*yaml.Node
+		for _, j := range slices.Backward(idxs[1:]) {
+			other := cur.Content[j+1]
+			// Aliases of the removed block keep its settings rather than naming a lost anchor.
+			d.detach(cur.Content[j])
+			d.detach(other)
+			moved = slices.Concat(other.Content, moved) // keep file order
 			cur.Content = slices.Delete(cur.Content, j, j+2)
 		}
+		blk.Content = append(blk.Content, moved...)
 		path = append(path, span{cur, first})
 		cur = blk
 	}
@@ -232,7 +241,7 @@ func (d *Doc) SetList(key string, items []string) error {
 		seq := &yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq"}
 		for _, it := range items {
 			n := &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: it}
-			if i := slices.IndexFunc(spare, func(s *yaml.Node) bool { return s.Kind == yaml.ScalarNode && normalise(s.Value) == it }); i >= 0 {
+			if i := slices.IndexFunc(spare, func(s *yaml.Node) bool { return s.Kind == yaml.ScalarNode && normalise(s.Value) == normalise(it) }); i >= 0 {
 				n = spare[i]
 				spare = slices.Delete(spare, i, i+1)
 			}
@@ -298,10 +307,9 @@ func (d *Doc) detach(n *yaml.Node) {
 			return
 		}
 		if x.Kind == yaml.AliasNode && anchored[x.Alias] {
-			cp := *x.Alias
-			cp.Anchor = ""
+			cp := clone(x.Alias)
 			cp.HeadComment, cp.LineComment, cp.FootComment = x.HeadComment, x.LineComment, x.FootComment
-			*x = cp
+			*x = *cp
 		}
 		for _, c := range x.Content {
 			fix(c)
@@ -310,9 +318,26 @@ func (d *Doc) detach(n *yaml.Node) {
 	fix(d.doc)
 }
 
+// clone deep-copies n without anchors, so that copies made for different aliases of one anchor
+// change independently. Every anchor in n lies within a node detach is removing, and detach
+// replaces each alias of one.
+func clone(n *yaml.Node) *yaml.Node {
+	cp := *n
+	cp.Anchor = ""
+	cp.Content = nil
+	for _, c := range n.Content {
+		cp.Content = append(cp.Content, clone(c))
+	}
+	return &cp
+}
+
 // Clear removes a key, its case variants and comments, and newly empty parent blocks. It
 // preserves a first-entry header comment on the document. Missing keys are unchanged.
 func (d *Doc) Clear(key string) {
+	if d.Lookup(key).Node == nil {
+		// Leave empty blocks and their comments alone when there is nothing to remove.
+		return
+	}
 	parts := strings.Split(strings.ToLower(key), ".")
 	cur, path, err := d.block(parts, false)
 	if err != nil || cur == nil {
@@ -349,7 +374,7 @@ func (d *Doc) Bytes() ([]byte, error) {
 	if len(d.root.Content) == 0 {
 		// Preserve comment-only output without emitting an empty-mapping literal.
 		var parts []string
-		for _, c := range []string{d.doc.HeadComment, d.doc.FootComment} {
+		for _, c := range []string{d.doc.HeadComment, d.root.HeadComment, d.root.FootComment, d.doc.FootComment} {
 			if c != "" {
 				parts = append(parts, c)
 			}

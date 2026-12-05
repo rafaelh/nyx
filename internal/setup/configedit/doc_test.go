@@ -361,6 +361,49 @@ func TestDecodedText(t *testing.T) {
 	}
 }
 
+// Merging case-variant blocks keeps their settings in file order, and an alias of a merged
+// block keeps its settings rather than naming an anchor the file no longer defines.
+func TestDoc_MergedBlocksKeepOrderAndAliases(t *testing.T) {
+	t.Parallel()
+	same(t, edit(t, "keys:\n  a: 1\nKEYS:\n  b: 2\nKeys: &k\n  c: 3\nother: *k\n", func(d *configedit.Doc) {
+		set(t, d, "keys.z", "9")
+	}), "keys:\n  a: 1\n  b: 2\n  c: 3\n  z: \"9\"\nother:\n  c: 3\n")
+}
+
+// Two aliases of a removed anchor become separate copies, so editing one leaves the other.
+func TestDoc_AliasCopiesChangeIndependently(t *testing.T) {
+	t.Parallel()
+	same(t, edit(t, "base: &b\n  x: 1\na: *b\nc: *b\n", func(d *configedit.Doc) {
+		set(t, d, "base", "gone")
+		set(t, d, "a.x", "2")
+	}), "base: gone\na:\n  x: \"2\"\nc:\n  x: 1\n")
+}
+
+// Clearing a missing key leaves an empty block and its comment alone.
+func TestDoc_ClearMissingKeyKeepsAnEmptyBlock(t *testing.T) {
+	t.Parallel()
+	const src = "concurrency: 5\nkeys: # put keys here\n"
+	same(t, edit(t, src, func(d *configedit.Doc) { d.Clear("keys.shodan") }), src)
+}
+
+// Settings added to a file of "{}" are written as a block, and a comment on an empty top level
+// survives.
+func TestDoc_EmptyTopLevelStyleAndComment(t *testing.T) {
+	t.Parallel()
+	same(t, edit(t, "{}\n", func(d *configedit.Doc) { set(t, d, "concurrency", "5") }), "concurrency: \"5\"\n")
+	same(t, edit(t, "# a\n~\n", func(d *configedit.Doc) {}), "# a\n")
+}
+
+// List items match existing entries after trimming and lowercasing both sides.
+func TestDoc_SetListMatchesItemsCaseInsensitively(t *testing.T) {
+	t.Parallel()
+	same(t, edit(t, "skip:\n  - Crawl # keep\n", func(d *configedit.Doc) {
+		if err := d.SetList("skip", []string{"Crawl"}); err != nil {
+			t.Fatal(err)
+		}
+	}), "skip:\n  - Crawl # keep\n")
+}
+
 // A sample config, edited: nothing but the edited values changes.
 func TestDoc_TheDocsSampleConfig(t *testing.T) {
 	t.Parallel()
