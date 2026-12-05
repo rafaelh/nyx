@@ -152,7 +152,7 @@ func TestFormulaQuote_RoundTrips(t *testing.T) {
 	t.Parallel()
 	for in, quoted := range map[string]string{
 		"=cmd()": "'=cmd()", "+1": "'+1", "-1": "'-1", "@x": "'@x",
-		"": "", "a=b": "a=b", "'": "'", "'x": "'x",
+		"": "", "a=b": "a=b", "'": "'", "'x": "'x", "'=x": "''=x", "''+1": "'''+1",
 	} {
 		if got := schema.QuoteFormula(in); got != quoted {
 			t.Errorf("QuoteFormula(%q) = %q, want %q", in, got, quoted)

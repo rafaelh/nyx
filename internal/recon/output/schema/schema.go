@@ -274,9 +274,10 @@ var namedTypes = func() map[string]Type {
 }()
 
 // QuoteFormula puts a quote before a value that starts with =, +, - or @, so that a spreadsheet
-// does not read it as a formula.
+// does not read it as a formula. It also quotes a value whose quotes come before one of these, so
+// that UnquoteFormula gives back "'=x" rather than "=x".
 func QuoteFormula(s string) string {
-	if s != "" && strings.IndexByte(formulaStarts, s[0]) >= 0 {
+	if formulaLike(s) {
 		return "'" + s
 	}
 	return s
@@ -284,10 +285,16 @@ func QuoteFormula(s string) string {
 
 // UnquoteFormula drops the quote QuoteFormula put before a value.
 func UnquoteFormula(s string) string {
-	if len(s) > 1 && s[0] == '\'' && strings.IndexByte(formulaStarts, s[1]) >= 0 {
+	if len(s) > 1 && s[0] == '\'' && formulaLike(s[1:]) {
 		return s[1:]
 	}
 	return s
+}
+
+// formulaLike reports whether s, after any leading quotes, starts with =, +, - or @.
+func formulaLike(s string) bool {
+	t := strings.TrimLeft(s, "'")
+	return t != "" && strings.IndexByte(formulaStarts, t[0]) >= 0
 }
 
 const formulaStarts = "=+-@"

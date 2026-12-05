@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -207,6 +208,17 @@ func TestOpenReadOnlyCreatesNothing(t *testing.T) {
 		if _, err := engagement.OpenReadOnly(d); err == nil {
 			t.Errorf("%s was opened", d)
 		}
+	}
+	// A .nyx that is a file is reported as no engagement, not as a failed stat.
+	plain := filepath.Join(base, "plain")
+	if err := os.Mkdir(plain, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(plain, ".nyx"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := engagement.OpenReadOnly(plain); err == nil || !strings.Contains(err.Error(), "is not a nyx engagement") {
+		t.Errorf("OpenReadOnly with a .nyx file: %v, want not a nyx engagement", err)
 	}
 	for _, p := range []string{"missing", "other/.nyx", "hollow/.nyx/lock", "hollow/.nyx/state.db"} {
 		if _, err := os.Stat(filepath.Join(base, p)); err == nil {
