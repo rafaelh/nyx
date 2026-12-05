@@ -80,7 +80,7 @@ func TestExcludedFor(t *testing.T) {
 	if ok, _ := s.ExcludedFor(netip.MustParseAddr("203.0.113.5"), false); ok {
 		t.Error("address of a normal host is not excluded")
 	}
-	// Shared infrastructure escapes an exclusion by name, never an excluded CIDR.
+	// Known shared infrastructure escapes an exclusion by name, never an excluded CIDR.
 	if ok, _ := s.ExcludedFor(netip.MustParseAddr("198.51.100.1"), true); !ok {
 		t.Error("a shared address in an excluded CIDR must stay excluded")
 	}
@@ -151,29 +151,39 @@ func TestPortEligible(t *testing.T) {
 		Resolutions:  res,
 		WildcardOnly: map[string]bool{"wild.example.com": true},
 	})
+	var (
+		dedicated = scope.Ownership{Known: true}
+		unknown   = scope.Ownership{}
+		// shared is counted as shared only to be safe, as a hyperscaler's address known by its AS is.
+		shared = scope.Ownership{Known: true, Shared: true}
+		infra  = scope.Ownership{Known: true, Shared: true, Infrastructure: true}
+	)
 	cases := []struct {
-		name            string
-		addr            string
-		shared, unknown bool
-		want            bool
+		name  string
+		addr  string
+		owner scope.Ownership
+		want  bool
 	}{
-		{"in-scope IP", "198.51.100.1", false, false, true},
-		{"in-scope IP, shared", "198.51.100.1", true, false, true},
-		{"hostname-resolved IP", "203.0.113.5", false, false, true},
-		{"hostname-resolved IP that is shared", "203.0.113.5", true, false, false},
-		{"hostname-resolved IP whose owner is unknown", "203.0.113.5", false, true, false},
-		{"IPv6 hostname-resolved IP", "2001:db8::5", false, false, true},
-		{"wildcard-only name does not make an IP eligible", "203.0.113.20", false, false, false},
-		{"address of an excluded host", "203.0.113.6", false, false, false},
-		{"address of an excluded host whose owner is unknown", "203.0.113.6", false, true, false},
-		{"in-scope shared IP that an excluded host also uses", "198.51.100.7", true, false, true},
-		{"in-scope IP of an excluded host, not shared", "198.51.100.7", false, false, false},
-		{"excluded CIDR always refuses", "192.0.2.9", true, false, false},
-		{"candidate hostname's IP", "203.0.113.40", false, false, false},
-		{"unrelated IP", "8.8.8.8", false, false, false},
+		{"in-scope IP", "198.51.100.1", dedicated, true},
+		{"in-scope IP, shared", "198.51.100.1", infra, true},
+		{"hostname-resolved IP", "203.0.113.5", dedicated, true},
+		{"hostname-resolved IP that is shared infrastructure", "203.0.113.5", infra, false},
+		{"hostname-resolved IP that is shared to be safe", "203.0.113.5", shared, false},
+		{"hostname-resolved IP whose owner is unknown", "203.0.113.5", unknown, false},
+		{"IPv6 hostname-resolved IP", "2001:db8::5", dedicated, true},
+		{"wildcard-only name does not make an IP eligible", "203.0.113.20", dedicated, false},
+		{"address of an excluded host", "203.0.113.6", dedicated, false},
+		{"address of an excluded host whose owner is unknown", "203.0.113.6", unknown, false},
+		{"in-scope shared IP that an excluded host also uses", "198.51.100.7", infra, true},
+		{"in-scope IP of an excluded host, not shared", "198.51.100.7", dedicated, false},
+		// A hyperscaler's machine may be the excluded host's own, so the exclusion holds.
+		{"in-scope IP of an excluded host, shared only to be safe", "198.51.100.7", shared, false},
+		{"excluded CIDR always refuses", "192.0.2.9", infra, false},
+		{"candidate hostname's IP", "203.0.113.40", dedicated, false},
+		{"unrelated IP", "8.8.8.8", dedicated, false},
 	}
 	for _, c := range cases {
-		owner := func(netip.Addr) (bool, bool) { return c.shared, !c.unknown }
+		owner := func(netip.Addr) scope.Ownership { return c.owner }
 		ok, why, _ := s.PortEligible(netip.MustParseAddr(c.addr), owner)
 		if ok != c.want {
 			t.Errorf("%s: PortEligible = %v (%s), want %v", c.name, ok, why, c.want)
@@ -196,7 +206,7 @@ func TestPortEligibleAsksOwnerOnlyWhenNeeded(t *testing.T) {
 		Exclusions: excl(t, "192.0.2.0/24"),
 	})
 	asked := 0
-	owner := func(netip.Addr) (bool, bool) { asked++; return false, true }
+	owner := func(netip.Addr) scope.Ownership { asked++; return scope.Ownership{Known: true} }
 	for _, a := range []string{"198.51.100.1", "192.0.2.9"} {
 		s.PortEligible(netip.MustParseAddr(a), owner)
 	}

@@ -127,7 +127,7 @@ type Inventory struct {
 	wo    map[string]bool
 	zone  map[string]bool // zones with a current wildcard record
 	// cnameShared marks addresses whose hostnames lead to a known provider through CNAMEs.
-	cnameShared map[netip.Addr]provider.Match
+	cnameShared map[netip.Addr]provider.Entry
 
 	mu    sync.Mutex
 	class map[netip.Addr]provider.Result
@@ -158,7 +158,7 @@ type registrantInfo struct {
 func New(d Data, db *provider.DB) *Inventory {
 	i := &Inventory{d: d, db: db, addr: map[string][]netip.Addr{}, cn: map[string][]string{}, srv: map[string][]uint16{},
 		wo: map[string]bool{}, zone: map[string]bool{}, closed: map[netip.AddrPort]bool{},
-		class: map[netip.Addr]provider.Result{}, regOf: map[netip.Addr]int{}, cnameShared: map[netip.Addr]provider.Match{}, servers: map[string][]netip.Addr{},
+		class: map[netip.Addr]provider.Result{}, regOf: map[netip.Addr]int{}, cnameShared: map[netip.Addr]provider.Entry{}, servers: map[string][]netip.Addr{},
 		hosts: map[*scope.Scope]map[netip.Addr][]string{}, probe: map[*scope.Scope][]string{}, provider: map[*scope.Scope][]ProviderHost{},
 		parents: map[parentsKey][]string{}}
 	for _, r := range d.Roots {
@@ -198,10 +198,10 @@ func New(d Data, db *provider.DB) *Inventory {
 	// Choose the first hostname in sorted order so shared-address labels remain stable
 	// between runs.
 	for _, name := range slices.Sorted(maps.Keys(i.addr)) {
-		if m, ok := i.chainProvider(name); ok {
+		if e, ok := i.chainProvider(name); ok {
 			for _, a := range i.addr[name] {
 				if _, seen := i.cnameShared[a]; !seen {
-					i.cnameShared[a] = m
+					i.cnameShared[a] = e
 				}
 			}
 		}
@@ -251,9 +251,9 @@ func (i *Inventory) chainEntries(name string, unlisted bool, yield func(target s
 
 // chainProvider finds the first listed provider along a name's CNAME chain. An unlisted third
 // party is not one: nothing says its addresses are shared, so they stay port-eligible.
-func (i *Inventory) chainProvider(name string) (m provider.Match, ok bool) {
+func (i *Inventory) chainProvider(name string) (m provider.Entry, ok bool) {
 	i.chainEntries(name, false, func(_ string, e provider.Entry) bool {
-		m, ok = e.Match, true
+		m, ok = e, true
 		return false
 	})
 	return m, ok
@@ -453,9 +453,11 @@ func (i *Inventory) result(a netip.Addr) provider.Result {
 	}
 	r := i.db.Classify(a, i.d.Owners[a], i.d.Ranges)
 	// A provider CNAME establishes shared hosting even when range or ASN data suggests
-	// dedicated hosting, as with Heroku on EC2.
-	if m, ok := i.cnameShared[a]; ok && !r.Shared {
-		r = provider.Result{Known: true, Shared: true, Provider: m.Provider, Service: m.Service, Evidence: "cname"}
+	// dedicated hosting, as with Heroku on EC2. The entry's class carries over, so the address
+	// still counts as SaaS or as fronting a site.
+	if e, ok := i.cnameShared[a]; ok && !r.Shared {
+		r = provider.Result{Known: true, Shared: true, Provider: e.Provider, Service: e.Service, Evidence: "cname",
+			Class: e.Class, Region: r.Region}
 	}
 	i.class[a] = r
 	return r
@@ -579,9 +581,9 @@ func (i *Inventory) PortEligible(a netip.Addr, sc *scope.Scope) bool {
 }
 
 // PortEligible checks netblocks itself; this callback only supplies provider ownership.
-func (i *Inventory) owner(a netip.Addr) (shared, known bool) {
+func (i *Inventory) owner(a netip.Addr) scope.Ownership {
 	r := i.result(a)
-	return r.Shared, r.Known
+	return scope.Ownership{Known: r.Known, Shared: r.Shared, Infrastructure: r.SharedInfrastructure()}
 }
 
 // PortClosed reports whether nyx found the port closed.

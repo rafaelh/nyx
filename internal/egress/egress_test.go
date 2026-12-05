@@ -485,7 +485,17 @@ func TestHTTPExclusionAndSharedInfra(t *testing.T) {
 		t.Error("guard should report the address that triggered an exclusion")
 	}
 
+	// An address counted as shared only to be safe, as a hyperscaler's known by its AS is, may be
+	// the excluded host's own machine: the exclusion holds.
 	f.pol.Shared = func(a netip.Addr) bool { return a == addr("127.0.0.1") }
+	if r, _ := f.client().Get(context.Background(), egress.Root("www.example.com", "http", f.port)); !isRefused(r) {
+		t.Errorf("an address shared only to be safe must not lift an exclusion by name: %#v", r)
+	}
+	if f.hits.Load() != 0 {
+		t.Fatalf("traffic reached the excluded address (%d hits)", f.hits.Load())
+	}
+
+	f.pol.SharedInfrastructure = f.pol.Shared
 	r, _ := f.client().Get(context.Background(), egress.Root("www.example.com", "http", f.port))
 	if resp, ok := r.(egress.Response); !ok || !strings.HasPrefix(string(resp.Body), "www.example.com") {
 		t.Errorf("shared infra: in-scope host must be allowed: %#v", r)

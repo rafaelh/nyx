@@ -396,7 +396,7 @@ func (p *Policy) webScopeRefusal(host string, lit netip.Addr, isIP bool) (Refuse
 	if !p.Scope.InScopeIP(lit) {
 		return Refused{"address is not in scope"}, true
 	}
-	if ex, why := p.Scope.ExcludedFor(lit, p.isShared(lit)); ex {
+	if ex, why := p.Scope.ExcludedFor(lit, p.isSharedInfra(lit)); ex {
 		p.reportExcluded(lit.String(), why)
 		return Refused{"address is excluded: " + why}, true
 	}
@@ -612,7 +612,7 @@ func readCapped(r io.Reader, n int) (body []byte, truncated bool, err error) {
 // infrastructure is exempt only from name-based exclusions.
 func (p *Policy) vetted(host string, public func(netip.Addr) bool) (out []netip.Addr, nonPublic string) {
 	for _, a := range p.Scope.DialAddrs(host) {
-		if ok, why := p.Scope.ExcludedFor(a, p.isShared(a)); ok {
+		if ok, why := p.Scope.ExcludedFor(a, p.isSharedInfra(a)); ok {
 			p.reportExcluded(a.String(), why)
 			continue
 		}

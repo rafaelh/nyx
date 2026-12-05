@@ -13,6 +13,7 @@ import (
 	"github.com/rafaelh/nyx/internal/egress"
 	"github.com/rafaelh/nyx/internal/recon/kinds"
 	"github.com/rafaelh/nyx/internal/recon/run"
+	"github.com/rafaelh/nyx/internal/scope"
 )
 
 // Ports completes a TCP handshake to every port-eligible address on every
@@ -117,7 +118,7 @@ func eligible(ctx context.Context, v run.View) []netip.Addr {
 		case !v.Inventory().OwnerKnown(a, sc):
 			// Held back, not refused, if it would be eligible with a known,
 			// dedicated owner: it is checked once its owner is known.
-			if ok, _, _ := sc.PortEligible(a, func(netip.Addr) (bool, bool) { return false, true }); ok {
+			if ok, _, _ := sc.PortEligible(a, func(netip.Addr) scope.Ownership { return scope.Ownership{Known: true} }); ok {
 				unknown++
 			}
 		}

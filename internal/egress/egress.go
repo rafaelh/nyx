@@ -29,8 +29,12 @@ type Policy struct {
 	Passive        bool
 	Ports          []int
 	SensitivePaths []string
-	// Shared reports whether an address is shared provider infrastructure.
+	// Shared reports whether an address may be shared provider infrastructure, counting one
+	// only to be safe, so it is never port-checked outside an in-scope netblock.
 	Shared func(netip.Addr) bool
+	// SharedInfrastructure reports whether an address is known shared provider infrastructure.
+	// Only it lifts an exclusion by name (scope.Ownership.Infrastructure).
+	SharedInfrastructure func(netip.Addr) bool
 	// OwnerUnknown prevents port checks when ownership is missing. It cannot relax HTTP
 	// rules the way known shared hosting can.
 	OwnerUnknown func(netip.Addr) bool
@@ -42,8 +46,14 @@ func (p *Policy) isShared(a netip.Addr) bool { return p.Shared != nil && p.Share
 
 func (p *Policy) ownerUnknown(a netip.Addr) bool { return p.OwnerUnknown != nil && p.OwnerUnknown(a) }
 
+func (p *Policy) isSharedInfra(a netip.Addr) bool {
+	return p.SharedInfrastructure != nil && p.SharedInfrastructure(a)
+}
+
 // owner is the Policy's scope.Owner.
-func (p *Policy) owner(a netip.Addr) (shared, known bool) { return p.isShared(a), !p.ownerUnknown(a) }
+func (p *Policy) owner(a netip.Addr) scope.Ownership {
+	return scope.Ownership{Known: !p.ownerUnknown(a), Shared: p.isShared(a), Infrastructure: p.isSharedInfra(a)}
+}
 
 func (p *Policy) reportExcluded(value, reason string) {
 	if p.Excluded != nil {

@@ -270,7 +270,7 @@ func TestDialAddrs(t *testing.T) {
 // name under a root does.
 func TestPortAllowed_ByAddress(t *testing.T) {
 	t.Parallel()
-	dedicated := func(netip.Addr) (shared, known bool) { return false, true }
+	dedicated := func(netip.Addr) scope.Ownership { return scope.Ownership{Known: true} }
 	inside, outside := netip.MustParseAddr("198.51.100.7"), netip.MustParseAddr("203.0.113.9")
 	both := []netip.Addr{outside, inside}
 

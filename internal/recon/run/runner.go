@@ -456,9 +456,10 @@ func (r *Runner) installPolicy() {
 	p := &egress.Policy{
 		Scope: sc, Passive: r.cfg.Passive,
 		Ports: r.cfg.Settings.Ports, SensitivePaths: sensitivePaths,
-		Shared:       inv.Shared,
-		OwnerUnknown: func(a netip.Addr) bool { return !inv.OwnerKnown(a, sc) },
-		Excluded:     r.guard,
+		Shared:               inv.Shared,
+		SharedInfrastructure: inv.SharedInfrastructure,
+		OwnerUnknown:         func(a netip.Addr) bool { return !inv.OwnerKnown(a, sc) },
+		Excluded:             r.guard,
 	}
 	r.cfg.Egress.SetPolicy(p)
 	r.policyBuilt = built

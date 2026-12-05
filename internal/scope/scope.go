@@ -320,15 +320,30 @@ func (s *Scope) excluded(a netip.Addr) (cidr, ok bool) {
 }
 
 // ExcludedFor always blocks excluded CIDRs. An address belonging to a name-excluded host is
-// blocked unless it is known shared infrastructure. Unknown ownership does not count as shared.
-func (s *Scope) ExcludedFor(a netip.Addr, shared bool) (bool, string) {
+// blocked unless infrastructure says it is known shared infrastructure (Ownership.Infrastructure).
+// Unknown ownership, and an address counted as shared only to be safe, do not count.
+func (s *Scope) ExcludedFor(a netip.Addr, infrastructure bool) (bool, string) {
 	why, cidr, ok := s.exclusion(a)
-	return ok && (!shared || cidr), why
+	return ok && (!infrastructure || cidr), why
 }
 
-// Owner supplies shared-hosting and ownership status for an address. Unknown ownership fails
-// closed and does not imply shared infrastructure.
-type Owner func(netip.Addr) (shared, known bool)
+// Ownership is what is known of who uses an address.
+type Ownership struct {
+	// Known is false when no ownership data covers the address. Unknown ownership fails closed
+	// and does not imply shared infrastructure.
+	Known bool
+	// Shared marks an address that may serve others besides the organisation, including a
+	// hyperscaler's address known only by its AS. Outside an in-scope netblock it is never
+	// port-checked.
+	Shared bool
+	// Infrastructure marks known multi-customer CDN, WAF, SaaS or hosting infrastructure
+	// (provider.Result.SharedInfrastructure), which implies Shared. Only it lifts an exclusion by
+	// name: a hyperscaler's machine may be the excluded host's own.
+	Infrastructure bool
+}
+
+// Owner supplies the Ownership of an address.
+type Owner func(netip.Addr) Ownership
 
 // PortEligible applies the same rules for egress and ips.csv. Exclusions take priority. An
 // address then qualifies if it belongs to an in-scope netblock, or is known, dedicated and used
@@ -366,26 +381,21 @@ const (
 )
 
 func (s *Scope) portVerdict(a netip.Addr, owner Owner) portVerdict {
-	var shared, known, asked bool
-	ownerOf := func() (bool, bool) { // owner is asked at most once
+	var o Ownership
+	asked := false
+	ownerOf := func() Ownership { // owner is asked at most once
 		if !asked {
-			shared, known = owner(a)
-			asked = true
+			o, asked = owner(a), true
 		}
-		return shared, known
+		return o
 	}
-	if cidr, ex := s.excluded(a); ex {
-		if cidr {
-			return portExcluded
-		}
-		if shared, _ := ownerOf(); !shared {
-			return portExcluded
-		}
+	if cidr, ex := s.excluded(a); ex && (cidr || !ownerOf().Infrastructure) {
+		return portExcluded
 	}
 	if s.InScopeIP(a) {
 		return portEligible
 	}
-	if shared, known := ownerOf(); shared || !known {
+	if o := ownerOf(); o.Shared || o.Infrastructure || !o.Known {
 		return portShared
 	}
 	if s.hostAddrs[a] {

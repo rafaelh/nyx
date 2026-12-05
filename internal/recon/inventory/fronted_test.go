@@ -91,3 +91,27 @@ func TestFronted_WAFAddress(t *testing.T) {
 		t.Errorf("Fronted(waf.example.com) = %q, %v; want shieldco", got, ok)
 	}
 }
+
+// An address shared only through another name's CNAME keeps that entry's class, so a name or IP
+// literal on it with no CNAME of its own is still behind the CDN, or still SaaS-served.
+func TestFronted_SharedByAnotherNamesCNAME(t *testing.T) {
+	t.Parallel()
+	var d inventory.Data
+	cname(&d, "cdn.example.com", "d1.cloudfront.net")
+	resolve(&d, "cdn.example.com", "203.0.113.2")
+	resolve(&d, "example.com", "203.0.113.2") // an apex alias: no CNAME
+	cname(&d, "docs.example.com", "acme.github.io")
+	resolve(&d, "docs.example.com", "203.0.113.6")
+	resolve(&d, "pages.example.com", "203.0.113.6")
+	inv := inventory.New(d, provider.Default())
+	for _, host := range []string{"example.com", "203.0.113.2"} {
+		if got, ok := inv.Fronted(host); got != "aws" || !ok {
+			t.Errorf("Fronted(%s) = %q, %v; want aws", host, got, ok)
+		}
+	}
+	for _, host := range []string{"pages.example.com", "203.0.113.6"} {
+		if !inv.SaaSServed(host) {
+			t.Errorf("SaaSServed(%s) = false, want true", host)
+		}
+	}
+}

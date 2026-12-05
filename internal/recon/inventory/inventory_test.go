@@ -269,6 +269,9 @@ func TestIPRowsMatchEgress(t *testing.T) {
 	// Only the CNAME shows that this ordinary-ASN address is shared infrastructure.
 	resolve(&d, "hk.example.com", "203.0.113.60")
 	d.Resolutions = append(d.Resolutions, inventory.Resolution{Name: "hk.example.com", Type: "CNAME", Value: "x.herokudns.com"})
+	// Excluded hosts on in-scope netblock addresses: a hyperscaler's, and a CDN edge.
+	resolve(&d, "legacy.example.com", "198.51.100.5")
+	resolve(&d, "old.example.com", "198.51.100.6")
 	d.IPs = append(d.IPs, ip("198.51.100.9"), ip("8.8.8.8"))
 	d.Owners = map[netip.Addr]provider.Owner{
 		ip("203.0.113.5"):  {ASN: 64500, Holder: "ACME-NET", Known: true},
@@ -277,9 +280,11 @@ func TestIPRowsMatchEgress(t *testing.T) {
 		ip("2001:db8::5"):  {ASN: 64500, Holder: "ACME-NET", Known: true},
 		ip("8.8.8.8"):      {ASN: 15169, Holder: "GOOGLE", Known: true},
 		ip("203.0.113.60"): {ASN: 64500, Holder: "ACME-NET", Known: true},
+		ip("198.51.100.5"): {ASN: 16509, Holder: "AMAZON-02", Known: true},
+		ip("198.51.100.6"): {ASN: 13335, Holder: "CLOUDFLARENET", Known: true},
 	}
 	inv := inventory.New(d, provider.Default())
-	sc := newScope(t, inv, "admin.example.com")
+	sc := newScope(t, inv, "admin.example.com", "legacy.example.com", "old.example.com")
 
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -310,12 +315,13 @@ func TestIPRowsMatchEgress(t *testing.T) {
 	eg := egress.New(egress.Options{ConnectTimeout: 200 * time.Millisecond, BannerWait: 10 * time.Millisecond, RatePerHost: 1000, DialMap: dm})
 	eg.SetPolicy(&egress.Policy{
 		Scope: sc, Ports: []int{port},
-		Shared:       inv.Shared,
-		OwnerUnknown: func(a netip.Addr) bool { return !inv.OwnerKnown(a, sc) },
+		Shared:               inv.Shared,
+		SharedInfrastructure: inv.SharedInfrastructure,
+		OwnerUnknown:         func(a netip.Addr) bool { return !inv.OwnerKnown(a, sc) },
 	})
 	rows := inv.IPRows(sc)
-	if len(rows) != 8 {
-		t.Fatalf("expected 8 IP rows, got %d", len(rows))
+	if len(rows) != 10 {
+		t.Fatalf("expected 10 IP rows, got %d", len(rows))
 	}
 	for _, r := range rows {
 		res, err := eg.Clients(true, nil).TCP.Connect(context.Background(), r.IP, port)
@@ -376,16 +382,23 @@ func TestPortEligibleMatchesIPRows(t *testing.T) {
 	resolve(&d, "cdn.example.com", "104.16.0.1")
 	resolve(&d, "edge.example.com", "104.16.0.2") // owner unknown
 	resolve(&d, "admin.example.com", "203.0.113.6")
+	// Excluded hosts on in-scope netblock addresses: one a hyperscaler's, known only by its AS,
+	// so it may be the excluded host's own machine; one a CDN edge others share.
+	resolve(&d, "legacy.example.com", "198.51.100.5")
+	resolve(&d, "old.example.com", "198.51.100.6")
 	d.IPs = append(d.IPs, ip("198.51.100.9"))
 	d.Owners = map[netip.Addr]provider.Owner{
-		ip("203.0.113.5"): {ASN: 64500, Holder: "ACME-NET", Known: true},
-		ip("104.16.0.1"):  {ASN: 13335, Holder: "CLOUDFLARENET", Known: true},
-		ip("203.0.113.6"): {ASN: 64500, Holder: "ACME-NET", Known: true},
+		ip("203.0.113.5"):  {ASN: 64500, Holder: "ACME-NET", Known: true},
+		ip("104.16.0.1"):   {ASN: 13335, Holder: "CLOUDFLARENET", Known: true},
+		ip("203.0.113.6"):  {ASN: 64500, Holder: "ACME-NET", Known: true},
+		ip("198.51.100.5"): {ASN: 16509, Holder: "AMAZON-02", Known: true},
+		ip("198.51.100.6"): {ASN: 13335, Holder: "CLOUDFLARENET", Known: true},
 	}
 	inv := inventory.New(d, provider.Default())
-	sc := newScope(t, inv, "admin.example.com")
+	sc := newScope(t, inv, "admin.example.com", "legacy.example.com", "old.example.com")
 
-	want := map[string]bool{"203.0.113.5": true, "198.51.100.9": true, "104.16.0.1": false, "104.16.0.2": false, "203.0.113.6": false}
+	want := map[string]bool{"203.0.113.5": true, "198.51.100.9": true, "104.16.0.1": false, "104.16.0.2": false, "203.0.113.6": false,
+		"198.51.100.5": false, "198.51.100.6": true}
 	for _, r := range inv.IPRows(sc) {
 		if got := inv.PortEligible(r.IP, sc); got != r.PortEligible || got != want[r.IP.String()] {
 			t.Errorf("%s: PortEligible = %v, row = %v, want %v", r.IP, got, r.PortEligible, want[r.IP.String()])

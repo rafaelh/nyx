@@ -72,7 +72,7 @@ func (d *calc) abusiveAddrs() []netip.Addr {
 		}
 	}
 	for a := range set {
-		if excluded, _ := sc.ExcludedFor(a, inv.Shared(a)); excluded {
+		if excluded, _ := sc.ExcludedFor(a, inv.SharedInfrastructure(a)); excluded {
 			delete(set, a)
 		}
 	}

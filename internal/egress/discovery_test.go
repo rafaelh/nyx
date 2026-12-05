@@ -258,24 +258,31 @@ func TestTCPEligibility(t *testing.T) {
 	}
 }
 
-// An excluded host's address is allowed only when it is shared and
+// An excluded host's address is allowed only when it is known shared infrastructure and
 // otherwise eligible (an in-scope IP); an excluded CIDR always refuses.
 func TestTCPExcludedHostOnSharedInfra(t *testing.T) {
 	t.Parallel()
-	res := map[string][]netip.Addr{"admin.example.com": {addr("198.51.100.7"), addr("198.51.100.8")}}
-	shared := map[netip.Addr]bool{addr("198.51.100.7"): true}
+	res := map[string][]netip.Addr{"admin.example.com": {addr("198.51.100.7"), addr("198.51.100.8"), addr("198.51.100.9")}}
+	infra := map[netip.Addr]bool{addr("198.51.100.7"): true}
+	// 198.51.100.9 is shared only to be safe, as a hyperscaler's address known by its AS is.
+	shared := map[netip.Addr]bool{addr("198.51.100.7"): true, addr("198.51.100.9"): true}
 	env := newTCPEnv(t, scope.Config{
 		Roots:       []string{"example.com"},
 		Netblocks:   []netip.Prefix{netip.MustParsePrefix("198.51.100.0/24")},
 		Exclusions:  fixture.Exclusions(t, "admin.example.com", "198.51.100.200/32"),
 		Resolutions: res,
-	}, func(p *egress.Policy) { p.Shared = func(a netip.Addr) bool { return shared[a] } },
-		"198.51.100.7", "198.51.100.8", "198.51.100.200")
+	}, func(p *egress.Policy) {
+		p.Shared = func(a netip.Addr) bool { return shared[a] }
+		p.SharedInfrastructure = func(a netip.Addr) bool { return infra[a] }
+	}, "198.51.100.7", "198.51.100.8", "198.51.100.9", "198.51.100.200")
 	if env.refused("198.51.100.7") {
 		t.Error("in-scope, shared IP that an excluded host also uses must be port-checked")
 	}
 	if !env.refused("198.51.100.8") {
 		t.Error("a non-shared address of an excluded host is refused")
+	}
+	if !env.refused("198.51.100.9") {
+		t.Error("an address of an excluded host shared only to be safe is refused")
 	}
 	if !env.refused("198.51.100.200") {
 		t.Error("an excluded CIDR always refuses")
