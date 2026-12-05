@@ -499,44 +499,9 @@ func TestAzureAttribution(t *testing.T) {
 	wantSet(t, f.derive(t), "storage/listable=high", "storage/exists=low", "storage-unattributed/listable=low")
 }
 
-// One takeover finding per hostname, merging every kind of evidence.
-func TestTakeoverDNS(t *testing.T) {
+// A dangling alias that cannot be claimed is a stale record, reported once per hostname.
+func TestTakeoverDanglingAlias(t *testing.T) {
 	t.Parallel()
-	t.Run("dangling cname into an nxdomain provider", func(t *testing.T) {
-		f := newFixture()
-		f.host("shop.example.com")
-		f.cname("shop.example.com", "acme.cloudapp.net")
-		f.add(rec("unresolved", "shop.example.com", "rcode", "NXDOMAIN"))
-		got := f.derive(t)
-		wantSet(t, got, "takeover/dns-nxdomain=high")
-		if got[0].Key() != "takeover|shop.example.com" || got[0].Target != "shop.example.com" {
-			t.Errorf("finding = %+v", got[0])
-		}
-		if got[0].Attrs["cname"] != "acme.cloudapp.net" || got[0].Attrs["service"] != "Cloud Services" {
-			t.Errorf("attrs = %+v", got[0].Attrs)
-		}
-	})
-	t.Run("not claimable", func(t *testing.T) {
-		for name, mod := range map[string]func(*fixture){
-			"servfail, not nxdomain": func(f *fixture) {
-				f.recs["unresolved"] = []store.Record{rec("unresolved", "shop.example.com", "rcode", "SERVFAIL")}
-			},
-			"it resolves": func(f *fixture) {
-				f.recs["unresolved"] = nil
-				f.res = append(f.res, inventory.Resolution{Name: "shop.example.com", Type: "A", Value: "203.0.113.1"})
-			},
-			"excluded host": func(f *fixture) { f.excl = []string{"shop.example.com"} },
-		} {
-			f := newFixture()
-			f.host("shop.example.com")
-			f.cname("shop.example.com", "acme.cloudapp.net")
-			f.add(rec("unresolved", "shop.example.com", "rcode", "NXDOMAIN"))
-			mod(f)
-			if got := f.derive(t); len(got) != 0 {
-				t.Errorf("%s: findings = %v", name, summarise(got))
-			}
-		}
-	})
 	// A provider not marked nxdomain, or one no entry lists, cannot be claimed that way: the alias
 	// is a stale record, reported medium.
 	t.Run("dangling alias that is not claimable", func(t *testing.T) {
@@ -584,6 +549,46 @@ func TestTakeoverDNS(t *testing.T) {
 			f.host("blog.example.com")
 			f.cname("blog.example.com", "acme.cloudfront.net")
 			f.add(rec("unresolved", "blog.example.com", "rcode", "NXDOMAIN"))
+			mod(f)
+			if got := f.derive(t); len(got) != 0 {
+				t.Errorf("%s: findings = %v", name, summarise(got))
+			}
+		}
+	})
+}
+
+// One takeover finding per hostname, merging every kind of evidence.
+func TestTakeoverDNS(t *testing.T) {
+	t.Parallel()
+	t.Run("dangling cname into an nxdomain provider", func(t *testing.T) {
+		f := newFixture()
+		f.host("shop.example.com")
+		f.cname("shop.example.com", "acme.cloudapp.net")
+		f.add(rec("unresolved", "shop.example.com", "rcode", "NXDOMAIN"))
+		got := f.derive(t)
+		wantSet(t, got, "takeover/dns-nxdomain=high")
+		if got[0].Key() != "takeover|shop.example.com" || got[0].Target != "shop.example.com" {
+			t.Errorf("finding = %+v", got[0])
+		}
+		if got[0].Attrs["cname"] != "acme.cloudapp.net" || got[0].Attrs["service"] != "Cloud Services" {
+			t.Errorf("attrs = %+v", got[0].Attrs)
+		}
+	})
+	t.Run("not claimable", func(t *testing.T) {
+		for name, mod := range map[string]func(*fixture){
+			"servfail, not nxdomain": func(f *fixture) {
+				f.recs["unresolved"] = []store.Record{rec("unresolved", "shop.example.com", "rcode", "SERVFAIL")}
+			},
+			"it resolves": func(f *fixture) {
+				f.recs["unresolved"] = nil
+				f.res = append(f.res, inventory.Resolution{Name: "shop.example.com", Type: "A", Value: "203.0.113.1"})
+			},
+			"excluded host": func(f *fixture) { f.excl = []string{"shop.example.com"} },
+		} {
+			f := newFixture()
+			f.host("shop.example.com")
+			f.cname("shop.example.com", "acme.cloudapp.net")
+			f.add(rec("unresolved", "shop.example.com", "rcode", "NXDOMAIN"))
 			mod(f)
 			if got := f.derive(t); len(got) != 0 {
 				t.Errorf("%s: findings = %v", name, summarise(got))

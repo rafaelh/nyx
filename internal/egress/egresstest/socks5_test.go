@@ -1,6 +1,7 @@
 package egresstest_test
 
 import (
+	"errors"
 	"io"
 	"net"
 	"testing"
@@ -76,7 +77,7 @@ func TestSOCKS5_TheTestsEndClosesOpenSessions(t *testing.T) {
 	if err := c.SetReadDeadline(time.Now().Add(5 * time.Second)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := c.Read(make([]byte, 1)); err != io.EOF {
+	if _, err := c.Read(make([]byte, 1)); !errors.Is(err, io.EOF) {
 		t.Errorf("the stalled session is still open after the test: read %v, want EOF", err)
 	}
 }
@@ -119,7 +120,7 @@ func TestCountingResolver_TheTestsEndClosesOpenConnections(t *testing.T) {
 	if err := c.SetReadDeadline(time.Now().Add(5 * time.Second)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := c.Read(make([]byte, 1)); err != io.EOF {
+	if _, err := c.Read(make([]byte, 1)); !errors.Is(err, io.EOF) {
 		t.Errorf("the carried connection is still open after the test: read %v, want EOF", err)
 	}
 }

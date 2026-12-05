@@ -95,14 +95,14 @@ type crawler struct {
 	in  crawlInput
 	e   egress.Clients
 
-	gets     int
-	visited  map[string]bool
+	gets    int
+	visited map[string]bool
 	// challenged names the provider of the first bot challenge met, after which the crawl stops:
 	// the pages it would ask for next would get one too.
 	challenged string
-	recorded map[string]int
-	urls     []recordedURL
-	queue    []queued
+	recorded   map[string]int
+	urls       []recordedURL
+	queue      []queued
 
 	storage     map[string]*storageRef // "page|url" -> reference, for the cloud-storage jobs
 	storageKeys []string               // in first-seen order

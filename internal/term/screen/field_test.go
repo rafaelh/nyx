@@ -108,7 +108,7 @@ func TestField_AnEmojiSequenceCountsTheCellsItDraws(t *testing.T) {
 	}{
 		{family + "a", 3},
 		{"\u2764\ufe0f" + "a", 3}, // a heart widened by its selector
-		{"e\u0301a", 2},            // a combining accent
+		{"e\u0301a", 2},           // a combining accent
 	} {
 		f := NewField(false, c.text)
 		if _, x := f.View(80); x != c.want {

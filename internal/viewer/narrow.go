@@ -66,8 +66,8 @@ func (t *tabView) arrangeSection(si int) {
 	sec, n := t.sections[si], t.n
 	key, shown := orderKey{section: si, by: -1}, sortShown{}
 	if sb, ok := n.sorts[t.foldNames[si]]; ok {
-		switch {
-		case sec.Format == results.TXT:
+		switch sec.Format {
+		case results.TXT:
 			key.by = 0
 		default: // a CSV column's name may be empty
 			key.by = results.ColumnIndex(sec.Header, sb.col)
