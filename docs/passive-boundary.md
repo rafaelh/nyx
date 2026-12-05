@@ -41,6 +41,11 @@ or an `origincheck` request: otherwise a hostile target could aim requests at yo
 cloud's metadata service or your internal network. An address inside a netblock that is in scope
 (given with `--cidr`, or one of an `--asn`'s netblocks) is contacted whatever its kind.
 
+Every HTTP request, to a target or a third party, carries the User-Agent `nyx/<version>`, followed
+after a space by `http.user_agent_suffix` (or `--user-agent-suffix`) when it is set. Use the suffix to
+give a run ID or contact that the target can allowlist or find in its logs. `nyx recon` and `nyx cve`
+read it; `nyx ip` does not. A target request also carries a browser's `Accept` and `Accept-Language`.
+
 It never sends credentials, submits forms, uses other HTTP methods, puts payloads in parameters or
 headers, or requests paths beyond those listed. UDP is not used. Candidate hosts (found but not in
 scope) and excluded hosts are never contacted, except that a candidate that is the host of one of

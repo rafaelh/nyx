@@ -130,10 +130,19 @@ func (e *Egress) dialSource(ctx context.Context, _, hostport string) (net.Conn, 
 	return e.dialTCP(ctx, d)
 }
 
-// WithSettings overlays configured rates, credentials and redaction.
+// WithSettings overlays configured rates, credentials, redaction and User-Agent suffix.
 func (o Options) WithSettings(s config.Settings, r *config.Redactor) Options {
 	o.RateDNS, o.RatePerHost, o.RatePerSource = s.Rate.DNS, s.Rate.PerHost, s.Rate.PerSource
 	o.Keys, o.Redactor = s.Keys, r
+	return o.WithUserAgentSuffix(s.HTTP.UserAgentSuffix)
+}
+
+// WithUserAgentSuffix appends suffix, after a space, to the User-Agent (DefaultUserAgent when
+// none is set). An empty suffix leaves the User-Agent as it is.
+func (o Options) WithUserAgentSuffix(suffix string) Options {
+	if suffix != "" {
+		o.UserAgent = cmp.Or(o.UserAgent, DefaultUserAgent) + " " + suffix
+	}
 	return o
 }
 

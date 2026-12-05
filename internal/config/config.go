@@ -35,6 +35,13 @@ type Rate struct {
 // Crawl holds the crawl limits.
 type Crawl struct{ MaxDepth, MaxPages int }
 
+// HTTP holds how nyx identifies its HTTP requests.
+type HTTP struct {
+	// UserAgentSuffix is appended, after a space, to the User-Agent of every HTTP request, so a
+	// target's WAF can allowlist the run or its logs can tie the requests to it. Empty adds nothing.
+	UserAgentSuffix string
+}
+
 // JSParse holds the settings of the jsparse procedure.
 type JSParse struct {
 	// MaxScripts caps fetched scripts per origin without changing job keys. Fetched
@@ -159,6 +166,7 @@ type Settings struct {
 	// consume the full connect timeout.
 	PortConcurrency int
 	Rate            Rate
+	HTTP            HTTP
 	DNS             DNS
 	Crawl           Crawl
 	Archive         Archive

@@ -40,6 +40,7 @@ Flags:
       --rate-per-host float                         Requests per second per dialled target IP (HTTP requests and TCP connects) (default 5)
       --rate-per-source float                       Requests per second per third-party source (default 1)
       --rate-dns float                              DNS queries per second in total across the configured resolvers (the public ones by default) (default 50)
+      --user-agent-suffix string                    Text added to the User-Agent of every HTTP request, such as a run ID or contact for the target's WAF allowlist
       --crawl-depth integer                         Maximum crawl depth (default 2)
       --crawl-pages integer                         Maximum pages crawled per web service (0 disables the crawl) (default 100)
       --archive-max-urls integer                    Maximum archived URLs recorded per root from Wayback and Common Crawl (default 20000)

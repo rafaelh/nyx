@@ -48,6 +48,8 @@ var table = []spec{
 		floatKind{def: 1, field: func(s *Settings) *float64 { return &s.Rate.PerSource }}},
 	{"rate.dns", "rate-dns", "DNS queries per second in total across the configured resolvers (the public ones by default)",
 		floatKind{def: 50, field: func(s *Settings) *float64 { return &s.Rate.DNS }}},
+	{"http.user_agent_suffix", "user-agent-suffix", "Text added to the User-Agent of every HTTP request, such as a run ID or contact for the target's WAF allowlist",
+		textKind{max: maxUserAgentSuffix, field: func(s *Settings) *string { return &s.HTTP.UserAgentSuffix }}},
 	{"crawl.max_depth", "crawl-depth", "Maximum crawl depth",
 		intKind{def: 2, min: 0, field: func(s *Settings) *int { return &s.Crawl.MaxDepth }}},
 	{"crawl.max_pages", "crawl-pages", "Maximum pages crawled per web service (0 disables the crawl)",
@@ -281,6 +283,38 @@ func loadSensitivePaths(c settingChecker, key string, s *Settings) {
 		c.bad(key, s.SensitivePaths, "cannot read file: "+ErrorText(err))
 	} else if s.SensitivePathEntries, err = parseSensitivePaths(b); err != nil {
 		c.bad(key, s.SensitivePaths, err.Error())
+	}
+}
+
+// maxUserAgentSuffix bounds http.user_agent_suffix, well inside what servers accept in a header.
+const maxUserAgentSuffix = 200
+
+// textKind is a single line of printable ASCII, at most max characters after surrounding spaces
+// are trimmed, so that it can go into an HTTP header as given. Its default is empty.
+type textKind struct {
+	max   int
+	field func(*Settings) *string
+}
+
+func (textKind) setDefault(*Settings) {}
+func (textKind) register(fs *pflag.FlagSet, name, usage string) {
+	fs.String(name, "", usage)
+}
+func (textKind) shape() shape             { return shapeValue }
+func (k textKind) text(s Settings) string { return *k.field(&s) }
+func (k textKind) parse(c settingChecker, sp spec, s *Settings) {
+	raw, ok := c.value(sp.key)
+	if !ok {
+		return
+	}
+	t := strings.TrimSpace(raw)
+	switch {
+	case strings.ContainsFunc(t, func(r rune) bool { return r < ' ' || r > '~' }):
+		c.bad(sp.key, raw, "must be printable ASCII on one line")
+	case len(t) > k.max:
+		c.bad(sp.key, raw, fmt.Sprintf("must be at most %d characters", k.max))
+	default:
+		*k.field(s) = t
 	}
 }
 

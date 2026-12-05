@@ -806,6 +806,52 @@ func TestHTTPSCertTrustReported(t *testing.T) {
 	}
 }
 
+// WithUserAgentSuffix appends the suffix after a space, to nyx/devel when no User-Agent is set,
+// and an empty suffix changes nothing. WithSettings applies http.user_agent_suffix.
+func TestWithUserAgentSuffix(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ ua, suffix, want string }{
+		{"nyx/v1.4", "(run=7f3c)", "nyx/v1.4 (run=7f3c)"},
+		{"", "(run=7f3c)", "nyx/devel (run=7f3c)"},
+		{"nyx/v1.4", "", "nyx/v1.4"},
+	} {
+		if got := (egress.Options{UserAgent: tc.ua}).WithUserAgentSuffix(tc.suffix).UserAgent; got != tc.want {
+			t.Errorf("%q + %q = %q, want %q", tc.ua, tc.suffix, got, tc.want)
+		}
+	}
+	s := config.Defaults()
+	s.HTTP.UserAgentSuffix = "(run=1)"
+	if got := (egress.Options{UserAgent: "nyx/v2"}).WithSettings(s, nil).UserAgent; got != "nyx/v2 (run=1)" {
+		t.Errorf("WithSettings: User-Agent %q", got)
+	}
+}
+
+// A target request carries a browser's Accept and Accept-Language, as a request without them is
+// one some WAFs challenge. A third-party request keeps the Accept its source asked for.
+func TestTargetRequestsCarryBrowserAcceptHeaders(t *testing.T) {
+	t.Parallel()
+	var got http.Header
+	f := newHTTPFixture(t, egress.Options{}, func(w http.ResponseWriter, r *http.Request) { got = r.Header.Clone() })
+	if _, err := f.client().Get(context.Background(), egress.Root("www.example.com", "http", f.port)); err != nil {
+		t.Fatal(err)
+	}
+	if a := got.Get("Accept"); !strings.HasPrefix(a, "text/html,") || !strings.HasSuffix(a, "*/*;q=0.8") {
+		t.Errorf("Accept %q", a)
+	}
+	if l := got.Get("Accept-Language"); l != "en-US,en;q=0.9" {
+		t.Errorf("Accept-Language %q", l)
+	}
+
+	var source http.Header
+	c := thirdPartyServer(t, func(w http.ResponseWriter, r *http.Request) { source = r.Header.Clone() }, egress.Options{}, "src.example.net")
+	if _, err := c.Do(context.Background(), egress.ThirdPartyRequest{Method: "GET", URL: "https://src.example.net/"}); err != nil {
+		t.Fatal(err)
+	}
+	if l := source.Get("Accept-Language"); l != "" {
+		t.Errorf("a third-party request carried Accept-Language %q", l)
+	}
+}
+
 // Every request carries Options.UserAgent, nyx/devel when it is not set, to a
 // third-party source and to a target alike.
 func TestUserAgentOption(t *testing.T) {

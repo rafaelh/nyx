@@ -184,6 +184,11 @@ about the page it stands in for, so:
 - **The warning.** Each procedure that met challenges says so once per run, such as
   `crawl: 4 jobs got a SiteGround bot challenge instead of an answer; their earlier results are
   kept`. Run again from another network or later to refresh the results.
+- **Fewer challenges.** Providers judge mostly the source address's reputation, so a run from a
+  cloud or VPN address meets more of them. On an authorised engagement, the surest fix is to ask
+  the target to allowlist your address, or a User-Agent made distinct with
+  `http.user_agent_suffix`. A lower `rate.per_host` or `concurrency` also helps: the rate is per
+  address nyx dials, so a site served from several CDN addresses receives more than it.
 
 ## Running an engagement again
 

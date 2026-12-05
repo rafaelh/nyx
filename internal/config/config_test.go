@@ -549,3 +549,36 @@ func TestFileShapeProblems(t *testing.T) {
 		t.Errorf("concurrency = %d, err = %v; want 4 and one problem", s.Concurrency, err)
 	}
 }
+
+// http.user_agent_suffix is empty by default, comes from the file or --user-agent-suffix with
+// surrounding spaces trimmed, and refuses text that cannot go into a header as given.
+func TestUserAgentSuffix(t *testing.T) {
+	t.Parallel()
+	if s, err := load(t, nil, ""); err != nil || s.HTTP.UserAgentSuffix != "" {
+		t.Fatalf("default: %v %q", err, s.HTTP.UserAgentSuffix)
+	}
+	cfg := writeFile(t, "http:\n  user_agent_suffix: ' (run=7f3c; ops@example.com) '\n")
+	if s, err := load(t, nil, cfg); err != nil || s.HTTP.UserAgentSuffix != "(run=7f3c; ops@example.com)" {
+		t.Fatalf("file: %v %q", err, s.HTTP.UserAgentSuffix)
+	}
+	if s, err := load(t, nil, cfg, "--user-agent-suffix", "(run=abc)"); err != nil || s.HTTP.UserAgentSuffix != "(run=abc)" {
+		t.Fatalf("flag: %v %q", err, s.HTTP.UserAgentSuffix)
+	}
+	for _, tc := range []struct{ val, why string }{
+		{"a\r\nX-Injected: 1", "must be printable ASCII on one line"},
+		{"tab\there", "must be printable ASCII on one line"},
+		{"café", "must be printable ASCII on one line"},
+		{strings.Repeat("x", 201), "must be at most 200 characters"},
+	} {
+		_, err := load(t, nil, "", "--user-agent-suffix", tc.val)
+		var probs clierr.Problems
+		want := clierr.Problem{Name: "http.user_agent_suffix", Value: tc.val,
+			Message: fmt.Sprintf("http.user_agent_suffix: invalid value %q: %s", tc.val, tc.why)}
+		if !errors.As(err, &probs) || !slices.Contains(probs, want) {
+			t.Errorf("%q: err = %v, want %+v", tc.val, err, want)
+		}
+	}
+	if s, err := load(t, nil, "", "--user-agent-suffix", strings.Repeat("x", 200)); err != nil || len(s.HTTP.UserAgentSuffix) != 200 {
+		t.Errorf("200 characters: %v %d", err, len(s.HTTP.UserAgentSuffix))
+	}
+}

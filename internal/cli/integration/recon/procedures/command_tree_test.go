@@ -45,3 +45,39 @@ func TestTree_UserAgentIsTheVersion(t *testing.T) {
 		})
 	}
 }
+
+// --user-agent-suffix adds its text, after a space, to the User-Agent of every HTTP request, to a
+// third-party source and to a target alike.
+func TestTree_UserAgentSuffix(t *testing.T) {
+	t.Parallel()
+	const want = "nyx/v1.2.3 (run=7f3c)"
+	x := newWeb(t)
+	x.h.Version = "v1.2.3"
+	x.names("www.example.com")
+	x.host("www.example.com", "203.0.113.10")
+	var mu sync.Mutex
+	var seen []string
+	x.plain("203.0.113.10", 80, func(rw http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		seen = append(seen, r.UserAgent())
+		mu.Unlock()
+		page("hello")(rw, r)
+	})
+	if code := x.run("--user-agent-suffix", "(run=7f3c)"); code != 0 {
+		t.Fatalf("exit %d", code)
+	}
+	reqs := x.requests("crt.sh")
+	if len(reqs) == 0 || len(seen) == 0 {
+		t.Fatalf("the source saw %d requests and the target %d", len(reqs), len(seen))
+	}
+	for _, r := range reqs {
+		if got := r.Header.Get("User-Agent"); got != want {
+			t.Errorf("a third-party request carried the User-Agent %q, want %q", got, want)
+		}
+	}
+	for _, got := range seen {
+		if got != want {
+			t.Errorf("the target saw the User-Agent %q, want %q", got, want)
+		}
+	}
+}

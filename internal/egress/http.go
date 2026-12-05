@@ -28,6 +28,14 @@ import (
 // DefaultUserAgent is the User-Agent of a build with no version.
 const DefaultUserAgent = "nyx/devel"
 
+// targetAccept and targetAcceptLanguage are sent with every target request. A request without
+// them is one some WAFs answer with a bot challenge. targetAccept is a browser's for a page, and
+// its */* keeps scripts, files and JSON endpoints answering as they would without it.
+const (
+	targetAccept         = "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
+	targetAcceptLanguage = "en-US,en;q=0.9"
+)
+
 const (
 	// MaxTargetBody is the cap on Response.Body; Response.Truncated says whether it cut the body.
 	MaxTargetBody = 1 << 20
@@ -467,6 +475,8 @@ func (e *Egress) fetch(ctx context.Context, method string, tg target, pl httpPla
 		return Refused{"bad request: " + err.Error()}, nil
 	}
 	hreq.Header.Set("User-Agent", e.opts.UserAgent)
+	hreq.Header.Set("Accept", targetAccept)
+	hreq.Header.Set("Accept-Language", targetAcceptLanguage)
 
 	tr := &http.Transport{
 		Proxy:              nil,
