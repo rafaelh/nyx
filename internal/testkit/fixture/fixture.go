@@ -4,6 +4,7 @@
 package fixture
 
 import (
+	"maps"
 	"net/netip"
 	"regexp"
 	"testing"
@@ -41,11 +42,11 @@ func Scope(t *testing.T, roots ...string) *ScopeBuilder {
 	return &ScopeBuilder{t: t, c: scope.Config{Roots: roots}}
 }
 
-// Netblocks adds in-scope CIDRs.
+// Netblocks adds in-scope CIDRs, masked as input.ParseCIDR masks them.
 func (b *ScopeBuilder) Netblocks(cidrs ...string) *ScopeBuilder {
 	b.t.Helper()
 	for _, c := range cidrs {
-		p, err := netip.ParsePrefix(c)
+		p, err := input.ParseCIDR(c)
 		if err != nil {
 			b.t.Fatal(err)
 		}
@@ -88,10 +89,14 @@ type Inventory interface {
 	WildcardOnly() map[string]bool
 }
 
-// Inventory records the inventory's resolutions and its wildcard-only names.
+// Inventory records the inventory's resolutions and its wildcard-only names, adding to any
+// recorded before.
 func (b *ScopeBuilder) Inventory(inv Inventory) *ScopeBuilder {
 	b.Resolutions(inv.Addrs())
-	b.c.WildcardOnly = inv.WildcardOnly()
+	if b.c.WildcardOnly == nil {
+		b.c.WildcardOnly = map[string]bool{}
+	}
+	maps.Copy(b.c.WildcardOnly, inv.WildcardOnly())
 	return b
 }
 

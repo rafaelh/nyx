@@ -3,6 +3,7 @@ package testkit
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 
 	"github.com/rafaelh/nyx/internal/egress"
@@ -34,7 +35,12 @@ func Noop() *Procedure {
 	return &Procedure{ProcedureName: "noop", Kind: run.ThirdParty}
 }
 
+// Obs builds an observation whose attributes are the name/value pairs in kv. It panics on an odd
+// count, so a value left without its name is not silently dropped.
 func Obs(kind, key string, kv ...any) run.Observation {
+	if len(kv)%2 != 0 {
+		panic(fmt.Sprintf("testkit.Obs: %d attribute arguments, want name/value pairs", len(kv)))
+	}
 	a := map[string]any{}
 	for i := 0; i+1 < len(kv); i += 2 {
 		a[kv[i].(string)] = kv[i+1]
