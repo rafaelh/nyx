@@ -59,6 +59,26 @@ func TestCNAMEDerivation(t *testing.T) {
 	}
 }
 
+// An alias that leaves a subdomain root for its parent domain names the root's own registrable
+// domain, which is no third party; one that leaves for an unlisted platform names that platform.
+func TestCNAMEDerivationSkipsTheRootsOwnDomain(t *testing.T) {
+	t.Parallel()
+	roots := []string{"app.example.com"}
+	d := inventory.Data{
+		Roots: roots,
+		Hosts: []inventory.Host{{Name: "x.app.example.com"}, {Name: "y.app.example.com"}},
+		Resolutions: []inventory.Resolution{
+			{Name: "x.app.example.com", Type: "CNAME", Value: "lb.example.com"},
+			{Name: "y.app.example.com", Type: "CNAME", Value: "lb.vendor.test"},
+		},
+	}
+	inv := inventory.New(d, provider.Default())
+	sc := scope.New(scope.Config{Roots: roots, Resolutions: inv.Addrs(), WildcardOnly: inv.WildcardOnly()})
+	if got := keys(thirdparty.CNAME(sc, inv)); !slices.Equal(got, []string{"app.example.com|cname|vendor.test"}) {
+		t.Errorf("keys = %v", got)
+	}
+}
+
 // Wildcard-only names cannot establish SaaS dependencies.
 func TestCNAMEDerivationSkipsWildcardOnly(t *testing.T) {
 	t.Parallel()
