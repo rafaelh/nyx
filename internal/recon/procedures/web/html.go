@@ -12,8 +12,10 @@ import (
 // page is a parsed text/html body.
 type page struct{ doc *html.Node }
 
+// parsePage parses body as a browser without scripting does, as nyx runs no script: the
+// contents of a <noscript> element are markup, so its links and frames are read.
 func parsePage(body []byte) (page, bool) {
-	doc, err := html.Parse(bytes.NewReader(body))
+	doc, err := html.ParseWithOptions(bytes.NewReader(body), html.ParseOptionEnableScripting(false))
 	return page{doc}, err == nil
 }
 
@@ -72,7 +74,7 @@ func (p page) links() links {
 			continue
 		case "a", "area":
 			dst, key = &l.follow, "href"
-		case "iframe":
+		case "iframe", "frame":
 			dst, key = &l.follow, "src"
 		case "link":
 			dst, key = &l.record, "href"

@@ -14,6 +14,7 @@ import (
 	"github.com/rafaelh/nyx/internal/input"
 	"github.com/rafaelh/nyx/internal/knowledge/challenge"
 	"github.com/rafaelh/nyx/internal/knowledge/cloudstorage"
+	"github.com/rafaelh/nyx/internal/knowledge/dnsname"
 	"github.com/rafaelh/nyx/internal/knowledge/technology"
 	"github.com/rafaelh/nyx/internal/knowledge/weburl"
 	"github.com/rafaelh/nyx/internal/recon/kinds"
@@ -259,11 +260,11 @@ func redirectTarget(r egress.Response) (string, bool) { return resolve(r.URL(), 
 // permutation-only names to generator seeds; IP literals are not hostname candidates, and
 // input.ParseDomain rejects them.
 func otherHost(host, self string) (string, bool) {
-	if host == strings.ToLower(self) {
+	d, err := input.ParseDomain(host)
+	if err != nil || d == dnsname.Normalise(self) {
 		return "", false
 	}
-	d, err := input.ParseDomain(host)
-	return d, err == nil
+	return d, true
 }
 
 // service combines first-response metadata with the final page after in-scope redirects. When

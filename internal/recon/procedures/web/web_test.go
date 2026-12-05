@@ -1,6 +1,7 @@
 package web
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/rafaelh/nyx/internal/knowledge/weburl"
@@ -33,5 +34,34 @@ func TestLinksReadsTheFirstBaseHref(t *testing.T) {
 	}
 	if l := pg.links(); l.base != "/static/app/" || len(l.follow) != 1 || l.follow[0] != "login" {
 		t.Errorf("links = %+v", l)
+	}
+}
+
+// nyx runs no script, so it follows the links a browser without scripting shows, and frames.
+func TestLinksFollowsNoscriptLinksAndFrames(t *testing.T) {
+	t.Parallel()
+	pg, ok := parsePage([]byte(`<html><body><noscript><a href="/plain">x</a></noscript></body></html>`))
+	if !ok {
+		t.Fatal("unparsable page")
+	}
+	if l := pg.links(); !slices.Equal(l.follow, []string{"/plain"}) {
+		t.Errorf("noscript links = %+v", l)
+	}
+	pg, _ = parsePage([]byte(`<html><frameset><frame src="/menu"><frame src="/main"></frameset></html>`))
+	if l := pg.links(); !slices.Equal(l.follow, []string{"/menu", "/main"}) {
+		t.Errorf("frameset links = %+v", l)
+	}
+}
+
+// A redirect to the responding host's own name, written another way, is not another host.
+func TestOtherHostIgnoresTheSameNameWrittenDifferently(t *testing.T) {
+	t.Parallel()
+	for _, host := range []string{"www.example.com.", "www.example.com"} {
+		if d, ok := otherHost(host, "www.example.com"); ok {
+			t.Errorf("otherHost(%q) = %q", host, d)
+		}
+	}
+	if d, ok := otherHost("login.example.com", "www.example.com"); !ok || d != "login.example.com" {
+		t.Errorf("otherHost(login) = %q, %v", d, ok)
 	}
 }
