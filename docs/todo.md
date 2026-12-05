@@ -17,21 +17,6 @@ Each item is one piece of work. Several output-side items (the showing rule, the
 counting rule, source names) may change what users see, so check before treating
 them as pure refactors.
 
-## Design changes
-
-### Keep procedure and storage interfaces narrow
-
-[`run.Procedure`](../internal/recon/run/procedure.go) already supplies `Describe()` to help
-and setup. Use the existing description for shared metadata. For behaviour used by a subset of
-procedures, follow the existing optional capability interfaces. Adding a required method makes
-every procedure and test double implement it.
-
-Keep SQLite transactions, snapshot retries and write ordering in the concrete
-[store](../internal/recon/store/store.go). When a consumer genuinely has two ways of obtaining
-data, define the smallest interface it uses. `ScopeSource` already serves the live run and the
-transactional export, and [`report.Emitter`](../internal/recon/report/report.go) lets redaction,
-filtering and delivery compose through one method. These are the patterns to reuse.
-
 # Too big for a clean-up pass (redesigns):
 
 - **Shared screen helpers for setup and the viewer.** Both models right-align a trailing span by

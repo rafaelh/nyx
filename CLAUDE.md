@@ -22,6 +22,11 @@ Check the current code and tests before treating a documented detail as a requir
   updates contact only their sources. See [the passive boundary](docs/passive-boundary.md).
 - Only `internal/ghauth` may invoke an external program, to read the GitHub CLI's saved token.
   Use `internal/flock` for the locks in `internal/recon/engagement` and `internal/threatdata`.
+- Keep `run.Procedure` narrow. Put shared metadata in its `Describe()` and give behaviour that
+  only some procedures need an optional capability interface, as `procedure.go` does.
+- Keep SQLite transactions, snapshot retries and write ordering in the concrete `store`. Give a
+  consumer with two data sources the smallest interface it uses, like `run.ScopeSource` or
+  `report.Emitter`.
 - Read settings and API keys through `internal/config`. Flags may override settings. Keep
   keys out of flags, environment lookups and output. Use `config.Secret` for redaction.
 - Return command errors to `cli.Execute`, which prints them and selects the exit code.
