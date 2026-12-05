@@ -812,16 +812,19 @@ func (s *Store) observerMap(query, kind string) (map[string][]Observer, error) {
 	return out, nil
 }
 
-// Meta reads a metadata value.
-func (s *Store) Meta(key string) (string, bool) { return Reader{s.db}.Meta(key) }
+// Meta reads a metadata value. found is false when the key is absent; err reports a failed read.
+func (s *Store) Meta(key string) (value string, found bool, err error) {
+	return Reader{s.db}.Meta(key)
+}
 
-// Meta reads a metadata value using this reader's snapshot.
-func (rd Reader) Meta(key string) (string, bool) {
+// Meta reads a metadata value using this reader's snapshot. found is false when the key is
+// absent; err reports a failed read.
+func (rd Reader) Meta(key string) (value string, found bool, err error) {
 	vals, err := queryAll(rd.q, scanString, "SELECT value FROM meta WHERE key=?", key)
 	if err != nil || len(vals) == 0 {
-		return "", false
+		return "", false, err
 	}
-	return vals[0], true
+	return vals[0], true, nil
 }
 
 const setMetaSQL = "INSERT INTO meta(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value"

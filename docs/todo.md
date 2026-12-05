@@ -17,29 +17,6 @@ Each item is one piece of work. Several output-side items (the showing rule, the
 counting rule, source names) may change what users see, so check before treating
 them as pure refactors.
 
-## Suspected bugs
-
-Confirm each with `/code-review` before fixing.
-
-### Propagate metadata read errors when rebuilding an engagement
-
-`store.Reader.Meta` currently returns `("", false)` for both a missing key and a failed SQL
-query. A run or export rebuilding scope can therefore apply a default after a database failure
-and classify records differently from the saved engagement. Address this before the refactors.
-
-- Change `Reader.Meta`, `Store.Meta` and `run.ScopeSource.Meta` to return
-  `(value string, found bool, err error)`. A successful query with zero rows means the key is
-  absent. Propagate query and scan errors through both the live `runnerSource` and the export
-  `snapshotSource`. In `candidateLookups`, return read errors from either metadata lookup.
-- Update `engagement.NetblockApproved` and its runner caller to propagate the same errors.
-  Older engagements can legitimately lack these keys. Keep their existing scope defaults and
-  the zero approval count for a missing key.
-- Extend [the store tests](../internal/recon/store/store_test.go) to distinguish a present key,
-  an absent key and a failed read, for example after closing a test store. In
-  [the scope builder tests](../internal/recon/run/scopebuild_test.go), have the source fail each
-  metadata lookup in turn and assert that `BuildScope` returns the cause. Exercise an export of
-  an older engagement to check the missing-key path through the read-only adapter.
-
 ## Design changes
 
 ### Let findings and technologies contribute viewer row details

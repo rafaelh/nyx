@@ -417,8 +417,12 @@ func (r *Runner) buildScope() error {
 
 	count := built.Scope.IPv4AddressCount()
 	limit := uint64(r.cfg.Settings.NetblockLimit)
-	if approved := uint64(eng.NetblockApproved()); approved > limit {
-		limit = approved
+	approved, err := eng.NetblockApproved()
+	if err != nil {
+		return err
+	}
+	if uint64(approved) > limit {
+		limit = uint64(approved)
 	}
 	if count > limit {
 		if !r.cfg.AllowLargeNetblocks {

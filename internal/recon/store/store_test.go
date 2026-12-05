@@ -372,14 +372,29 @@ func TestInputsAndMeta(t *testing.T) {
 	if len(in) != 2 || in[0].Kind != "cidr" || in[1].Value != "example.com" || in[1].AddedAt != "2026-11-01" {
 		t.Errorf("inputs = %+v", in)
 	}
-	if _, ok := s.Meta("ack_at"); ok {
-		t.Error("meta should be unset")
+	if v, ok, err := s.Meta("ack_at"); err != nil || ok || v != "" {
+		t.Errorf("unset meta = %q %v %v, want absent without error", v, ok, err)
 	}
 	if err := s.SetMeta("ack_at", "2026-11-01"); err != nil {
 		t.Fatal(err)
 	}
-	if v, ok := s.Meta("ack_at"); !ok || v != "2026-11-01" {
-		t.Errorf("meta = %q %v", v, ok)
+	if v, ok, err := s.Meta("ack_at"); err != nil || !ok || v != "2026-11-01" {
+		t.Errorf("meta = %q %v %v", v, ok, err)
+	}
+}
+
+// A failed read is reported as an error, not as an absent key.
+func TestMetaReadError(t *testing.T) {
+	t.Parallel()
+	s, _ := open(t, newClock(), nil)
+	if err := s.SetMeta("ack_at", "2026-11-01"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if v, ok, err := s.Meta("ack_at"); err == nil || ok || v != "" {
+		t.Errorf("meta on a closed store = %q %v %v, want an error", v, ok, err)
 	}
 }
 

@@ -1,6 +1,7 @@
 package run
 
 import (
+	"errors"
 	"slices"
 	"testing"
 
@@ -22,7 +23,21 @@ func (s *readsSource) Observations(k kinds.Named, _ string) ([]store.ObsRow, err
 	return nil, nil
 }
 
-func (s *readsSource) Meta(string) (string, bool) { return "", false }
+func (s *readsSource) Meta(string) (string, bool, error) { return "", false, nil }
+
+// metaFailSource stores no records and fails to read one meta key.
+type metaFailSource struct {
+	readsSource
+	failKey string
+	err     error
+}
+
+func (s *metaFailSource) Meta(key string) (string, bool, error) {
+	if key == s.failKey {
+		return "", false, s.err
+	}
+	return "", false, nil
+}
 
 // asnExpander is the least an ASNExpander needs to be for a scope build.
 type asnExpander struct{ Procedure }
@@ -48,5 +63,21 @@ func TestScopeKindsAreWhatBuildScopeReads(t *testing.T) {
 	slices.Sort(got)
 	if !slices.Equal(got, want) {
 		t.Errorf("BuildScope read %v, scopeKinds lists %v", got, want)
+	}
+}
+
+// TestBuildScopeReturnsMetaReadErrors checks that a failed read of each scope setting stops the
+// build, rather than classifying records with the default that applies to a missing key.
+func TestBuildScopeReturnsMetaReadErrors(t *testing.T) {
+	t.Parallel()
+	for _, key := range []string{metaMaxNamesPerAddress, metaInNetblockEnabled} {
+		t.Run(key, func(t *testing.T) {
+			t.Parallel()
+			cause := errors.New("database is locked")
+			src := &metaFailSource{failKey: key, err: cause}
+			if _, err := BuildScope(input.Parsed{Roots: []string{"example.com"}}, nil, src); !errors.Is(err, cause) {
+				t.Errorf("BuildScope error = %v, want %v", err, cause)
+			}
+		})
 	}
 }

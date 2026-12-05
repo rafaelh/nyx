@@ -239,10 +239,13 @@ func ParseInputs(rows []store.Input) input.Parsed {
 }
 
 // NetblockApproved is the IPv4 address count the operator approved (0 if none).
-func (e *Engagement) NetblockApproved() int {
-	v, _ := e.st.Meta("netblock_approved")
+func (e *Engagement) NetblockApproved() (int, error) {
+	v, _, err := e.st.Meta("netblock_approved")
+	if err != nil {
+		return 0, err
+	}
 	n, _ := strconv.Atoi(v)
-	return n
+	return n, nil
 }
 
 // SetNetblockApproved remembers an approved IPv4 address count.

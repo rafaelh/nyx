@@ -76,8 +76,9 @@ type ScopeSource interface {
 	CurrentRecords(kinds.Named) ([]store.Record, error)
 	// Observations lists the observations of a kind made by a procedure.
 	Observations(kind kinds.Named, procedure string) ([]store.ObsRow, error)
-	// Meta reads a value from the engagement's meta table.
-	Meta(key string) (string, bool)
+	// Meta reads a value from the engagement's meta table. found is false when the key is
+	// absent; err reports a failed read.
+	Meta(key string) (value string, found bool, err error)
 }
 
 // rangeCache lets BuildScope reuse the provider-range index between builds. Other sources are
@@ -135,12 +136,20 @@ func BuildScope(in input.Parsed, procedures []Procedure, src ScopeSource) (*Buil
 // last run turned promotion by address off, and the shared-hosting guard that run used.
 func candidateLookups(b *scopeBuild, k kinds.Named) error {
 	b.maxNames = config.Defaults().InNetblock.MaxNamesPerAddress // when no run has stored the setting
-	if v, ok := b.src.Meta(metaMaxNamesPerAddress); ok {
+	v, ok, err := b.src.Meta(metaMaxNamesPerAddress)
+	if err != nil {
+		return err
+	}
+	if ok {
 		if n, err := strconv.Atoi(v); err == nil && n > 0 {
 			b.maxNames = n
 		}
 	}
-	if v, ok := b.src.Meta(metaInNetblockEnabled); ok && v == "false" {
+	v, ok, err = b.src.Meta(metaInNetblockEnabled)
+	if err != nil {
+		return err
+	}
+	if ok && v == "false" {
 		return nil
 	}
 	recs, err := b.src.CurrentRecords(k)
@@ -309,7 +318,7 @@ func (s runnerSource) Observations(k kinds.Named, procedure string) ([]store.Obs
 	return s.r.st.Observations(k.Name(), procedure)
 }
 
-func (s runnerSource) Meta(key string) (string, bool) { return s.r.st.Meta(key) }
+func (s runnerSource) Meta(key string) (string, bool, error) { return s.r.st.Meta(key) }
 
 // ProviderRanges caches the index until the store's provider_range version changes. Scope is
 // rebuilt after every procedure, so this avoids repeatedly indexing thousands of rows.

@@ -130,16 +130,24 @@ func TestMergeInputs(t *testing.T) {
 
 func TestNetblockApproval(t *testing.T) {
 	t.Parallel()
-	e, _ := open(t, t.TempDir())
-	defer e.Close()
-	if e.NetblockApproved() != 0 {
-		t.Fatal("fresh engagement")
+	e, err := open(t, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n, err := e.NetblockApproved(); err != nil || n != 0 {
+		t.Fatalf("fresh engagement = %d %v, want 0 without error", n, err)
 	}
 	if err := e.SetNetblockApproved(9999); err != nil {
 		t.Fatal(err)
 	}
-	if e.NetblockApproved() != 9999 {
-		t.Error("not stored")
+	if n, err := e.NetblockApproved(); err != nil || n != 9999 {
+		t.Errorf("stored = %d %v, want 9999", n, err)
+	}
+	if err := e.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.NetblockApproved(); err == nil {
+		t.Error("a failed read should be reported")
 	}
 }
 

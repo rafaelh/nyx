@@ -548,6 +548,28 @@ func TestInNetblockLookup_ExportClassesNamesAsTheLastRun(t *testing.T) {
 	}
 }
 
+// nyx recon export of an engagement from before runs stored the scope settings applies their
+// defaults, so names enter scope through their lookups as the config file's default allows.
+func TestInNetblockLookup_ExportOfAnOlderEngagementUsesTheDefaults(t *testing.T) {
+	t.Parallel()
+	x, _ := lkPromotionWorld(t)
+	x.mustPassive("--cidr", lkCIDR)
+	if !lkInScope(x, lkIn) {
+		t.Fatalf("%s is not in scope after the run", lkIn)
+	}
+	db := x.h.OpenDB(clitest.Engagement)
+	if _, err := db.Exec("DELETE FROM meta WHERE key LIKE 'in_netblock.%'"); err != nil {
+		t.Fatal(err)
+	}
+	e := clitest.Export(x.h, "-e", clitest.Engagement)
+	if e.Code != 0 {
+		t.Fatalf("export exit %d: %s", e.Code, e.Stderr)
+	}
+	if got := clitest.ExportLine(t, e.Lines(t), "hostname", lkIn).StringValue("scope"); got != "in-scope" {
+		t.Errorf("export of an engagement without stored scope settings classes %s as %q, want in-scope", lkIn, got)
+	}
+}
+
 // --- Settings ---
 
 // --skip in-netblock is accepted: nothing new is looked up and names already in scope stay.
