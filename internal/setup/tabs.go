@@ -96,7 +96,7 @@ func (m *model) keyItems() []item {
 			it.cursor = &cursorAt{0, bodyX + x}
 		} else {
 			value := screen.Pick(sel, screen.RoleValue, screen.RoleValueDim)
-			if r.cur == "" {
+			if r.cur.Blank() {
 				value = screen.RoleFaint
 			}
 			status, role := m.keyStatus(r)

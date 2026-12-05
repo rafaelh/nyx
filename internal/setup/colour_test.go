@@ -134,3 +134,11 @@ func TestView_TheArrowKeysSwitchTabsAndARuleSitsUnderThem(t *testing.T) {
 	screentest.MustHave(t, h.view(), "[Keys]")
 	screentest.MustNotHave(t, h.view(), "tab Switch")
 }
+
+func TestColour_AWhitespaceKeyIsFaintLikeAnEmptyOne(t *testing.T) {
+	t.Parallel()
+	b := newFake()
+	withKey(b, "shodan", "   ")
+	h := newTH(t, b, inColour)
+	screentest.MustHave(t, rowOf(t, h.view(), "shodan"), paint(screen.RoleFaint, "not set"))
+}

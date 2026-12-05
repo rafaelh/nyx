@@ -32,49 +32,53 @@ func (m *model) choice(key, does string) line {
 	return line{plain("  "), m.paint(screen.RoleKey, key), plain(layout.PadRight("", 5-layout.Measure(key))), plain(does)}
 }
 
-// dialogLines limits an open dialog to available body rows.
+// dialogLines limits an open dialog to available body rows. It cuts the dialog's text before its
+// choices, so the keys that answer it stay in view.
 func (m *model) dialogLines(room int) []string {
 	w := m.width - 2
-	var lines []line
+	var body, tail []line
 	switch m.mode {
 	case modeQuit:
-		lines = m.quitLines(w)
+		body, tail = m.quitLines(w)
 	case modeConflict:
-		lines = m.conflictLines(w, room)
+		body, tail = m.conflictLines(w, room)
 	case modeBrowse, modeEdit:
 	}
-	if len(lines) > room {
-		lines = lines[:room]
-	}
-	out := make([]string, len(lines))
-	for i, l := range lines {
+	tail = tail[:min(len(tail), room)]
+	body = body[:min(len(body), room-len(tail))]
+	body = append(body, tail...)
+	out := make([]string, len(body))
+	for i, l := range body {
 		out[i] = screen.Fit(l, m.width)
 	}
 	return out
 }
 
-func (m *model) quitLines(w int) []line {
-	lines := []line{m.title("Unsaved changes"), nil}
-	lines = append(lines, m.plainLines("", wrap(fmt.Sprintf("You have %s to %s.", layout.Count(m.changes(), "unsaved change", "unsaved changes"), m.info.Path), w, 0))...)
-	return append(lines, nil, line{plain("Save them before quitting?")}, nil,
+// quitLines are the quit dialog's text and, after it, its question and choices.
+func (m *model) quitLines(w int) (body, tail []line) {
+	body = []line{m.title("Unsaved changes"), nil}
+	body = append(body, m.plainLines("", wrap(fmt.Sprintf("You have %s to %s.", layout.Count(m.changes(), "unsaved change", "unsaved changes"), m.info.Path), w, 0))...)
+	return append(body, nil), []line{{plain("Save them before quitting?")}, nil,
 		m.choice("s", "Save and quit"),
 		m.choice("d", "Discard them and quit"),
-		m.choice("esc", "Go back"))
+		m.choice("esc", "Go back")}
 }
 
-func (m *model) conflictLines(w, room int) []line {
-	n := layout.Count(m.changes(), "unsaved change", "unsaved changes")
+// conflictLines are the conflict dialog's text and, after it, its choices.
+func (m *model) conflictLines(w, room int) (body, tail []line) {
+	changes := m.changes()
+	n := layout.Count(changes, "unsaved change", "unsaved changes")
 	if len(m.dlg.problems) == 0 {
-		lines := []line{m.title("The config file changed on disk"), nil}
-		lines = append(lines, m.plainLines("", wrap("It changed after setup read it or last saved it: "+m.info.Path, w, 0))...)
-		return append(lines, nil,
+		body = []line{m.title("The config file changed on disk"), nil}
+		body = append(body, m.plainLines("", wrap("It changed after setup read it or last saved it: "+m.info.Path, w, 0))...)
+		return body, []line{nil,
 			m.choice("r", "Reload it, which discards your "+n),
 			m.choice("o", "Overwrite it with your changes"),
-			m.choice("esc", "Go back"))
+			m.choice("esc", "Go back")}
 	}
 	head := []line{m.title("Reloading the config file found problems"), nil}
 	head = append(head, m.plainLines("", wrap(m.text(m.dlg.path)+":", w, 0))...)
-	tail := []line{nil, line{plain("Your " + n + " are kept.")},
+	tail = []line{nil, line{plain("Your " + n + " " + screen.Pick(changes == 1, "is", "are") + " kept.")},
 		m.choice("o", "Overwrite the file with them"),
 		m.choice("r", "Reload again"),
 		m.choice("esc", "Go back")}
@@ -86,5 +90,5 @@ func (m *model) conflictLines(w, room int) []line {
 		shown := max(free-1, 0)
 		problems = append(problems[:shown], line{m.paint(screen.RoleHelp, fmt.Sprintf("… and more (%s in all)", layout.Count(len(m.dlg.problems), "problem", "problems")))})
 	}
-	return append(append(head, problems...), tail...)
+	return append(head, problems...), tail
 }

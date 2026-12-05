@@ -363,3 +363,29 @@ func TestDialogs_AProblemListTooLongForTheScreenIsCut(t *testing.T) {
 		t.Error("the footer was pushed off")
 	}
 }
+
+func TestDialogs_ALongPathAtTheSmallestSizeKeepsTheChoices(t *testing.T) {
+	t.Parallel()
+	long := "/" + strings.Repeat("a-long-directory-name/", 10) + "config.yaml"
+	t.Run("quit", func(t *testing.T) {
+		t.Parallel()
+		b := newFake()
+		b.info.Path = long
+		h := newTH(t, b, atSize(60, 16))
+		dirty(h)
+		h.press("q")
+		screentest.MustHave(t, h.view(), "Unsaved changes", "Save them before quitting?", "Save and quit", "Discard them and quit", "Go back")
+	})
+	t.Run("conflict with problems", func(t *testing.T) {
+		t.Parallel()
+		b := conflictBackend()
+		h := newTH(t, b, atSize(60, 16))
+		dirty(h)
+		h.press("ctrl+s")
+		b.mu.Lock()
+		b.openErr = &FileError{Path: long, Problems: []string{"one problem", "another problem"}}
+		b.mu.Unlock()
+		h.press("r")
+		screentest.MustHave(t, h.view(), "Your 1 unsaved change is kept.", "Overwrite the file with them", "Reload again", "Go back")
+	})
+}
