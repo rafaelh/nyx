@@ -15,6 +15,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"net/netip"
 	"slices"
 	"strings"
@@ -31,6 +32,9 @@ var builtin []byte
 
 // minShare enforces the metadata completeness threshold as a percentage.
 const minShare = 90
+
+// maxRecords bounds the metadata's records count so the share check cannot overflow.
+const maxRecords = math.MaxInt / 100
 
 // The names of the three lists, as the bundle's marker lines give them.
 const (
@@ -348,8 +352,10 @@ func splitFile(b []byte) (Meta, []row, error) {
 		return Meta{}, nil, fmt.Errorf("line %d: the last line is not the metadata line", last.line)
 	case m.Timestamp == nil || *m.Timestamp <= 0:
 		return Meta{}, nil, fmt.Errorf("line %d: the metadata has no timestamp", last.line)
-	case m.Records == nil || *m.Records < 0:
+	case m.Records == nil:
 		return Meta{}, nil, fmt.Errorf("line %d: the metadata has no records count", last.line)
+	case *m.Records < 0 || *m.Records > maxRecords:
+		return Meta{}, nil, fmt.Errorf("line %d: the metadata's records count %d is not from 0 to %d", last.line, *m.Records, maxRecords)
 	case jsonHasControl(last.text):
 		return Meta{}, nil, fmt.Errorf("line %d: the metadata holds a control character", last.line)
 	}

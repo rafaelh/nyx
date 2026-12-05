@@ -295,6 +295,30 @@ func TestParsePages_Refuses(t *testing.T) {
 	}
 }
 
+// A cell wrapped across lines, as the page wraps its headers, reads as one line of text.
+func TestParsePages_WrappedCell(t *testing.T) {
+	t.Parallel()
+	p := fixtures(t)
+	p.networks = replaceOnce(t, p.networks, "Proton66 OOO", "Proton66\n\t  OOO")
+	s, err := p.parse(pagesNow)
+	if err != nil {
+		t.Fatalf("a wrapped cell: %v", err)
+	}
+	if !slices.ContainsFunc(s.Nets.Entries, func(e abusive.NetworkEntry) bool { return e.Org == "Proton66 OOO" }) {
+		t.Errorf("no entry has the organisation %q", "Proton66 OOO")
+	}
+}
+
+// A stated count too large to check is refused rather than overflowing the 90% rule.
+func TestParsePages_HugeStatedCount(t *testing.T) {
+	t.Parallel()
+	p := fixtures(t)
+	p.networks = replaceOnce(t, p.networks, "<strong>10</strong> most abusive", "<strong>9,000,000,000,000,000,000</strong> most abusive")
+	if _, err := p.parse(pagesNow); err == nil {
+		t.Error("a page stating 9e18 entries with 10 rows was accepted")
+	}
+}
+
 // The 90% completeness threshold is inclusive; extra source rows are allowed.
 func TestParsePages_TheSizeCheckIsNinetyPercent(t *testing.T) {
 	t.Parallel()

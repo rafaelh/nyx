@@ -477,6 +477,7 @@ func TestParse_Rules(t *testing.T) {
 		{"a negative timestamp", v6, file(r6, `{"type":"metadata","timestamp":-5,"records":1}`), false},
 		{"no timestamp", asn, file(a1, `{"type":"metadata","records":1}`), false},
 		{"a negative records count", v4, file(r1, `{"type":"metadata","timestamp":1790000000,"records":-1}`), false},
+		{"a records count too large to check", v4, file(r1, `{"type":"metadata","timestamp":1790000000,"records":9000000000000000000}`), false},
 		{"a metadata line that is not JSON", v4, file(r1, `{"type":"metadata",`), false},
 		{"no copyright or terms", v4, file(r1, `{"type":"metadata","timestamp":1790000000,"records":1}`), true},
 		{"no rows and records 0", v4, file(m(0)), true},

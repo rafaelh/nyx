@@ -6,6 +6,7 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"fmt"
+	"math"
 	"math/rand/v2"
 	"net/netip"
 	"slices"
@@ -116,6 +117,7 @@ func TestValidateCounts(t *testing.T) {
 		{"none of 4", nASNs(4, 0), false},
 		{"no stated count", nASNs(0, 4), false},
 		{"a negative stated count", nASNs(-1, 4), false},
+		{"a stated count too large to check", nASNs(math.MaxInt/50, 4), false},
 		{"networks short", func() abusive.Snapshot { s := counted(); s.Nets.Stated = 100; return s }(), false},
 		{"networks with no stated count", func() abusive.Snapshot { s := counted(); s.Nets.Stated = 0; return s }(), false},
 	} {
@@ -223,6 +225,9 @@ func TestValidate(t *testing.T) {
 		}},
 		{"two families", func(s *abusive.Snapshot) { s.Nets.Entries[0].End = addr("2001:db8::1") }},
 		{"invalid end", func(s *abusive.Snapshot) { s.Nets.Entries[0].End = netip.Addr{} }},
+		{"zoned range", func(s *abusive.Snapshot) {
+			s.Nets.Entries = []abusive.NetworkEntry{{Rank: 1, Start: addr("fe80::1%eth0"), End: addr("fe80::ff%eth0"), ScoreTag: "High"}}
+		}},
 		{"asn 0", func(s *abusive.Snapshot) { s.ASNs.Entries[0].ASN = 0 }},
 		{"asn over 32 bits", func(s *abusive.Snapshot) { s.ASNs.Entries[1].ASN = 4294967296 }},
 		{"rank 0", func(s *abusive.Snapshot) { s.Nets.Entries[0].Rank = 0 }},
@@ -529,5 +534,31 @@ func TestParseLenient_RefusesDataAfterTheSnapshot(t *testing.T) {
 	}
 	if _, err := abusive.ParseLenient(append(slices.Clone(plain), " \n\t"...)); err != nil {
 		t.Errorf("ParseLenient refused a file ending in white space: %v", err)
+	}
+}
+
+// Parse, like ParseLenient, refuses a file with anything after the snapshot.
+func TestParse_RefusesDataAfterTheSnapshot(t *testing.T) {
+	t.Parallel()
+	plain := abusive.Marshal(counted())
+	for _, tail := range []string{"x", "{}", `{"networks":{}}`} {
+		if _, err := abusive.Parse(append(slices.Clone(plain), tail...)); err == nil {
+			t.Errorf("Parse accepted a file ending in %q", tail)
+		}
+	}
+	if _, err := abusive.Parse(append(slices.Clone(plain), " \n\t"...)); err != nil {
+		t.Errorf("Parse refused a file ending in white space: %v", err)
+	}
+}
+
+// A snapshot that did not pass through Load still answers lookups rather than panicking.
+func TestLookups_WithoutLoad(t *testing.T) {
+	t.Parallel()
+	s := sorted(snap())
+	if got := s.Networks(addr("192.0.2.1")); len(got) != 1 || got[0].Network != "192.0.2.0/28" {
+		t.Errorf("Networks(192.0.2.1) = %v, want the one 192.0.2.0/28 match", got)
+	}
+	if got := s.ASN(64050); len(got) != 1 {
+		t.Errorf("ASN(64050) = %v, want one match", got)
 	}
 }

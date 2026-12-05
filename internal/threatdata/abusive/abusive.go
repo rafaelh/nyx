@@ -118,6 +118,9 @@ func Parse(b []byte) (Snapshot, error) {
 	if err := dec.Decode(&s); err != nil {
 		return Snapshot{}, fmt.Errorf("reading the abusive-network snapshot: %w", err)
 	}
+	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
+		return Snapshot{}, errors.New("reading the abusive-network snapshot: data after the snapshot")
+	}
 	return s, nil
 }
 
@@ -139,6 +142,9 @@ func ParseLenient(b []byte) (Snapshot, error) {
 // stated entries.
 const minShare = 90
 
+// maxStated bounds a stated count so the share check cannot overflow.
+const maxStated = math.MaxInt / 100
+
 // ValidateCounts requires positive stated totals and at least 90% of each list's stated
 // entries.
 func ValidateCounts(s Snapshot) error {
@@ -149,8 +155,8 @@ func ValidateCounts(s Snapshot) error {
 }
 
 func validCount(list string, stated, held int) error {
-	if stated < 1 {
-		return fmt.Errorf("%s list: the stated count %d is not a positive number", list, stated)
+	if stated < 1 || stated > maxStated {
+		return fmt.Errorf("%s list: the stated count %d is not a positive number up to %d", list, stated, maxStated)
 	}
 	if held*100 < stated*minShare {
 		return fmt.Errorf("%s list: states %d entries but holds %d (under %d%%)", list, stated, held, minShare)
@@ -265,6 +271,9 @@ func validNetworks(l List[NetworkEntry]) error {
 		if !e.Start.IsValid() || !e.End.IsValid() || e.Start.Is4() != e.End.Is4() || e.Start.Compare(e.End) > 0 {
 			return fmt.Errorf("%s: %s-%s is not a range of one family in order", at, e.Start, e.End)
 		}
+		if e.Start.Zone() != "" || e.End.Zone() != "" {
+			return fmt.Errorf("%s: %s-%s has an IPv6 zone", at, e.Start, e.End)
+		}
 		if i > 0 {
 			p := l.Entries[i-1]
 			switch c := CompareNetworks(p, e); {
@@ -366,6 +375,15 @@ func Load(s Snapshot) *Snapshot {
 	return &s
 }
 
+// prepared returns the snapshot's index, building a temporary one for a snapshot that did not
+// pass through Load.
+func (s *Snapshot) prepared() *index {
+	if s.idx != nil {
+		return s.idx
+	}
+	return build(*s)
+}
+
 func build(s Snapshot) *index {
 	ix := &index{asns: make(map[int]ASNMatch, len(s.ASNs.Entries))}
 	for _, e := range s.Nets.Entries {
@@ -407,7 +425,7 @@ func span(start, end netip.Addr) (hi, lo uint64) {
 func (s *Snapshot) Networks(a netip.Addr) []NetworkMatch {
 	a = a.Unmap()
 	var hits []network
-	ix := s.idx
+	ix := s.prepared()
 	// Skip ranges starting after a; stop scanning backwards when no earlier endpoint can
 	// reach it.
 	i, _ := slices.BinarySearchFunc(ix.nets, a, func(n network, a netip.Addr) int {
@@ -445,7 +463,7 @@ func (s *Snapshot) Networks(a netip.Addr) []NetworkMatch {
 
 // ASN returns one matching entry or an empty list.
 func (s *Snapshot) ASN(n int) []ASNMatch {
-	if m, ok := s.idx.asns[n]; ok {
+	if m, ok := s.prepared().asns[n]; ok {
 		return []ASNMatch{m}
 	}
 	return []ASNMatch{}
@@ -503,7 +521,7 @@ func readPage(b []byte, cols columns, now time.Time) (parsedPage, error) {
 	if m == nil {
 		return parsedPage{}, errors.New(`the page does not state how many entries it lists ("lists the N most abusive"): its layout has changed, so no count can be checked`)
 	}
-	if p.stated, err = strconv.Atoi(strings.ReplaceAll(m[1], ",", "")); err != nil || p.stated < 1 {
+	if p.stated, err = strconv.Atoi(strings.ReplaceAll(m[1], ",", "")); err != nil || p.stated < 1 || p.stated > maxStated {
 		return parsedPage{}, fmt.Errorf("the stated count %q is not a number", m[1])
 	}
 	table, col := findTable(doc, cols)
@@ -525,7 +543,9 @@ func readPage(b []byte, cols columns, now time.Time) (parsedPage, error) {
 		}
 		row := make([]string, len(cells))
 		for i, c := range cells {
-			row[i] = strings.Trim(textOf(c), " \t\r\n")
+			// Collapse wrapped ASCII whitespace as the headers do, but keep C1 characters
+			// such as U+0085 so they are still rejected below.
+			row[i] = strings.Join(strings.FieldsFunc(textOf(c), func(r rune) bool { return strings.ContainsRune(" \t\r\n\f", r) }), " ")
 			if HasControl(row[i]) {
 				return parsedPage{}, fmt.Errorf("row %d: %q holds a control character", len(p.rows)+1, row[i])
 			}
