@@ -34,7 +34,7 @@ func DropListsAt(tb testing.TB, at time.Time, nets []spamhaus.NetworkEntry, asns
 	return DropListsOn(tb, at, at, at, nets, asns)
 }
 
-// DropListsOn is dropListsAt with a date for each list: DROP, DROPv6 and ASN-DROP.
+// DropListsOn is DropListsAt with a date for each list: DROP, DROPv6 and ASN-DROP.
 func DropListsOn(tb testing.TB, v4At, v6At, asnAt time.Time, nets []spamhaus.NetworkEntry, asns []spamhaus.ASNEntry) *spamhaus.Lists {
 	tb.Helper()
 	l, err := spamhaus.ParseBundle([]byte(DropBundleOf(v4At, v6At, asnAt, nets, asns)))

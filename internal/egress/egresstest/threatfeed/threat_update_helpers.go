@@ -14,10 +14,10 @@ import (
 // Update tests use fixed built-ins at d0, existing downloads at d1 and responses at d2,
 // avoiding moving embedded dates.
 
-// tdDay formats the UTC source date for ipapi fixtures.
+// Day formats the UTC source date for ipapi fixtures.
 func Day(t time.Time) string { return t.UTC().Format(time.DateOnly) }
 
-// tdStamp formats second-precision UTC update timestamps.
+// Stamp formats second-precision UTC update timestamps.
 func Stamp(t time.Time) string { return t.UTC().Format(time.RFC3339) }
 
 // The paths of the five lists on their hosts.
@@ -90,13 +90,18 @@ func (f *Server) Set(path string, r Reply) {
 	f.routes[path] = r
 }
 
-// Hold makes path's answer wait for the returned function, which the test's end also calls.
+// Hold makes path's answer wait for the returned function, which the test's end also calls. A
+// path with no answer set is held and then answered 404, as an unheld one is. A later Set of path
+// replaces its answer and so drops the hold.
 func (f *Server) Hold(t *testing.T, path string) (release func()) {
 	t.Helper()
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	gate := make(chan struct{})
-	rp := f.routes[path]
+	rp, ok := f.routes[path]
+	if !ok {
+		rp.Status = http.StatusNotFound
+	}
 	rp.gate = gate
 	f.routes[path] = rp
 	var once sync.Once

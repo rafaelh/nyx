@@ -1,6 +1,7 @@
 // Package threatdatatest builds threat-data fixtures for tests: Spamhaus DROP files in the format
 // Spamhaus serves, and ipapi.is entries, snapshots and pages. It holds only pure builders; the fake
-// HTTP servers stay in test files, as only internal/egress may import net/http.
+// HTTP servers are in internal/egress/egresstest/threatfeed, as only internal/egress may import
+// net/http.
 package threatdatatest
 
 import (
@@ -125,9 +126,13 @@ func GenSnapshot(netsDate string, nFrom, nn int, asnsDate string, aFrom, an int)
 // headerOrg is the page's spelling of its organisation column.
 const headerOrg = "Organization" //nolint:misspell // the page's own spelling
 
-// pageDate is a YYYY-MM-DD date as the pages write it.
+// pageDate is a YYYY-MM-DD date as the pages write it. It panics on any other date, which is a
+// mistake in the test rather than a page to build.
 func pageDate(d string) string {
-	t, _ := time.Parse(time.DateOnly, d)
+	t, err := time.Parse(time.DateOnly, d)
+	if err != nil {
+		panic(fmt.Sprintf("threatdatatest: page date %q is not YYYY-MM-DD: %v", d, err))
+	}
 	return t.Format("January 2, 2006")
 }
 

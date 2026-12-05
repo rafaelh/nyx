@@ -164,8 +164,12 @@ func generatedASNs(date string, stated, rows int) []byte {
 	return []byte(b.String())
 }
 
+// formatDate is a YYYY-MM-DD date as the pages write it, and panics on any other date.
 func formatDate(d string) string {
-	t, _ := time.Parse(time.DateOnly, d)
+	t, err := time.Parse(time.DateOnly, d)
+	if err != nil {
+		panic(fmt.Sprintf("page date %q is not YYYY-MM-DD: %v", d, err))
+	}
 	return t.Format("January 2, 2006")
 }
 

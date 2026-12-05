@@ -13,20 +13,20 @@ import (
 
 // ---- the two hosts an update contacts ----
 
-// threatCanaries are counting fakes on www.spamhaus.org and ipapi.is, which SourceBaseURLs points
+// Canaries are counting fakes on www.spamhaus.org and ipapi.is, which SourceBaseURLs points
 // the harness's runs at. Nothing but an update may reach them.
-type threatCanaries struct {
+type Canaries struct {
 	Spamhaus, Ipapi atomic.Int32
 
 	mu  sync.Mutex
 	log []string // each request's host, method and URI
 }
 
-// NewCanaries starts the fakes and points the harness at them. Call it after anything that
-// replaces h.eopts.SourceBaseURLs (newNVD does).
-func NewCanaries(t *testing.T, opts *egress.Options) *threatCanaries {
+// NewCanaries starts the fakes and points opts at them. Call it after anything that replaces
+// opts.SourceBaseURLs, as the harness's NVD fake does.
+func NewCanaries(t *testing.T, opts *egress.Options) *Canaries {
 	t.Helper()
-	c := &threatCanaries{}
+	c := &Canaries{}
 	serve := func(n *atomic.Int32, host string) string {
 		srv := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 			n.Add(1)
@@ -47,7 +47,7 @@ func NewCanaries(t *testing.T, opts *egress.Options) *threatCanaries {
 }
 
 // Untouched fails the test if either fake was sent anything.
-func (c *threatCanaries) Untouched(t *testing.T, what string) {
+func (c *Canaries) Untouched(t *testing.T, what string) {
 	t.Helper()
 	if n, m := c.Spamhaus.Load(), c.Ipapi.Load(); n != 0 || m != 0 {
 		c.mu.Lock()
