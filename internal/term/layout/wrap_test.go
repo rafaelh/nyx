@@ -87,6 +87,13 @@ func TestWrap_HardBreak(t *testing.T) {
 	t.Parallel()
 	checkLines(t, "newline", wrapPlain("ab\ncd", 10, 0, 2, layout.Spaces), []string{"ab", "  cd"})
 	checkLines(t, "blank line", wrapPlain("ab\n\ncd", 10, 0, 0, layout.Spaces), []string{"ab", "", "cd"})
+	checkLines(t, "blank line has no indent", wrapPlain("ab\n\ncd", 10, 0, 2, layout.Spaces), []string{"ab", "", "  cd"})
+	checkLines(t, "word that fits a fresh line moves there",
+		wrapPlain("abcdefgh", 10, 6, 0, layout.Spaces), []string{"", "abcdefgh"})
+	checkLines(t, "protected word that fits a fresh line moves there",
+		wrapPlain("example.com", 12, 6, 0, layout.Spaces), []string{"", "example.com"})
+	checkLines(t, "flag halves stay together", wrapPlain("ab\U0001f1e6\U0001f1fa\U0001f1e6\U0001f1fa", 5, 0, 0, layout.Spaces),
+		[]string{"ab\U0001f1e6\U0001f1fa", "\U0001f1e6\U0001f1fa"})
 	checkLines(t, "newline in a no-wrap block", wrapPlain("a b\nc d", 3, 0, 1, layout.None), []string{"a b", " c d"})
 }
 

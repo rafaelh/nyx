@@ -125,7 +125,13 @@ func (z *tokeniser) flush() {
 		z.cur.w += f.w
 		z.cur.whole = z.cur.whole || f.keep
 	}
-	z.cur.whole = z.cur.whole || Protected(z.cur.plain())
+	plain := z.cur.plain()
+	if !z.cur.whole && len(z.cur.frags) > 1 {
+		// Measure across fragments, as hardBreak and PadRight do, in case a span boundary
+		// falls inside an emoji sequence.
+		z.cur.w = Measure(plain)
+	}
+	z.cur.whole = z.cur.whole || Protected(plain)
 	z.out = append(z.out, tok{kind: tWord, word: z.cur})
 	z.cur = word{}
 }
@@ -241,8 +247,16 @@ func nextIsWord(toks []tok, i int) bool {
 	return false
 }
 
-func (e *engine) newLine() {
+// endLine finishes the current line, leaving a blank continuation line without its indent.
+func (e *engine) endLine() {
+	if len(e.lines) > 0 && e.rest > 0 && len(e.cur) == 1 {
+		e.cur = nil // only the indent, which would leave trailing spaces
+	}
 	e.lines = append(e.lines, e.cur)
+}
+
+func (e *engine) newLine() {
+	e.endLine()
 	e.cur = nil
 	if e.rest > 0 {
 		e.cur = []frag{{text: strings.Repeat(" ", e.rest), si: -1, w: e.rest}}
@@ -281,6 +295,13 @@ func (e *engine) place(u unit) {
 			// so it is not split only to keep them.
 			if len(e.pending) > 0 && e.curW+u.w <= e.width {
 				e.pending = nil
+				continue
+			}
+			// A first line that starts past the later indent moves a word that fits on a
+			// fresh line there, rather than splitting it or letting it overflow.
+			if e.curW > e.rest && e.rest+u.w <= e.width {
+				e.pending = nil
+				e.newLine()
 				continue
 			}
 			break
@@ -324,21 +345,32 @@ func (e *engine) add(u unit) {
 }
 
 type cell struct {
-	r  rune
-	si int
-	w  int
+	r    rune
+	si   int
+	w    int
+	join bool // a U+FE0F or the second regional indicator of a flag: drawn with the rune before
 }
 
-// hardBreak splits oversized words by cell width, keeping zero-width runes and variation
-// selectors with the preceding rune. Each iteration consumes at least one rune.
-func (e *engine) hardBreak(w word) {
+// cellsOf lists the runes of w with their widths and styles.
+func cellsOf(w word) []cell {
 	var rs []cell
 	var c Counter
+	flag := false // the last rune is a regional indicator that opens a flag
 	for _, f := range w.frags {
 		for _, r := range f.text {
-			rs = append(rs, cell{r, f.si, c.Next(r)})
+			ri := r >= 0x1f1e6 && r <= 0x1f1ff
+			join := r == 0xfe0f || ri && flag
+			flag = ri && !flag
+			rs = append(rs, cell{r, f.si, c.Next(r), join})
 		}
 	}
+	return rs
+}
+
+// hardBreak splits oversized words by cell width, keeping zero-width runes, variation selectors
+// and the halves of a flag with the preceding rune. Each iteration consumes at least one rune.
+func (e *engine) hardBreak(w word) {
+	rs := cellsOf(w)
 	for {
 		total := 0
 		for _, c := range rs {
@@ -351,8 +383,8 @@ func (e *engine) hardBreak(w word) {
 			return
 		}
 		first := rs[0].w
-		if len(rs) > 1 && rs[1].r == 0xfe0f {
-			first += rs[1].w // the selector that widens the first rune
+		if len(rs) > 1 && rs[1].join {
+			first += rs[1].w // the selector that widens the first rune, or the rest of a flag
 		}
 		if avail < first && e.curW > e.rest && e.width-e.rest >= first {
 			e.newLine() // the first rune fits on a fresh line but not after this prefix
@@ -370,10 +402,10 @@ func (e *engine) hardBreak(w word) {
 			used += rs[n].w
 			n++
 		}
-		if n > 1 && n < len(rs) && rs[n].r == 0xfe0f {
-			n-- // the selector that widens rs[n-1] does not fit: move them on together
+		if n > 1 && n < len(rs) && rs[n].join {
+			n-- // the rune that completes rs[n-1] does not fit: move them on together
 		}
-		for n < len(rs) && (rs[n].w == 0 || rs[n].r == 0xfe0f) {
+		for n < len(rs) && (rs[n].w == 0 || rs[n].join) {
 			n++
 		}
 		e.addCells(rs[:n])
@@ -404,7 +436,7 @@ func (e *engine) addCells(rs []cell) {
 
 // render styles consecutive fragments from the same span together on each line.
 func (e *engine) render(spans []Span) []string {
-	e.lines = append(e.lines, e.cur)
+	e.endLine()
 	out := make([]string, len(e.lines))
 	var run strings.Builder
 	for i, l := range e.lines {

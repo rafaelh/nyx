@@ -17,23 +17,8 @@ func Measure(s string) int {
 	var c Counter
 	n := 0
 	for i := 0; i < len(s); {
-		if s[i] == 0x1b && i+1 < len(s) && s[i+1] == '[' {
-			j := i + 2
-			for j < len(s) && (s[j] < 0x40 || s[j] > 0x7e) {
-				j++
-			}
-			i = j + 1
-			continue
-		}
-		if s[i] == 0x1b && i+1 < len(s) && s[i+1] == ']' { // OSC, ended by BEL or ESC \
-			j := i + 2
-			for j < len(s) && s[j] != 0x07 && s[j] != 0x1b {
-				j++
-			}
-			if j+1 < len(s) && s[j] == 0x1b && s[j+1] == '\\' {
-				j++
-			}
-			i = j + 1
+		if s[i] == 0x1b {
+			i = escapeEnd(s, i)
 			continue
 		}
 		r, size := utf8.DecodeRuneInString(s[i:])
@@ -41,6 +26,39 @@ func Measure(s string) int {
 		i += size
 	}
 	return n
+}
+
+// escapeEnd returns the index just past the escape sequence that starts at s[i]: a CSI, an
+// OSC ended by BEL or ESC \, or ESC with intermediate bytes and a final byte. An unfinished
+// sequence runs to the end of s.
+func escapeEnd(s string, i int) int {
+	j := i + 1
+	switch {
+	case j < len(s) && s[j] == '[':
+		j++
+		for j < len(s) && (s[j] < 0x40 || s[j] > 0x7e) {
+			j++
+		}
+		return min(j+1, len(s))
+	case j < len(s) && s[j] == ']':
+		for j < len(s) && s[j] != 0x07 && s[j] != 0x1b {
+			j++
+		}
+		switch {
+		case j < len(s) && s[j] == 0x07:
+			return j + 1
+		case j+1 < len(s) && s[j+1] == '\\':
+			return j + 2
+		}
+		return j // any other ESC ends the OSC and begins the next sequence
+	}
+	for j < len(s) && s[j] >= 0x20 && s[j] <= 0x2f {
+		j++
+	}
+	if j < len(s) && s[j] >= 0x30 && s[j] <= 0x7e {
+		j++
+	}
+	return j
 }
 
 // Counter measures plain text one rune at a time by Measure's rules, for code that cuts text

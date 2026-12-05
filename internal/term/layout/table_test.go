@@ -378,3 +378,23 @@ func TestHeading_Wraps(t *testing.T) {
 		t.Errorf("rule is %d wide", layout.Measure(got[2]))
 	}
 }
+
+// A plain row of empty cells is a bare blank line, without its indent as trailing spaces.
+func TestTable_EmptyRowHasNoIndent(t *testing.T) {
+	t.Parallel()
+	tb := layout.Table{Indent: 2, Columns: []layout.Column{{Header: "A"}, {Header: "B"}}, Rows: [][]layout.Cell{cells("", "")}}
+	if got := tb.Render(stream(palette.None, 80)); got != "  A  B\n\n" {
+		t.Errorf("empty row = %q", got)
+	}
+}
+
+// An emoji and its selector in different spans measure as the emoji, so the column stays aligned.
+func TestTable_EmojiAcrossSpans(t *testing.T) {
+	t.Parallel()
+	emoji := layout.Cell{{Text: "❤", Style: palette.Color16.Bold}, {Text: "️"}}
+	tb := layout.Table{Columns: []layout.Column{{Header: "A"}, {Header: "B"}}, Rows: [][]layout.Cell{{emoji, layout.Plain("x")}}}
+	got := lines(tb.Render(stream(palette.None, 80)))
+	if want := palette.Color16.Bold("❤") + "️  x"; len(got) != 2 || got[0] != "A   B" || got[1] != want {
+		t.Errorf("rows = %q, want %q", got, []string{"A   B", want})
+	}
+}

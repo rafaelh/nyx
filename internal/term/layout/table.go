@@ -61,7 +61,12 @@ func (t Table) Render(s Stream) string {
 	widths := t.widths(rows, s.Cols())
 
 	var out strings.Builder
-	line := func(l string) { out.WriteString(strings.Repeat(" ", t.Indent) + l + "\n") }
+	line := func(l string) {
+		if l != "" { // a plain line of empty cells is trimmed, so leave off its indent too
+			out.WriteString(strings.Repeat(" ", t.Indent))
+		}
+		out.WriteString(l + "\n")
+	}
 	ch := newChrome(s)
 	if t.Bordered {
 		line(ch.border(widths, 0))

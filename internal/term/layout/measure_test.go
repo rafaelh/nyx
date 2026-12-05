@@ -30,6 +30,8 @@ func TestMeasure(t *testing.T) {
 		{"mixed", "ab日\x1b[1mc\x1b[0m", 5},
 		{"unfinished escape counts nothing", "a\x1b[1", 1},
 		{"osc hyperlink counts its text", "\x1b]8;;http://x\x1b\\link\x1b]8;;\x07", 4},
+		{"escape ends an unfinished osc", "\x1b]8;;http://x\x1b[1mab\x1b[0m", 2},
+		{"two-byte escapes count nothing", "\x1b7a\x1b(Bb", 2},
 		{"word joiner and bom count zero", "a\u2060\ufeffb", 2},
 		{"selector widens a narrow emoji", "\u2764\ufe0f", 2},
 		{"narrow emoji without a selector", "\u2764", 1},
