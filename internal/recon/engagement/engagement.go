@@ -10,7 +10,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
-	"syscall"
 	"time"
 
 	"github.com/rafaelh/nyx/internal/config"
@@ -89,9 +88,12 @@ func OpenReadOnly(dir string) (*store.ReadOnly, error) {
 	case !fi.IsDir():
 		return nil, fmt.Errorf("%s is not a nyx engagement (not a directory)", dir)
 	}
+	// A .nyx that is not a directory holds no state database either.
+	if fi, err := os.Stat(filepath.Join(dir, ".nyx")); err == nil && !fi.IsDir() {
+		return nil, fmt.Errorf("%s is not a nyx engagement (no .nyx/state.db)", dir)
+	}
 	st, err := store.OpenReadOnly(statePath(dir))
-	// ENOTDIR: a .nyx that is not a directory holds no state database either.
-	if errors.Is(err, os.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) {
+	if errors.Is(err, os.ErrNotExist) {
 		return nil, fmt.Errorf("%s is not a nyx engagement (no .nyx/state.db)", dir)
 	}
 	return st, err
