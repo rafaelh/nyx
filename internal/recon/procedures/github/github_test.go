@@ -332,3 +332,20 @@ func TestRun_RefusalsAndRateLimits(t *testing.T) {
 		t.Errorf("a short reset: err %v, %d mentions, %d requests, want the page asked again", err, len(mentions(t, obs)), len(f.requests()))
 	}
 }
+
+// A name is read whole and through its escapes: a longer name with a non-ASCII label is not the
+// in-scope name it begins with, and a doubly escaped slash or a JSON \b or \f does not join the
+// name after it.
+func TestRun_HostnamesAreReadWholeAndThroughEscapes(t *testing.T) {
+	t.Parallel()
+	f := &fakeSearch{page: func(int, int) egress.ThirdPartyResponse {
+		return page(1, public("a", `https://shop.example.com.über.de/ q=https%253A%252F%252Fapi.example.com "\bmail.example.com\fvpn.example.com"`))
+	}}
+	obs, err := runJob(t, f, 500)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := codeMentionAttrs(t, obs)[itemURL("a")].Hostnames, "api.example.com;mail.example.com;vpn.example.com"; got != want {
+		t.Errorf("hostnames = %q, want %q", got, want)
+	}
+}

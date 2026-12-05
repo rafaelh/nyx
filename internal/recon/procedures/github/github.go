@@ -12,16 +12,14 @@ import (
 	"maps"
 	"math"
 	"net/url"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
-	"unicode"
-	"unicode/utf8"
 
 	"github.com/rafaelh/nyx/internal/egress"
 	scopeinput "github.com/rafaelh/nyx/internal/input"
+	"github.com/rafaelh/nyx/internal/knowledge/dnsname"
 	"github.com/rafaelh/nyx/internal/recon/kinds"
 	"github.com/rafaelh/nyx/internal/recon/procedures/httpsrc"
 	"github.com/rafaelh/nyx/internal/recon/run"
@@ -287,69 +285,19 @@ func resetWait(resp egress.ThirdPartyResponse, now time.Time) (wait time.Duratio
 	return max(time.Unix(reset, 0).Sub(now), time.Second), true
 }
 
-// tokens includes underscores/wildcards so invalid names are rejected as a whole instead of
-// yielding a misleading valid suffix.
-var tokens = regexp.MustCompile(`[A-Za-z0-9_*.-]+`)
-
 // hostnames extracts sorted in-scope subdomains from response fragments without retaining the
-// fragments. Root names are omitted because the search already implies them.
+// fragments. Root names are omitted because the search already implies them. Names are read as
+// the web procedure reads them, so escapes are decoded (%252F, \b, \f and the rest) and a name is
+// read whole (api.example.com.über.de is not api.example.com).
 func (in input) hostnames(it match) []string {
 	set := map[string]bool{}
 	for _, m := range it.TextMatches {
-		for _, loc := range tokens.FindAllStringIndex(m.Fragment, -1) {
-			tok := unescaped(m.Fragment, loc[0], m.Fragment[loc[0]:loc[1]])
-			if !strings.Contains(tok, ".") { // a plain word; no name under a root
-				continue
-			}
-			// A token that runs on from a non-ASCII letter, as "cher.example.com" in
-			// "bücher.example.com", is the tail of a longer name, not a name.
-			if r, _ := utf8.DecodeLastRuneInString(m.Fragment[:loc[0]]); r >= utf8.RuneSelf &&
-				(unicode.IsLetter(r) || unicode.IsDigit(r) || unicode.IsMark(r)) {
-				continue
-			}
-			n := scopeinput.CleanName(strings.Trim(tok, ".-"))
+		for h := range dnsname.HostnamesIn(m.Fragment, dnsname.Markup, false) {
+			n := scopeinput.CleanName(h)
 			if n != "" && !slices.Contains(in.roots, n) && in.sc.NameInScope(n) {
 				set[n] = true
 			}
 		}
 	}
 	return slices.Sorted(maps.Keys(set))
-}
-
-// unescaped removes escape tails accidentally included at the start of a hostname token, such
-// as "2F" in "%2Fapi.example.com" or the letter after a backslash. Escaped backslashes do not
-// escape the following hostname.
-func unescaped(s string, i int, tok string) string {
-	if i == 0 {
-		return tok
-	}
-	switch s[i-1] {
-	case '%':
-		if hexRun(tok, 0, 2) {
-			return tok[2:]
-		}
-	case '\\':
-		slashes := 0
-		for j := i - 1; j >= 0 && s[j] == '\\'; j-- {
-			slashes++
-		}
-		switch {
-		case slashes%2 == 0:
-		case tok[0] == 'x' && hexRun(tok, 1, 2):
-			return tok[3:]
-		case tok[0] == 'u' && hexRun(tok, 1, 4):
-			return tok[5:]
-		case tok[0] == 'n' || tok[0] == 'r' || tok[0] == 't':
-			return tok[1:]
-		}
-	}
-	return tok
-}
-
-// hexRun reports whether tok[from:from+n] exists and is all hex digits.
-func hexRun(tok string, from, n int) bool {
-	if len(tok) < from+n {
-		return false
-	}
-	return strings.Trim(tok[from:from+n], "0123456789abcdefABCDEF") == ""
 }
