@@ -53,6 +53,39 @@ func TestFindingsOf_NameHostsAddressesAndURLHosts(t *testing.T) {
 	}
 }
 
+// An end-of-life finding on a web service names the host of its target URL, as the other web
+// findings do; one on a banner names the hostnames of its address. A storage finding's bucket
+// name is not a host.
+func TestFindingsOf_EOLTargetsAndBucketNames(t *testing.T) {
+	t.Parallel()
+	eol := csvSection(t, "risk-eol-software.csv", defaultHeader(t, "risk-eol-software.csv"),
+		fields{"severity": "medium", "target": "https://web.example.com:8443", "type": "eol", "product": "nginx",
+			"version": "1.18.0", "seen": "web", "confirmed": "yes", "current": "true"},
+		fields{"severity": "medium", "target": "192.0.2.7:22", "hostnames": "ssh.example.com", "type": "eol",
+			"product": "OpenSSH", "version": "7.4", "seen": "banner", "confirmed": "yes", "current": "true"},
+	)
+	storage := csvSection(t, "risk-storage.csv", defaultHeader(t, "risk-storage.csv"),
+		fields{"severity": "high", "provider": "s3", "name": "assets.example.com",
+			"url": "https://assets.example.com.s3.amazonaws.com/", "exists": "yes", "public": "yes", "current": "true"},
+	)
+	fs := FindingsOf([]Tab{{Name: "Findings", Sections: []Section{eol, storage}}})
+	for host, want := range map[string][]string{
+		"web.example.com":                     {"eol-software"},
+		"ssh.example.com":                     {"eol-software"},
+		"https://web.example.com:8443":        nil,
+		"assets.example.com":                  nil,
+		"assets.example.com.s3.amazonaws.com": {"storage"},
+	} {
+		var got []string
+		for _, f := range fs.Of(host) {
+			got = append(got, f.Category)
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("Of(%q) are of %q, want %q", host, got, want)
+		}
+	}
+}
+
 func TestWorst_IsTheHighestSeverity(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct {

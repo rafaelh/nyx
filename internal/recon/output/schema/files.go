@@ -115,14 +115,16 @@ var tabs = []Tab{
 	// The risk files come first: nyx view shows a risk file the schema does not know after them.
 	{Name: TabFindings, Files: []File{
 		risk("takeover", c("severity"), c("target"), l("type"), c("service"), c("cname"), c("detail")),
-		risk("storage", c("severity"), c("provider"), c("name"), c("url"), c("exists"), c("public"), c("listable"),
+		// A bucket's name is not a host name: its url column names the host that serves it.
+		risk("storage", c("severity"), c("provider"), as("name", Text), c("url"), c("exists"), c("public"), c("listable"),
 			c("object_count"), l("first_keys"), l("referenced_by")),
 		risk("sensitive-paths", c("severity"), c("url"), c("path"), c("status"), c("size"), c("signature")),
 		risk("email", c("severity"), as("root", Host), c("type"), c("detail")),
 		risk("ports", c("severity"), c("ip"), c("port"), c("banner"), l("hostnames"), c("confirmed")),
 		risk("certificates", c("severity"), c("url"), l("type"), c("tls_subject"), c("tls_issuer"), c("tls_expiry")),
 		risk("web-posture", c("severity"), c("url"), c("type"), c("detail")),
-		risk("eol-software", c("severity"), c("target"), l("hostnames"), c("type"), c("product"), c("version"), c("end_date"),
+		// The target is the web service's URL, or the ip:port of a banner.
+		risk("eol-software", c("severity"), as("target", URL), l("hostnames"), c("type"), c("product"), c("version"), c("end_date"),
 			c("seen"), c("confirmed")),
 		risk("origin-exposure", c("severity"), c("hostname"), c("provider"), c("address"), l("found_by"), c("confirmed_by"),
 			c("confirmed")),
@@ -130,7 +132,7 @@ var tabs = []Tab{
 			l("asn"), as("drop_networks_updated", Date), as("drop_asn_updated", Date), as("networks_updated", Date),
 			as("asns_updated", Date)),
 		{Name: "storage-unattributed.csv", Columns: []Column{
-			c("provider"), c("name"), c("url"), c("exists"), c("public"), c("listable"), c("object_count"), l("first_keys"),
+			c("provider"), as("name", Text), c("url"), c("exists"), c("public"), c("listable"), c("object_count"), l("first_keys"),
 			l("generated_from"), c("severity"),
 		}, GroupBy: "severity"},
 	}},
