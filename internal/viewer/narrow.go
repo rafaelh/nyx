@@ -149,12 +149,18 @@ func (t *tabView) reflow() {
 }
 
 // renarrowAll arranges every tab for the model's narrowing, which their ∅ marks need, and
-// reflows the one in view; the others reflow when they are next shown (cur).
+// reflows the one in view; the others reflow when they are next shown (cur). A tab a re-read
+// replaced, whose selection one not yet shown is still to take (takeCarried), is arranged too, so
+// that its selection moves as it would have had it stayed.
 func (m *model) renarrowAll() {
 	n := m.narrowing()
 	for _, t := range m.tabs {
 		t.arrange(n)
 		t.stale = true
+		if c := t.carried; c != nil {
+			c.arrange(n)
+			c.stale = true
+		}
 	}
 	if m.inViewer {
 		m.cur()

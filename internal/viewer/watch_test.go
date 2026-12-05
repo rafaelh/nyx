@@ -145,6 +145,38 @@ func TestWatch_AStampThatFailsReadsOnce(t *testing.T) {
 	}
 }
 
+// The chooser watches nothing; a directory opened from it is watched until it is left, and
+// again when one is opened.
+func TestWatch_OnlyWhileADirectoryIsOpen(t *testing.T) {
+	t.Parallel()
+	res := build(tabs{"Scope": {candidates(hostN(1))}})
+	h := newVT(t, results.Found{Parent: testParent, Choices: []string{"a"}},
+		func(string) results.Results { return res }, stamping(&wtStamps{stamp: "1"}))
+	if msgs := collect(h.m.Init()); len(msgs) != 0 {
+		t.Fatalf("the chooser starts %v", msgs)
+	}
+	ticks := func(cmd tea.Cmd) int {
+		n := 0
+		for _, msg := range collect(cmd) {
+			if _, ok := msg.(watchTick); ok {
+				n++
+			}
+			h.send(msg)
+		}
+		return n
+	}
+	if got := ticks(h.press("enter")); got != 1 {
+		t.Fatalf("opening a directory started %d watches, want 1", got)
+	}
+	h.press("esc")
+	if cmd := h.send(watchTick{}); cmd != nil {
+		t.Error("the chooser goes on watching once the directory is left")
+	}
+	if got := ticks(h.press("enter")); got != 1 {
+		t.Errorf("opening a directory again started %d watches, want 1", got)
+	}
+}
+
 // Without a Stamp nothing is watched.
 func TestWatch_OffWithoutAStamp(t *testing.T) {
 	t.Parallel()

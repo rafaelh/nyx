@@ -38,13 +38,13 @@ func moveChosen(m *model, key string) tea.Cmd {
 	return nil
 }
 
-// openChosen opens the selected results directory and starts reading it.
+// openChosen opens the selected results directory and starts reading and watching it.
 func (m *model) openChosen() tea.Cmd {
 	if m.chosen >= len(m.choices) {
 		return nil
 	}
 	m.begin(filepath.Join(m.parent, m.choices[m.chosen]))
-	return m.readCmd()
+	return tea.Batch(m.readCmd(), m.resumeWatch())
 }
 
 // scrollChooser keeps the selected name in view, scrolling only as far as it must.

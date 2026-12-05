@@ -451,6 +451,21 @@ func TestReread_KeepsEveryTabsSelection(t *testing.T) {
 	rrSelected(t, h, hostN(2))
 }
 
+// A tab out of view whose selection a filter hides after a re-read moves it to the nearest row
+// still shown, as it would without the re-read, rather than to the same place in the list.
+func TestReread_AFilterAfterTheReadMovesATabsSelectionToTheNearestRow(t *testing.T) {
+	t.Parallel()
+	h, _ := rrOpen(t, build(tabs{"Scope": {candidates("alpha.test", "beta.test", "gamma.test", "delta.test", "omega.test", "zeta.test")}}))
+	grpSelect(t, h, "gamma.test")
+	h.toTab("Hosts")
+	rrReread(h)
+	h.press("/")
+	h.typeText("ta") // beta, delta and zeta
+	h.press("enter")
+	h.toTab("Scope")
+	rrSelected(t, h, "delta.test")
+}
+
 // When Other has gone while it is in view, Changes is shown.
 func TestReread_OtherGoneShowsChanges(t *testing.T) {
 	t.Parallel()
