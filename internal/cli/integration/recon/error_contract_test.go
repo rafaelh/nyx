@@ -72,3 +72,18 @@ func TestContract_SignalBeforeExportWrites(t *testing.T) {
 		}
 	}
 }
+
+// Shared shorthands read up to a command-specific one in a cluster select JSON errors, as the
+// parser does; a flag's value that looks like --json does not.
+func TestContract_JSONFromClusterAndNotFromValue(t *testing.T) {
+	t.Parallel()
+	h := clitest.New(t, testkit.Noop())
+	if f := h.Failed(h.Recon("-Je", "nope"), 3, true); f.Code != "NOT_FOUND" {
+		t.Errorf("-Je: %+v", f)
+	}
+	h.Untouched()
+	if f := h.Failed(h.Recon("-x", "--json"), 2, false); f.Code != "INVALID_INPUT" {
+		t.Errorf("-x --json: %+v", f)
+	}
+	h.Untouched()
+}

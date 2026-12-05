@@ -57,8 +57,9 @@ func helpValue(a string) bool {
 func isFlag(a string) bool { return strings.HasPrefix(a, "-") && a != "-" && a != "--" }
 
 // scanShared detects shared flags before "--" without parsing them, so even invalid invocations
-// report errors in the requested output mode.
-func scanShared(args []string) shared {
+// report errors in the requested output mode. cmds supplies the flags that take a value, so a
+// value such as the "--json" of -x --json is not read as a shared flag.
+func scanShared(args []string, cmds []*cobra.Command) shared {
 	var sh shared
 	boolFlag := func(a, name string) (bool, bool) {
 		if a == name {
@@ -70,7 +71,8 @@ func scanShared(args []string) shared {
 		}
 		return false, false
 	}
-	for _, a := range args {
+	for i := 0; i < len(args); i++ {
+		a := args[i]
 		if a == "--" {
 			break
 		}
@@ -80,12 +82,39 @@ func scanShared(args []string) shared {
 			sh.debug = v
 		} else if v, ok := boolFlag(a, "--quiet"); ok {
 			sh.quiet = v
-		} else if isSharedCluster(a) {
-			sh.json = sh.json || strings.Contains(a, "J")
-			sh.quiet = sh.quiet || strings.Contains(a, "q")
+		} else if isFlag(a) && !strings.HasPrefix(a, "--") {
+			scanSharedShorts(a[1:], &sh)
+		}
+		if isFlag(a) {
+			if _, next := describeFlag(a, cmds); next {
+				i++ // its value
+			}
 		}
 	}
 	return sh
+}
+
+// scanSharedShorts reads the shared shorthands of a cluster as the parser does: up to the first
+// command-specific shorthand, which takes the rest of the cluster as its value, as in -Je name.
+func scanSharedShorts(shorts string, sh *shared) {
+	for k := 0; k < len(shorts); k++ {
+		c := shorts[k]
+		if !strings.ContainsRune(sharedShorts, rune(c)) {
+			return
+		}
+		v := true
+		if k+1 < len(shorts) && shorts[k+1] == '=' {
+			b, err := strconv.ParseBool(shorts[k+2:])
+			v = b && err == nil
+			k = len(shorts) // the rest is this flag's value
+		}
+		switch c {
+		case 'J':
+			sh.json = v
+		case 'q':
+			sh.quiet = v
+		}
+	}
 }
 
 // classify reads command names and flags from the Cobra tree before parsing. After shared

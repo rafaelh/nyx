@@ -22,9 +22,10 @@ type failureWriter struct {
 	json  bool
 	depth palette.Depth // of stderr; only the "error:" prefix is coloured
 
-	once sync.Once
-	mu   sync.Mutex
-	red  *config.Redactor
+	once  sync.Once
+	wrote clierr.Code // the code of the error written, set inside once
+	mu    sync.Mutex
+	red   *config.Redactor
 }
 
 func newFailureWriter(w io.Writer, jsonMode bool, depth palette.Depth, red *config.Redactor) *failureWriter {
@@ -58,9 +59,11 @@ func newErrorLine(e *clierr.Error, red *config.Redactor) errorLine {
 	return l
 }
 
-// write emits one redacted error in the chosen mode and ignores later attempts.
-func (f *failureWriter) write(e *clierr.Error) {
+// write emits one redacted error in the chosen mode and ignores later attempts. It returns the
+// code of the error that was written, which is e's for the first call.
+func (f *failureWriter) write(e *clierr.Error) clierr.Code {
 	f.once.Do(func() {
+		f.wrote = e.Code
 		f.mu.Lock()
 		red := f.red
 		f.mu.Unlock()
@@ -68,7 +71,10 @@ func (f *failureWriter) write(e *clierr.Error) {
 		if f.json {
 			l := newErrorLine(e, red)
 			if err := lineEncoder(&b).Encode(l); err != nil {
-				fmt.Fprintf(&b, "{\"error\":%q,\"code\":%q,\"hint\":null,\"input\":null,\"transient\":false}\n", err.Error(), clierr.Unexpected)
+				// Only Input can fail to encode; keep the code, which the exit status follows.
+				b.Reset()
+				l.Input = nil
+				_ = lineEncoder(&b).Encode(l)
 			}
 		} else {
 			clean := func(s string) string { return sanitize.Text(red.Redact(s)) }
@@ -86,6 +92,7 @@ func (f *failureWriter) write(e *clierr.Error) {
 		}
 		_, _ = f.w.Write(b.Bytes())
 	})
+	return f.wrote
 }
 
 // signalInfo maps termination signals to names and shell-style status codes, 128 plus signal

@@ -33,6 +33,29 @@ func TestFailureWriter_TargetLines(t *testing.T) {
 	}
 }
 
+// write reports the error it wrote, so a later caller can follow the first error's exit code.
+func TestFailureWriter_ReturnsWrittenError(t *testing.T) {
+	t.Parallel()
+	var b bytes.Buffer
+	w := newFailureWriter(&b, false, palette.None, nil)
+	if got := w.write(&clierr.Error{Code: clierr.Partial, Message: "first"}); got != clierr.Partial {
+		t.Errorf("first write returned %s", got)
+	}
+	if got := w.write(&clierr.Error{Code: clierr.Interrupted, Message: "second"}); got != clierr.Partial {
+		t.Errorf("second write returned %s, want the first error's code", got)
+	}
+}
+
+// An input JSON cannot encode is dropped; the message and code still reach the line.
+func TestFailureWriter_UnencodableInput(t *testing.T) {
+	t.Parallel()
+	var b bytes.Buffer
+	newFailureWriter(&b, true, palette.None, nil).write(&clierr.Error{Code: clierr.Locked, Message: "held", Input: make(chan int)})
+	if want := `{"error":"held","code":"LOCKED","hint":null,"input":null,"transient":false}` + "\n"; b.String() != want {
+		t.Errorf("got %s, want %s", b.String(), want)
+	}
+}
+
 // Error writing is idempotent and uses the latest redactor when output actually occurs.
 func TestFailureWriter_OnceAndRedacted(t *testing.T) {
 	t.Parallel()

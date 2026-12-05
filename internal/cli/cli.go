@@ -268,7 +268,9 @@ type invocation struct {
 }
 
 func newInvocation(d Deps, args []string) *invocation {
-	inv := &invocation{d: d, args: args, raw: scanShared(args), mg: &margin{}, rawOut: d.Stdout}
+	// A scratch tree supplies flag metadata only; the command that runs is built by execute.
+	flags := descendants(newRoot(&invocation{d: d}))
+	inv := &invocation{d: d, args: args, raw: scanShared(args, flags), mg: &margin{}, rawOut: d.Stdout}
 	inv.st = streams{out: newStream(d.StdoutIsTTY, d.Env, d.StdoutWidth), err: newStream(d.StderrIsTTY, d.Env, d.StderrWidth)}
 	// Pre-scan chooses output mode even when later validation rejects a flag value.
 	inv.d.Stdout = inv.mg.wrap(d.Stdout, inv.st.out.Terminal && !inv.raw.json)
@@ -331,9 +333,13 @@ func Execute(ctx context.Context, args []string, d Deps) int {
 		if before != nil {
 			before() // the terminal is given back before any error is written
 		}
-		inv.fw.write(inv.interruptError(s))
+		code := signalOf(s).code
+		// Execute may have written its own error first, such as PARTIAL: exit with that one's code.
+		if wrote := inv.fw.write(inv.interruptError(s)); wrote != clierr.Interrupted {
+			code = clierr.ExitCode(wrote)
+		}
 		inv.mg.close()
-		os.Exit(signalOf(s).code)
+		os.Exit(code)
 	})
 	defer sigs.stop()
 
