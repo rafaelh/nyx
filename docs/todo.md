@@ -21,11 +21,96 @@ them as pure refactors.
 
 Confirm each with `/code-review` before fixing.
 
+### Propagate metadata read errors when rebuilding an engagement
 
+`store.Reader.Meta` currently returns `("", false)` for both a missing key and a failed SQL
+query. A run or export rebuilding scope can therefore apply a default after a database failure
+and classify records differently from the saved engagement. Address this before the refactors.
+
+- Change `Reader.Meta`, `Store.Meta` and `run.ScopeSource.Meta` to return
+  `(value string, found bool, err error)`. A successful query with zero rows means the key is
+  absent. Propagate query and scan errors through both the live `runnerSource` and the export
+  `snapshotSource`. In `candidateLookups`, return read errors from either metadata lookup.
+- Update `engagement.NetblockApproved` and its runner caller to propagate the same errors.
+  Older engagements can legitimately lack these keys. Keep their existing scope defaults and
+  the zero approval count for a missing key.
+- Extend [the store tests](../internal/recon/store/store_test.go) to distinguish a present key,
+  an absent key and a failed read, for example after closing a test store. In
+  [the scope builder tests](../internal/recon/run/scopebuild_test.go), have the source fail each
+  metadata lookup in turn and assert that `BuildScope` returns the cause. Exercise an export of
+  an older engagement to check the missing-key path through the read-only adapter.
 
 ## Design changes
 
+### Let findings and technologies contribute viewer row details
 
+Adding technologies required edits to the reload handler, tab state, line generation and the
+signature of [`detailLines`](../internal/viewer/detail.go). Both findings and technologies
+already know how to look up related records. Give the viewer one way to ask for the extra items
+under a row so the next relation only needs its lookup, registration and tests.
+
+- In `internal/viewer`, use a private function type for a row-detail contributor. Give it the
+  section, row and group context it needs. Have it return labelled items with text and optional
+  style roles. A finding needs a severity-styled heading and a detail paragraph under one label.
+- Assemble the contributors in [the viewer reload handler](../internal/viewer/viewer.go) using
+  indexes built once per successful read. Register findings first and technologies second.
+  Reuse `rowFindings` for group/row deduplication and `Technologies.About` for host and port
+  matching. Keep the findings index available to the group and host badges.
+- Let the existing renderer wrap and indent each item and assign its column and subline for
+  selection. Test a row with both kinds of detail at a narrow width, then resize and reread.
+  Check ordering, selection, severity styling and refreshed items. Existing code-column
+  highlighting and finding badges have their own rendering tests.
+
+### Bind CSV values to column names when a writer next changes
+
+The shared schema defines headers, but writers such as
+[`codeMentionRows`](../internal/recon/output/codementions.go) supply values positionally.
+Swapping two columns in the schema can put valid values under the wrong headings even when
+every row has the correct length.
+
+- Start with one CSV writer. Add a small concrete helper in `internal/recon/output` that binds
+  values by schema column name and produces `Row.Cells` in the order of `schema.File.Columns`.
+  Catch unknown names, allow intentionally empty values, and leave the three run columns to
+  `writeCSV`. Continue using the schema's separators for list values.
+- Test the written CSV with distinct values for neighbouring fields. Reorder those columns in
+  a test schema and assert that each header still names the right value. Cover an unknown name
+  and an older record with an empty optional field. For the production schema, compare the
+  header and row with existing output. Migrate other writers as their columns change.
+
+### Give output publication state one owner inside the runner
+
+[`Runner.render`](../internal/recon/run/runner.go) coordinates flushing and derivation, compares
+the snapshot with the starting baseline, writes files and saves the rows shown. A change to
+publication or retry behaviour currently requires reasoning about the same type that schedules
+work. A private concrete type in `internal/recon/run` can own the output lifecycle.
+
+- Move the starting baseline, latest changes, writer, render signature and cached snapshot
+  together. Reuse the comparison and passive carry-forward logic in
+  [changes.go](../internal/recon/run/changes.go). Let `Runner` decide when to flush, derive
+  and obtain a snapshot. Keep the cache check ahead of snapshot construction so an unchanged
+  pass can still reuse its result.
+- Preserve the distinction between the **starting baseline**, against which every render in
+  this run compares, and the **saved baseline**, which the next run reads. Write the files
+  before saving shown rows. Update the successful-render cache only after both steps succeed.
+  This ordering lets a retry repeat a change report after a failure without losing the change.
+- Check first runs, reconstruction for older engagements, passive carry-forward and the
+  summary's change counts with [the change-report tests](../internal/cli/integration/recon/changes_test.go).
+  Exercise the [mid-render crash fixture](../internal/cli/integration/process/crash_test.go).
+  Verify that a failed publication can be retried with the same inputs and that a second
+  successful render with unchanged inputs reuses the snapshot.
+
+### Keep procedure and storage interfaces narrow
+
+[`run.Procedure`](../internal/recon/run/procedure.go) already supplies `Describe()` to help
+and setup. Use the existing description for shared metadata. For behaviour used by a subset of
+procedures, follow the existing optional capability interfaces. Adding a required method makes
+every procedure and test double implement it.
+
+Keep SQLite transactions, snapshot retries and write ordering in the concrete
+[store](../internal/recon/store/store.go). When a consumer genuinely has two ways of obtaining
+data, define the smallest interface it uses. `ScopeSource` already serves the live run and the
+transactional export, and [`report.Emitter`](../internal/recon/report/report.go) lets redaction,
+filtering and delivery compose through one method. These are the patterns to reuse.
 
 # Too big for a clean-up pass (redesigns):
 
@@ -58,7 +143,6 @@ Confirm each with `/code-review` before fixing.
   serve all three, and the viewer's `levelRole`.
 
 - In the runner and store: caching completed jobs, writing only changed analysis rows, re-reading only changed keys, and not encoding each observation twice.
-- A Describer interface to generate procedure help from the procedures.
 - Splitting recon/report into a shared console package.
 - Applying the "confirmed port supersedes reported port" rule in one place.
 - One Listed rule shared by the output files and changes.csv.
@@ -66,7 +150,7 @@ Confirm each with `/code-review` before fixing.
 - Normalising addresses in one layer.
 
 
-- Procedures: move each procedure's description and key requirement from the cli map onto the procedures themselves; trim run.View's one-caller methods.
+- Trim `run.View` methods that have only one caller.
 - Sources: use one quota error instead of two; one table of where each source's key goes; a per-source description for the threat-data lists.
 - Scope and gh token: store scope settings generically; replace the gh token-origin plumbing.
 Config: describe each integer setting in one table instead of seven places.
@@ -75,15 +159,7 @@ Config: describe each integer setting in one table instead of seven places.
 
 ## Architecture
 
-- **nyx view's column knowledge is copied from the writer.** Which output columns are `;`- or
-  `,`-joined lists (`results.listTable`), which hold hosts, addresses, dates or yes/no (the viewer's
-  colour tables) and the inverse of `csvSafe` (`results.cleanCell`) are restated in
-  `internal/viewer` instead of declared beside the writer in `internal/recon/output`; the tests
-  catch a removed column but not a new list or host column. Declare each column's separator and
-  kind with the column (in a leaf package both can import) and derive the viewer's tables. Also:
-  move the "dim a row whose `current` is false, except in changes.csv" rule from
-  `internal/viewer/frame.go` into `results` (frozen model tests build sections by hand, so change
-  them together), and share the `.nyx/state.db` path with `internal/recon/engagement`.
+- Share the `.nyx/state.db` path used by engagement storage and viewer directory detection.
 - **nyx view refactors left for its tests to change.** Embed `screen.Options` in `viewer.Options`
   and `setup.Options`; rename setup's `viewCursor`/`update`/`scrub` to the `screen.Model` names;
   unexport `screen.Safe`, `Err` and `Profile` and fold `guard` into `Root`; move `roleColumns()`
