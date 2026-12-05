@@ -152,3 +152,29 @@ func TestShown_SuccessiveSavesLeaveTheLastRows(t *testing.T) {
 		t.Errorf("after the third save: %+v, want %+v", got, saves[2])
 	}
 }
+
+// Changing the Producers of the rows Shown returns does not change the cached baseline, so
+// saving them writes the change.
+func TestShown_CallerChangesDoNotReachTheCache(t *testing.T) {
+	t.Parallel()
+	c := newClock()
+	s, p := open(t, c, nil)
+	if err := s.SaveShown([]store.ShownRow{{Kind: "hostname", Key: "a.a.com", Producers: []string{"crtsh"}}}); err != nil {
+		t.Fatal(err)
+	}
+	rows, _, err := s.Shown()
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows[0].Producers[0] = "resolve"
+	if err := s.SaveShown(rows); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	got, _, err := reopen(t, c, p).Shown()
+	if err != nil || len(got) != 1 || !slices.Equal(got[0].Producers, []string{"resolve"}) {
+		t.Errorf("after reopening: %+v, %v; want producers [resolve]", got, err)
+	}
+}

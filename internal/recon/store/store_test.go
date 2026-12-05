@@ -1095,3 +1095,78 @@ func TestCompleteKeeping(t *testing.T) {
 		}
 	}
 }
+
+// Completing a job moves its kinds' versions even when its observations stand or are kept, so
+// a support cache sees the job observing them again after a redo.
+func TestCompleteKeeping_MovesTheVersionAfterRedo(t *testing.T) {
+	t.Parallel()
+	s, _ := open(t, newClock(), nil)
+	s.Complete("crawl", "j", []store.Obs{{Kind: "url", Key: "/"}, {Kind: "page", Key: "/a"}})
+	mustFlush(t, s)
+	if err := s.Redo("crawl"); err != nil {
+		t.Fatal(err)
+	}
+	u, p := s.KindVersion("url"), s.KindVersion("page")
+	s.CompleteKeeping("crawl", "j", []store.Obs{{Kind: "url", Key: "/", Provisional: true}})
+	mustFlush(t, s)
+	if s.KindVersion("url") == u {
+		t.Error("a standing provisional observation must still move its kind's version")
+	}
+	if s.KindVersion("page") == p {
+		t.Error("a kept observation must still move its kind's version")
+	}
+	if obs, err := s.Observers("page"); err != nil || len(obs["/a"]) != 1 {
+		t.Errorf("Observers(page) = %v, %v; want the job", obs, err)
+	}
+}
+
+// A provisional duplicate within one job never replaces the job's ordinary observation.
+func TestComplete_ProvisionalDuplicateDoesNotReplaceOrdinary(t *testing.T) {
+	t.Parallel()
+	s, _ := open(t, newClock(), nil)
+	s.Complete("crawl", "j", []store.Obs{{Kind: "url", Key: "/", Attrs: map[string]any{"title": "Old"}}})
+	mustFlush(t, s)
+	s.Complete("crawl", "j", []store.Obs{
+		{Kind: "url", Key: "/", Attrs: map[string]any{"title": "New"}},
+		{Kind: "url", Key: "/", Attrs: map[string]any{"challenge": "x"}, Provisional: true},
+	})
+	mustFlush(t, s)
+	if r := rec(t, s, "url", "/"); r.Attrs["title"] != "New" || r.Attrs["challenge"] != nil {
+		t.Errorf("record = %+v, want the ordinary observation", r)
+	}
+}
+
+// A Flush with nothing queued takes no write lock, so another connection holding it cannot
+// leave the store with a persistent error.
+func TestFlush_NothingQueuedTakesNoWriteLock(t *testing.T) {
+	t.Parallel()
+	s, p := open(t, newClock(), nil)
+	db, err := sql.Open("sqlite", p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	conn, err := db.Conn(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	if _, err := conn.ExecContext(t.Context(), "BEGIN IMMEDIATE"); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- s.Flush() }()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("Flush() = %v, want nil", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("Flush waited for another connection's write lock")
+	}
+	if _, err := conn.ExecContext(t.Context(), "ROLLBACK"); err != nil {
+		t.Fatal(err)
+	}
+	s.Complete("crawl", "j", []store.Obs{{Kind: "url", Key: "/"}})
+	mustFlush(t, s)
+}

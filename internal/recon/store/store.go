@@ -521,6 +521,11 @@ func (s *Store) setErr(err error) {
 }
 
 func (s *Store) commitOps(batch []op) []Obs {
+	// A batch of flush barriers alone writes nothing, so it takes no write lock that could
+	// fail and leave the store with a persistent error.
+	if !slices.ContainsFunc(batch, func(o op) bool { return o.done == nil }) {
+		return nil
+	}
 	tx, err := s.db.Begin()
 	if err != nil {
 		s.setErr(err)
@@ -562,14 +567,18 @@ func (s *Store) commitOps(batch []op) []Obs {
 // its records. A Put (an analysis or the guard) touches only kinds whose records it changed, so
 // re-deriving the same records on the same day invalidates no cache.
 func (s *Store) apply(st txStmts, o op, today string, kinds map[string]bool) ([]Obs, error) {
-	// For duplicate observations within a job, the last value wins.
+	// For duplicate observations within a job, the last value wins, except that a provisional
+	// one never replaces an ordinary one.
 	seen := map[rk]Obs{}
 	var order []rk
 	for _, ob := range o.obs {
 		ob.Kind, ob.Key = s.red.Redact(ob.Kind), s.red.Redact(ob.Key)
 		k := rk{ob.Kind, ob.Key}
-		if _, ok := seen[k]; !ok {
+		prev, ok := seen[k]
+		if !ok {
 			order = append(order, k)
+		} else if ob.Provisional && !prev.Provisional {
+			continue
 		}
 		seen[k] = ob
 	}
@@ -581,6 +590,9 @@ func (s *Store) apply(st txStmts, o op, today string, kinds map[string]bool) ([]
 			return nil, err
 		}
 		if stands { // and with it the record's last sighting
+			if !o.noJob { // completing the job still changes who observes the record
+				kinds[k.kind] = true
+			}
 			continue
 		}
 		attrs := ob.Attrs
@@ -610,10 +622,8 @@ func (s *Store) apply(st txStmts, o op, today string, kinds map[string]bool) ([]
 			kinds[k.kind] = true
 		}
 	}
-	if !o.keep {
-		if err := dropUnmade(st, o, seen, kinds); err != nil {
-			return nil, err
-		}
+	if err := dropUnmade(st, o, seen, kinds); err != nil {
+		return nil, err
 	}
 	return news, s.completeJob(st, o, today)
 }
@@ -633,7 +643,8 @@ func earlierStands(st txStmts, o op, ob Obs) (bool, error) {
 }
 
 // dropUnmade removes the observations o's job made before and not now (made). It refreshes
-// their records, which other jobs may still support.
+// their records, which other jobs may still support. For CompleteKeeping (o.keep) they stay,
+// but their kinds are still touched, as completing the job changes who observes them.
 func dropUnmade(st txStmts, o op, made map[rk]Obs, kinds map[string]bool) error {
 	rows, err := st.jobObs.Query(o.producer, o.job)
 	stored, err := scanAll(rows, err, func(r *sql.Rows) (k rk, err error) {
@@ -645,6 +656,12 @@ func dropUnmade(st txStmts, o op, made map[rk]Obs, kinds map[string]bool) error 
 	}
 	for _, k := range stored {
 		if _, ok := made[k]; ok {
+			continue
+		}
+		if o.keep {
+			if !o.noJob {
+				kinds[k.kind] = true
+			}
 			continue
 		}
 		if _, err := st.deleteObs.Exec(k.kind, k.key, o.producer, o.job); err != nil {
@@ -1147,8 +1164,13 @@ func (s *Store) Shown() (rows []ShownRow, saved bool, err error) {
 	if err != nil {
 		return nil, false, err
 	}
-	// Copy rows so callers cannot change the cached baseline used by SaveShown.
-	s.shown, s.shownKnown = slices.Clone(rows), true
+	// Copy rows, producers included, so callers cannot change the cached baseline used by
+	// SaveShown.
+	cached := slices.Clone(rows)
+	for i := range cached {
+		cached[i].Producers = slices.Clone(cached[i].Producers)
+	}
+	s.shown, s.shownKnown = cached, true
 	return rows, true, nil
 }
 
