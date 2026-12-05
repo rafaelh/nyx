@@ -214,25 +214,3 @@ func newBaseline(rows []store.ShownRow, started map[entryKey]bool) *baseline {
 	}
 	return &baseline{rows: rows, byKey: byKey, started: started}
 }
-
-// saveShown saves the rendered rows and any rows carried through a passive run. It writes after
-// the files so a crash can repeat a change report but cannot lose one. Unchanged baselines need
-// no write (the store skips one).
-func (r *Runner) saveShown(entries []entry, carried []store.ShownRow) error {
-	rows := shownRows(entries)
-	if len(carried) > 0 {
-		rows = append(rows, carried...)
-		slices.SortFunc(rows, func(a, b store.ShownRow) int { return cmp.Or(cmp.Compare(a.Kind, b.Kind), cmp.Compare(a.Key, b.Key)) })
-	}
-	return r.st.SaveShown(rows)
-}
-
-func targetProcedures(procedures []Procedure) map[string]bool {
-	m := map[string]bool{}
-	for _, s := range procedures {
-		if s.Contact() == Target {
-			m[s.Name()] = true
-		}
-	}
-	return m
-}

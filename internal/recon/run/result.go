@@ -121,13 +121,13 @@ func (r *Runner) rankedCandidates() []report.CandidateRow {
 // changesSummary counts changes by kind and lists new high- or medium-severity findings. It
 // returns nil on a first run.
 func (r *Runner) changesSummary(recs []store.Record) *report.Changes {
-	if r.base == nil {
+	if r.pub.firstRun() {
 		return nil
 	}
 	type kindChange struct{ kind, change string }
 	n := map[kindChange]int{}
 	newKeys := map[string]bool{}
-	for _, c := range r.changes {
+	for _, c := range r.pub.changes {
 		n[kindChange{c.Kind, c.Change}]++
 		if c.Kind == kinds.LabelFinding && c.Change != output.ChangeGone {
 			newKeys[c.Key] = true

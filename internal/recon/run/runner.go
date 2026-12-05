@@ -142,13 +142,7 @@ type Runner struct {
 	historical  map[string]bool                 // the procedures whose addresses come from DNS history
 	families    candidates.Families             // candidate source families supplied by procedures
 
-	base    *baseline       // starting baseline; nil for a first run
-	changes []output.Change // changes from the starting baseline at the last render
-	target  map[string]bool // the procedures that make contact with the target
-	out     *output.Writer  // renderer that skips unchanged files
-	// renderSig identifies the inputs used for the cached rendered snapshot.
-	renderSig string
-	rendered  output.Snapshot
+	pub *publisher // compares, writes and saves each render's output
 }
 
 // recordsCache holds all records and the current subset for one kind at store version ver.
@@ -204,8 +198,7 @@ func New(cfg Config) *Runner {
 	}
 	r.families = CandidateFamilies(cfg.Procedures)
 	r.analyses = r.newAnalyses()
-	r.target = targetProcedures(cfg.Procedures)
-	r.out = output.NewWriter(cfg.Engagement.Dir(), !cfg.NoFsync)
+	r.pub = newPublisher(cfg)
 	if cfg.Clock == nil {
 		r.cfg.Clock = time.Now
 	}
@@ -277,9 +270,11 @@ func (r *Runner) Run(ctx context.Context) (Result, error) {
 
 	// Read the last saved output before derivation so a resumed run compares against where
 	// the previous run stopped.
-	if r.base, err = r.loadBaseline(); err != nil {
+	base, err := r.loadBaseline()
+	if err != nil {
 		return Result{}, err
 	}
+	r.pub.start(base)
 	if err = r.passes(ctx); err == nil {
 		if err := r.st.FinishRun(r.backlog()); err != nil {
 			return Result{}, err
@@ -767,25 +762,14 @@ func (r *Runner) render() (output.Snapshot, error) {
 	// Inputs and baseline are fixed for the run. If records, visibility and date are
 	// unchanged, reuse the previous render.
 	sig := r.renderInputs()
-	if sig == r.renderSig {
-		return r.rendered, nil
+	if snap, ok := r.pub.cached(sig); ok {
+		return snap, nil
 	}
 	snap, err := r.snapshot(r.built.Load())
 	if err != nil {
 		return output.Snapshot{}, err
 	}
-	entries := entriesOf(snap)
-	var carried []store.ShownRow
-	snap.Changes, carried = r.base.compare(entries, r.cfg.Passive, r.target)
-	r.changes = snap.Changes
-	if err := r.out.Render(r.cfg.Files, snap); err != nil {
-		return output.Snapshot{}, err
-	}
-	if err := r.saveShown(entries, carried); err != nil {
-		return output.Snapshot{}, err
-	}
-	r.renderSig, r.rendered = sig, snap
-	return snap, nil
+	return r.pub.publish(sig, snap)
 }
 
 // renderInputs fingerprints records, scope and date to detect when output may change.

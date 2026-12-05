@@ -19,28 +19,6 @@ them as pure refactors.
 
 ## Design changes
 
-### Give output publication state one owner inside the runner
-
-[`Runner.render`](../internal/recon/run/runner.go) coordinates flushing and derivation, compares
-the snapshot with the starting baseline, writes files and saves the rows shown. A change to
-publication or retry behaviour currently requires reasoning about the same type that schedules
-work. A private concrete type in `internal/recon/run` can own the output lifecycle.
-
-- Move the starting baseline, latest changes, writer, render signature and cached snapshot
-  together. Reuse the comparison and passive carry-forward logic in
-  [changes.go](../internal/recon/run/changes.go). Let `Runner` decide when to flush, derive
-  and obtain a snapshot. Keep the cache check ahead of snapshot construction so an unchanged
-  pass can still reuse its result.
-- Preserve the distinction between the **starting baseline**, against which every render in
-  this run compares, and the **saved baseline**, which the next run reads. Write the files
-  before saving shown rows. Update the successful-render cache only after both steps succeed.
-  This ordering lets a retry repeat a change report after a failure without losing the change.
-- Check first runs, reconstruction for older engagements, passive carry-forward and the
-  summary's change counts with [the change-report tests](../internal/cli/integration/recon/changes_test.go).
-  Exercise the [mid-render crash fixture](../internal/cli/integration/process/crash_test.go).
-  Verify that a failed publication can be retried with the same inputs and that a second
-  successful render with unchanged inputs reuses the snapshot.
-
 ### Keep procedure and storage interfaces narrow
 
 [`run.Procedure`](../internal/recon/run/procedure.go) already supplies `Describe()` to help
