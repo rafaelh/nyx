@@ -5,10 +5,10 @@ import (
 	"fmt"
 	"slices"
 	"strconv"
-	"strings"
 
 	"github.com/rafaelh/nyx/internal/knowledge/cloudstorage"
 	"github.com/rafaelh/nyx/internal/recon/kinds"
+	"github.com/rafaelh/nyx/internal/recon/output/schema"
 )
 
 // References collects sorted, unique storage references from the CNAMEs of in-scope names that
@@ -125,6 +125,9 @@ func storageType(listable bool, public string, attributed bool) string {
 	return ""
 }
 
+// storageRisk is the storage risk file, whose list columns the storage findings fill.
+var storageRisk = schema.MustLookup(schema.RiskFile(Storage))
+
 // storage derives the attributed and unattributed storage findings (the
 // takeovers of missing buckets are takeovers()).
 func (d *calc) storage() []Finding {
@@ -169,7 +172,8 @@ func (d *calc) storage() []Finding {
 			fmt.Sprintf("%s bucket %s is %s", provider, url, typ),
 			map[string]any{
 				"provider": provider, "name": name, "url": url, "exists": "true", "public": pub, "listable": listableCell,
-				"object_count": a.ObjectCount, "first_keys": strings.Join(a.FirstKeys, ";"), "referenced_by": strings.Join(by, ";"),
+				"object_count": a.ObjectCount, "first_keys": storageRisk.Join("first_keys", a.FirstKeys),
+				"referenced_by": storageRisk.Join("referenced_by", by),
 			}))
 	}
 	return out

@@ -13,6 +13,7 @@ import (
 	"github.com/rafaelh/nyx/internal/recon/analysis/findings"
 	"github.com/rafaelh/nyx/internal/recon/inventory"
 	"github.com/rafaelh/nyx/internal/recon/kinds"
+	"github.com/rafaelh/nyx/internal/recon/output/schema"
 	"github.com/rafaelh/nyx/internal/recon/store"
 	fx "github.com/rafaelh/nyx/internal/testkit/fixture"
 )
@@ -401,6 +402,10 @@ func TestAttributedStorage(t *testing.T) {
 				if x.Attrs["object_count"] != "3" || x.Attrs["referenced_by"] != "static.example.com" || x.Attrs["url"] != "https://s3.amazonaws.com/acme-assets" || x.Attrs["exists"] != "true" {
 					t.Errorf("attrs = %+v", x.Attrs)
 				}
+				// first_keys is a list column of the storage risk file, joined as the schema says
+				if want := schema.MustLookup(schema.RiskFile(findings.Storage)).Join("first_keys", []string{"a", "b", "c"}); x.Attrs["first_keys"] != want {
+					t.Errorf("attrs = %+v", x.Attrs)
+				}
 			}},
 		{"public, not listable, is medium", []store.Record{
 			storageRec("s3", "acme-assets", "", "exists", true, "listable", false),
@@ -593,6 +598,37 @@ func TestTakeoverDNS(t *testing.T) {
 		f.add(rec("storage_account", "acctone", "exists", false))
 		got := f.derive(t)
 		wantSet(t, got, "takeover/dns-nxdomain;storage-missing=high")
+	})
+	// A NODATA alias of a missing account is claimable, so it is not also a stale record.
+	t.Run("missing storage is not also a dangling alias", func(t *testing.T) {
+		f := newFixture()
+		f.host("files.example.com")
+		f.cname("files.example.com", "acctone.blob.core.windows.net")
+		f.add(rec("unresolved", "files.example.com", "rcode", "NODATA"))
+		f.add(rec("storage_account", "acctone", "exists", false))
+		got := f.derive(t)
+		wantSet(t, got, "takeover/storage-missing=high")
+		if want := "files.example.com is an alias of azure-account:acctone, which does not exist and can be claimed"; len(got) == 1 && got[0].Detail != want {
+			t.Errorf("detail = %q, want %q", got[0].Detail, want)
+		}
+	})
+	// A name aliased to two missing buckets lists them in the same order on every run.
+	t.Run("missing storage details keep their order", func(t *testing.T) {
+		f := newFixture()
+		f.host("www.example.com")
+		f.cname("www.example.com", "b-lost.s3.amazonaws.com")
+		f.cname("www.example.com", "a-lost.s3.amazonaws.com")
+		f.add(storageRec("s3", "a-lost", "", "exists", false))
+		f.add(storageRec("s3", "b-lost", "", "exists", false))
+		want := "www.example.com is an alias of s3:a-lost, which does not exist and can be claimed; " +
+			"www.example.com is an alias of s3:b-lost, which does not exist and can be claimed"
+		for range 50 {
+			got := f.derive(t)
+			wantSet(t, got, "takeover/storage-missing=high")
+			if len(got) == 1 && got[0].Detail != want {
+				t.Fatalf("detail = %q, want %q", got[0].Detail, want)
+			}
+		}
 	})
 	t.Run("http evidence", func(t *testing.T) {
 		f := newFixture()

@@ -45,9 +45,9 @@ func (s evidenceSet) add(target, typ, detail string, attrs map[string]any) {
 func (d *calc) takeovers() []Finding {
 	ev := evidenceSet{}
 	d.dnsTakeovers(ev)
-	d.danglingAliases(ev)
 	d.httpTakeovers(ev)
 	d.missingStorage(ev)
+	d.danglingAliases(ev) // last: it leaves a name with claimable evidence to that evidence
 	var out []Finding
 	for target, e := range ev {
 		typ := strings.Join(slices.Sorted(maps.Keys(e.types)), ";")
@@ -77,7 +77,7 @@ func (d *calc) dnsTakeovers(ev evidenceSet) {
 
 // danglingAliases: a name whose alias leaves the input roots and leads to no address, once
 // resolve has found that out. Nothing shows the target can be claimed, so it is a stale record
-// and medium; a name dnsTakeovers already reports is left to it.
+// and medium; a name the other takeover evidence already reports is left to it.
 func (d *calc) danglingAliases(ev evidenceSet) {
 	unresolved := map[string]bool{} // answered with no address; a SERVFAIL is no answer
 	for _, r := range d.current(kinds.Unresolved) {
@@ -141,15 +141,16 @@ func (d *calc) missingStorage(ev evidenceSet) {
 			u.asset = true
 		}
 	}
-	for key, u := range uses {
+	for _, key := range slices.Sorted(maps.Keys(uses)) { // sorted: a name's details keep their order
+		u := uses[key]
 		label := strings.Replace(key, "|", ":", 1)
-		detail := fmt.Sprintf("%s does not exist and can be claimed", label)
 		if len(u.cname) > 0 {
 			for _, h := range u.cname {
-				ev.add(h, "storage-missing", fmt.Sprintf("%s is an alias of %s", h, detail), nil)
+				ev.add(h, "storage-missing", fmt.Sprintf("%s is an alias of %s, which does not exist and can be claimed", h, label), nil)
 			}
 			continue
 		}
+		detail := fmt.Sprintf("%s does not exist and can be claimed", label)
 		typ := "storage-missing"
 		if !u.asset {
 			typ = "storage-missing-link"
