@@ -100,3 +100,16 @@ func TestClassify_WAFASNStaysSharedInsideADedicatedRange(t *testing.T) {
 		t.Errorf("got %+v, want %+v", got, want)
 	}
 }
+
+// A duplicate ASN entry keeps the first, as duplicate cname and domain suffixes do.
+func TestParse_DuplicateASNKeepsTheFirst(t *testing.T) {
+	t.Parallel()
+	db, err := provider.Parse([]byte("asn:\n  - {asn: 64501, provider: shieldco, class: waf}\n  - {asn: 64501, provider: other, class: hyperscaler}\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := provider.Result{Known: true, Shared: true, Provider: "shieldco", Evidence: "asn", Class: provider.ClassWAF}
+	if got := db.Classify(ip("192.0.2.1"), provider.Owner{ASN: 64501, Known: true}, provider.NewRanges(nil)); got != want {
+		t.Errorf("got %+v, want %+v", got, want)
+	}
+}

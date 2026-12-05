@@ -43,8 +43,9 @@ var guessWords = []string{"backup", "backups", "dev", "prod", "staging", "test",
 var (
 	// <bucket>.s3.amazonaws.com, .s3.<region>., .s3-<region>., .s3-website-<region>., .s3-website.<region>.
 	s3VirtualHost = regexp.MustCompile(`^(.+)\.s3(?:[.-](?:website[.-]|dualstack\.)?[a-z0-9-]+)?\.amazonaws\.com(?:\.cn)?$`)
-	// s3.amazonaws.com, s3.<region>.amazonaws.com, s3-<region>.amazonaws.com (path-style)
-	s3PathHost = regexp.MustCompile(`^s3(?:[.-][a-z0-9-]+)?\.amazonaws\.com(?:\.cn)?$`)
+	// s3.amazonaws.com, s3.<region>.amazonaws.com, s3-<region>.amazonaws.com and
+	// s3.dualstack.<region>.amazonaws.com (path-style)
+	s3PathHost = regexp.MustCompile(`^s3(?:[.-](?:dualstack\.)?[a-z0-9-]+)?\.amazonaws\.com(?:\.cn)?$`)
 	// <acct>.blob.core.windows.net, <acct>.web.core.windows.net and the zoned
 	// static-website form <acct>.z<n>.web.core.windows.net
 	azureHost  = regexp.MustCompile(`^([a-z0-9]{3,24})\.(?:z[0-9]+\.)?(blob|web)\.core\.windows\.net$`)

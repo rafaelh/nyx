@@ -120,6 +120,20 @@ func TestClassify_EC2InsideAmazonStaysDedicated(t *testing.T) {
 	}
 }
 
+// A CloudFront range keeps class cdn even when another shared service's range comes first.
+func TestClassify_CloudFrontAfterAnotherServiceIsACDN(t *testing.T) {
+	t.Parallel()
+	db := provider.Default()
+	got := db.Classify(ip("203.0.113.5"), provider.Owner{}, provider.NewRanges([]provider.Range{
+		rng("203.0.112.0/22", "aws", "ROUTE53", "GLOBAL"),
+		rng("203.0.113.0/24", "aws", "CLOUDFRONT", "GLOBAL"),
+	}))
+	want := provider.Result{Known: true, Shared: true, Provider: "aws", Service: "CLOUDFRONT", Region: "GLOBAL", Evidence: "range", Class: provider.ClassCDN}
+	if got != want {
+		t.Errorf("got %+v, want %+v", got, want)
+	}
+}
+
 // The class of every ASN entry reaches the caller, not only saas: Akamai's and
 // Cloudflare's ASNs are cdn.
 func TestClassify_ASNClassIsPassedThrough(t *testing.T) {

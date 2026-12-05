@@ -25,6 +25,7 @@ func TestParseRef(t *testing.T) {
 		{"https://s3.amazonaws.com/acme/dir/file.js", cloudstorage.Ref{Provider: "s3", Name: "acme", Object: "dir/file.js"}},
 		{"https://s3.us-west-2.amazonaws.com/acme/f", cloudstorage.Ref{Provider: "s3", Name: "acme", Object: "f"}},
 		{"https://s3-us-west-2.amazonaws.com/acme", cloudstorage.Ref{Provider: "s3", Name: "acme"}},
+		{"https://s3.dualstack.us-west-2.amazonaws.com/acme/f", cloudstorage.Ref{Provider: "s3", Name: "acme", Object: "f"}},
 		{"https://storage.googleapis.com/acme-gcs/a/b.js", cloudstorage.Ref{Provider: "gcs", Name: "acme-gcs", Object: "a/b.js"}},
 		{"https://acme-gcs.storage.googleapis.com/a.js", cloudstorage.Ref{Provider: "gcs", Name: "acme-gcs", Object: "a.js"}},
 		{"https://storage.cloud.google.com/acme-gcs/a.js", cloudstorage.Ref{Provider: "gcs", Name: "acme-gcs", Object: "a.js"}},

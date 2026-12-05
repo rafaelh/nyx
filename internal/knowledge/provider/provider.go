@@ -221,7 +221,9 @@ func Parse(b []byte) (*DB, error) {
 		}
 	}
 	for _, a := range raw.ASN {
-		db.asns[a.ASN] = struct{ provider, class string }{a.Provider, a.Class}
+		if _, dup := db.asns[a.ASN]; !dup {
+			db.asns[a.ASN] = struct{ provider, class string }{a.Provider, a.Class}
+		}
 	}
 	for _, r := range raw.Ranges {
 		p, err := netip.ParsePrefix(r.CIDR)
@@ -315,9 +317,10 @@ func wholeListRule(shared bool, class string) rangeRule {
 }
 
 // awsRule requires EC2 range evidence for dedicated hosting. Other services imply shared
-// hosting; AMAZON alone fails closed. CloudFront additionally sets class cdn.
+// hosting; AMAZON alone fails closed. CloudFront additionally sets class cdn, wherever it falls
+// among the covering ranges.
 func awsRule(rs []*Range) Result {
-	var ec2, amazon *Range
+	var ec2, amazon, other *Range
 	for _, r := range rs {
 		switch r.Service {
 		case "EC2":
@@ -327,8 +330,11 @@ func awsRule(rs []*Range) Result {
 		case "CLOUDFRONT":
 			return Result{Shared: true, Service: r.Service, Region: r.Region, Class: ClassCDN}
 		default:
-			return Result{Shared: true, Service: r.Service, Region: r.Region}
+			other = cmp.Or(other, r)
 		}
+	}
+	if other != nil {
+		return Result{Shared: true, Service: other.Service, Region: other.Region}
 	}
 	if ec2 != nil {
 		return Result{Service: "EC2", Region: ec2.Region}
