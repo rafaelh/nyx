@@ -247,11 +247,14 @@ func (m *model) onRead(msg readDone) {
 		old[t.name] = t
 	}
 	n := m.narrowing()
-	found, techs := results.FindingsOf(msg.res.Tabs), results.TechnologiesOf(msg.res.Tabs)
+	// The indexes of related records are made once a read; each tab's row details ask them in
+	// this order.
+	found, techs := results.FindingsOf(msg.res.Tabs), technologiesRelated(results.TechnologiesOf(msg.res.Tabs))
 	tabs := make([]*tabView, 0, len(msg.res.Tabs))
 	for _, t := range msg.res.Tabs {
 		tv := newTabView(t, true, n)
-		tv.findings, tv.tagHosts, tv.techs = found, t.Name == schema.TabHosts, techs
+		tv.findings = findingIndex{all: found, hosts: t.Name == schema.TabHosts}
+		tv.related = []relatedOf{tv.findings.related, techs}
 		if o := old[t.Name]; o != nil {
 			if o.stale {
 				o.reflow() // so that its selection is the one it would show

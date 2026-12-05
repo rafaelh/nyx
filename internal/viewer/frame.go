@@ -182,13 +182,13 @@ func (m *model) line(t *tabView, i int) string {
 	return ""
 }
 
-// textLine draws a TXT line after its fold marker, faint, which shows whether its findings are
-// open; a line no finding names has none. The findings that name its host tag it.
+// textLine draws a TXT line after its fold marker, faint, which shows whether its detail is
+// open; a line with no detail has none. The findings that name its host tag it.
 func (m *model) textLine(t *tabView, sec results.Section, r ref, pointer layout.Span) string {
 	text := sec.Rows[r.row][0]
-	fs := t.hostFindings(text.Text)
+	fs := t.findings.ofHost(text.Text)
 	marker := screen.Plain(" ")
-	if len(fs) > 0 {
+	if t.hasDetail(r) {
 		marker = m.paint(screen.RoleFaint, screen.Pick(t.open[rowKey{int(r.section), int(r.row)}], "▾", "▸"))
 	}
 	tag, tagW := m.findingTag(fs)
@@ -215,7 +215,7 @@ func (m *model) groupHeading(t *tabView, sec results.Section, r ref, pointer lay
 		role := t.layouts[r.section].styles[sec.GroupBy].role(g.Value.Text, sec.Rows[g.Rows[0]])
 		label = m.paint(role, marker+" "+g.Value.Text)
 	}
-	tag, _ := m.findingTag(t.groupFindings(int(r.section), int(r.group)))
+	tag, _ := m.findingTag(t.findings.ofGroup(sec, int(r.group)))
 	l := append(screen.Line{pointer, screen.Plain(pad(groupHeadingCol - 1)), label}, tag...)
 	if name := groupTag(sec, g); name != "" {
 		l = append(l, screen.Plain(" "), m.chrome(screen.RoleCaution, "("+name+")"))

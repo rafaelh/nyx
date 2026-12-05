@@ -11,8 +11,8 @@ import (
 	"github.com/rafaelh/nyx/internal/viewer/results"
 )
 
-// technologiesName names both a row's own technologies column and the technologies from
-// technologies.csv that end its detail.
+// technologiesName names both a row's own technologies column and the part of its detail that
+// shows the technologies from technologies.csv, which stands in for the column.
 const technologiesName = "technologies"
 
 // detailLine is one line of a CSV row's detail. The first line of a column starts with the
@@ -30,15 +30,13 @@ type detailLine struct {
 // detailLines gives every non-empty column of row that its line does not already show
 // (inDetail) as "name: value", in file order, whole and wrapped to a body of width columns. A
 // list column has one item per line. A Code column is highlighted, and wrapped where the width
-// ends. Then fs, the findings that name the row's host, follow "findings:", highest severity
-// first (findingLines). Last, ts, the technologies seen on the
-// hosts the row names, follow "technologies:", one "name version (categories)" a line. When ts is
-// not empty, the row's own technologies column is left out: ts covers what it lists.
-func detailLines(sec results.Section, ly secLayout, row []results.Cell, width int, fs []results.Finding, ts []results.Technology) []detailLine {
+// ends. Then come parts, the records of other files about the row (relatedOf), in order
+// (partLines). A column that a part with items is named like is left out: the part covers it.
+func detailLines(sec results.Section, ly secLayout, row []results.Cell, width int, parts []detailPart) []detailLine {
 	var out []detailLine
 	for i, h := range sec.Header {
 		c := results.CellAt(row, i)
-		if !inDetail(sec, ly, row, i) || (len(ts) > 0 && h.Text == technologiesName) {
+		if !inDetail(sec, ly, row, i) || slices.ContainsFunc(parts, func(p detailPart) bool { return p.label == h.Text && len(p.items) > 0 }) {
 			continue
 		}
 		items := []string{c.Text}
@@ -69,14 +67,13 @@ func detailLines(sec results.Section, ly secLayout, row []results.Cell, width in
 			}
 		}
 	}
-	out = append(out, findingLines(fs, len(sec.Header), ly.detailAt(), width)...)
-	return append(out, technologyLines(ts, len(sec.Header)+len(fs), ly.detailAt(), width)...)
+	return append(out, partLines(parts, len(sec.Header), ly.detailAt(), width)...)
 }
 
 // hasDetail reports whether row has a detail to show (detailLines): a column its line does not
-// already show, or a finding or technology about it.
-func hasDetail(sec results.Section, ly secLayout, row []results.Cell, nf, nt int) bool {
-	if nf > 0 || nt > 0 {
+// already show, or, when related, a record of another file about it.
+func hasDetail(sec results.Section, ly secLayout, row []results.Cell, related bool) bool {
+	if related {
 		return true
 	}
 	for i := range sec.Header {
@@ -167,75 +164,6 @@ func runsText(runs []codeRun) string {
 		b.WriteString(r.text)
 	}
 	return b.String()
-}
-
-// findingBullet marks the start of each finding in a detail.
-const findingBullet = "• "
-
-// findingLines are the detail lines of fs, highest severity first, each finding a column numbered
-// from col on, so that a selection on one is found again. They start at the column at, in a body
-// width columns wide. The first is named "findings"; each finding hangs under it after a faint
-// bullet, its severity and what it is in the severity's colour, with its detail hanging under
-// that, past the bullet.
-func findingLines(fs []results.Finding, col, at, width int) []detailLine {
-	const name = "findings"
-	prefix := len(name) + 2
-	bw := len([]rune(findingBullet))
-	avail := max(width-at-prefix-bw, 1)
-	var out []detailLine
-	for k, f := range results.BySeverity(fs) {
-		sub := 0
-		head := strings.TrimSpace(f.Severity + " " + f.What)
-		role := levelRole("severity-", f.Severity)
-		for _, text := range wrapValue(head, avail) {
-			lead := pad(bw)
-			if sub == 0 {
-				lead = findingBullet
-			}
-			runs := []codeRun{{text: lead, role: screen.RoleFaint}, {text: text, role: role, bold: role == "severity-high"}}
-			out = append(out, detailLine{col: col + k, sub: sub, indent: prefix, text: lead + text, runs: runs})
-			sub++
-		}
-		if f.Detail == "" {
-			continue
-		}
-		for _, text := range wrapValue(f.Detail, avail) {
-			out = append(out, detailLine{col: col + k, sub: sub, indent: prefix + bw, text: text})
-			sub++
-		}
-	}
-	if len(out) > 0 {
-		out[0].name = name
-	}
-	return out
-}
-
-// technologyLines are the detail lines of ts, each technology a column numbered from col on, so
-// that a selection on one is found again. They start at the column at, in a body width columns
-// wide. The first is named "technologies"; the rest hang under it, one technology a line, with
-// its name, version and categories in their own colours.
-func technologyLines(ts []results.Technology, col, at, width int) []detailLine {
-	const name = technologiesName
-	prefix := len(name) + 2
-	avail := max(width-at-prefix, 1)
-	var out []detailLine
-	for k, tc := range ts {
-		runs := technologyRuns(tc)
-		text := runsText(runs)
-		pos := 0
-		for sub, line := range wrapValue(text, avail) {
-			dl := detailLine{col: col + k, sub: sub, indent: prefix, text: line}
-			if i := strings.Index(text[pos:], line); i >= 0 {
-				dl.runs = sliceRuns(runs, pos+i, pos+i+len(line))
-				pos += i + len(line)
-			}
-			if k == 0 && sub == 0 {
-				dl.name = name
-			}
-			out = append(out, dl)
-		}
-	}
-	return out
 }
 
 // technologyRuns are tc's name, version and categories, "name version (categories)", each in

@@ -2,7 +2,6 @@ package viewer
 
 import (
 	"iter"
-	"slices"
 	"strconv"
 
 	"github.com/rafaelh/nyx/internal/recon/output/schema"
@@ -71,14 +70,11 @@ type tabView struct {
 	sections  []results.Section
 	foldNames []string // per section, the name its folds are kept by (foldName)
 	empty     bool     // the tab holds no files, and was read
-	// findings are the current findings. In the Hosts tab (tagHosts), those that name a host are
-	// shown beside a group heading or a TXT line that is that host and in the detail of the
-	// group's rows; in any tab, a row's detail ends with the findings about it (rowFindings).
-	findings results.Findings
-	tagHosts bool
-	// techs are the current technologies: a row's detail ends with those seen on the hosts it
-	// names (results.Technologies.About).
-	techs results.Technologies
+	// findings are the current findings, which tag hosts in the Hosts tab and are the first part
+	// of a row's detail.
+	findings findingIndex
+	// related give the parts of a row's detail that show other files' records about it, in order.
+	related []relatedOf
 
 	shapes      []secShape        // per section, made when the tab is; empty for a TXT file or a problem
 	layouts     []secLayout       // per section, at width
@@ -289,7 +285,7 @@ func (t *tabView) addRows(add func(ref), si, gi int) {
 }
 
 // addDetail adds the detail lines of row ri, in group gi of section si, when it is open: a CSV
-// row's (detailLines), or a TXT line's, the findings that name its host (hostFindings).
+// row's (detailLines), or a TXT line's, the parts of other files' records about it (partLines).
 func (t *tabView) addDetail(add func(ref), si, gi, ri int) {
 	key := rowKey{si, ri}
 	if !t.open[key] {
@@ -297,17 +293,28 @@ func (t *tabView) addDetail(add func(ref), si, gi, ri int) {
 	}
 	dl, ok := t.details[key]
 	if !ok {
-		sec := t.sections[si]
+		sec, parts := t.sections[si], t.parts(si, gi, ri)
 		if sec.Format == results.TXT {
-			dl = findingLines(t.hostFindings(sec.Rows[ri][0].Text), 0, t.detailAt(si), t.width)
+			dl = partLines(parts, 0, t.detailAt(si), t.width)
 		} else {
-			dl = detailLines(sec, t.layouts[si], sec.Rows[ri], t.width, t.rowFindings(si, gi, ri), t.techs.About(sec, sec.Rows[ri]))
+			dl = detailLines(sec, t.layouts[si], sec.Rows[ri], t.width, parts)
 		}
 		t.details[key] = dl
 	}
 	for di := range dl {
 		add(ref{kind: kindDetail, section: int32(si), group: int32(gi), row: int32(ri), detail: int32(di)})
 	}
+}
+
+// parts are the parts with items that the tab's related give row ri, in group gi of section si.
+func (t *tabView) parts(si, gi, ri int) []detailPart {
+	var out []detailPart
+	for _, rel := range t.related {
+		if p := rel(detailRow{sec: t.sections[si], group: gi, row: ri}); len(p.items) > 0 {
+			out = append(out, p)
+		}
+	}
+	return out
 }
 
 // detailAt is the column the detail lines of section si start at. A TXT line has no layout; its
@@ -319,19 +326,18 @@ func (t *tabView) detailAt(si int) int {
 	return t.layouts[si].detailAt()
 }
 
-// hasDetail reports whether the CSV row or TXT line r has a detail to show, which enter opens: for
-// a row, a column its line does not show whole, or a finding or technology about it; for a TXT
-// line, a finding that names its host.
+// hasDetail reports whether the CSV row or TXT line r has a detail to show, which enter opens: a
+// record of another file about it, or, for a row, a column its line does not show whole.
 func (t *tabView) hasDetail(r ref) bool {
 	si, gi, ri := int(r.section), int(r.group), int(r.row)
 	if dl, ok := t.details[rowKey{si, ri}]; ok {
 		return len(dl) > 0
 	}
-	sec := t.sections[si]
+	sec, related := t.sections[si], len(t.parts(si, gi, ri)) > 0
 	if sec.Format == results.TXT {
-		return len(t.hostFindings(sec.Rows[ri][0].Text)) > 0
+		return related
 	}
-	return hasDetail(sec, t.layouts[si], sec.Rows[ri], len(t.rowFindings(si, gi, ri)), len(t.techs.About(sec, sec.Rows[ri])))
+	return hasDetail(sec, t.layouts[si], sec.Rows[ri], related)
 }
 
 // parentKind is the kind of the line a detail line of section si belongs to: a TXT line or a CSV
@@ -341,38 +347,6 @@ func (t *tabView) parentKind(si int) lineKind {
 		return kindText
 	}
 	return kindRow
-}
-
-// groupFindings are the findings that name the value of group gi of section si; none for a
-// group with no value, or outside the Hosts tab.
-func (t *tabView) groupFindings(si, gi int) []results.Finding {
-	g := t.sections[si].Groups[gi]
-	if !t.tagHosts || g.Kind != results.GroupValue {
-		return nil
-	}
-	return t.findings.Of(g.Value.Text)
-}
-
-// hostFindings are the findings that name host, in the Hosts tab; none in any other.
-func (t *tabView) hostFindings(host string) []results.Finding {
-	if !t.tagHosts {
-		return nil
-	}
-	return t.findings.Of(host)
-}
-
-// rowFindings are the findings the detail of row ri, in group gi of section si, ends with: those
-// of its group (groupFindings), then those about the row (results.Findings.About) not among them,
-// each only when it fits the row (results.Finding.Fits).
-func (t *tabView) rowFindings(si, gi, ri int) []results.Finding {
-	sec, row := t.sections[si], t.sections[si].Rows[ri]
-	var fs []results.Finding
-	for _, f := range slices.Concat(t.groupFindings(si, gi), t.findings.About(sec, row)) {
-		if f.Fits(sec, row) && !slices.Contains(fs, f) {
-			fs = append(fs, f)
-		}
-	}
-	return fs
 }
 
 // identOf is the identity of the selectable line r.

@@ -19,25 +19,6 @@ them as pure refactors.
 
 ## Design changes
 
-### Let findings and technologies contribute viewer row details
-
-Adding technologies required edits to the reload handler, tab state, line generation and the
-signature of [`detailLines`](../internal/viewer/detail.go). Both findings and technologies
-already know how to look up related records. Give the viewer one way to ask for the extra items
-under a row so the next relation only needs its lookup, registration and tests.
-
-- In `internal/viewer`, use a private function type for a row-detail contributor. Give it the
-  section, row and group context it needs. Have it return labelled items with text and optional
-  style roles. A finding needs a severity-styled heading and a detail paragraph under one label.
-- Assemble the contributors in [the viewer reload handler](../internal/viewer/viewer.go) using
-  indexes built once per successful read. Register findings first and technologies second.
-  Reuse `rowFindings` for group/row deduplication and `Technologies.About` for host and port
-  matching. Keep the findings index available to the group and host badges.
-- Let the existing renderer wrap and indent each item and assign its column and subline for
-  selection. Test a row with both kinds of detail at a narrow width, then resize and reread.
-  Check ordering, selection, severity styling and refreshed items. Existing code-column
-  highlighting and finding badges have their own rendering tests.
-
 ### Bind CSV values to column names when a writer next changes
 
 The shared schema defines headers, but writers such as
