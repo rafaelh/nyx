@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/url"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -17,17 +18,31 @@ import (
 	"github.com/rafaelh/nyx/internal/scope"
 )
 
-// fakeSearch is api.github.com's code search: page answers a page number with a response.
+// fakeSearch is api.github.com's code search: page answers a page number with a response. Its
+// GraphQL API answers with graphql when set, and otherwise reports the repositories in archived
+// as archived and every other as not.
 type fakeSearch struct {
-	mu   sync.Mutex
-	page func(page, n int) egress.ThirdPartyResponse // n counts the requests for that page
-	seen []url.Values
+	mu       sync.Mutex
+	page     func(page, n int) egress.ThirdPartyResponse // n counts the requests for that page
+	seen     []url.Values
+	graphql  func(r egress.ThirdPartyRequest) egress.ThirdPartyResponse
+	archived map[string]bool
+	queries  []egress.ThirdPartyRequest // the GraphQL requests
 }
 
 func (f *fakeSearch) Do(_ context.Context, r egress.ThirdPartyRequest) (egress.ThirdPartyResponse, error) {
 	u, err := url.Parse(r.URL)
 	if err != nil {
 		return egress.ThirdPartyResponse{}, err
+	}
+	if u.Path == "/graphql" {
+		f.mu.Lock()
+		f.queries = append(f.queries, r)
+		f.mu.Unlock()
+		if f.graphql != nil {
+			return f.graphql(r), nil
+		}
+		return f.answer(r), nil
 	}
 	q := u.Query()
 	f.mu.Lock()
@@ -41,6 +56,24 @@ func (f *fakeSearch) Do(_ context.Context, r egress.ThirdPartyRequest) (egress.T
 	}
 	f.mu.Unlock()
 	return f.page(p, n), nil
+}
+
+// answer answers a GraphQL query for repositories' isArchived from f.archived.
+func (f *fakeSearch) answer(r egress.ThirdPartyRequest) egress.ThirdPartyResponse {
+	var q struct {
+		Variables map[string]string `json:"variables"`
+	}
+	if err := json.Unmarshal(r.Body, &q); err != nil {
+		return egress.ThirdPartyResponse{Status: 400}
+	}
+	data := map[string]any{}
+	for k, owner := range q.Variables {
+		if i, ok := strings.CutPrefix(k, "o"); ok {
+			data["r"+i] = map[string]bool{"isArchived": f.archived[owner+"/"+q.Variables["n"+i]]}
+		}
+	}
+	b, _ := json.Marshal(map[string]any{"data": data})
+	return egress.ThirdPartyResponse{Status: 200, Body: b}
 }
 
 func (f *fakeSearch) requests() []url.Values {

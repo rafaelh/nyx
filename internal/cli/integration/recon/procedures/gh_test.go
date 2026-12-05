@@ -32,10 +32,14 @@ func ghPublicPage(root string) []byte {
 	return b
 }
 
-// ghAccepting answers code search with ghPublicPage for a request that carries token, and with
-// a 401 for any other.
+// ghAccepting answers code search with ghPublicPage, and GraphQL with no repository archived, for
+// a request that carries token, and with a 401 for any other.
 func ghAccepting(token string) http.HandlerFunc {
 	return func(rw http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/graphql" {
+			ghGraphQL(token, nil)(rw, r)
+			return
+		}
 		if r.URL.Path != "/search/code" || r.Header.Get("Authorization") != "Bearer "+token {
 			http.Error(rw, `{"message":"Bad credentials"}`, http.StatusUnauthorized)
 			return
@@ -44,10 +48,11 @@ func ghAccepting(token string) http.HandlerFunc {
 	}
 }
 
-// ghAuthorizations are the Authorization headers api.github.com received, in order.
+// ghAuthorizations are the Authorization headers api.github.com's code search received, in
+// order.
 func ghAuthorizations(w *world) []string {
 	var out []string
-	for _, r := range w.requests("api.github.com") {
+	for _, r := range ghSearches(w) {
 		out = append(out, r.Header.Get("Authorization"))
 	}
 	return out

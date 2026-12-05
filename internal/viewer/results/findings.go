@@ -164,7 +164,7 @@ func namedHosts(sec Section, row []Cell) []string {
 			for item := range strings.SplitSeq(v, col.Sep) {
 				add(item)
 			}
-		case schema.Text, schema.Date, schema.Number, schema.Severity, schema.Confidence, schema.YesNo, schema.Status:
+		case schema.Text, schema.Date, schema.Number, schema.Severity, schema.Confidence, schema.YesNo, schema.Status, schema.Code:
 		}
 	}
 	return out

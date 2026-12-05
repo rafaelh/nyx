@@ -4,6 +4,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/rafaelh/nyx/internal/recon/output/schema"
 	"github.com/rafaelh/nyx/internal/term/layout"
 	"github.com/rafaelh/nyx/internal/term/screen"
 	"github.com/rafaelh/nyx/internal/viewer/results"
@@ -17,10 +18,13 @@ type detailLine struct {
 	indent   int    // cells the value starts after, when name is ""
 	text     string
 	role     string
+	// runs, when set, draw a Code column's line in place of text and role.
+	runs []codeRun
 }
 
 // detailLines gives every non-empty column of row as "name: value", in file order, whole and
-// wrapped to a body of width columns. A list column has one item per line. The current column is
+// wrapped to a body of width columns. A list column has one item per line. A Code column is
+// highlighted, and wrapped where the width ends. The current column is
 // given only when it says the row is not current: "current: true" would be on nearly every row.
 // Then each of fs, the findings that name the row's host, is "finding: severity what" in the
 // severity's colour, with its detail hanging under it.
@@ -42,6 +46,10 @@ func detailLines(sec results.Section, ly secLayout, row []results.Cell, width in
 		}
 		prefix := h.Width + 2
 		avail := max(width-ly.detailAt()-prefix, 1)
+		if st := ly.styles[i]; st.typ == schema.Code {
+			out = append(out, codeLines(i, h.Text, prefix, avail, st, c.Text, row)...)
+			continue
+		}
 		sub := 0
 		for _, it := range items {
 			role := ly.styles[i].role(it, row)
@@ -56,6 +64,30 @@ func detailLines(sec results.Section, ly secLayout, row []results.Cell, width in
 		}
 	}
 	return append(out, findingLines(fs, len(sec.Header), ly.detailAt(), width)...)
+}
+
+// codeLines are the detail lines of the Code column col, called name, whose value is code: it
+// highlighted, as its row's path and match columns say, and wrapped to avail cells after prefix.
+func codeLines(col int, name string, prefix, avail int, st colStyle, code string, row []results.Cell) []detailLine {
+	runs := highlight(code, results.CellAt(row, st.byIdx).Text, results.CellAt(row, st.matchIdx).Text)
+	var out []detailLine
+	for sub, line := range wrapRuns(runs, avail) {
+		dl := detailLine{col: col, sub: sub, indent: prefix, text: runsText(line), runs: line}
+		if sub == 0 {
+			dl.name = name
+		}
+		out = append(out, dl)
+	}
+	return out
+}
+
+// runsText is the text of runs.
+func runsText(runs []codeRun) string {
+	var b strings.Builder
+	for _, r := range runs {
+		b.WriteString(r.text)
+	}
+	return b.String()
 }
 
 // findingLines are the detail lines of fs, each finding a column numbered from col on, so that a

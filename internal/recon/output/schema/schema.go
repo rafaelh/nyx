@@ -37,6 +37,7 @@ const (
 	Status                 // an HTTP status code
 	ByColumn               // a host or an address, as the row's Column.By column says
 	ByContent              // a host or an address, as the value itself shows
+	Code                   // a line of source code, which nyx view highlights in a row's detail
 )
 
 // IsLevel reports whether a column of type t holds high, medium or low.
@@ -46,11 +47,16 @@ func (t Type) IsLevel() bool { return t == Severity || t == Confidence }
 type Column struct {
 	Name string
 	Type Type
-	// By is the column that holds the row's type, for a ByColumn column.
+	// By is the column that holds the row's type, for a ByColumn column, and the file path whose
+	// name picks the language, for a Code column.
 	By string
+	// Match is the column whose value nyx view highlights where a Code column holds it.
+	Match string
 	// Sep is the separator nyx joins the column's list with, or "" when it is not a list and is
 	// shown whole.
 	Sep string
+	// DetailOnly keeps the column out of nyx view's table: it is shown only in a row's detail.
+	DetailOnly bool
 }
 
 // File is one output file.
@@ -72,6 +78,9 @@ type File struct {
 	// NeverOld marks a file whose current column says whether a row still holds rather than
 	// whether it is a record no longer current, so no row of it is old.
 	NeverOld bool
+	// GroupTag names a true/false column that nyx view shows beside a group's heading, as the
+	// column's name, when a row of the group has it true.
+	GroupTag string
 }
 
 // Link matches a file's rows to the findings of one category: a finding is about a row when the

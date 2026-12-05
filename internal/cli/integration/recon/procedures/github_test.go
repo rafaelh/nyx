@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/url"
 	"slices"
@@ -72,6 +73,8 @@ type ghFake struct {
 	seen   map[string]int
 	// token is the one bearer token the fake accepts.
 	token string
+	// archived are the repositories GitHub's GraphQL API reports as archived.
+	archived map[string]bool
 }
 
 func newGH(files map[string][]ghFile) *ghFake {
@@ -86,8 +89,12 @@ func (g *ghFake) set(root string, files []ghFile) {
 
 func (g *ghFake) serve(rw http.ResponseWriter, r *http.Request) {
 	g.mu.Lock()
-	token := g.token
+	token, archived := g.token, maps.Clone(g.archived)
 	g.mu.Unlock()
+	if r.URL.Path == "/graphql" {
+		ghGraphQL(token, archived)(rw, r)
+		return
+	}
 	if r.URL.Path != "/search/code" || r.Method != http.MethodGet || r.Header.Get("Authorization") != "Bearer "+token {
 		http.Error(rw, "bad credentials", http.StatusUnauthorized)
 		return
@@ -115,6 +122,44 @@ func (g *ghFake) serve(rw http.ResponseWriter, r *http.Request) {
 	_, _ = rw.Write(ghPage(total, all[lo:hi]))
 }
 
+// ghGraphQL is GitHub's GraphQL API, answering a query for repositories' isArchived that carries
+// token: a repository in archived is archived, and any other is not.
+func ghGraphQL(token string, archived map[string]bool) http.HandlerFunc {
+	return func(rw http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/graphql" || r.Method != http.MethodPost || r.Header.Get("Authorization") != "Bearer "+token {
+			http.Error(rw, `{"message":"Bad credentials"}`, http.StatusUnauthorized)
+			return
+		}
+		var q struct {
+			Query     string            `json:"query"`
+			Variables map[string]string `json:"variables"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&q); err != nil || !strings.Contains(q.Query, "isArchived") {
+			http.Error(rw, "bad query", http.StatusBadRequest)
+			return
+		}
+		data := map[string]any{}
+		for k, owner := range q.Variables {
+			if i, ok := strings.CutPrefix(k, "o"); ok {
+				data["r"+i] = map[string]bool{"isArchived": archived[owner+"/"+q.Variables["n"+i]]}
+			}
+		}
+		_ = json.NewEncoder(rw).Encode(map[string]any{"data": data})
+	}
+}
+
+// ghSearches are the code searches api.github.com received, in order, leaving out the GraphQL
+// queries that ask whether repositories are archived.
+func ghSearches(w *world) []loggedReq {
+	var out []loggedReq
+	for _, r := range w.requests("api.github.com") {
+		if r.path() == "/search/code" {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
 // ghWorld is a world with api.github.com served by g and the key set.
 func ghWorld(t *testing.T, g *ghFake) *world {
 	t.Helper()
@@ -127,7 +172,7 @@ func ghWorld(t *testing.T, g *ghFake) *world {
 // ghQueries are the queries the fake received, in order.
 func ghQueries(w *world) []url.Values {
 	var out []url.Values
-	for _, r := range w.requests("api.github.com") {
+	for _, r := range ghSearches(w) {
 		q, _ := url.ParseQuery(r.query())
 		out = append(out, q)
 	}
@@ -167,14 +212,15 @@ func TestGitHub_NotConfiguredWithoutKey(t *testing.T) {
 	if st, reason := stateOf(w, "github"); st != "not-configured" || reason != "no key" {
 		t.Errorf("github = %s (%s), want not-configured (no key)", st, reason)
 	}
-	if n := len(w.requests("api.github.com")); n != 0 {
+	if n := len(ghSearches(w)); n != 0 {
 		t.Errorf("sent %d requests without a key", n)
 	}
 }
 
-// Code-search output stores location and matching hostnames without retaining fragments or
-// inferring secrets.
-func TestGitHub_RowsHostnamesAndNoFragmentText(t *testing.T) {
+// Code-search output stores location, matching hostnames, whether the repository is archived and
+// the one line the root was matched on, without retaining the rest of the fragments or inferring
+// secrets.
+func TestGitHub_RowsHostnamesAndOnlyTheMatchedLine(t *testing.T) {
 	t.Parallel()
 	const (
 		secretA = "password=hunter2-SECRETWORD"
@@ -192,6 +238,7 @@ func TestGitHub_RowsHostnamesAndNoFragmentText(t *testing.T) {
 			"see staging.example.com.attacker.net and mail admin@example.com or config.json",
 		}},
 	}})
+	g.archived = map[string]bool{"someone/dotfiles": true}
 	w := ghWorld(t, g)
 	w.dns.A("internal-jenkins.example.com", "203.0.113.5")
 	w.dns.A("vpn.example.com", "203.0.113.6")
@@ -207,15 +254,17 @@ func TestGitHub_RowsHostnamesAndNoFragmentText(t *testing.T) {
 		t.Fatalf("code-mentions.csv = %s, want 2 rows", w.file(clitest.Engagement, "code-mentions.csv"))
 	}
 	if r := clitest.Find(rows, "url", u1); r == nil || r["repository"] != "octocat/infra" || r["path"] != "deploy/hosts.yml" ||
-		r["hostnames"] != "files.example.com;internal-jenkins.example.com;sso.example.com;vpn.example.com;wiki.example.com" || r["root"] != "example.com" || r["current"] != "true" {
+		r["hostnames"] != "files.example.com;internal-jenkins.example.com;sso.example.com;vpn.example.com;wiki.example.com" || r["root"] != "example.com" || r["current"] != "true" ||
+		r["archived"] != "false" || r["snippet"] != "ci: internal-jenkins.example.com:8080" {
 		t.Errorf("row for %s = %v", u1, r)
 	}
 	// Personal repositories are valid; root names and external names do not become row
 	// hostnames.
-	if r := clitest.Find(rows, "url", u2); r == nil || r["repository"] != "someone/dotfiles" || r["hostnames"] != "" || r["root"] != "example.com" {
+	if r := clitest.Find(rows, "url", u2); r == nil || r["repository"] != "someone/dotfiles" || r["hostnames"] != "" || r["root"] != "example.com" ||
+		r["archived"] != "true" || r["snippet"] != "see staging.example.com.attacker.net and mail admin@example.com or config.json" {
 		t.Errorf("row for %s = %v", u2, r)
 	}
-	if got := strings.Split(strings.SplitN(w.file(clitest.Engagement, "code-mentions.csv"), "\n", 2)[0], ","); !slices.Equal(got[:5], []string{"repository", "path", "url", "hostnames", "root"}) {
+	if got := strings.Split(strings.SplitN(w.file(clitest.Engagement, "code-mentions.csv"), "\n", 2)[0], ","); !slices.Equal(got[:7], []string{"repository", "path", "url", "hostnames", "root", "archived", "snippet"}) {
 		t.Errorf("columns = %v", got)
 	}
 	subs := w.lines(clitest.Engagement, "subdomains.txt")
@@ -237,8 +286,9 @@ func TestGitHub_RowsHostnamesAndNoFragmentText(t *testing.T) {
 	if cands := w.table(clitest.Engagement, "candidates.csv"); clitest.Find(cands, "value", "cdn.example.org") != nil || clitest.Find(cands, "value", "attacker.net") != nil {
 		t.Errorf("a name outside scope is not even a candidate: %s", w.file(clitest.Engagement, "candidates.csv"))
 	}
-	// Locations only: nothing of the fragments is kept anywhere, and nothing is a finding.
-	for _, text := range []string{secretA, "hunter2", secretB, "8080"} {
+	// Only the matched line: nothing else of the fragments is kept anywhere, and nothing is a
+	// finding.
+	for _, text := range []string{secretA, "hunter2", secretB} {
 		if hits := w.anywhere(clitest.Engagement, text); len(hits) > 0 {
 			t.Errorf("fragment text %q written to %v", text, hits)
 		}
@@ -291,7 +341,7 @@ func TestGitHub_RequestShape(t *testing.T) {
 	if got := ghAsked(w); !slices.Equal(got, []string{"example.com#1", "example.org#1"}) {
 		t.Fatalf("asked = %v, want the in-scope roots only, sorted", got)
 	}
-	r := w.requests("api.github.com")[0]
+	r := ghSearches(w)[0]
 	q := ghQueries(w)[0]
 	if r.Method != http.MethodGet || !strings.HasPrefix(r.URI, "/search/code?") || q.Get("q") != `"example.com"` || q.Get("per_page") != "100" {
 		t.Errorf("request = %s %s", r.Method, r.URI)
@@ -736,7 +786,7 @@ func TestGitHub_RegistryHelpAndSkip(t *testing.T) {
 	if code := w.run("--passive", "--skip", "github", "example.com"); code != 0 {
 		t.Fatalf("exit %d", code)
 	}
-	if n := len(w.requests("api.github.com")); n != 0 {
+	if n := len(ghSearches(w)); n != 0 {
 		t.Errorf("--skip github sent %d requests", n)
 	}
 }

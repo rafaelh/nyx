@@ -89,7 +89,10 @@ var tabs = []Tab{
 	}},
 	{Name: TabThirdParties, Files: []File{
 		{Name: "third-parties.csv", Columns: []Column{c("root"), c("mechanism"), c("domain"), c("provider"), c("depth")}, GroupBy: "root"},
-		{Name: "code-mentions.csv", Columns: []Column{c("repository"), c("path"), c("url"), l("hostnames"), c("root")}, GroupBy: "repository"},
+		{Name: "code-mentions.csv", Columns: []Column{
+			c("repository"), c("path"), c("url"), l("hostnames"), c("root"), {Name: "archived", DetailOnly: true},
+			{Name: "snippet", Type: Code, By: "path", Match: "root", DetailOnly: true},
+		}, GroupBy: "repository", GroupTag: "archived"},
 	}},
 	// The risk files come first: nyx view shows a risk file the schema does not know after them.
 	{Name: TabFindings, Files: []File{

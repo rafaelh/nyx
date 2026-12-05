@@ -42,7 +42,8 @@ const (
 )
 
 // Procedure searches GitHub code for each quoted in-scope input root. It stores repository/file
-// locations and matching in-scope hostnames, never fragments or inferred secrets.
+// locations, whether each repository is archived, the line each match was found on and matching
+// in-scope hostnames, never whole fragments or inferred secrets.
 //
 // Jobs include root and result cap, so cap changes rerun searches. Other refreshes, including
 // extracting names under roots added later, require --redo github because scope is not in the
@@ -114,30 +115,78 @@ type match struct {
 		Private *bool `json:"private"`
 	} `json:"repository"`
 	TextMatches []struct {
+		// Property is "content" for a fragment of the file's text and "path" for one of its
+		// path; "" is taken as content.
+		Property string `json:"property"`
 		Fragment string `json:"fragment"`
 	} `json:"text_matches"`
 }
 
 // Run reads the root's result pages until the cap of public matches, the total, an empty page or
 // the last page GitHub serves. Only a match in a repository GitHub reports as public is recorded:
-// any other is dropped, with its hostnames, and does not count towards the cap.
+// any other is dropped, with its hostnames, and does not count towards the cap. Then it asks
+// whether each recorded match's repository is archived, which code search does not say.
 func (s *Procedure) Run(ctx context.Context, c run.Job, e egress.Clients) ([]run.Observation, error) {
 	in := c.Input.(input)
+	found, err := in.matches(ctx, e)
+	if err != nil {
+		return nil, fmt.Errorf("github %s: %w", in.root, err)
+	}
+	var repos []string
+	for _, k := range found {
+		if k.url != "" {
+			repos = append(repos, k.attrs.Repository)
+		}
+	}
+	archived, err := archivedRepos(ctx, e, repos, in.keyFrom)
+	if err != nil {
+		return nil, fmt.Errorf("github %s: archived repositories: %w", in.root, err)
+	}
 	var obs []run.Observation
-	seen := map[string]bool{}  // match URLs
 	named := map[string]bool{} // hostnames already observed
-	recorded, items := 0, 0    // public matches kept, and every item read
-	for page := 1; recorded < in.max && page <= lastPage; page++ {
+	for _, k := range found {
+		if k.url != "" { // a match without a URL has no row, but its names are still names
+			k.attrs.Hostnames = strings.Join(k.names, ";")
+			if a, ok := archived[k.attrs.Repository]; ok {
+				k.attrs.Archived = &a
+			}
+			obs = append(obs, kinds.CodeMention.Obs(k.url, k.attrs))
+		}
+		for _, n := range k.names {
+			if !named[n] {
+				named[n] = true
+				obs = append(obs, kinds.Hostname.Obs(n, kinds.HostnameAttrs{}))
+			}
+		}
+	}
+	return obs, nil
+}
+
+// kept is a public match to record: its URL ("" for a match without one, which has no row), its
+// attributes but for hostnames and archived, and the in-scope hostnames it names.
+type kept struct {
+	url   string
+	attrs kinds.CodeMentionAttrs
+	names []string
+}
+
+// matches reads the root's result pages until the cap of public matches, the total, an empty page
+// or the last page GitHub serves, keeping each public match once.
+func (in input) matches(ctx context.Context, e egress.Clients) ([]kept, error) {
+	var found []kept
+	seen := map[string]bool{} // match URLs
+	items := 0                // every item read
+	for page := 1; len(found) < in.max && page <= lastPage; page++ {
 		res, err := search(ctx, e, in.root, page, in.keyFrom)
 		if err != nil {
-			return nil, fmt.Errorf("github %s: %w", in.root, err)
+			return nil, err
 		}
 		if len(res.Items) == 0 {
 			break
 		}
 		items += len(res.Items)
 		for _, it := range res.Items {
-			if recorded >= in.max {
+			if len(found) >= in.max {
 				break
 			}
 			if p := it.Repository.Private; p == nil || *p {
@@ -147,71 +196,67 @@ func (s *Procedure) Run(ctx context.Context, c run.Job, e egress.Clients) ([]run
 			if seen[u] {
 				continue // a repeat of a match already recorded is not recorded again, nor counted
 			}
-			recorded++
-			names := in.hostnames(it)
-			if u != "" { // a match without a URL has no row, but its names are still names
+			if u != "" {
 				seen[u] = true
-				obs = append(obs, kinds.CodeMention.Obs(u, kinds.CodeMentionAttrs{
-					Root: in.root, Repository: sanitize.Text(it.Repository.FullName), Path: sanitize.Text(it.Path),
-					Hostnames: strings.Join(names, ";"),
-				}))
 			}
-			for _, n := range names {
-				if !named[n] {
-					named[n] = true
-					obs = append(obs, kinds.Hostname.Obs(n, kinds.HostnameAttrs{}))
-				}
-			}
+			found = append(found, kept{url: u, names: in.hostnames(it), attrs: kinds.CodeMentionAttrs{
+				Root: in.root, Repository: sanitize.Text(it.Repository.FullName), Path: sanitize.Text(it.Path),
+				Snippet: snippet(in.root, it),
+			}})
 		}
 		if items >= res.Total {
 			break
 		}
 	}
-	return obs, nil
+	return found, nil
 }
 
-// search retries the same page for rate limits lifting within maxWait. A 401 or unhandled
-// 403/429 aborts the procedure, and a 401 or a refusal that is no rate limit says so when the
-// token came from gh. Other statuses, truncation and invalid responses remain retryable job
-// failures.
+// search asks for one page of root's code search results.
 func search(ctx context.Context, e egress.Clients, root string, page int, keyFrom string) (searchResult, error) {
 	q := url.Values{"q": {`"` + root + `"`}, "per_page": {strconv.Itoa(perPage)}, "page": {strconv.Itoa(page)}}
-	req := egress.ThirdPartyRequest{
+	body, err := fetch(ctx, e, egress.ThirdPartyRequest{
 		Method: "GET", URL: "https://api.github.com/search/code?" + q.Encode(),
 		KeySource: "github",
 		Accept:    "application/vnd.github.text-match+json",
+	}, keyFrom)
+	if err != nil {
+		return searchResult{}, err
 	}
+	var res searchResult
+	if err := json.Unmarshal(body, &res); err != nil || res.Items == nil {
+		return searchResult{}, errors.New("unreadable response")
+	}
+	return res, nil
+}
+
+// fetch retries the same request for rate limits lifting within maxWait. A 401 or unhandled
+// 403/429 aborts the procedure, and a 401 or a refusal that is no rate limit says so when the
+// token came from gh. Other statuses, truncation and invalid responses remain retryable job
+// failures.
+func fetch(ctx context.Context, e egress.Clients, req egress.ThirdPartyRequest, keyFrom string) ([]byte, error) {
 	for waits := 0; ; waits++ {
 		resp, err := e.ThirdParty.Do(ctx, req)
 		if err != nil {
-			return searchResult{}, err
+			return nil, err
 		}
 		switch resp.Status {
 		case 401:
 			warnRefusedGH(ctx, keyFrom, resp.Status)
-			return searchResult{}, fmt.Errorf("HTTP 401 (key rejected): %w", run.ErrKeyRejected)
+			return nil, fmt.Errorf("HTTP 401 (key rejected): %w", run.ErrKeyRejected)
 		case 403, 429:
 			wait, ok := resetWait(resp, time.Now())
 			if !ok && !bytes.Contains(bytes.ToLower(resp.Body), []byte("rate limit")) {
 				warnRefusedGH(ctx, keyFrom, resp.Status) // a refusal, not a rate limit
 			}
 			if !ok || wait > maxWait || waits == maxWaits {
-				return searchResult{}, fmt.Errorf("HTTP %d (key rejected, or rate limit not lifting within %v): %w", resp.Status, maxWait, run.ErrAbortProcedure)
+				return nil, fmt.Errorf("HTTP %d (key rejected, or rate limit not lifting within %v): %w", resp.Status, maxWait, run.ErrAbortProcedure)
 			}
 			if err := httpsrc.Sleep(ctx, wait); err != nil {
-				return searchResult{}, err
+				return nil, err
 			}
 			continue
 		}
-		body, err := httpsrc.Body(req, resp)
-		if err != nil {
-			return searchResult{}, err
-		}
-		var res searchResult
-		if err := json.Unmarshal(body, &res); err != nil || res.Items == nil {
-			return searchResult{}, errors.New("unreadable response")
-		}
-		return res, nil
+		return httpsrc.Body(req, resp)
 	}
 }
 

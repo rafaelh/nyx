@@ -37,6 +37,7 @@ var (
 		{"candidates.csv", "confidence"},
 		{"scope.csv", "value"}, {"candidates.csv", "value"}, {"resolutions.csv", "value"},
 		{"changes.csv", "key"}, {"excluded.csv", "value"}, {"risk-email.csv", "root"},
+		{"code-mentions.csv", "snippet"},
 	}, func() []roleColumn {
 		var out []roleColumn
 		for _, c := range abusiveDates {
@@ -402,14 +403,21 @@ func everyFile() (results.Results, []sample) {
 
 var colourDepths = []palette.Depth{palette.Color16, palette.Color256, palette.TrueColor}
 
-// firstDrawn is the first column of s drawn in its rows: neither current nor the grouping column.
+// firstDrawn is the first column of s drawn in its rows: neither current, the grouping column
+// nor a detail-only one.
 func firstDrawn(s sample) string {
 	for _, col := range s.cols {
-		if col != "current" && col != groupCol(s.file) {
+		if !undrawn(s.file, col) {
 			return col
 		}
 	}
 	return ""
+}
+
+// undrawn reports whether file's column col is left out of its table: current, the grouping
+// column, or a detail-only one, which a row's detail shows.
+func undrawn(file, col string) bool {
+	return col == "current" || col == groupCol(file) || schema.ColumnOf(file, col).DetailOnly
 }
 
 // Every column of every file is drawn in its role, or plain, at each depth; headings and
@@ -431,7 +439,7 @@ func TestColour_EveryColumnOfEveryFileTakesItsRole(t *testing.T) {
 					continue
 				}
 				for _, col := range s.cols {
-					if col == "current" || col == by {
+					if undrawn(s.file, col) {
 						continue
 					}
 					checkCell(t, d, row, s.row[col], wantRole(s.file, col, s.row), s.file+" "+col)
@@ -471,7 +479,7 @@ func checkHeadings(t *testing.T, h *vt, d palette.Depth, s sample, header string
 		t.Errorf("%s: the heading is not drawn in the heading role", s.file)
 	}
 	for _, col := range s.cols {
-		if col == "current" || col == groupCol(s.file) {
+		if undrawn(s.file, col) {
 			continue
 		}
 		if !regexp.MustCompile(regexp.QuoteMeta(head) + `[^\x1b]*\b` + regexp.QuoteMeta(col) + `\b`).MatchString(header) {

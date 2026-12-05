@@ -138,12 +138,25 @@ root's name.
   [SOCKS5 relay](passive-boundary.md#socks5-relay)); a `keys.github` key is used as normal.
 - **What is recorded.** Only public repositories are recorded, whatever the key: a match in a private
   or internal repository, which the account's own access can reveal, is dropped silently. Each match is a row in `code-mentions.csv` with its `repository`, file `path`
-  and `url` on GitHub, and the `hostnames` that the returned fragment names under an in-scope root.
+  and `url` on GitHub, the `hostnames` that the returned fragment names under an in-scope root,
+  whether the repository is `archived`, and a `snippet`: the line of the file the root was found on.
   Those hostnames are also recorded as hostnames, so a forgotten internal name can be resolved like
-  any other. The root itself is not listed, since every match mentions it. The procedure records only
-  locations: no fragment text is written to a file or the engagement database, and repository, path
-  and URL are sanitised like any text from outside. Personal-account repositories are recorded like
-  any other, including those of the signed-in account. A name found in a fragment that is under no in-scope root is ignored.
+  any other. The root itself is not listed, since every match mentions it. A name found in a
+  fragment that is under no in-scope root is ignored. Repository, path, URL and snippet are
+  sanitised like any text from outside. Personal-account repositories are recorded like any other,
+  including those of the signed-in account.
+- **Snippet.** GitHub returns a fragment of each file around the match, and nyx keeps one line of
+  it, as GitHub's search results show a match: the first line of the file's content that holds the
+  root (in any case), without its indentation. A long line is cut to the 40 characters before the
+  match and 160 in all, with `…` where it was cut. The other lines of the fragment are not written to
+  a file or the engagement database. A match only in the file's path has no snippet. GitHub's API
+  gives no line numbers, so none are recorded.
+- **Archived.** Code search does not say whether a repository is archived, so after searching a
+  root the procedure asks GitHub's GraphQL API (`api.github.com/graphql`, with the same token),
+  100 repositories to a query, about each repository it recorded. `archived` is `true` or `false`,
+  and empty when GitHub no longer answers for the repository (gone, or turned private since the
+  search). The query has the limits and failures of the search below; any other failure, or an answer
+  that cannot be read, fails the root's job, which the next run retries.
 - **What is not.** Nothing is inferred about secrets, credentials or tokens, the files are never
   cloned or read, and no finding is produced. Whether a match is worth opening is for you to judge.
 - **Limits.** GitHub's code search allows few requests a minute. When it answers that the limit is
@@ -161,7 +174,8 @@ root's name.
   you add later was ignored and is recorded only after `--redo github`. After a redo, a match that is
   gone is marked not current, and its row keeps only its URL (which names the repository and the path).
   A file that mentions two roots is one row, from the root searched last.
-- **Earlier engagements.** An engagement recorded before nyx recorded public repositories only keeps
+- **Earlier engagements.** A mention recorded before nyx recorded snippets and archived repositories
+  has an empty `snippet` and `archived` until `--redo github`. An engagement recorded before nyx recorded public repositories only keeps
   its earlier code-search rows until `--redo github`. After the redo, `code-mentions.csv` and the
   exports list no repository, path or URL from a private repository, and a name only private code
   gave stays on record as not current, like any name a redo no longer finds.

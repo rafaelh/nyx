@@ -1,9 +1,14 @@
 package output
 
-import "github.com/rafaelh/nyx/internal/recon/kinds"
+import (
+	"strconv"
+
+	"github.com/rafaelh/nyx/internal/recon/kinds"
+)
 
 // codeMentionRows lists mentions for in-scope roots. Non-current records have lost root
-// attributes, so only their URL key is listed.
+// attributes, so only their URL key is listed. archived is true or false, or empty when GitHub
+// was not asked (a mention recorded before nyx asked) or did not say.
 //
 // A mention of a public repository is listed whether or not it is current. A legacy mention,
 // recorded before nyx checked that a repository was public, is listed only while it is current
@@ -18,7 +23,11 @@ func codeMentionRows(s Snapshot) []Row {
 			continue
 		}
 		a := kinds.CodeMention.Attrs(r) // both kinds hold CodeMentionAttrs
-		rows = append(rows, recordRow(r, a.Repository, a.Path, r.Key, a.Hostnames, a.Root))
+		archived := ""
+		if a.Archived != nil {
+			archived = strconv.FormatBool(*a.Archived)
+		}
+		rows = append(rows, recordRow(r, a.Repository, a.Path, r.Key, a.Hostnames, a.Root, archived, a.Snippet))
 	}
 	return rows
 }

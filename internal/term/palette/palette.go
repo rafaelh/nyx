@@ -297,7 +297,9 @@ var fgGroups = []fgGroup{
 	// faint are setup's name and faint. A role ending -sep colours the separators within a value
 	// of the role before it (an address's dots and colons, a hostname's dots, a URL's punctuation)
 	// in a lighter tint of the role's colour, halfway to white; at 16 colours it takes the role's
-	// bright code, or bright white when the role's is already bright.
+	// bright code, or bright white when the role's is already bright. The code- roles highlight a
+	// code mention's snippet in Dracula's syntax colours; code-match, drawn bold, is the root it
+	// matched, in host's blue.
 	{Viewer, []fgEntry{
 		{"heading", fgOnly([3]uint8{128, 255, 234}, 96)},
 		{"header", fgOnly([3]uint8{248, 248, 242}, 37)},
@@ -323,6 +325,12 @@ var fgGroups = []fgGroup{
 		{"date-sep", fgOnly([3]uint8{212, 216, 227}, 97)},
 		{"number", fgOnly(example, 93)},
 		{"number-sep", fgOnly([3]uint8{255, 229, 192}, 97)},
+		{"code-keyword", fgOnly([3]uint8{255, 121, 198}, 35)},
+		{"code-string", fgOnly([3]uint8{241, 250, 140}, 33)},
+		{"code-number", fgOnly([3]uint8{189, 147, 249}, 95)},
+		{"code-name", fgOnly([3]uint8{80, 250, 123}, 32)},
+		{"code-comment", fgOnly([3]uint8{98, 114, 164}, 90)},
+		{"code-match", fgOnly([3]uint8{130, 170, 255}, 94)},
 		{"faint", faint},
 	}},
 }

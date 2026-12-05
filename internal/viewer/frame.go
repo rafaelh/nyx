@@ -6,6 +6,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/rafaelh/nyx/internal/recon/output/schema"
 	"github.com/rafaelh/nyx/internal/term/layout"
 	"github.com/rafaelh/nyx/internal/term/screen"
 	"github.com/rafaelh/nyx/internal/viewer/results"
@@ -203,9 +204,31 @@ func (m *model) groupHeading(t *tabView, sec results.Section, r ref, pointer lay
 	}
 	tag, _ := m.findingTag(t.groupFindings(int(r.section), int(r.group)))
 	l := append(screen.Line{pointer, screen.Plain(pad(groupHeadingCol - 1)), label}, tag...)
+	if name := groupTag(sec, g); name != "" {
+		l = append(l, screen.Plain(" "), m.chrome(screen.RoleCaution, "("+name+")"))
+	}
 	return screen.Fit(append(l,
 		screen.Plain("  "), m.paint(screen.RoleFaint, t.count(int(r.section), len(t.arranged[r.section].Groups[r.group]), len(g.Rows), "row", "rows")),
 	), m.width)
+}
+
+// groupTag is the name of sec's GroupTag column when a row of the value group g has it true, as a
+// code mention's repository that is archived, or "".
+func groupTag(sec results.Section, g results.Group) string {
+	f, ok := schema.Lookup(sec.File)
+	if !ok || f.GroupTag == "" || g.Kind != results.GroupValue {
+		return ""
+	}
+	col := results.ColumnIndex(sec.Header, f.GroupTag)
+	if col < 0 {
+		return ""
+	}
+	for _, ri := range g.Rows {
+		if results.CellAt(sec.Rows[ri], col).Text == "true" {
+			return f.GroupTag
+		}
+	}
+	return ""
 }
 
 // findingTag is " (finding)", or " (N findings)", in the colour of the worst of fs's severities,
@@ -295,6 +318,9 @@ func (m *model) detailRow(t *tabView, r ref, pointer layout.Span) screen.Line {
 		l = append(l, m.bold("header", dl.name+":"), screen.Plain(" "))
 	} else {
 		l = append(l, screen.Plain(pad(dl.indent)))
+	}
+	if dl.runs != nil {
+		return append(l, m.codeSpans(dl.runs)...)
 	}
 	return append(l, m.valueSpan(dl.role, dl.text))
 }

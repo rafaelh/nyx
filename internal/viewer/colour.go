@@ -15,8 +15,13 @@ import (
 // colStyle colours one column of one section.
 type colStyle struct {
 	typ schema.Type
-	// byIdx is the index of the column that holds the row's type, or -1.
+	// byIdx is the index of the column that holds the row's type, or -1. For a Code column it is
+	// the column that holds the file's path.
 	byIdx int
+	// matchIdx is the index of a Code column's column whose value is highlighted in it, or -1.
+	matchIdx int
+	// detailOnly keeps the column out of the table.
+	detailOnly bool
 }
 
 // fixedRoles are the roles of the types whose every value takes one role.
@@ -28,9 +33,12 @@ var fixedRoles = map[schema.Type]string{
 // column's type, as the output schema says.
 func styleOf(file, name string, header []results.Cell) colStyle {
 	col := schema.ColumnOf(file, name)
-	cs := colStyle{typ: col.Type, byIdx: -1}
-	if col.Type == schema.ByColumn {
+	cs := colStyle{typ: col.Type, byIdx: -1, matchIdx: -1, detailOnly: col.DetailOnly}
+	if col.Type == schema.ByColumn || col.Type == schema.Code {
 		cs.byIdx = results.ColumnIndex(header, col.By)
+	}
+	if col.Type == schema.Code {
+		cs.matchIdx = results.ColumnIndex(header, col.Match)
 	}
 	return cs
 }
@@ -65,6 +73,7 @@ func (c colStyle) role(value string, row []results.Cell) string {
 		return roleOfContent(value)
 	case schema.Text, schema.Host, schema.Address, schema.URL, schema.Date, schema.Number:
 		return fixedRoles[c.typ]
+	case schema.Code: // highlighted by its tokens in a row's detail (highlight)
 	}
 	return ""
 }

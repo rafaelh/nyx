@@ -79,6 +79,12 @@ viewer
   date-sep
   number
   number-sep
+  code-keyword
+  code-string
+  code-number
+  code-name
+  code-comment
+  code-match
   faint
 log lines
 09:00:00 | DEBUG | a sample DEBUG message

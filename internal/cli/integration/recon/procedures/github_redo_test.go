@@ -192,7 +192,7 @@ func TestGitHub_RedoClearsEarlierPrivateRows(t *testing.T) {
 	if len(rows) != 2 || clitest.Find(rows, "url", mentionP.url()) == nil || clitest.Find(rows, "url", mentionQ.url()) == nil {
 		t.Errorf("before the redo, code-mentions.csv = %s, want P and Q", w.file(clitest.Engagement, "code-mentions.csv"))
 	}
-	if n := len(w.requests("api.github.com")); n != 0 {
+	if n := len(ghSearches(w.world)); n != 0 {
 		t.Errorf("before the redo, %d searches were sent, want none", n)
 	}
 	if n := w.h.Total("code mentions"); n != 2 {
@@ -384,14 +384,14 @@ func TestGitHub_SwitchingCredentialsRepeatsNothing(t *testing.T) {
 			if code := w.run("--passive", "example.com"); code != 0 {
 				t.Fatalf("run 1: exit %d", code)
 			}
-			if n := len(w.requests("api.github.com")); n != 1 {
+			if n := len(ghSearches(w)); n != 1 {
 				t.Fatalf("run 1 sent %d searches, want 1", n)
 			}
 			second()
 			if code := w.run("--passive", "-e", clitest.Engagement); code != 0 {
 				t.Fatalf("run 2: exit %d", code)
 			}
-			if n := len(w.requests("api.github.com")); n != 1 {
+			if n := len(ghSearches(w)); n != 1 {
 				t.Errorf("after the switch, %d searches in all, want the first run's 1", n)
 			}
 			if st, reason := stateOf(w, "github"); st == "not-configured" {

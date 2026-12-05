@@ -38,7 +38,9 @@ func TestGitHub_DocsStateWhatIsAndIsNotRecorded(t *testing.T) {
 		"code-mentions.csv",
 		"personal-account repositories",
 		"queries GitHub about the domain, not the target",
-		"only locations",
+		"nyx keeps one line of it",
+		"the other lines of the fragment are not written",
+		"asks GitHub's GraphQL API",
 		"keeps only its URL",
 		"--redo github",
 	} {

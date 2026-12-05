@@ -82,3 +82,32 @@ func TestCodeMentionsFile_LegacyAndPublic(t *testing.T) {
 		t.Errorf("%d URLs listed, want 5: %v", n, byURL)
 	}
 }
+
+// A mention lists the line it was found on, and whether its repository is archived: true, false,
+// or empty when GitHub was not asked, as for a mention recorded before nyx asked.
+func TestCodeMentionsFile_SnippetAndArchived(t *testing.T) {
+	t.Parallel()
+	archived := cmRec("public_code_mention", "old", true, "2026-12-01")
+	archived.Attrs["archived"] = true
+	archived.Attrs["snippet"] = `<a href="https://www.example.com/x">`
+	live := cmRec("public_code_mention", "live", true, "2026-12-01")
+	live.Attrs["archived"] = false
+	snap := snapshot(map[string][]store.Record{"public_code_mention": {
+		archived, live, cmRec("public_code_mention", "earlier", true, "2026-10-01"),
+	}})
+	f := file(t, "code-mentions.csv")
+	got := map[string]map[string]string{}
+	for _, r := range f.Rows(snap) {
+		m := cellMap(f, r)
+		got[m["url"]] = m
+	}
+	for repo, want := range map[string][2]string{
+		"old":     {"true", `<a href="https://www.example.com/x">`},
+		"live":    {"false", ""},
+		"earlier": {"", ""},
+	} {
+		if m := got[cmURL(repo)]; m["archived"] != want[0] || m["snippet"] != want[1] {
+			t.Errorf("%s: archived %q snippet %q, want %q %q", repo, m["archived"], m["snippet"], want[0], want[1])
+		}
+	}
+}
