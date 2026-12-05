@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 
@@ -33,6 +34,17 @@ type reconStop struct {
 	relayDown error
 	// relay is the relay the run used, as host:port, or "" without one.
 	relay string
+}
+
+// newReconStop says why a run that ended with runErr stopped, given the relay it used and the
+// error that made the relay unusable, if any. A relay that went down after another cause (the
+// deadline, a signal) stopped the run did not stop it, so it is left out and the partial error
+// names that cause rather than the relay.
+func newReconStop(runErr error, relay string, down error) reconStop {
+	if down != nil && runErr != nil && !errors.Is(runErr, down) {
+		down = nil
+	}
+	return reconStop{deadline: errors.Is(runErr, errDeadline), relay: relay, relayDown: down}
 }
 
 // partialError reports deadline-limited or failed work after results are written, or nil for a

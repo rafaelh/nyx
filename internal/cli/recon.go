@@ -207,7 +207,7 @@ func runRecon(ctx context.Context, inv *invocation, cmd *cobra.Command, position
 		defer timer.Stop()
 	}
 	res, runErr := runner.Run(runCtx)
-	stop := reconStop{deadline: errors.Is(runErr, errDeadline), relay: relay.String(), relayDown: session.Down()}
+	stop := newReconStop(runErr, relay.String(), session.Down())
 
 	// Choose the outcome after Close so state-save failures can be reported before
 	// interpreting signals, run errors or partial results.
@@ -354,8 +354,10 @@ func reconFailure(ctx context.Context, inv *invocation, runErr, closeErr error, 
 	case closeErr != nil:
 		return closeErr
 	case relayStopped && errors.Is(stop.relayDown, egress.ErrRelayAuth):
-		e, _ := batch.RelayFailure(stop.relayDown)
-		return e
+		if e, ok := batch.RelayFailure(stop.relayDown); ok {
+			return e
+		}
+		return stop.relayDown // never a nil *clierr.Error, which would read as a non-nil error
 	case stopped && ctx.Err() != nil:
 		return context.Cause(ctx) // interruption during deadline cleanup must leave stdout empty
 	}

@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -115,5 +116,42 @@ func TestReconFailure_UnrelatedRunErrorBeatsRelayDown(t *testing.T) {
 	got := reconFailure(context.Background(), &invocation{}, auth, nil, stop)
 	if e, ok := errors.AsType[*clierr.Error](got); !ok || e.Code != clierr.AuthFailed {
 		t.Errorf("relay error as the run's cause: reconFailure = %v, want AUTH_FAILED", got)
+	}
+}
+
+// A relay that went down after the deadline stopped the run did not stop it: the partial error
+// names the deadline, and a relay that rejected the credentials then is not AUTH_FAILED. A relay
+// whose error is the run's cause, or that went down in a run that ended cleanly, still stopped it.
+func TestNewReconStop_RelayDownAfterDeadline(t *testing.T) {
+	t.Parallel()
+	const relay = "127.0.0.1:1080"
+	auth := &egress.RelayError{Kind: egress.ErrRelayAuth}
+	deadlineErr := fmt.Errorf("run interrupted: %w", errDeadline)
+	stop := newReconStop(deadlineErr, relay, auth)
+	if !stop.deadline || stop.relayDown != nil {
+		t.Fatalf("deadline then relay down: stop = %+v, want the deadline without the relay", stop)
+	}
+	if got := reconFailure(context.Background(), &invocation{}, deadlineErr, nil, stop); got != nil {
+		t.Errorf("deadline then relay down: reconFailure = %v, want nil so the summary is written", got)
+	}
+	e := partialError([]string{"recon", "a.com"}, "1m", stop, run.Result{Completed: 1, Succeeded: 1})
+	if e == nil || !strings.HasPrefix(e.Message, "the deadline (--timeout 1m) stopped the run") {
+		t.Errorf("deadline then relay down: partial error = %+v, want the deadline named", e)
+	}
+	for _, runErr := range []error{nil, fmt.Errorf("run interrupted: %w", auth)} {
+		if s := newReconStop(runErr, relay, auth); s.relayDown == nil {
+			t.Errorf("run error %v: stop = %+v, want the relay kept", runErr, s)
+		}
+	}
+}
+
+// A relay error that names the credentials but that RelayFailure does not map is returned as it
+// is, never as a nil *clierr.Error held in a non-nil error.
+func TestReconFailure_UnmappedRelayAuthIsNotNilError(t *testing.T) {
+	t.Parallel()
+	bare := fmt.Errorf("relay said no: %w", egress.ErrRelayAuth)
+	got := reconFailure(context.Background(), &invocation{}, nil, nil, reconStop{relayDown: bare})
+	if !errors.Is(got, bare) {
+		t.Errorf("reconFailure = %#v, want the relay error", got)
 	}
 }
