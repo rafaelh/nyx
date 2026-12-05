@@ -108,13 +108,15 @@ func parseAddress(s string) (netip.Addr, bool) {
 
 // KindOf is how column col of sec sorts, decided over all of its rows. A column the schema types
 // as a severity or a confidence sorts by level; one whose every non-empty cell is a number, a
-// date or an address sorts as such; any other sorts as text.
+// date or an address sorts as such; any other sorts as text. A list column, or one nyx view
+// combines, is judged by each cell's first item, so that combined ports still sort as numbers.
 func KindOf(sec Section, col int) SortKind {
 	if sec.Format == TXT {
 		col = 0
 	} else if schema.ColumnOf(sec.File, CellAt(sec.Header, col).Text).Type.IsLevel() {
 		return SortLevel
 	}
+	sep := sortSep(sec, col)
 	num, date, addr, seen := true, true, true, false
 	for _, row := range sec.Rows {
 		v := CellAt(row, col).Text
@@ -122,6 +124,7 @@ func KindOf(sec Section, col int) SortKind {
 			continue
 		}
 		seen = true
+		v = firstItem(v, sep)
 		if num {
 			_, num = parseNumber(v)
 		}
@@ -148,6 +151,24 @@ func KindOf(sec Section, col int) SortKind {
 	return SortText
 }
 
+// sortSep is the separator of column col of sec when it is a list or a column nyx view combines
+// (ListSeparator), or "" when it is neither or sec is a TXT file.
+func sortSep(sec Section, col int) string {
+	if sec.Format != CSV || col < 0 || col >= len(sec.Header) {
+		return ""
+	}
+	return ListSeparator(sec.File, sec.Header[col].Text)
+}
+
+// firstItem is the first item of v, a list joined with sep, or v itself when sep is "" or v
+// holds no item.
+func firstItem(v, sep string) string {
+	if items := Items(v, sep); sep != "" && len(items) > 0 {
+		return items[0]
+	}
+	return v
+}
+
 // sortKey is one cell's value prepared for comparing.
 type sortKey struct {
 	text string
@@ -157,16 +178,19 @@ type sortKey struct {
 	rank int
 }
 
-func keyOf(kind SortKind, v string) sortKey {
+// keyOf is v's sort key as kind. A number, date or address is v's first item when v is a list
+// joined with sep, as KindOf judges it.
+func keyOf(kind SortKind, v, sep string) sortKey {
 	var k sortKey
 	switch kind {
 	case SortNumber:
+		v = firstItem(v, sep)
 		k.num, _ = parseNumber(v)
 		k.text = v // for exact comparing when the floats tie
 	case SortDate:
-		k.at, _ = parseDate(v)
+		k.at, _ = parseDate(firstItem(v, sep))
 	case SortAddress:
-		k.addr, _ = parseAddress(v)
+		k.addr, _ = parseAddress(firstItem(v, sep))
 	case SortLevel:
 		if k.rank = severityRank(v); k.rank == otherLevel {
 			k.text = strings.ToLower(v)
@@ -240,11 +264,12 @@ type keyed struct {
 
 // sortRows is rows sorted by column by as kind, with the empty cells last.
 func sortRows(sec Section, rows []int, by int, kind SortKind, desc bool) []int {
+	sep := sortSep(sec, by)
 	var sorted []keyed
 	var empty []int
 	for _, ri := range rows {
 		if v := CellAt(sec.Rows[ri], by).Text; v != "" {
-			sorted = append(sorted, keyed{ri, keyOf(kind, v)})
+			sorted = append(sorted, keyed{ri, keyOf(kind, v, sep)})
 		} else {
 			empty = append(empty, ri)
 		}

@@ -53,10 +53,10 @@ func Find(dir string) (Found, error) {
 	return Found{Parent: abs, Choices: choices}, nil
 }
 
-// hasStateDB reports whether dir has a state database, which is only ever stat-ed.
+// hasStateDB reports whether dir has a state database, a regular file, which is only ever
+// stat-ed.
 func hasStateDB(dir string) bool {
-	_, err := os.Stat(filepath.Join(dir, ".nyx", "state.db"))
-	return err == nil
+	return isRegular(filepath.Join(dir, ".nyx", "state.db"))
 }
 
 // holdsKnownFile reports whether dir, listed as entries, has a known output file that is a

@@ -30,13 +30,14 @@ func reorder(sec Section) Section {
 		}
 	}
 	move := func(cells []Cell) []Cell {
-		out := make([]Cell, 0, len(cells))
+		out := make([]Cell, 0, max(len(cells), len(order)))
 		for _, i := range order {
-			if i < len(cells) {
-				out = append(out, cells[i])
-			}
+			out = append(out, CellAt(cells, i)) // empty where a short row has no cell
 		}
-		return append(out, cells[min(len(order), len(cells)):]...) // any cells past the header
+		if len(cells) > len(order) {
+			out = append(out, cells[len(order):]...) // any cells past the header
+		}
+		return out
 	}
 	sec.Header = move(sec.Header)
 	rows := make([][]Cell, len(sec.Rows))

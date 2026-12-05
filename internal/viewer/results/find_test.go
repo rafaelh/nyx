@@ -81,6 +81,14 @@ func TestFind_ADirectoryWithOnlyTheStateDatabaseIsResults(t *testing.T) {
 	assertOpensItself(t, dir)
 }
 
+// A state database that is a directory, not a regular file, does not make a results directory.
+func TestFind_AStateDatabaseThatIsADirectoryIsNotResults(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	mkdir(t, mkdir(t, dir, ".nyx"), "state.db")
+	assertNoResults(t, dir)
+}
+
 // Every file nyx recon writes makes a results directory on its own.
 func TestFind_EachOutputFileAloneMakesAResultsDirectory(t *testing.T) {
 	t.Parallel()
