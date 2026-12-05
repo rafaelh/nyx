@@ -91,15 +91,22 @@ func NewDNS(tb testing.TB) *DNS {
 		truncUDP: map[string]bool{},
 	}
 	pc, ln := ListenPair(tb)
+	// Shutdown closes nothing on a server that never started, so close the sockets here too.
+	tb.Cleanup(func() { _ = pc.Close(); _ = ln.Close() })
 	d.tcp = &countingListener{Listener: ln}
 	for _, srv := range []*mdns.Server{
 		{PacketConn: pc, Handler: mdns.HandlerFunc(d.serve)},
 		{Listener: d.tcp, Handler: mdns.HandlerFunc(d.serve)},
 	} {
 		started := make(chan struct{})
+		failed := make(chan error, 1)
 		srv.NotifyStartedFunc = func() { close(started) }
-		go func() { _ = srv.ActivateAndServe() }()
-		<-started
+		go func() { failed <- srv.ActivateAndServe() }()
+		select {
+		case <-started:
+		case err := <-failed:
+			tb.Fatalf("fake DNS server did not start: %v", err)
+		}
 		tb.Cleanup(func() { _ = srv.Shutdown() })
 	}
 	d.Addr = pc.LocalAddr().String()
@@ -233,14 +240,14 @@ func (d *DNS) Undrop(name string) {
 func (d *DNS) DropType(name, qtype string) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	d.dropType[dnsname.Normalise(name)+"|"+qtype] = true
+	d.dropType[typeKey(name, qtype)] = true
 }
 
 // UndropType restores replies to the name/type pair that DropType dropped.
 func (d *DNS) UndropType(name, qtype string) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	delete(d.dropType, dnsname.Normalise(name)+"|"+qtype)
+	delete(d.dropType, typeKey(name, qtype))
 }
 
 // Slow delays the answers for names by delay, so a test can see how many are asked at once.
@@ -312,7 +319,10 @@ func (d *DNS) AnySuffix(suffix string, except func(name string) bool, addrs ...s
 func (d *DNS) PTR(addr, hostname string) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	rev, _ := mdns.ReverseAddr(addr)
+	rev, err := mdns.ReverseAddr(addr)
+	if err != nil {
+		panic(err)
+	}
 	d.ptr[dnsname.Normalise(rev)] = append(d.ptr[dnsname.Normalise(rev)], dnsname.Normalise(hostname))
 }
 
@@ -362,14 +372,14 @@ func (d *DNS) SRV(name string, priority, weight, port int, target string) {
 func (d *DNS) RcodeType(name, qtype string, rcode int) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	d.typeRC[dnsname.Normalise(name)+"|"+qtype] = rcode
+	d.typeRC[typeKey(name, qtype)] = rcode
 }
 
 // ClearRcodeType removes the response code forced by RcodeType.
 func (d *DNS) ClearRcodeType(name, qtype string) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	delete(d.typeRC, dnsname.Normalise(name)+"|"+qtype)
+	delete(d.typeRC, typeKey(name, qtype))
 }
 
 // ClearRoot removes root metadata while preserving host-resolution fixtures.
@@ -387,7 +397,7 @@ func (d *DNS) ClearRoot(name string) {
 func (d *DNS) Count(name, qtype string) int {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	return d.queries[dnsname.Normalise(name)+"|"+qtype]
+	return d.queries[typeKey(name, qtype)]
 }
 
 // Queried returns sorted names queried for one type.
@@ -396,12 +406,17 @@ func (d *DNS) Queried(qtype string) []string {
 	defer d.mu.Unlock()
 	var out []string
 	for k := range d.queries {
-		if n, ty, _ := strings.Cut(k, "|"); ty == qtype {
+		if n, ty, _ := strings.Cut(k, "|"); strings.EqualFold(ty, qtype) {
 			out = append(out, n)
 		}
 	}
 	slices.Sort(out)
 	return out
+}
+
+// typeKey is the "name|TYPE" key for a name and a query type given in either case.
+func typeKey(name, qtype string) string {
+	return dnsname.Normalise(name) + "|" + strings.ToUpper(qtype)
 }
 
 // Total is the number of queries received.
@@ -509,12 +524,20 @@ func (d *DNS) answer(m *mdns.Msg, name string, qtype uint16) {
 	m.Answer = append(m.Answer, d.records(cur, qtype, wild)...)
 }
 
-// anyAddrs reports the AnySuffix answer for an otherwise unknown name. The caller holds d.mu.
+// anyAddrs reports the AnySuffix answer for an otherwise unknown name, from the longest
+// suffix that covers it. The caller holds d.mu.
 func (d *DNS) anyAddrs(name string) ([]netip.Addr, bool) {
-	for suf, a := range d.anySuf {
-		if name != suf && dnsname.Under(name, suf) && (a.except == nil || !a.except(name)) {
-			return a.addrs, true
+	best := ""
+	for suf := range d.anySuf {
+		if name != suf && dnsname.Under(name, suf) && len(suf) > len(best) {
+			best = suf
 		}
+	}
+	if best == "" {
+		return nil, false
+	}
+	if a := d.anySuf[best]; a.except == nil || !a.except(name) {
+		return a.addrs, true
 	}
 	return nil, false
 }
@@ -530,7 +553,7 @@ func (d *DNS) noDataFor(name string) bool {
 	return false
 }
 
-// forcedRcode prefers name overrides, then name/type, then suffix matches.
+// forcedRcode prefers name overrides, then name/type, then the longest suffix match.
 func (d *DNS) forcedRcode(name string, qtype uint16) (int, bool) {
 	if rc, ok := d.rcodes[name]; ok {
 		return rc, true
@@ -538,10 +561,14 @@ func (d *DNS) forcedRcode(name string, qtype uint16) (int, bool) {
 	if rc, ok := d.typeRC[name+"|"+mdns.TypeToString[qtype]]; ok {
 		return rc, true
 	}
-	for suf, rc := range d.sufRcode {
-		if dnsname.Under(name, suf) {
-			return rc, true
+	best, found := "", false
+	for suf := range d.sufRcode {
+		if dnsname.Under(name, suf) && (!found || len(suf) > len(best)) {
+			best, found = suf, true
 		}
+	}
+	if found {
+		return d.sufRcode[best], true
 	}
 	return 0, false
 }

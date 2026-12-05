@@ -4,6 +4,7 @@ import (
 	"io"
 	"net"
 	"net/url"
+	"sync"
 	"sync/atomic"
 	"testing"
 )
@@ -20,6 +21,8 @@ type CountingResolver struct {
 func NewCountingResolver(t *testing.T, upstream string) *CountingResolver {
 	t.Helper()
 	pc, ln := ListenPair(t)
+	var live liveConns
+	t.Cleanup(live.closeAll) // after the listeners close, so no connection is accepted later
 	t.Cleanup(func() { pc.Close(); ln.Close() })
 	r := &CountingResolver{Addr: pc.LocalAddr().String()}
 	go func() {
@@ -42,7 +45,9 @@ func NewCountingResolver(t *testing.T, upstream string) *CountingResolver {
 				c.Close()
 				continue
 			}
-			go dnsReconPipe(c, upstream)
+			if live.add(c) {
+				go dnsReconPipe(c, upstream)
+			}
 		}
 	}()
 	return r
@@ -60,6 +65,37 @@ func dnsReconPipe(c net.Conn, upstream string) {
 	go func() { _, _ = io.Copy(u, c); done <- struct{}{} }()
 	go func() { _, _ = io.Copy(c, u); done <- struct{}{} }()
 	<-done
+}
+
+// liveConns holds a fake's accepted connections so that the test's cleanup can close those still
+// open, ending the goroutines that serve them.
+type liveConns struct {
+	mu     sync.Mutex
+	conns  []net.Conn
+	closed bool
+}
+
+// add holds c for closeAll. Once closeAll has run, it closes c and reports false.
+func (l *liveConns) add(c net.Conn) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.closed {
+		_ = c.Close()
+		return false
+	}
+	l.conns = append(l.conns, c)
+	return true
+}
+
+// closeAll closes every connection held, and any added later.
+func (l *liveConns) closeAll() {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.closed = true
+	for _, c := range l.conns {
+		_ = c.Close()
+	}
+	l.conns = nil
 }
 
 // Hits is every datagram and connection the resolver received.

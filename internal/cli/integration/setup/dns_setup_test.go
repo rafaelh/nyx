@@ -75,8 +75,7 @@ func dnsSetupSilent(t *testing.T, h *clitest.Harness, resolver *egresstest.DNS) 
 		t.Errorf("the configured resolver was sent %d queries", n)
 	}
 	if n := h.Network(); n != 0 {
-		t.Errorf("the canaries saw %d requests (udp %d, dns tcp %d, http %d, tcp %d)", n,
-			h.Canaries.UDP.Load(), h.Canaries.DNSTCP.Load(), h.Canaries.HTTP.Load(), h.Canaries.TCP.Load())
+		t.Errorf("the canaries saw %d requests (udp %d, dns tcp %d)", n, h.Canaries.UDP.Load(), h.Canaries.DNSTCP.Load())
 	}
 }
 

@@ -2,29 +2,27 @@ package egresstest
 
 import (
 	"net"
-	"net/http"
-	"net/http/httptest"
 	"sync/atomic"
 	"testing"
 )
 
-// Canaries count unexpected requests to a test's default resolver and endpoints.
+// Canaries count queries to a test's default resolver, Resolver, over UDP and over TCP. Only
+// traffic sent to Resolver is counted: HTTP and target connections go wherever the test's
+// egress options send them, so a test that must see none of those counts them at its own fakes.
 type Canaries struct {
-	Resolver               string
-	UDP, DNSTCP, HTTP, TCP atomic.Int32
+	Resolver    string
+	UDP, DNSTCP atomic.Int32
 }
 
 func NewCanaries(t *testing.T) *Canaries {
 	t.Helper()
 	c := &Canaries{}
 	c.Resolver = CountDNS(t, &c.UDP, &c.DNSTCP)
-	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { c.HTTP.Add(1) }))
-	t.Cleanup(srv.Close)
-	CountTCP(t, &c.TCP)
 	return c
 }
 
-func (c *Canaries) Hits() int32 { return c.UDP.Load() + c.DNSTCP.Load() + c.HTTP.Load() + c.TCP.Load() }
+// Hits is every datagram and connection the default resolver received.
+func (c *Canaries) Hits() int32 { return c.UDP.Load() + c.DNSTCP.Load() }
 
 // CountTCP listens on loopback and counts accepted connections until cleanup.
 func CountTCP(t *testing.T, hits *atomic.Int32) string {

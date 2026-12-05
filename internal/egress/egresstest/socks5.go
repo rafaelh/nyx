@@ -89,7 +89,8 @@ type Session struct {
 type SOCKS5 struct {
 	Addr string // the listener's 127.0.0.1:port
 
-	ln net.Listener
+	ln   net.Listener
+	live liveConns // client and upstream connections, closed when the test ends
 
 	mu         sync.Mutex
 	handshake  Handshake
@@ -111,6 +112,8 @@ func NewSOCKS5(tb testing.TB) *SOCKS5 {
 	}
 	s := &SOCKS5{Addr: ln.Addr().String(), ln: ln, scripts: map[string]Action{}, routes: map[string]string{}}
 	go s.serve()
+	// The listener closes first, then the sessions still open: Close alone leaves them running.
+	tb.Cleanup(s.live.closeAll)
 	tb.Cleanup(s.Close)
 	return s
 }
@@ -121,7 +124,8 @@ func (s *SOCKS5) AddrPort() netip.AddrPort { return netip.MustParseAddrPort(s.Ad
 // Port is the relay's port.
 func (s *SOCKS5) Port() int { return int(s.AddrPort().Port()) }
 
-// Close stops the relay: later connections to its address are refused.
+// Close stops the relay: later connections to its address are refused, while sessions already
+// open carry on until the test ends.
 func (s *SOCKS5) Close() { _ = s.ln.Close() }
 
 // SetHandshake sets how the greeting is answered.
@@ -154,7 +158,8 @@ func (s *SOCKS5) Script(dest string, a Action) {
 }
 
 // Decide answers CONNECTs that no Script names: when fn reports true, its Action is used;
-// otherwise the CONNECT succeeds.
+// otherwise the CONNECT succeeds. fn is called without the relay's lock held, so it may call
+// back into s.
 func (s *SOCKS5) Decide(fn func(Connect) (Action, bool)) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -208,6 +213,9 @@ func (s *SOCKS5) serve() {
 	for {
 		c, err := s.ln.Accept()
 		if err != nil {
+			return
+		}
+		if !s.live.add(c) {
 			return
 		}
 		s.mu.Lock()
@@ -300,17 +308,20 @@ func (s *SOCKS5) authenticate(c net.Conn, i int, methods []byte, user, pass stri
 }
 
 func (s *SOCKS5) action(conn Connect) (Action, string) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
 	dest := conn.Dest()
+	s.mu.Lock()
 	a, ok := s.scripts[dest]
-	if !ok && s.decide != nil {
-		a, ok = s.decide(conn)
+	decide := s.decide
+	s.mu.Unlock()
+	if !ok && decide != nil {
+		a, ok = decide(conn)
 	}
 	if !ok {
 		a = Action{}
 	}
+	s.mu.Lock()
 	to, routed := s.routes[dest]
+	s.mu.Unlock()
 	if !routed {
 		if ap, err := netip.ParseAddrPort(dest); err == nil && ap.Addr().IsLoopback() {
 			to = dest
@@ -340,6 +351,9 @@ func (s *SOCKS5) answer(c net.Conn, conn Connect) {
 	}
 	if up == nil {
 		_, _ = c.Write(reply(RepRefused))
+		return
+	}
+	if !s.live.add(up) {
 		return
 	}
 	defer up.Close()

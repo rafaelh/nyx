@@ -553,10 +553,7 @@ func TestEmailMTASTS_ExistingEngagementRerunsOnce(t *testing.T) {
 		t.Errorf("the jobs ran a third time: %d lookups", n)
 	}
 
-	// Nothing but DNS: no policy file request, and no name under mta-sts. is resolved.
-	if w.h.Canaries.HTTP.Load() != 0 || w.h.Canaries.TCP.Load() != 0 {
-		t.Errorf("network canaries hit: http %d, tcp %d", w.h.Canaries.HTTP.Load(), w.h.Canaries.TCP.Load())
-	}
+	// Nothing but DNS: no name under mta-sts. is resolved, so no policy file can be fetched.
 	for _, ty := range []string{"A", "AAAA"} {
 		if n := w.dns.Count("mta-sts.example.com", ty); n != 0 {
 			t.Errorf("mta-sts.example.com resolved (%s) %d times", ty, n)
