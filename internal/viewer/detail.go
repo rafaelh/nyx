@@ -87,11 +87,14 @@ func hasDetail(sec results.Section, ly secLayout, row []results.Cell, related bo
 // inDetail reports whether column i of row is in its detail: it has a value that the row's line
 // does not show. The line shows a column it draws whole, not cut with "…", and shows that the
 // row is not current by drawing it faint and marked; "current: true" would be on nearly every
-// row, so is never shown.
+// row, so is never shown. Nor is a column the row's group heading shows (results.HeadingShows):
+// the column a section is grouped by, and its note column under a value group's heading.
 func inDetail(sec results.Section, ly secLayout, row []results.Cell, i int) bool {
 	c := results.CellAt(row, i)
 	switch {
 	case c.Text == "":
+		return false
+	case results.HeadingShows(sec, row, i):
 		return false
 	case i == results.CurrentColumn(sec):
 		return false

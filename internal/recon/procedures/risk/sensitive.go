@@ -9,6 +9,7 @@ import (
 
 	"github.com/rafaelh/nyx/internal/config"
 	"github.com/rafaelh/nyx/internal/egress"
+	"github.com/rafaelh/nyx/internal/knowledge/challenge"
 	"github.com/rafaelh/nyx/internal/knowledge/weburl"
 	"github.com/rafaelh/nyx/internal/recon/kinds"
 	"github.com/rafaelh/nyx/internal/recon/run"
@@ -100,9 +101,13 @@ func upgradedServices(v run.View, all []run.WebService) map[string]bool {
 }
 
 // Run stores sensitive_hit only for the expected status and matcher. Nonmatches, missing
-// services and policy refusals complete without evidence.
+// services and policy refusals complete without evidence. A bot challenge keeps any earlier hit:
+// see run.Challenged. Once the service has answered this run with one, the path is not requested.
 func (*SensitivePaths) Run(ctx context.Context, c run.Job, e egress.Clients) ([]run.Observation, error) {
 	in := c.Input.(pathInput)
+	if p := run.ChallengeAt(ctx, in.service); p != "" {
+		return nil, &run.Challenged{Provider: p}
+	}
 	res, err := e.HTTP.Get(ctx, egress.SensitivePath(in.svc, in.index))
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", c.Key, err)
@@ -110,6 +115,10 @@ func (*SensitivePaths) Run(ctx context.Context, c run.Job, e egress.Clients) ([]
 	r, ok := res.(egress.Response)
 	if !ok {
 		return nil, nil
+	}
+	if p := challenge.Detect(r.Header, r.Body); p != "" {
+		run.NoteChallenge(ctx, in.service, p)
+		return nil, &run.Challenged{Provider: p}
 	}
 	sig, ok := in.entry.Match(r.Status, r.Body)
 	if !ok {

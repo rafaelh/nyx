@@ -45,6 +45,5 @@ func TestRecords_RowDetailShowsWhatFitsTheRecordType(t *testing.T) {
 	mustNotHave(t, got, "ports", "Nginx", "IIS")
 	h.press("enter")
 
-	i = openDetail(t, h, "Hosts", "ns1.example.net", 10)
-	mustNotHave(t, strings.Join(detail(h, i, 10), "\n"), "findings:", "technologies:")
+	noDetail(t, h, "Hosts", "ns1.example.net")
 }

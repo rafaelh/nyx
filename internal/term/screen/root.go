@@ -4,13 +4,16 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"os"
 	"runtime/debug"
 	"strings"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/rafaelh/nyx/internal/clierr"
 	"github.com/rafaelh/nyx/internal/term/palette"
+	"github.com/rafaelh/nyx/internal/term/sanitize"
 )
 
 // Model is the model a Root runs.
@@ -23,7 +26,13 @@ type Model interface {
 	View() (string, *tea.Cursor)
 	// Scrub is applied to a recovered panic's text and stack.
 	Scrub(s string) string
+	// Status is what the terminal shows outside the frame, asked for after each message and
+	// with each frame.
+	Status() Status
 }
+
+// spinMsg asks the Root to redraw a busy frame.
+type spinMsg struct{}
 
 // panicMsg carries recovered panic text and a stack. Keeping text rather than the original
 // value prevents later formatting from exposing a secret differently.
@@ -61,8 +70,10 @@ type guard struct {
 type Root struct {
 	nativeSelection bool
 	width           int
-	m               Model
-	g               *guard
+	// spinning is a spinMsg on its way, so that a busy model has one redraw pending at a time.
+	spinning bool
+	m        Model
+	g        *guard
 }
 
 // NewRoot is a Root that runs m.
@@ -103,8 +114,26 @@ func (r *Root) caught(v any) {
 	r.fail(fmt.Sprint(v), debug.Stack())
 }
 
-// Init implements tea.Model: it is the model's Init, made safe.
-func (r *Root) Init() tea.Cmd { return Safe(r.m.Init()) }
+// Init implements tea.Model: it is the model's Init, made safe, and a redraw when the model starts
+// busy.
+func (r *Root) Init() (cmd tea.Cmd) {
+	defer func() {
+		if v := recover(); v != nil {
+			r.caught(v)
+			cmd = tea.Quit
+		}
+	}()
+	return tea.Batch(Safe(r.m.Init()), r.spin())
+}
+
+// spin is a redraw after spinEvery while the model is busy and none is pending, or nil.
+func (r *Root) spin() tea.Cmd {
+	if r.spinning || !r.m.Status().Busy {
+		return nil
+	}
+	r.spinning = true
+	return tea.Tick(spinEvery, func(time.Time) tea.Msg { return spinMsg{} })
+}
 
 // Update implements tea.Model.
 func (r *Root) Update(msg tea.Msg) (next tea.Model, cmd tea.Cmd) {
@@ -118,6 +147,10 @@ func (r *Root) Update(msg tea.Msg) (next tea.Model, cmd tea.Cmd) {
 		panic(pm)
 	}
 	switch event := msg.(type) {
+	case spinMsg:
+		// The frame is drawn again after every message; this one only asks for that.
+		r.spinning = false
+		return r, r.spin()
 	case tea.WindowSizeMsg:
 		r.width = event.Width
 	case tea.KeyPressMsg:
@@ -130,7 +163,7 @@ func (r *Root) Update(msg tea.Msg) (next tea.Model, cmd tea.Cmd) {
 			return r, nil
 		}
 	}
-	return r, Safe(r.m.Update(msg))
+	return r, tea.Batch(Safe(r.m.Update(msg)), r.spin())
 }
 
 // View implements tea.Model.
@@ -143,19 +176,35 @@ func (r *Root) View() (v tea.View) {
 		}
 	}()
 	content, cursor := r.m.View()
+	st := r.m.Status()
 	v = tea.NewView(content)
 	v.AltScreen = true
 	v.Cursor = cursor
-	if r.nativeSelection {
+	v.ReportFocus = true
+	v.WindowTitle = sanitize.Squash(st.Title)
+	if st.Progress {
+		v.ProgressBar = tea.NewProgressBar(tea.ProgressBarIndeterminate, 0)
+	}
+	switch {
+	case r.nativeSelection:
 		const hint = "Drag to select text. F2 resumes mouse controls."
 		if i := strings.LastIndexByte(content, '\n'); i >= 0 && r.width >= len(hint) {
 			v.Content = content[:i+1] + hint
 		}
-	} else {
+	case st.Motion:
+		v.MouseMode = tea.MouseModeAllMotion
+	default:
 		v.MouseMode = tea.MouseModeCellMotion
 	}
 	return v
 }
+
+// pushTitle and popTitle save the terminal's window title on its title stack and restore it
+// (XTWINOPS 22 and 23).
+const (
+	pushTitle = "\x1b[22;0t"
+	popTitle  = "\x1b[23;0t"
+)
 
 // Options are the terminal a Program runs on.
 type Options struct {
@@ -196,7 +245,15 @@ func Run(ctx context.Context, m Model, o Options) error {
 	if o.OnProgram != nil {
 		o.OnProgram(p.Kill)
 	}
+	// Bubble Tea clears a title it set when it stops. Terminals with a title stack get the
+	// title from before the Program back; others ignore both sequences.
+	out := o.Out
+	if out == nil {
+		out = os.Stdout
+	}
+	_, _ = io.WriteString(out, pushTitle)
 	_, err := p.Run()
+	_, _ = io.WriteString(out, popTitle)
 	if pe := r.Err(); pe != nil {
 		return pe
 	}

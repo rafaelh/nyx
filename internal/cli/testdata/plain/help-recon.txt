@@ -60,6 +60,7 @@ Flags:
       --shodan-max-hosts integer                    Maximum addresses looked up on Shodan per run; the rest are deferred to later runs (default 500)
       --reverseip-max-domains integer               Registrable domains one address may return from reverse lookups before it is treated as shared hosting and nothing is recorded (default 100)
       --jsparse-max-scripts integer                 Maximum script files read per origin for the URLs and hostnames they name (default 50)
+      --archived-pages-max-per-origin integer       Maximum pages listed by web archives requested per origin, each once without its query (default 100)
       --identifier-pivot-max-queries integer        Maximum Shodan searches per run for web identifiers (tracking IDs and favicon hashes); the rest are deferred to later runs (default 50)
       --github-max-results integer                  Maximum GitHub code search results read per root (at most 1000); changing it searches again (default 500)
       --dnshistory-max-hosts integer                Maximum hostnames behind a CDN or WAF whose historical addresses are fetched from SecurityTrails per run; the rest are deferred to later runs (default 200)

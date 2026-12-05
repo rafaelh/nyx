@@ -186,6 +186,10 @@ type WebServiceAttrs struct {
 	Redirect     string `json:"redirect,omitempty"`
 	FinalURL     string `json:"final_url,omitempty"`
 	Title        string `json:"title,omitempty"`
+	// Challenge names the provider whose bot challenge answered in place of the service's page,
+	// such as "SiteGround" (see package challenge); the status, title and technologies are the
+	// challenge's.
+	Challenge string `json:"challenge,omitempty"`
 	// TLS, set only when the service presented a certificate.
 	TLSSubject    string `json:"tls_subject,omitempty"`
 	TLSSANs       string `json:"tls_sans,omitempty"` // ";"-joined
@@ -240,14 +244,16 @@ type HTTPPortAttrs struct {
 }
 
 // URLAttrs describes a crawled, redirected or archived URL. Status is present only after
-// fetching it, Title only when the crawl read an HTML page with a <title> there, and
-// Technologies only when the response showed some.
+// fetching it, Title only when nyx read an HTML page with a <title> there, and Technologies only
+// when the response showed some. Challenge names the provider whose bot challenge answered in
+// place of the page, as WebServiceAttrs.Challenge does.
 type URLAttrs struct {
 	URL          string `json:"url"`
 	Host         string `json:"host"`
 	Status       int    `json:"status,omitempty"`
 	Title        string `json:"title,omitempty"`
 	Technologies string `json:"technologies,omitempty"` // ";"-joined
+	Challenge    string `json:"challenge,omitempty"`
 }
 
 // Ports.

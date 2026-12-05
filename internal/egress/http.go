@@ -203,9 +203,9 @@ func SensitivePath(svc Service, index int) Request {
 	return req{target{kind: kindSensitive, scheme: svc.Scheme, host: svc.Host, port: svc.Port, sensitive: index}}
 }
 
-// URL requests an absolute URL that an earlier response named, such as a crawled link or an
-// entry of robots.txt or a sitemap. Like every request, it is sent only if the policy allows its
-// host and port.
+// URL requests an absolute URL that an earlier response or a web archive named, such as a
+// crawled link, an entry of robots.txt or a sitemap, or an archived page. Like every request, it
+// is sent only if the policy allows its host and port.
 func URL(rawURL string) Request { return req{urlTarget(rawURL)} }
 
 // Script requests a script URL as URL does, reading up to MaxScriptBody of the response.

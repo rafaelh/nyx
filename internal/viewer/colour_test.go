@@ -294,9 +294,12 @@ func groupCol(file string) string {
 
 // checkGroupHeading checks that a group heading reads "▾ value  1 row" from column 4, with its
 // marker and value one span in role, or plain when role is "".
-func checkGroupHeading(t *testing.T, d palette.Depth, plain, raw, value, role, what string) {
+func checkGroupHeading(t *testing.T, d palette.Depth, plain, raw, value, note, role, what string) {
 	t.Helper()
-	if got, want := strings.TrimRight(from(plain, 4), " "), "▾ "+value+"  1 row"; got != want || colOf(plain, "▾") != 4 {
+	if note != "" {
+		note += "  "
+	}
+	if got, want := strings.TrimRight(from(plain, 4), " "), "▾ "+value+"  "+note+"1 row"; got != want || colOf(plain, "▾") != 4 {
 		t.Errorf("%s: the group heading is %q, want %q from column 4", what, plain, want)
 	}
 	want := roleStart(d, palette.Viewer, role)
@@ -404,8 +407,17 @@ func everyFile() (results.Results, []sample) {
 
 var colourDepths = []palette.Depth{palette.Color16, palette.Color256, palette.TrueColor}
 
-// firstDrawn is the first column of s drawn in its rows: neither current, the grouping column
-// nor a detail-only one.
+// groupNote is what the sample row's group heading notes from its GroupNote column, or "".
+func groupNote(s sample) string {
+	f, _ := schema.Lookup(s.file)
+	if f.GroupNote == "" {
+		return ""
+	}
+	return strings.ReplaceAll(s.row[f.GroupNote], results.ListSeparator(s.file, f.GroupNote), ", ")
+}
+
+// firstDrawn is the first column of s drawn in its rows: neither current, the grouping or note
+// column nor a detail-only one.
 func firstDrawn(s sample) string {
 	for _, col := range s.cols {
 		if !undrawn(s.file, col) {
@@ -416,9 +428,11 @@ func firstDrawn(s sample) string {
 }
 
 // undrawn reports whether file's column col is left out of its table: current, the grouping
-// column, or a detail-only one, which a row's detail shows.
+// column, the note column its group headings show, or a detail-only one, which a row's detail
+// shows.
 func undrawn(file, col string) bool {
-	return col == "current" || col == groupCol(file) || schema.ColumnOf(file, col).DetailOnly
+	f, _ := schema.Lookup(file)
+	return col == "current" || col == groupCol(file) || col == f.GroupNote || schema.ColumnOf(file, col).DetailOnly
 }
 
 // Every column of every file is drawn in its role, or plain, at each depth; headings and
@@ -455,7 +469,7 @@ func TestColour_EveryColumnOfEveryFileTakesItsRole(t *testing.T) {
 					t.Errorf("%s: the sample row is under no group heading of %s", s.file, by)
 					continue
 				}
-				checkGroupHeading(t, d, plain, raw, s.row[by], wantRole(s.file, by, s.row), s.file+" "+by)
+				checkGroupHeading(t, d, plain, raw, s.row[by], groupNote(s), wantRole(s.file, by, s.row), s.file+" "+by)
 			}
 		})
 	}
@@ -564,7 +578,7 @@ func TestColour_StatusByClass(t *testing.T) {
 				t.Errorf("depth %d: the row for %s is under no group heading", d, c.host)
 				continue
 			}
-			checkGroupHeading(t, d, plain, raw, c.host+".example.com", "host", fmt.Sprint("depth ", int(d), " host"))
+			checkGroupHeading(t, d, plain, raw, c.host+".example.com", "", "host", fmt.Sprint("depth ", int(d), " host"))
 		}
 	}
 }
@@ -612,14 +626,15 @@ func TestColour_SeparatorsTakeTheirRolesLighterTint(t *testing.T) {
 
 // At 16 colours high, medium and low severity differ, high is bold, and the confidence levels
 // use none of their colours. risk-email.csv is grouped by severity: each group heading is in its
-// severity's colour and never bold, and high is bold in the row's detail, at column 8.
+// severity's colour and never bold, and a high finding is bold in the detail of a row it is about.
 func TestColour_SeverityAndConfidenceAtSixteenColours(t *testing.T) {
 	t.Parallel()
 	email := csvFile("risk-email.csv", dated("severity", "root", "type", "detail"),
 		current("high", "example.com", "t1", "d1"), current("medium", "example.com", "t2", "d2"), current("low", "example.com", "t3", "d3"))
 	cands := csvFile("candidates.csv", candidateCols,
 		current("hostname", "a.example.net", "crt", "3", "high"), current("hostname", "b.example.net", "crt", "2", "medium"), current("hostname", "c.example.net", "crt", "1", "low"))
-	h := open(t, build(tabs{"Scope": {cands}, "Findings": {email}}), atSize(100, 30), atDepth(palette.Color16))
+	posture := csvFile("email-posture.csv", dated("root", "mx", "spf"), current("example.com", "mx.example.com", "present"))
+	h := open(t, build(tabs{"Scope": {cands}, "Services": {posture}, "Findings": {email}}), atSize(100, 30), atDepth(palette.Color16))
 	for _, c := range []struct{ first, value, want string }{
 		{"a.example.net", "high", "\x1b[92m"}, {"b.example.net", "medium", "\x1b[95m"}, {"c.example.net", "low", "\x1b[37m"},
 	} {
@@ -637,9 +652,9 @@ func TestColour_SeverityAndConfidenceAtSixteenColours(t *testing.T) {
 			t.Errorf("the severity %s group heading is %q, drawn %q, want ▾ %s at column 4 drawn %q", c.value, plain, stylesAt(raw, "▾ "+c.value), c.value, c.want)
 		}
 	}
-	row := openDetail(t, h, "Findings", "t1", groupedDetailAt)
-	if body := h.rawBody(); row < 0 || row+1 >= len(body) || !slices.Contains(stylesAt(body[row+1], "high"), "\x1b[1;91m") {
-		t.Errorf("severity high in the detail is not drawn %q: %q", "\x1b[1;91m", h.body()[row+1:])
+	row := openDetail(t, h, "Services", "mx.example.com", 8)
+	if body := h.rawBody(); row < 0 || row+1 >= len(body) || !slices.Contains(stylesAt(body[row+1], "high email t1"), "\x1b[1;91m") {
+		t.Errorf("the high finding in the detail is not drawn %q: %q", "\x1b[1;91m", h.body()[row+1:])
 	}
 }
 

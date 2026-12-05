@@ -166,7 +166,7 @@ func (m *model) ghStatus(r *keyRow) (string, string) {
 	case g.token != nil && g.token.Status == TestRejected:
 		return "gh's token rejected", screen.RoleBad
 	case g.running():
-		return "checking gh…", screen.RoleHelp
+		return m.spinning("checking gh…"), screen.RoleHelp
 	case g.state == nil:
 		return "", screen.RoleHelp
 	}
@@ -192,7 +192,7 @@ func (m *model) ghStatus(r *keyRow) (string, string) {
 func (m *model) keyStatus(r *keyRow) (string, string) {
 	switch {
 	case r.testing():
-		return "testing…", screen.RoleHelp
+		return m.spinning("testing…"), screen.RoleHelp
 	case r.result != nil && r.result.Status == TestAccepted:
 		return r.result.String(), screen.RoleGood
 	case r.result != nil && r.result.Status == TestRejected:
@@ -303,7 +303,7 @@ func (m *model) threatItems() []item {
 		}
 		switch {
 		case m.updatingList(l):
-			lines = append(lines, m.noteLines(screen.RoleHelp, "updating…")...)
+			lines = append(lines, m.noteLines(screen.RoleHelp, m.spinning("updating…"))...)
 		case r.text != "":
 			lines = append(lines, m.noteLines(threatRole(r.outcome), r.text)...)
 		}

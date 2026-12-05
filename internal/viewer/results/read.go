@@ -39,6 +39,10 @@ func read(ctx context.Context, dir string, afterList func()) (Results, error) {
 				tab.Sections = append(tab.Sections, s)
 			}
 		}
+		foldVariants(tab.Sections)
+		for si := range tab.Sections {
+			tab.Sections[si] = Prepare(tab.Sections[si])
+		}
 		if i == len(order)-1 && len(tab.Sections) == 0 {
 			break // Other is shown only when it has files
 		}
@@ -100,8 +104,8 @@ func list(dir string) ([][]string, error) {
 	return append(order, others), nil
 }
 
-// readFile reads and parses one file. It reports false when the file has gone since it was
-// listed.
+// readFile reads and parses one file, which read then prepares (Prepare). It reports false when
+// the file has gone since it was listed.
 func readFile(dir, name string) (Section, bool) {
 	s := Section{File: sanitize.Line(name), Format: CSV}
 	if strings.HasSuffix(name, ".txt") {
@@ -120,5 +124,5 @@ func readFile(dir, name string) (Section, bool) {
 	} else {
 		parseCSV(&s, data)
 	}
-	return Prepare(s), true
+	return s, true
 }

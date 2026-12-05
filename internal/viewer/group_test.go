@@ -20,11 +20,14 @@ var grpEmailCols = dated("severity", "root", "type", "detail")
 
 func grpEmail() results.Section {
 	return csvFile("risk-email.csv", grpEmailCols,
-		current("low", "short.example", "t3", "d3"),
-		current("high", "a.example.com", "t1", "d1"),
-		current("medium", "longer-root.example.com", "t2", "d2"),
-		current("high", "b.example.com", "t4", "d4"))
+		current("low", "short.example", "t3", "d3"+grpLong),
+		current("high", "a.example.com", "t1", "d1"+grpLong),
+		current("medium", "longer-root.example.com", "t2", "d2"+grpLong),
+		current("high", "b.example.com", "t4", "d4"+grpLong))
 }
+
+// grpLong makes a detail too wide to draw whole at 80 columns, so that every row has a detail.
+const grpLong = " is a detail too wide to draw whole at eighty columns"
 
 // grpPorts is risk-ports.csv with a high row, a low row and a row no longer current, whose
 // severity is empty.
@@ -218,10 +221,11 @@ func TestGroup_TheHeaderRowIsDrawnOnceAndTheColumnsAlign(t *testing.T) {
 
 	grpSelect(t, h, " t1 ")
 	h.press("enter")
-	sev, _ := grpLine(t, h, "severity:")
-	if colOf(sev, "severity:") != 10 || !strings.Contains(sev, "severity: high") {
-		t.Errorf("the grouped row's detail line is %q, want severity: high at column 10", sev)
+	dl, _ := grpLine(t, h, "detail: d1 ")
+	if colOf(dl, "detail:") != 10 {
+		t.Errorf("the grouped row's detail line is %q, want detail: d1 at column 10", dl)
 	}
+	mustNotHave(t, h.bodyText(), "severity:") // the group heading shows it
 
 	h.toTab("Hosts")
 	row, _ := grpLine(t, h, "AS64500")
@@ -381,7 +385,7 @@ func TestGroup_TheSelectionFallsBackWhenItsGroupOrSectionFolds(t *testing.T) {
 			grpSelect(t, h, c.row)
 			if c.detail {
 				h.press("enter", "down")
-				if _, l := h.selected(); !strings.Contains(l, "severity:") {
+				if _, l := h.selected(); !strings.Contains(l, " detail: d4 ") {
 					t.Fatalf("the selection is %q, want the row's first detail line", l)
 				}
 			}
@@ -490,8 +494,8 @@ func TestGroup_ZUnfoldsEverySectionAndGroup(t *testing.T) {
 	}
 }
 
-// B6: z, g and Z leave an opened detail open. At 80 columns a row's detail is only its grouping
-// column, as its line draws the others.
+// B6: z, g and Z leave an opened detail open. At 80 columns a row's detail is its detail
+// column, which its line draws cut.
 func TestGroup_TheFoldKeysLeaveDetailsOpen(t *testing.T) {
 	t.Parallel()
 	h := grpOpen(t, grpFindings(), atSize(80, 40))
@@ -499,24 +503,24 @@ func TestGroup_TheFoldKeysLeaveDetailsOpen(t *testing.T) {
 	h.press("enter")
 	opened := func() bool {
 		at := h.find(" t1 ")
-		return at >= 0 && at+1 < len(h.body()) && strings.Contains(h.body()[at+1], "severity: high")
+		return at >= 0 && at+1 < len(h.body()) && strings.Contains(h.body()[at+1], "detail: d1 ")
 	}
 	if !opened() {
 		t.Errorf("the t1 row's detail is not open:\n%s", h.bodyText())
 	}
 	h.press("z")
-	mustNotHave(t, h.bodyText(), "severity: high")
+	mustNotHave(t, h.bodyText(), "detail: d1 ")
 	h.press("Z")
 	if !opened() {
 		t.Errorf("after z and Z the t1 row's detail is not open:\n%s", h.bodyText())
 	}
 	h.press("g")
-	mustNotHave(t, h.bodyText(), "severity: high")
+	mustNotHave(t, h.bodyText(), "detail: d1 ")
 	h.press("g")
 	if !opened() {
 		t.Errorf("after g and g the t1 row's detail is not open:\n%s", h.bodyText())
 	}
-	if n := strings.Count(h.bodyText(), "severity: high"); n != 1 {
+	if n := strings.Count(h.bodyText(), "detail: "); n != 1 {
 		t.Errorf("%d details are open, want only the t1 row's:\n%s", n, h.bodyText())
 	}
 }
@@ -615,8 +619,8 @@ func TestGroup_BracketsFromARowOrADetailLine(t *testing.T) {
 			grpSelect(t, h, " t4 ")
 			if c.detail {
 				h.press("enter", "down")
-				if _, l := h.selected(); !strings.Contains(l, "severity:") {
-					t.Fatalf("the selection is %q, want the row's severity detail line", l)
+				if _, l := h.selected(); !strings.Contains(l, " detail: d4 ") {
+					t.Fatalf("the selection is %q, want the row's detail line", l)
 				}
 			}
 			h.press(c.key)
@@ -779,8 +783,8 @@ func TestGroup_TheFooterOnAHeading(t *testing.T) {
 	ips := csvFile("ips.csv", dated("ip", "asn", "owner"), current("192.0.2.5", "AS64500", "Example"))
 	h := grpOpen(t, build(tabs{"Hosts": {ips}, "Findings": {grpEmail(), grpPorts()}}))
 	const (
-		fold   = "enter Fold  [/] Heading  z Fold files  g Fold groups  Z Unfold all"
-		unfold = "enter Unfold  [/] Heading  z Fold files  g Fold groups  Z Unfold all"
+		fold   = "enter Fold  [/] Heading  z Fold files  g Fold groups  Z Unfold all  y Copy"
+		unfold = "enter Unfold  [/] Heading  z Fold files  g Fold groups  Z Unfold all  y Copy"
 	)
 	for _, step := range []struct {
 		keys []string
@@ -789,10 +793,10 @@ func TestGroup_TheFooterOnAHeading(t *testing.T) {
 		{nil, fold},                 // the file heading
 		{[]string{"down"}, fold},    // the high group heading
 		{[]string{"enter"}, unfold}, // folded
-		{[]string{"g"}, "enter Unfold  [/] Heading  z Fold files  g Unfold groups  Z Unfold all"},
-		{[]string{"up"}, "enter Fold  [/] Heading  z Fold files  g Unfold groups  Z Unfold all"},
-		{[]string{"g", "down", "down"}, "enter Details"},  // a row
-		{[]string{"enter", "down"}, "enter Hide details"}, // a detail line
+		{[]string{"g"}, "enter Unfold  [/] Heading  z Fold files  g Unfold groups  Z Unfold all  y Copy"},
+		{[]string{"up"}, "enter Fold  [/] Heading  z Fold files  g Unfold groups  Z Unfold all  y Copy"},
+		{[]string{"g", "down", "down"}, "enter Details  y Copy"},  // a row
+		{[]string{"enter", "down"}, "enter Hide details  y Copy"}, // a detail line
 	} {
 		h.press(step.keys...)
 		_, l2 := h.footer()
@@ -805,7 +809,7 @@ func TestGroup_TheFooterOnAHeading(t *testing.T) {
 	}
 	h.toTab("Hosts")
 	_, l2 := h.footer()
-	if got := strings.TrimSpace(l2); got != "enter Fold  [/] Heading  z Fold files  Z Unfold all" {
+	if got := strings.TrimSpace(l2); got != "enter Fold  [/] Heading  z Fold files  Z Unfold all  y Copy" {
 		t.Errorf("footer line 2 on a heading in a tab with no groups = %q, want it without g", got)
 	}
 }

@@ -270,7 +270,7 @@ var (
 // webServiceCells follows the order of web-services.csv's columns. Nil posture leaves its cells blank for older
 // engagements until httpprobe is redone. ids supplies identifier cells.
 func webServiceCells(key string, a kinds.WebServiceAttrs, p *kinds.WebPostureAttrs, ids [4]string) []string {
-	cells := []string{key, a.Host, nonZero(a.Port), a.Scheme, nonZero(a.Status), a.Title, a.Server, a.Technologies,
+	cells := []string{key, a.Host, nonZero(a.Port), a.Scheme, nonZero(a.Status), a.Title, a.Challenge, a.Server, a.Technologies,
 		a.Redirect, a.FinalURL, a.TLSSubject, a.TLSSANs, a.TLSIssuer, a.TLSExpiry, a.TLSVersion, a.TLSCipher, kinds.TLSTrust(a)}
 	if p == nil {
 		cells = append(cells, "", "", "", "")
@@ -383,7 +383,7 @@ func urlRows(s Snapshot) []Row {
 	vis := s.vis()
 	for _, r := range s.of(kinds.URL) {
 		if a := kinds.URL.Attrs(r); a.Status != 0 && vis.Shown(kinds.URL, r) {
-			rows = append(rows, recordRow(r, r.Key, a.Host, strconv.Itoa(a.Status), a.Title, urlsFile.Join("found_by", r.Producers), a.Technologies))
+			rows = append(rows, recordRow(r, r.Key, a.Host, strconv.Itoa(a.Status), a.Title, a.Challenge, urlsFile.Join("found_by", r.Producers), a.Technologies))
 		}
 	}
 	return rows

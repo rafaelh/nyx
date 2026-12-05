@@ -88,6 +88,8 @@ var table = []spec{
 		intKind{def: 100, min: 1, field: func(s *Settings) *int { return &s.ReverseIP.MaxDomains }}},
 	{"jsparse.max_scripts", "jsparse-max-scripts", "Maximum script files read per origin for the URLs and hostnames they name",
 		intKind{def: 50, min: 1, field: func(s *Settings) *int { return &s.JSParse.MaxScripts }}},
+	{"archived_pages.max_per_origin", "archived-pages-max-per-origin", "Maximum pages listed by web archives requested per origin, each once without its query",
+		intKind{def: 100, min: 1, field: func(s *Settings) *int { return &s.ArchivedPages.MaxPerOrigin }}},
 	{"identifier_pivot.max_queries", "identifier-pivot-max-queries", "Maximum Shodan searches per run for web identifiers (tracking IDs and favicon hashes); the rest are deferred to later runs",
 		intKind{def: 50, min: 1, field: func(s *Settings) *int { return &s.IdentifierPivot.MaxQueries }}},
 	{"github.max_results", "github-max-results", "Maximum GitHub code search results read per root (at most 1000); changing it searches again",

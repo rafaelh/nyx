@@ -9,7 +9,8 @@ import (
 	"github.com/rafaelh/nyx/internal/recon/output/schema"
 )
 
-// listColumns are the columns nyx writes as joined lists, by file, and the separator of each.
+// listColumns are the columns nyx writes as joined lists, and those nyx view combines into
+// lists (schema File.Combine), by file, and the separator of each.
 var listColumns = []struct {
 	sep, file string
 	columns   []string
@@ -34,6 +35,7 @@ var listColumns = []struct {
 	{";", "technologies.csv", []string{"categories", "found_by"}},
 	{",", "urls.csv", []string{"found_by"}},
 	{",", "unfetched-urls.csv", []string{"found_by"}},
+	{", ", "technologies.csv", []string{"port", "url"}},
 }
 
 // wholeColumns are free text that may hold a separator but is shown whole.

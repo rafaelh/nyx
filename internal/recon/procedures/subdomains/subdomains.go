@@ -123,6 +123,9 @@ func (s *Procedure) Describe() run.Description {
 	return d
 }
 
+// ArchivesURLs: an archive source records the URLs it lists, as well as names.
+func (s *Procedure) ArchivesURLs() bool { return s.archive }
+
 // CandidateSources declares the procedure's evidence family.
 func (s *Procedure) CandidateSources() map[string]string { return map[string]string{s.name: s.family} }
 

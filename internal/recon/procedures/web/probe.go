@@ -12,6 +12,7 @@ import (
 
 	"github.com/rafaelh/nyx/internal/egress"
 	"github.com/rafaelh/nyx/internal/input"
+	"github.com/rafaelh/nyx/internal/knowledge/challenge"
 	"github.com/rafaelh/nyx/internal/knowledge/cloudstorage"
 	"github.com/rafaelh/nyx/internal/knowledge/technology"
 	"github.com/rafaelh/nyx/internal/knowledge/weburl"
@@ -198,12 +199,16 @@ func (p *Probe) Run(ctx context.Context, c run.Job, e egress.Clients) ([]run.Obs
 		}
 		switch r := res.(type) {
 		case egress.Response:
-			obs, err := p.service(ctx, in, scheme, r, e)
+			obs, challenged, err := p.service(ctx, in, scheme, r, e)
 			if err != nil {
 				return nil, fmt.Errorf("%s: %w", c.Key, err)
 			}
-			if in.detect {
+			if in.detect { // a challenge, too, shows the port speaks HTTP
 				obs = append(obs, kinds.HTTPPort.Obs(in.addr.String(), kinds.HTTPPortAttrs{Scheme: scheme, Host: in.host}))
+			}
+			if challenged != "" {
+				run.NoteChallenge(ctx, weburl.Origin(scheme, in.host, in.port), challenged)
+				return obs, &run.Challenged{Provider: challenged}
 			}
 			return obs, nil
 		case egress.NoService:
@@ -261,20 +266,25 @@ func otherHost(host, self string) (string, bool) {
 	return d, err == nil
 }
 
-// service combines first-response metadata with the final page after in-scope redirects.
-func (p *Probe) service(ctx context.Context, in probeInput, scheme string, first egress.Response, e egress.Clients) ([]run.Observation, error) {
+// service combines first-response metadata with the final page after in-scope redirects. When
+// that page is a bot challenge, challenged names its provider, and the observations, which show
+// the challenge rather than the service, are provisional: they leave out the service's posture
+// and favicon.
+func (p *Probe) service(ctx context.Context, in probeInput, scheme string, first egress.Response, e egress.Clients) (_ []run.Observation, challenged string, _ error) {
 	obs := newObsSet()
 	chain, err := followRedirects(ctx, in, first, e, obs)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	last := chain[len(chain)-1].resp
+	challenged = challenge.Detect(last.Header, last.Body)
 
 	attrs := kinds.WebServiceAttrs{
 		URL: weburl.Origin(scheme, in.host, in.port), Host: in.host, Port: in.port, Scheme: scheme,
 		Status: first.Status, Server: last.HeaderValue("Server"),
 		Technologies: strings.Join(chainTechnologies(chain), technology.Sep),
 		Redirect:     first.Location,
+		Challenge:    challenged,
 	}
 	if u, ok := weburl.NormaliseURL(last.URL()); ok {
 		attrs.FinalURL = u
@@ -289,15 +299,31 @@ func (p *Probe) service(ctx context.Context, in probeInput, scheme string, first
 	}
 	ids := newIdentifierSet(attrs.URL, in.host, obs)
 	ids.chain(chain)
-	hash, err := fetchFavicon(ctx, chain, e)
-	if err != nil {
-		return nil, err
+	out := []run.Observation{kinds.WebService.Obs(attrs.URL, attrs)}
+	if challenged == "" {
+		hash, err := fetchFavicon(ctx, chain, e)
+		if err != nil {
+			return nil, "", err
+		}
+		ids.add(kinds.IdentifierFavicon, hash)
+		out = append(out, kinds.WebPosture.Obs(attrs.URL, posture(in.host, chain)))
 	}
-	ids.add(kinds.IdentifierFavicon, hash)
-	out := append([]run.Observation{kinds.WebService.Obs(attrs.URL, attrs), kinds.WebPosture.Obs(attrs.URL, posture(in.host, chain))}, obs.list...)
+	out = append(out, obs.list...)
 	unit := serviceUnit(attrs.URL, in.taken)
 	unit.later = laterKey(p.Name(), in.job)
-	return append(out, commitText(ctx, chainNames(in, chain, obs), unit)...), nil
+	out = append(out, commitText(ctx, chainNames(in, chain, obs), unit)...)
+	if challenged != "" {
+		provisional(out)
+	}
+	return out, challenged, nil
+}
+
+// provisional marks observations made from a bot challenge, which never replace a job's
+// earlier ones: see run.Challenged.
+func provisional(obs []run.Observation) {
+	for i := range obs {
+		obs[i].Provisional = true
+	}
 }
 
 // chainTechnologies are the technologies every response of the chain shows, with the versions

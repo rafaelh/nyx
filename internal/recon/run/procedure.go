@@ -66,6 +66,48 @@ var ErrQuota = fmt.Errorf("quota spent: %w", ErrAbortProcedure)
 // separately because retrying later cannot fix the key.
 var ErrKeyRejected = fmt.Errorf("key rejected: %w", ErrAbortProcedure)
 
+// Challenged is the error of a job that the target answered, in whole or in part, with a bot
+// challenge: a page that says nothing about the one asked for. The job completes with the
+// observations it returns, but keeps those it made before and did not make again, and an
+// observation marked Provisional never replaces the job's earlier one (store.CompleteKeeping). So
+// a challenge makes nothing gone, and a refresh it lets through updates the results as usual.
+type Challenged struct{ Provider string }
+
+func (c *Challenged) Error() string { return "answered with a " + c.Provider + " bot challenge" }
+
+// challengesKey keys the run state's origins that answered with a bot challenge.
+type challengesKey struct{}
+
+type challenges struct {
+	mu sync.Mutex
+	m  map[string]string // origin -> provider
+}
+
+func challengesOf(ctx context.Context) *challenges {
+	return PerRun(ctx, challengesKey{}, func() *challenges { return &challenges{m: map[string]string{}} })
+}
+
+// NoteChallenge records that origin answered a request of this run with provider's bot
+// challenge, so that later procedures of the run need not send it the requests that would get
+// one too (ChallengeAt).
+func NoteChallenge(ctx context.Context, origin, provider string) {
+	c := challengesOf(ctx)
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if _, ok := c.m[origin]; !ok {
+		c.m[origin] = provider
+	}
+}
+
+// ChallengeAt names the provider whose bot challenge origin answered a request of this run with
+// (NoteChallenge), or returns "".
+func ChallengeAt(ctx context.Context, origin string) string {
+	c := challengesOf(ctx)
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.m[origin]
+}
+
 type runStateKey struct{}
 
 type runState struct {
@@ -512,4 +554,21 @@ func (v View) HostsFor(a netip.Addr) []string {
 // procedures may no longer be used by the engagement, so abusive-network findings omit them.
 type Historical interface {
 	HistoricalAddresses()
+}
+
+// URLArchive is a procedure that may record URLs from a public web archive: those whose
+// ArchivesURLs is true. The archived-pages procedure requests the pages they list.
+type URLArchive interface {
+	ArchivesURLs() bool
+}
+
+// URLArchives lists the procedures that record URLs from a public web archive.
+func (v View) URLArchives() []string {
+	var out []string
+	for _, s := range v.r.cfg.Procedures {
+		if a, ok := s.(URLArchive); ok && a.ArchivesURLs() {
+			out = append(out, s.Name())
+		}
+	}
+	return out
 }

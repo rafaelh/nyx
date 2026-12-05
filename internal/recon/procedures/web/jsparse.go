@@ -12,6 +12,7 @@ import (
 	"github.com/rafaelh/nyx/internal/digest"
 	"github.com/rafaelh/nyx/internal/egress"
 	"github.com/rafaelh/nyx/internal/input"
+	"github.com/rafaelh/nyx/internal/knowledge/challenge"
 	"github.com/rafaelh/nyx/internal/knowledge/weburl"
 	"github.com/rafaelh/nyx/internal/recon/kinds"
 	"github.com/rafaelh/nyx/internal/recon/run"
@@ -142,9 +143,14 @@ func fetchableHost(v run.View, probe map[string]bool, host string) bool {
 }
 
 // Run marks completed script jobs with script_parsed even for empty/unusable responses.
-// Timeouts remain transient and uncompleted.
+// Timeouts remain transient and uncompleted. A bot challenge in place of the script keeps the
+// URLs read from it before: see run.Challenged. Once the script's origin has answered this run
+// with one, the script is not requested.
 func (*JSParse) Run(ctx context.Context, chk run.Job, e egress.Clients) ([]run.Observation, error) {
 	in := chk.Input.(scriptInput)
+	if p := run.ChallengeAt(ctx, originOf(in.url)); p != "" {
+		return nil, &run.Challenged{Provider: p}
+	}
 	obs := []run.Observation{kinds.ScriptParsed.Obs(in.url)}
 	scriptHost := weburl.HostOfURL(in.url)
 	names, keep := &textNames{later: laterRule(in.sc, scriptHost)}, takeable(in.sc, scriptHost)
@@ -155,6 +161,11 @@ func (*JSParse) Run(ctx context.Context, chk run.Job, e egress.Clients) ([]run.O
 	}
 	// The names in every response the fetch received are taken, whether or not it was a script.
 	obs = append(obs, commitText(ctx, names, in.unit)...)
+	if p := challenge.Detect(resp.Header, resp.Body); p != "" {
+		run.NoteChallenge(ctx, originOf(in.url), p)
+		provisional(obs)
+		return obs, &run.Challenged{Provider: p}
+	}
 	if !ok || isMarkup(resp) {
 		return obs, nil
 	}

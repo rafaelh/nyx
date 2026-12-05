@@ -94,6 +94,7 @@ func (m *model) toggleKeyList() { m.keyList, m.keyTop = !m.keyList, 0 }
 // onKey handles the key k with the binding of the mode in force that names it.
 func (m *model) onKey(k tea.KeyPressMsg) tea.Cmd {
 	md := m.mode()
+	m.said = ""
 	if m.hasRead() && md != modeFilter {
 		m.notice = "" // a re-read's problem passes on the next key once it has been seen
 	}

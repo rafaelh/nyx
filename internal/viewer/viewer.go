@@ -1,7 +1,7 @@
 // Package viewer is the full-screen Results Viewer of nyx view: a Bubble Tea model that shows a
 // results directory's output files as themed tabs of aligned, coloured tables, with a chooser
 // when several results directories were found. It gets its reading through Options.Read and
-// does no other I/O.
+// Options.Stamp and does no other I/O.
 package viewer
 
 import (
@@ -34,6 +34,13 @@ type Options struct {
 	// Read reads a results directory; nil means results.Read.
 	Read func(ctx context.Context, dir string) (results.Results, error)
 
+	// Stamp sums up what Read would read in a results directory, and changes when that does
+	// (results.Stamp). While the terminal has focus, the viewer asks for it every WatchEvery and
+	// reads the files again when it has changed. nil turns watching off.
+	Stamp func(ctx context.Context, dir string) (string, error)
+	// WatchEvery is how often Stamp is asked; zero means defaultWatchEvery.
+	WatchEvery time.Duration
+
 	// Now is the local time, shown as when the files were last read; nil means time.Now.
 	Now func() time.Time
 }
@@ -59,11 +66,13 @@ const (
 	chromeLines = 6
 )
 
-// readDone is a read's result. gen says which open it was for.
+// readDone is a read's result. gen says which open it was for, and stamp is the directory's
+// stamp from just before the read.
 type readDone struct {
-	gen int
-	res results.Results
-	err error
+	gen   int
+	res   results.Results
+	err   error
+	stamp string
 }
 
 // model is the viewer's state: a chooser over several results directories, or one results
@@ -95,6 +104,15 @@ type model struct {
 	// notice is why the files could not be read. A re-read's passes on the next key press; a
 	// failed first read's stays until a read succeeds.
 	notice string
+	// said is what the last action did, such as a copy. It passes on the next key press or mouse
+	// event, movement included.
+	said string
+
+	// Watching: the stamp before the last read that came back, whether a watchTick or a stamp
+	// is on its way, and whether the terminal has lost focus.
+	stamp    string
+	watching bool
+	blurred  bool
 
 	// What narrows the rows shown, for every tab: the filter in force (sanitised), current-only,
 	// and each file's sort by foldName.
@@ -139,7 +157,7 @@ func (m *model) fromChooser() bool { return len(m.choices) > 0 }
 func (m *model) begin(dir string) {
 	m.restart()
 	m.inViewer, m.dir = true, dir
-	m.readAt, m.notice, m.tab = time.Time{}, "", 0
+	m.readAt, m.notice, m.said, m.stamp, m.tab = time.Time{}, "", "", "", 0
 	m.filter, m.currentOnly, m.sorts, m.field, m.list = "", false, map[string]sortBy{}, nil, nil
 	m.tabs = m.tabs[:0]
 	for _, name := range results.FixedTabs() {
@@ -160,7 +178,7 @@ func (m *model) restart() {
 func (m *model) back() {
 	m.stop()
 	m.gen++
-	m.inViewer, m.reading, m.tabs, m.notice = false, false, nil, ""
+	m.inViewer, m.reading, m.tabs, m.notice, m.said = false, false, nil, "", ""
 	m.scrollChooser() // the window may have been resized since the chooser was last drawn
 }
 
@@ -175,21 +193,27 @@ func (m *model) now() time.Time {
 	return time.Now()
 }
 
-// readCmd reads the open directory. Its result carries the open's generation.
+// readCmd reads the open directory. Its result carries the open's generation, and the stamp
+// from before the read when watching.
 func (m *model) readCmd() tea.Cmd {
-	gen, ctx, dir, read := m.gen, m.readCtx, m.dir, m.read
+	gen, ctx, dir, read, stamp := m.gen, m.readCtx, m.dir, m.read, m.o.Stamp
 	return func() tea.Msg {
-		res, err := read(ctx, dir)
-		return readDone{gen: gen, res: res, err: err}
+		d := readDone{gen: gen}
+		if stamp != nil {
+			d.stamp = stampOf(stamp(ctx, dir))
+		}
+		d.res, d.err = read(ctx, dir)
+		return d
 	}
 }
 
-// Init starts the read when a results directory was found.
+// Init starts the read when a results directory was found, and the watching.
 func (m *model) Init() tea.Cmd {
+	var read tea.Cmd
 	if m.inViewer {
-		return m.readCmd()
+		read = m.readCmd()
 	}
-	return nil
+	return tea.Batch(read, m.nextWatch())
 }
 
 // Update handles a key, a mouse event, a paste, a resize or a read's result.
@@ -209,6 +233,14 @@ func (m *model) Update(msg tea.Msg) tea.Cmd {
 		}
 	case readDone:
 		m.onRead(msg)
+	case watchTick:
+		return m.onWatchTick()
+	case watched:
+		return m.onWatched(msg)
+	case tea.FocusMsg:
+		return m.onFocus()
+	case tea.BlurMsg:
+		m.blurred = true
 	}
 	return nil
 }
@@ -236,7 +268,7 @@ func (m *model) onRead(msg readDone) {
 	if msg.gen != m.gen {
 		return
 	}
-	m.reading = false
+	m.reading, m.stamp = false, msg.stamp
 	if msg.err != nil {
 		m.notice = "Could not read the results: " + sanitize.Line(msg.err.Error())
 		return
@@ -294,6 +326,14 @@ func (m *model) quit() tea.Cmd {
 
 // Scrub removes nothing: the viewer holds no secret.
 func (m *model) Scrub(s string) string { return s }
+
+// Status is the window title, which names the results directory, and busy while a read is under
+// way, for Working…'s spinner. A read is too quick, and comes too often while watching, to show
+// the terminal's progress indicator.
+func (m *model) Status() screen.Status {
+	name, _ := m.title()
+	return screen.Status{Title: "nyx view · " + name, Busy: m.reading, Motion: m.said != ""}
+}
 
 // title is the results directory's name and path as drawn, for the open one or else the
 // chooser's.

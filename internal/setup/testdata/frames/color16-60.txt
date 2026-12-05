@@ -25,7 +25,7 @@
 [90m────────────────────────────────────────────────────────────[0m
   [36msecuritytrails[0m  [90mnot set[0m   
                   [37msubdomains and DNS history[0m
-[92m>[0m [96mshodan[0m          [95m••••mnop[0m  [37mtesting…[0m
+[92m>[0m [96mshodan[0m          [95m••••mnop[0m  [37m⠋ testing…[0m
                   [37mopen ports and banners[0m
   [36mvirustotal[0m      [35m••••WXYZ[0m  [92maccepted[0m
                   [37mpassive DNS and subdomains[0m
@@ -424,12 +424,12 @@
 [90m────────────────────────────────────────────────────────────[0m
 [92m>[0m [96mdrop_v4[0m         [95mspamhaus[0m  [95m2026-10-21T17:56:44Z[0m
                   [95m812 entries, downloaded[0m
-  [37mupdating…[0m
+  [37m⠋ updating…[0m
   [36mdrop_v6[0m         [35mspamhaus[0m  [35m2026-10-20T09:56:44Z[0m
                   [35m93 entries, built in[0m
   [33mthe downloaded copy could not be read, so the built-in[0m
   [33mlist is used[0m
-  [37mupdating…[0m
+  [37m⠋ updating…[0m
   [36mnetworks[0m        [35mipapi.is[0m  [35m2026-10-22[0m
                   [35m637 entries, built in[0m
 

@@ -39,10 +39,10 @@ and run lock. Leave it intact.
 
 | File | What you'll find |
 | --- | --- |
-| `web-services.csv` | HTTP status, page title, server, technologies, redirects, TLS details, web posture evidence and web identifiers for each service. |
-| `urls.csv` | URLs nyx fetched, found by crawling, in scripts on crawled pages or in web archives. Each row gives the source and status. A crawled HTML page also has its first `<title>`, when available. `technologies` lists what the response showed. |
+| `web-services.csv` | HTTP status, page title, server, technologies, redirects, TLS details, web posture evidence and web identifiers for each service. `challenge` names the provider when a bot challenge answered in place of the service's page. [Bot challenges](#bot-challenges) |
+| `urls.csv` | URLs nyx fetched, found by crawling, in scripts on crawled pages or in web archives. Each row gives the source and status. An HTML page also has its first `<title>`, when available. `technologies` lists what the response showed, and `challenge` names the provider of a bot challenge that answered in place of the page. |
 | `technologies.csv` | Each technology seen on each host and port, with its version, categories and CPE. [Reading technologies](#reading-technologies) |
-| `unfetched-urls.csv` | URLs nyx has no response from, with the source of each. Most come from web archives, which list every variation of a page's parameters separately. Others are links the crawl recorded but did not fetch, or fetched without an answer. |
+| `unfetched-urls.csv` | URLs nyx has no response from, with the source of each. Most come from web archives, which list every variation of a page's parameters separately. nyx requests each archived page once, without its query (`archived-pages`), so the variants stay here. Others are links the crawl recorded but did not fetch, pages over `archived_pages.max_per_origin`, or URLs fetched without an answer. |
 | `open-ports.csv` | Open TCP ports observed by nyx or reported by Shodan, with banner, source and confirmation status. Recognised SSH, FTP and SMTP banners can supply `product` and `version`. When Shodan recorded an HTTP response, `technologies` lists what its headers and page showed. [Shodan per address](sources.md#shodan-per-address) |
 | `email-posture.csv` | SPF, DMARC and MX results per root. `mx_self_hosted` lists mail hosts the organisation runs, separated by `;`. For roots with a mail host, `mta_sts` is `present` if exactly one TXT record at `_mta-sts.<root>` begins with `v=STSv1`, and `absent` otherwise. Roots without a mail host have a blank value. |
 | `third-parties.csv` | Dependencies of each input root, including its subdomains. For `spf`, domains named in a record nyx asked for directly have depth 0, and those reached only through an include or redirect have depth 1 or more. [Reading dependency rows](#reading-dependency-rows) |
@@ -164,6 +164,27 @@ domain. In `provider-hosts.csv`, the same hostname lists that domain as `provide
 `service` blank. If `www.example.com` points to `lb.example-hosting.net` and the organisation
 owns both domains, add `example-hosting.net` as another root so nyx recognises it as in scope.
 
+## Bot challenges
+
+Some hosts and WAFs answer an unfamiliar client with a bot challenge rather than the page it
+asked for: a short page that sends a browser to a script that proves it is one. nyx recognises
+the challenges of SiteGround, Cloudflare, AWS WAF and Vercel by the headers they mark them with,
+and SiteGround's also by its redirect to `/.well-known/sgcaptcha/`. A challenge says nothing
+about the page it stands in for, so:
+
+- **The first time.** A service or URL first seen through a challenge is recorded with the
+  challenge's status, such as `202`, and `challenge` names the provider. The service has no
+  posture evidence or favicon hash, as the challenge's cookies and icon are not the site's.
+- **Later runs.** When a refresh meets a challenge, the job keeps what it found before. A page
+  that answered earlier keeps its status and title, and nothing the job found before becomes
+  `gone`. `jsparse` and `sensitive-paths` keep the URLs and findings they had.
+- **The rest of the run.** The crawl stops at the first challenge, since the pages after it would
+  get one too. For the same reason, once an origin has answered with a challenge, the run sends
+  it no archived page, script or sensitive-path request. Those jobs keep their earlier results.
+- **The warning.** Each procedure that met challenges says so once per run, such as
+  `crawl: 4 jobs got a SiteGround bot challenge instead of an answer; their earlier results are
+  kept`. Run again from another network or later to refresh the results.
+
 ## Running an engagement again
 
 A plain re-run of an existing engagement (`nyx recon -e <name>`) refreshes it. Each procedure
@@ -186,6 +207,8 @@ becomes `gone` in `changes.csv` and has `current=false`.
   completed, failed jobs, and the jobs that new scope or a changed setting adds.
 - **`--redo <procedure>`** performs every job of that one procedure again, and does only new or
   unfinished work in the rest.
+- **Bot challenges.** A job answered with a bot challenge keeps its earlier results. See
+  [Bot challenges](#bot-challenges).
 
 ## What changed since the last run
 
@@ -279,6 +302,11 @@ be read or parsed, its section shows the error and the other files remain availa
 `unfetched-urls.csv` starts folded. Once you unfold it, it stays unfolded when you read the
 files again.
 
+The viewer reads the files again by itself when their sizes or modification times change, so
+you can leave it open while `nyx recon` runs. It checks every two seconds while the terminal
+has focus. In terminals that don't report focus, it keeps checking. Your folds, selection,
+filter and sort stay in place. It waits while the sort list is open, because a read closes it.
+
 ### Keys and mouse controls
 
 | To | Use |
@@ -291,7 +319,8 @@ files again.
 | Fold all groups, or reopen them if all are folded | `g` |
 | Unfold all files and groups | `Z` |
 | Filter all tabs, toggle current rows only, or sort the selected file | `/` to filter, `c` for current rows, `s` to sort |
-| Read the files again | `r` |
+| Read the files again now | `r` |
+| Copy the selection | `y` copies a file heading's path, a group heading's value, a row's values separated by tabs (without `current`, `first_seen` and `last_seen`), a detail line's whole value or a text-file line. It uses the terminal's clipboard sequence (OSC 52), which some terminals turn off. In tmux, set `set-clipboard on`. |
 | Copy visible text | Press `F2`, drag to select and use your terminal's Copy shortcut. Press `F2` again to resume mouse controls. |
 | Show all keys | `?` opens the list. Press `?` or `esc` to close it. |
 | Quit | `q` or `ctrl+c` exits with status 0. In the filter field, `q` enters text. |
@@ -310,9 +339,9 @@ rows and folds. Text files show one value per line.
 
 If a value exceeds a third of the screen width, the table shortens it with `…`. When columns
 still do not fit, the viewer drops the timestamps first and reports how many columns are hidden.
-Open a row to see the non-empty values its line does not show in full: shortened text, hidden
-columns such as the timestamps, and the grouping column. The table omits `current`, and dims
-older rows instead.
+Open a row to see the non-empty values its line does not show in full, such as shortened text
+and hidden columns like the timestamps. The details leave out the grouping column, which the
+group heading already shows. The table omits `current`, and dims older rows instead.
 
 | Files | Grouped by |
 | --- | --- |
@@ -331,6 +360,20 @@ under `(none)` for current rows and `(no longer current)` for older rows. Older 
 rows fall back to the host in their URL when possible. Their stored `host` stays blank.
 Older code mentions group under `(no longer current)`. Files without a grouping column appear
 as a single table.
+
+In `unfetched-urls.csv`, the viewer shows URLs by page: the URL without its query, on its
+host whatever the scheme. A URL with a query, or with another scheme, is a variant of its page.
+When `urls.csv` has a current row for the page, such as one `archived-pages` fetched, the page's
+variants move under that row. Otherwise they become one row for the page, with every source, the
+earliest `first_seen` and the latest `last_seen`. Open the row to see its `variants`, one a line:
+a query such as `?date=20080404` when it has the row's scheme, and else the whole URL. The filter
+matches them too. The files keep one row per URL, and rows no longer current are not folded.
+
+In `technologies.csv`, each technology's heading also shows its categories, which its rows and
+their details leave out. Rows start with the host and port, then the version. The viewer joins
+rows that differ only in `port`, `url` and `found_by` into one row, such as `80, 443`. The
+joined row shows the earliest `first_seen` and the latest `last_seen`. The file keeps one row
+per port.
 
 In **Hosts**, a `(finding)` or `(2 findings)` tag beside a DNS group or text-file entry means
 that current findings reference that host or address. The tag takes the highest severity's

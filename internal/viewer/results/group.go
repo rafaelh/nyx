@@ -3,6 +3,7 @@ package results
 import (
 	"net/netip"
 	"slices"
+	"strings"
 
 	"github.com/rafaelh/nyx/internal/knowledge/dnsname"
 	"github.com/rafaelh/nyx/internal/knowledge/weburl"
@@ -11,14 +12,16 @@ import (
 )
 
 // Prepare returns s, a section with its file, format, header and rows (or problem), with what
-// they decide filled in: its groups and its haystack. Read prepares every section it reads.
-func Prepare(s Section) Section { return index(groupRows(s)) }
+// they decide filled in: its columns in the order nyx view draws them (reorder), its alike rows
+// combined (combine), its groups and its haystack. Read prepares every section it reads.
+func Prepare(s Section) Section { return index(groupRows(combine(reorder(s)))) }
 
 // groupRows fills sec's Grouped, GroupBy and Groups. A file the schema groups, whose header
 // has its column, is grouped by that column: severity groups in the order high, medium, low, then
 // any other value, and other groups in the order their values first appear, then the current rows
 // with an empty value (GroupNone) and the old ones (GroupOld; only in a file whose rows can be old,
-// as CurrentColumn says). Any other CSV with a header, and a
+// as CurrentColumn says). A value group whose file has a GroupNote column notes that column's
+// values (Group.Note). Any other CSV with a header, and a
 // TXT file, is one GroupWhole group. A problem and a CSV with no header get no groups. Rows are
 // never reordered.
 func groupRows(sec Section) Section {
@@ -38,18 +41,12 @@ func groupRows(sec Section) Section {
 	sec.Grouped, sec.GroupBy = true, by
 
 	current := CurrentColumn(sec)
-	urlCol := -1
-	if rule.fromURL != "" {
-		urlCol = ColumnIndex(sec.Header, rule.fromURL)
-	}
+	urlCol := urlColumn(sec, rule)
 	var valued []Group
 	at := map[string]int{} // a value's place in valued
 	none, old := Group{Kind: GroupNone}, Group{Kind: GroupOld}
 	for ri, row := range sec.Rows {
-		v := CellAt(row, by)
-		if v.Text == "" && urlCol >= 0 {
-			v = hostOfURL(CellAt(row, urlCol).Text)
-		}
+		v := groupValue(row, by, urlCol)
 		switch {
 		case v.Text != "":
 			i, ok := at[v.Text]
@@ -70,6 +67,12 @@ func groupRows(sec Section) Section {
 			return severityRank(a.Value.Text) - severityRank(b.Value.Text)
 		})
 	}
+	if note := ColumnIndex(sec.Header, rule.note); rule.note != "" && note >= 0 {
+		sec.Noted, sec.NoteBy = true, note
+		for i := range valued {
+			valued[i].Note = noteOf(sec, valued[i].Rows, note)
+		}
+	}
 	sec.Groups = valued
 	for _, g := range []Group{none, old} {
 		if len(g.Rows) > 0 {
@@ -77,6 +80,59 @@ func groupRows(sec Section) Section {
 		}
 	}
 	return sec
+}
+
+// urlColumn is the index of the URL column whose host stands in for an empty grouping value of
+// sec, or -1 when it has none.
+func urlColumn(sec Section, rule groupRule) int {
+	if rule.fromURL == "" {
+		return -1
+	}
+	return ColumnIndex(sec.Header, rule.fromURL)
+}
+
+// groupValue is row's grouping value: its cell in column by, or when that is empty and urlCol is
+// a column, the host of its URL there.
+func groupValue(row []Cell, by, urlCol int) Cell {
+	v := CellAt(row, by)
+	if v.Text == "" && urlCol >= 0 {
+		v = hostOfURL(CellAt(row, urlCol).Text)
+	}
+	return v
+}
+
+// noteOf is the values of the rows of sec in column col, each list item once, in order, joined
+// with ", ".
+func noteOf(sec Section, rows []int, col int) string {
+	sep := ListSeparator(sec.File, sec.Header[col].Text)
+	var items []string
+	for _, ri := range rows {
+		v := CellAt(sec.Rows[ri], col).Text
+		parts := []string{v}
+		if sep != "" {
+			parts = strings.Split(v, sep)
+		}
+		for _, it := range parts {
+			if it != "" && !slices.Contains(items, it) {
+				items = append(items, it)
+			}
+		}
+	}
+	return strings.Join(items, ", ")
+}
+
+// HeadingShows reports whether the heading of row's group in sec shows its column col, so that
+// the row need not: the grouping column, and the GroupNote column of a row in a value group.
+func HeadingShows(sec Section, row []Cell, col int) bool {
+	switch {
+	case !sec.Grouped:
+		return false
+	case col == sec.GroupBy:
+		return true
+	case !sec.Noted || col != sec.NoteBy:
+		return false
+	}
+	return groupValue(row, sec.GroupBy, urlColumn(sec, groupRuleOf(sec.File))).Text != ""
 }
 
 // hostOfURL is the host of the URL in a cell, as a cell, or an empty one unless the host is a

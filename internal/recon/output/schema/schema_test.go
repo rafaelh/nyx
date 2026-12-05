@@ -42,13 +42,16 @@ func TestFiles_AreWellFormed(t *testing.T) {
 	}
 }
 
-// Every column a file names (its grouping column, the URL that stands in for it, and the column
-// that types another) is one of its columns, and no file declares a run column of its own.
+// Every column a file names (its grouping column, the URL that stands in for it, the column its
+// group headings show, the columns nyx view draws first or combines, the URL column it shows by
+// page, and the column that types another) is one of its columns, and no file declares a run
+// column of its own. The file whose rows take a file's variants is in its tab and has the same
+// URL column.
 func TestFiles_NameTheirOwnColumns(t *testing.T) {
 	t.Parallel()
 	for _, f := range schema.Files() {
 		names := f.Names()
-		for _, want := range []string{f.GroupBy, f.GroupFromURL} {
+		for _, want := range slices.Concat([]string{f.GroupBy, f.GroupFromURL, f.GroupNote, f.Variants}, f.ViewOrder, f.Combine) {
 			if want != "" && !slices.Contains(names, want) {
 				t.Errorf("%s names column %q, which it lacks", f.Name, want)
 			}
@@ -63,6 +66,14 @@ func TestFiles_NameTheirOwnColumns(t *testing.T) {
 		}
 		if f.GroupFromURL != "" && schema.ColumnOf(f.Name, f.GroupFromURL).Type != schema.URL {
 			t.Errorf("%s takes its group from %q, which is not a URL", f.Name, f.GroupFromURL)
+		}
+		if f.PagesIn != "" {
+			if p, ok := schema.Lookup(f.PagesIn); !ok || p.Tab != f.Tab || !slices.Contains(p.Names(), f.Variants) {
+				t.Errorf("%s shows its variants in %s, which is not a file of its tab with column %q", f.Name, f.PagesIn, f.Variants)
+			}
+			if c := schema.ColumnOf(f.PagesIn, schema.VariantsColumn.Name); c != schema.VariantsColumn {
+				t.Errorf("%s does not declare the variants column: %+v", f.PagesIn, c)
+			}
 		}
 	}
 }

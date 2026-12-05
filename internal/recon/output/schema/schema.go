@@ -86,7 +86,29 @@ type File struct {
 	// NoTechnologies marks a file whose rows name hosts that nyx has no response from, so nyx view
 	// lists no technologies in their detail.
 	NoTechnologies bool
+	// ViewOrder names the columns nyx view draws first, in order, when it differs from the
+	// file's; the others follow in the file's order.
+	ViewOrder []string
+	// GroupNote names a column that nyx view shows once on a value group's heading, after the
+	// value, and leaves out of the group's rows: one that describes the grouping value.
+	GroupNote string
+	// Combine names the columns in which nyx view lets rows that are otherwise alike differ. It
+	// shows such rows as one that lists each of their values in these columns, in order of the
+	// first, with the earliest first_seen and the latest last_seen.
+	Combine []string
+	// Variants names a URL column whose current values nyx view shows by page: a URL without its
+	// query, on its host whatever the scheme. A URL that is not its page's own (it has a query or
+	// another scheme) is a variant of the page, and nyx view lists it in VariantsColumn of the
+	// page's row: the row in the file PagesIn names, of the same tab, whose URL is the page's own,
+	// or else one row of this file for the page, which takes the earliest first_seen, the latest
+	// last_seen and every value of a list column.
+	Variants string
+	PagesIn  string
 }
+
+// VariantsColumn is the column nyx view adds to a page's row to list its variants (File.Variants):
+// each as its query ("?date=20080404") when it has the page row's scheme, and else in full.
+var VariantsColumn = Column{Name: "variants", Type: URL, Sep: " ", DetailOnly: true}
 
 // Link matches a file's rows to the findings of one category: a finding is about a row when the
 // key Finding makes from the risk file's row equals the key Row makes from the file's, ignoring
@@ -218,6 +240,9 @@ func ColumnOf(file, column string) Column {
 	if f, ok := byName[file]; ok {
 		if c, ok := f.Column(column); ok {
 			return c
+		}
+		if column == VariantsColumn.Name && (f.Variants != "" || pagesFor[file]) {
+			return VariantsColumn
 		}
 	}
 	return Column{Name: column, Type: TypeOfName(column)}

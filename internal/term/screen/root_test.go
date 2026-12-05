@@ -27,6 +27,7 @@ type fakeModel struct {
 	cursor  *tea.Cursor
 	updates []tea.Msg
 	update  func(tea.Msg) tea.Cmd
+	status  Status
 }
 
 func (f *fakeModel) Init() tea.Cmd {
@@ -49,6 +50,19 @@ func (f *fakeModel) Update(msg tea.Msg) tea.Cmd {
 
 func (f *fakeModel) View() (string, *tea.Cursor) {
 	return f.view, f.cursor
+}
+
+func (f *fakeModel) Status() Status {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.status
+}
+
+// setStatus makes Status give st.
+func (f *fakeModel) setStatus(st Status) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.status = st
 }
 
 // Scrub masks hidden, as setup masks its keys.
@@ -437,6 +451,21 @@ func TestRun_TheWindowSizeReachesTheModel(t *testing.T) {
 		}
 	}
 	t.Errorf("the model was not given the 80×24 window size: %v", m.received())
+}
+
+// A model's Status.Motion asks for every mouse movement in place of drags only.
+func TestRootMotion(t *testing.T) {
+	t.Parallel()
+	m := &fakeModel{view: "body"}
+	r := NewRoot(m)
+	m.setStatus(Status{Motion: true})
+	if got := r.View().MouseMode; got != tea.MouseModeAllMotion {
+		t.Errorf("MouseMode = %v with Motion, want all motion", got)
+	}
+	m.setStatus(Status{})
+	if got := r.View().MouseMode; got != tea.MouseModeCellMotion {
+		t.Errorf("MouseMode = %v without Motion, want cell motion", got)
+	}
 }
 
 func TestRootNativeSelection(t *testing.T) {

@@ -54,9 +54,7 @@ func TestTechnologies_RowDetailShowsTheTechnologiesOfItsHosts(t *testing.T) {
 	mustNotHave(t, got, "Gone", "technology:")
 	h.press("enter")
 
-	i = openDetail(t, h, "Hosts", "192.0.2.30", 10)
-	mustNotHave(t, strings.Join(detail(h, i, 10), "\n"), "technologies:")
-	h.press("enter")
+	noDetail(t, h, "Hosts", "192.0.2.30")
 
 	i = openDetail(t, h, "Services", "8080", 10)
 	got = strings.Join(detail(h, i, 10), "\n")
@@ -69,8 +67,7 @@ func TestTechnologies_RowDetailShowsTheTechnologiesOfItsHosts(t *testing.T) {
 	mustNotHave(t, got, "Nginx", "WordPress")
 	h.press("enter")
 
-	i = openDetail(t, h, "Services", "ssh-banner", 10)
-	mustNotHave(t, strings.Join(detail(h, i, 10), "\n"), "technologies:")
+	noDetail(t, h, "Services", "ssh-banner")
 }
 
 // A technology's name, version and categories are each drawn in a role of their own.
@@ -139,4 +136,50 @@ func TestTechnologies_RowDetailDropsItsOwnColumnWhenTheFileHasSome(t *testing.T)
 	if got := strings.Join(detail(h, i, 10), "\n"); !strings.Contains(got, "technologies: OpenSSH:9.6") {
 		t.Errorf("the open port's detail lacks its own technologies column:\n%s", got)
 	}
+}
+
+// technologies.csv's group headings note each technology's categories, which its rows and their
+// detail leave out. A row leads with its host and ports, then its version, and a technology seen
+// on a host's ports 80 and 443 is one row listing both.
+func TestTechnologies_TabLeadsWithHostsAndCombinesPorts(t *testing.T) {
+	t.Parallel()
+	techCols := dated("technology", "version", "categories", "cpe", "host", "port", "url", "found_by")
+	res := build(tabs{
+		"Web": {
+			csvFile("technologies.csv", techCols,
+				current("Amazon S3", "", "CDN", "", "a.example.com", "443", "https://a.example.com", "crawl;httpprobe"),
+				current("Amazon S3", "", "CDN", "", "a.example.com", "80", "http://a.example.com", "httpprobe"),
+				current("Microsoft HTTPAPI", "2.0", "Web servers", "", "b.example.com", "80", "http://b.example.com", "httpprobe")),
+		},
+	})
+	h := open(t, res, atSize(120, 40))
+	h.toTab("Web")
+	body := h.bodyText()
+	for _, want := range []string{
+		"▾ Amazon S3  CDN  1 row",
+		"▾ Microsoft HTTPAPI  Web servers  1 row",
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the tab lacks %q:\n%s", want, body)
+		}
+	}
+	header := h.body()[h.find("host")]
+	if host, port, version := colOf(header, "host"), colOf(header, "port"), colOf(header, "version"); host >= port || port >= version {
+		t.Errorf("the header does not lead with host, port, then version: %q", header)
+	}
+	mustNotHave(t, header, "categories")
+	s3 := h.body()[h.find("a.example.com")]
+	if !strings.Contains(s3, "a.example.com  80, 443") {
+		t.Errorf("Amazon S3's row does not list both ports after its host: %q", s3)
+	}
+	if n := strings.Count(body, "▸ a.example.com"); n != 1 {
+		t.Errorf("a.example.com leads %d rows, want 1:\n%s", n, body)
+	}
+
+	i := openDetail(t, h, "Web", "a.example.com", 10)
+	got := strings.Join(detail(h, i, 10), "\n")
+	if want := "url: http://a.example.com\n     https://a.example.com"; !strings.Contains(got, want) {
+		t.Errorf("the combined row's detail lacks\n%s\nin:\n%s", want, got)
+	}
+	mustNotHave(t, got, "categories", "CDN")
 }

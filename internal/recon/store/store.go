@@ -51,6 +51,10 @@ type Options struct {
 type Obs struct {
 	Kind, Key string
 	Attrs     map[string]any
+	// Provisional marks an observation made from a response that said nothing about what was
+	// asked for, such as a bot challenge. It is stored only when its job has not observed the
+	// record before, so it never replaces what an earlier answer showed.
+	Provisional bool
 }
 
 // Record combines an entity's metadata with attributes merged from its current observations.
@@ -77,6 +81,7 @@ type op struct {
 	producer, job string
 	obs           []Obs
 	noJob         bool // a Put: no row in jobs
+	keep          bool // CompleteKeeping: the job's earlier observations stay
 	done          chan error
 }
 
@@ -111,7 +116,7 @@ type Store struct {
 // writeStmts keeps prepared statements for repeated observation writes, avoiding SQL parsing on
 // every commit.
 type writeStmts struct {
-	insertRecord, touchRecord, upsertObs, jobObs, deleteObs, refresh, complete *sql.Stmt
+	insertRecord, touchRecord, upsertObs, jobObs, deleteObs, refresh, complete, hasObs *sql.Stmt
 }
 
 var writeSQL = []string{
@@ -127,10 +132,11 @@ var writeSQL = []string{
 	"DELETE FROM observations WHERE kind=? AND key=? AND producer=? AND job_key=?",
 	refreshSQL,
 	"INSERT OR REPLACE INTO jobs(procedure,key,completed_at) VALUES(?,?,?)",
+	"SELECT EXISTS(SELECT 1 FROM observations WHERE kind=? AND key=? AND producer=? AND job_key=?)",
 }
 
 func (w *writeStmts) prepare(db *sql.DB) error {
-	ptrs := []**sql.Stmt{&w.insertRecord, &w.touchRecord, &w.upsertObs, &w.jobObs, &w.deleteObs, &w.refresh, &w.complete}
+	ptrs := []**sql.Stmt{&w.insertRecord, &w.touchRecord, &w.upsertObs, &w.jobObs, &w.deleteObs, &w.refresh, &w.complete, &w.hasObs}
 	for i, q := range writeSQL {
 		st, err := db.Prepare(q)
 		if err != nil {
@@ -143,7 +149,7 @@ func (w *writeStmts) prepare(db *sql.DB) error {
 }
 
 func (w *writeStmts) close() {
-	for _, st := range []*sql.Stmt{w.insertRecord, w.touchRecord, w.upsertObs, w.jobObs, w.deleteObs, w.refresh, w.complete} {
+	for _, st := range []*sql.Stmt{w.insertRecord, w.touchRecord, w.upsertObs, w.jobObs, w.deleteObs, w.refresh, w.complete, w.hasObs} {
 		if st != nil {
 			_ = st.Close()
 		}
@@ -152,12 +158,12 @@ func (w *writeStmts) close() {
 
 // txStmts binds the prepared writer statements to one transaction.
 type txStmts struct {
-	insertRecord, touchRecord, upsertObs, jobObs, deleteObs, refresh, complete *sql.Stmt
+	insertRecord, touchRecord, upsertObs, jobObs, deleteObs, refresh, complete, hasObs *sql.Stmt
 }
 
 func (w *writeStmts) in(tx *sql.Tx) txStmts {
 	return txStmts{tx.Stmt(w.insertRecord), tx.Stmt(w.touchRecord), tx.Stmt(w.upsertObs), tx.Stmt(w.jobObs),
-		tx.Stmt(w.deleteObs), tx.Stmt(w.refresh), tx.Stmt(w.complete)}
+		tx.Stmt(w.deleteObs), tx.Stmt(w.refresh), tx.Stmt(w.complete), tx.Stmt(w.hasObs)}
 }
 
 // Open opens or initialises the state database at path.
@@ -385,6 +391,14 @@ func (s *Store) Complete(procedure, job string, obs []Obs) {
 	s.send(op{producer: procedure, job: s.JobKey(job), obs: obs})
 }
 
+// CompleteKeeping queues the completion of a job whose answer was in part no answer, such as a
+// bot challenge: it stores obs as Complete does, but keeps the observations the job made before
+// and did not make again, and a provisional one never replaces the job's earlier observation of
+// its record.
+func (s *Store) CompleteKeeping(procedure, job string, obs []Obs) {
+	s.send(op{producer: procedure, job: s.JobKey(job), obs: obs, keep: true})
+}
+
 // Put queues the observations an analysis or the guard produces under (producer, key), without
 // recording a completed job.
 func (s *Store) Put(producer, key string, obs []Obs) {
@@ -549,7 +563,6 @@ func (s *Store) commitOps(batch []op) []Obs {
 // re-deriving the same records on the same day invalidates no cache.
 func (s *Store) apply(st txStmts, o op, today string, kinds map[string]bool) ([]Obs, error) {
 	// For duplicate observations within a job, the last value wins.
-	type rk struct{ kind, key string }
 	seen := map[rk]Obs{}
 	var order []rk
 	for _, ob := range o.obs {
@@ -563,6 +576,13 @@ func (s *Store) apply(st txStmts, o op, today string, kinds map[string]bool) ([]
 	var news []Obs
 	for _, k := range order {
 		ob := seen[k]
+		stands, err := earlierStands(st, o, ob)
+		if err != nil {
+			return nil, err
+		}
+		if stands { // and with it the record's last sighting
+			continue
+		}
 		attrs := ob.Attrs
 		if attrs == nil {
 			attrs = map[string]any{}
@@ -578,7 +598,7 @@ func (s *Store) apply(st txStmts, o op, today string, kinds map[string]bool) ([]
 		}
 		changed := added
 		if added {
-			news = append(news, Obs{k.kind, k.key, attrs})
+			news = append(news, Obs{Kind: k.kind, Key: k.key, Attrs: attrs})
 		} else if changed, err = affected(st.touchRecord.Exec(today, k.kind, k.key)); err != nil {
 			return nil, err
 		}
@@ -590,33 +610,61 @@ func (s *Store) apply(st txStmts, o op, today string, kinds map[string]bool) ([]
 			kinds[k.kind] = true
 		}
 	}
-	// Remove observations this job no longer produces. Refresh affected records because
-	// other jobs may still support them.
+	if !o.keep {
+		if err := dropUnmade(st, o, seen, kinds); err != nil {
+			return nil, err
+		}
+	}
+	return news, s.completeJob(st, o, today)
+}
+
+// rk identifies a record.
+type rk struct{ kind, key string }
+
+// earlierStands reports whether ob is provisional and o's job observed its record before, so
+// the earlier observation stands in its place.
+func earlierStands(st txStmts, o op, ob Obs) (bool, error) {
+	if !ob.Provisional {
+		return false, nil
+	}
+	var had bool
+	err := st.hasObs.QueryRow(ob.Kind, ob.Key, o.producer, o.job).Scan(&had)
+	return had, err
+}
+
+// dropUnmade removes the observations o's job made before and not now (made). It refreshes
+// their records, which other jobs may still support.
+func dropUnmade(st txStmts, o op, made map[rk]Obs, kinds map[string]bool) error {
 	rows, err := st.jobObs.Query(o.producer, o.job)
 	stored, err := scanAll(rows, err, func(r *sql.Rows) (k rk, err error) {
 		err = r.Scan(&k.kind, &k.key)
 		return k, err
 	})
 	if err != nil {
-		return nil, err
+		return err
 	}
 	for _, k := range stored {
-		if _, ok := seen[k]; ok {
+		if _, ok := made[k]; ok {
 			continue
 		}
 		if _, err := st.deleteObs.Exec(k.kind, k.key, o.producer, o.job); err != nil {
-			return nil, err
+			return err
 		}
 		if _, err := st.refresh.Exec(k.kind, k.key); err != nil {
-			return nil, err
+			return err
 		}
 		kinds[k.kind] = true
 	}
+	return nil
+}
+
+// completeJob records o's job as completed today, unless o is a Put.
+func (s *Store) completeJob(st txStmts, o op, today string) error {
 	if o.noJob {
-		return news, nil
+		return nil
 	}
-	_, err = st.complete.Exec(o.producer, o.job, today)
-	return news, err
+	_, err := st.complete.Exec(o.producer, o.job, today)
+	return err
 }
 
 // affected reports whether a statement changed any row.

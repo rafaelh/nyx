@@ -98,13 +98,17 @@ func (r *keyRow) tested() bool { return r.result != nil && r.result.Status != Te
 // recordShownFor limits how long saved test results appear current to the user.
 const recordShownFor = 90 * 24 * time.Hour
 
+// now is the clock's time.
+func (m *model) now() time.Time {
+	if m.o.Now != nil {
+		return m.o.Now()
+	}
+	return time.Now()
+}
+
 // today uses the clock's local calendar date for key records.
 func (m *model) today() time.Time {
-	now := time.Now()
-	if m.o.Now != nil {
-		now = m.o.Now()
-	}
-	y, mo, d := now.Date()
+	y, mo, d := m.now().Date()
 	return time.Date(y, mo, d, 0, 0, 0, 0, time.UTC)
 }
 

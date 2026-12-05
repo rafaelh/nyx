@@ -42,7 +42,6 @@ func TestRelated_FindingsThenTechnologiesWrapAndRefresh(t *testing.T) {
 	i := openDetail(t, h, "Services", "8080", 10)
 	got := detail(h, i, 10)
 	want := []string{
-		"ip: 192.0.2.20", // the grouping column
 		"findings: • high ports",
 		"            ip: 192.0.2.20, port: 8080, banner: Apache/2.4.41 (Ubuntu)",
 		"            with a banner long enough to wrap, hostnames:",

@@ -31,7 +31,7 @@ const (
 type secShape struct {
 	styles  []colStyle // the colour rule of each header column
 	natural []int      // the width of each header column's widest cell
-	cand    []int      // the columns that can be drawn: every one but current, the grouping column and a detail-only one
+	cand    []int      // the columns that can be drawn: every one but current, the grouping and note columns and a detail-only one
 	indent  int        // the column the header row and the rows start at
 }
 
@@ -46,7 +46,7 @@ func shapeOf(sec results.Section) secShape {
 	for i, h := range sec.Header {
 		sh.styles[i] = styleOf(sec.File, h.Text, sec.Header)
 		sh.natural[i] = h.Width
-		if h.Text == "current" || (sec.Grouped && i == sec.GroupBy) || sh.styles[i].detailOnly {
+		if h.Text == "current" || (sec.Grouped && i == sec.GroupBy) || (sec.Noted && i == sec.NoteBy) || sh.styles[i].detailOnly {
 			continue
 		}
 		sh.cand = append(sh.cand, i)
@@ -63,7 +63,7 @@ func shapeOf(sec results.Section) secShape {
 type secLayout struct {
 	cols   []int      // the drawn columns, as indexes into the header
 	widths []int      // the width of each drawn column
-	hidden int        // the columns left out for width, not counting current, the grouping column or a detail-only one
+	hidden int        // the columns left out for width, not counting current, the grouping and note columns or a detail-only one
 	label  string     // "+N columns", or "" when none are hidden
 	styles []colStyle // the colour rule of each header column
 	indent int        // the column the header row and the rows start at

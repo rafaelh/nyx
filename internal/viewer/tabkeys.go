@@ -105,6 +105,7 @@ var tabKeys = []binding{
 			return m.readCmd()
 		}),
 	},
+	copyBinding,
 	{
 		keys: []string{"?"}, label: "?", hint: say("Keys"),
 		group: "Other", help: []string{"Open or close this list"}, act: do((*model).toggleKeyList),

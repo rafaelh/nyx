@@ -66,7 +66,7 @@ func (c *crawler) readLists(robots, sitemap string) {
 // fetchList records robots/sitemap URLs only after a same-origin 2xx response, avoiding rows
 // for missing lists.
 func (c *crawler) fetchList(abs string) ([]byte, bool) {
-	if len(c.queue)+c.gets >= c.in.pages {
+	if len(c.queue)+c.gets >= c.in.pages || c.challenged != "" {
 		return nil, false
 	}
 	resp, live, err := c.fetchPage(egress.URL(abs), abs)

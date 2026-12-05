@@ -367,7 +367,7 @@ found this way is resolved, probed and crawled like any other in-scope hostname.
 
 - **What is read.** Every response that `httpprobe` (each redirect hop, the first included),
   `crawl` (pages of any type and status, same-origin redirect hops, `/robots.txt`, `/sitemap.xml`
-  and sitemap indexes), `jsparse` (every answer to a script URL, a redirect, an error page or
+  and sitemap indexes), `archived-pages` (each page and its same-origin redirect hops), `jsparse` (every answer to a script URL, a redirect, an error page or
   markup included) and `origincheck` receive, headers and body, and every banner `ports` reads
   from an open port, whichever hostnames its address serves. The `banner-names` procedure reads
   the banners from the records `ports` keeps, so it sends nothing at all. Only the part nyx already reads is

@@ -33,6 +33,9 @@ type procedureRun struct {
 	attempted atomic.Int64
 	aborted   atomic.Int64 // jobs failed because the procedure aborted
 
+	challengedMu sync.Mutex
+	challenged   map[string]int // jobs answered with a bot challenge, by provider
+
 	// all deduplicates yielded keys in their stored, redacted form. Redo and retirement
 	// need all valid keys, including completed and deferred ones; other passes keep neither,
 	// so all holds at most the jobs sent, failed or aborted in this pass.
@@ -154,6 +157,12 @@ func (sr *procedureRun) runOne(c Job) {
 		}
 		err = withRelayError(err, rerr)
 	}
+	// A challenge is an answer, if not to what was asked: the job completes, keeping what it
+	// found before.
+	ch, challenged := errors.AsType[*Challenged](err)
+	if challenged {
+		err = nil
+	}
 	r.count(name, func(s *procedureStats) {
 		s.completed++
 		if err == nil {
@@ -175,7 +184,22 @@ func (sr *procedureRun) runOne(c Job) {
 		r.failJob(name, c.Key, err)
 		return
 	}
+	if challenged {
+		sr.challenge(ch.Provider)
+		r.st.CompleteKeeping(name, c.Key, obs)
+		return
+	}
 	r.st.Complete(name, c.Key, obs)
+}
+
+// challenge counts a job answered with provider's bot challenge.
+func (sr *procedureRun) challenge(provider string) {
+	sr.challengedMu.Lock()
+	defer sr.challengedMu.Unlock()
+	if sr.challenged == nil {
+		sr.challenged = map[string]int{}
+	}
+	sr.challenged[provider]++
 }
 
 // enumFail records one enumeration failure per run so repeated passes can terminate.

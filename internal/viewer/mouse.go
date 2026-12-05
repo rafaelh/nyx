@@ -12,8 +12,10 @@ import (
 const bodyTop = 3
 
 // onMouse handles a mouse event: a left click on a tab shows it, and the wheel and a left click
-// on the body do what the mode in force says.
+// on the body do what the mode in force says. Any event, a move included, dismisses what the
+// last action said.
 func (m *model) onMouse(msg tea.MouseMsg) tea.Cmd {
+	m.said = ""
 	p := msg.Mouse()
 	if m.width < minWidth || m.height < minHeight || p.X < 0 || p.X >= m.width {
 		return nil

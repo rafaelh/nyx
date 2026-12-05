@@ -16,7 +16,7 @@ const TechnologiesFile = "technologies.csv"
 type Technology struct {
 	Name, Version string
 	Categories    []string
-	port          string
+	ports         []string // the ports it was seen on, as nyx view combines them
 }
 
 // Technologies are the current technologies, by the host or address they were seen on.
@@ -38,12 +38,10 @@ func TechnologiesOf(tabs []Tab) Technologies {
 				if IsOld(sec, row) || at(row, "technology") == "" || host == "" {
 					continue
 				}
-				var cats []string
-				if c := at(row, "categories"); c != "" {
-					cats = strings.Split(c, ListSeparator(sec.File, "categories"))
-				}
 				out.hosts[host] = append(out.hosts[host], Technology{
-					Name: at(row, "technology"), Version: at(row, "version"), Categories: cats, port: at(row, "port"),
+					Name: at(row, "technology"), Version: at(row, "version"),
+					Categories: items(at(row, "categories"), ListSeparator(sec.File, "categories")),
+					ports:      items(at(row, "port"), ListSeparator(sec.File, "port")),
 				})
 			}
 		}
@@ -67,7 +65,7 @@ func (t Technologies) About(sec Section, row []Cell) []Technology {
 	var out []Technology
 	for _, h := range namedHosts(sec, row) {
 		for _, tc := range t.hosts[h] {
-			if port != "" && tc.port != port || !tc.fitsRecord(sec, row) {
+			if port != "" && !slices.Contains(tc.ports, port) || !tc.fitsRecord(sec, row) {
 				continue
 			}
 			if !slices.ContainsFunc(out, func(o Technology) bool { return o.Name == tc.Name && o.Version == tc.Version }) {
@@ -79,4 +77,15 @@ func (t Technologies) About(sec Section, row []Cell) []Technology {
 		return cmp.Or(strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)), cmp.Compare(a.Version, b.Version))
 	})
 	return out
+}
+
+// items are the items of the list v joined with sep, or nil when v is empty.
+func items(v, sep string) []string {
+	if v == "" {
+		return nil
+	}
+	if sep == "" {
+		return []string{v}
+	}
+	return strings.Split(v, sep)
 }

@@ -25,10 +25,10 @@ const (
 	testDir    = "/work/results/acme"
 )
 
-const (
-	sizeMessage = "Make the terminal at least 80×16"
-	working     = "Working…"
-)
+const sizeMessage = "Make the terminal at least 80×16"
+
+// working is the notice row during a read at readAt, its spinner standing still.
+var working = screen.Spinner(readAt) + " Working…"
 
 // readAt is the local time Options.Now gives in every test, and readStamp how the notice row
 // shows it.

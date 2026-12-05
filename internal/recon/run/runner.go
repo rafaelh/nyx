@@ -43,6 +43,7 @@ import (
 	"github.com/rafaelh/nyx/internal/recon/report"
 	"github.com/rafaelh/nyx/internal/recon/store"
 	"github.com/rafaelh/nyx/internal/scope"
+	"github.com/rafaelh/nyx/internal/term/layout"
 	"github.com/rafaelh/nyx/internal/threatdata/abusive"
 	"github.com/rafaelh/nyx/internal/threatdata/spamhaus"
 )
@@ -567,6 +568,11 @@ func (r *Runner) runProcedure(ctx context.Context, s Procedure, first bool) (boo
 	}
 	if n := sr.aborted.Load(); n > 0 {
 		r.warn("%s: quota spent or key rejected; %d jobs will be retried next run", name, n)
+	}
+	for _, provider := range slices.Sorted(maps.Keys(sr.challenged)) {
+		n := sr.challenged[provider]
+		r.warn("%s: %d %s got a %s bot challenge instead of an answer; %s earlier results are kept",
+			name, n, layout.Plural(n, "job", "jobs"), provider, layout.Plural(n, "its", "their"))
 	}
 
 	n := int(sr.attempted.Load())

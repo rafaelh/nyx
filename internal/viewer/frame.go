@@ -92,12 +92,16 @@ func (m *model) position() string {
 //   - the filter field while it is open (with Working… after it during a read);
 //   - Working… during a read;
 //   - why the files could not be read;
+//   - what the last action did;
 //   - current rows only when that is on, and at the right when the files were last read.
+//
+// Working… turns a spinner before it.
 func (m *model) noticeLine() (string, int) {
-	const working, gap = "Working…", "  "
+	const gap = "  "
 	if !m.inViewer {
 		return "", -1
 	}
+	working := screen.Spinner(m.now()) + " Working…"
 	if m.field != nil {
 		room := m.width - 1
 		if m.reading {
@@ -115,6 +119,8 @@ func (m *model) noticeLine() (string, int) {
 		return screen.Fit(screen.Line{m.chrome(screen.RoleHelp, working)}, m.width), -1
 	case m.notice != "":
 		return screen.Fit(screen.Line{m.chrome(screen.RoleBad, m.notice)}, m.width), -1
+	case m.said != "":
+		return screen.Fit(screen.Line{m.chrome(screen.RoleHelp, m.said)}, m.width), -1
 	}
 	var l screen.Line
 	if m.currentOnly {
@@ -200,7 +206,7 @@ func (m *model) textLine(t *tabView, sec results.Section, r ref, pointer layout.
 }
 
 // groupHeading draws a group's heading: its fold marker and value in the grouping column's
-// colour, never bold, and its row count, faint.
+// colour, never bold, its note in the note column's, and its row count, faint.
 func (m *model) groupHeading(t *tabView, sec results.Section, r ref, pointer layout.Span) string {
 	g := sec.Groups[r.group]
 	marker := screen.Pick(t.isFolded(r), "▸", "▾")
@@ -219,6 +225,9 @@ func (m *model) groupHeading(t *tabView, sec results.Section, r ref, pointer lay
 	l := append(screen.Line{pointer, screen.Plain(pad(groupHeadingCol - 1)), label}, tag...)
 	if name := groupTag(sec, g); name != "" {
 		l = append(l, screen.Plain(" "), m.chrome(screen.RoleCaution, "("+name+")"))
+	}
+	if g.Note != "" {
+		l = append(l, screen.Plain("  "), m.paint(t.layouts[r.section].styles[sec.NoteBy].role(g.Note, sec.Rows[g.Rows[0]]), g.Note))
 	}
 	return screen.Fit(append(l,
 		screen.Plain("  "), m.paint(screen.RoleFaint, t.count(int(r.section), len(t.arranged[r.section].Groups[r.group]), len(g.Rows), "row", "rows")),

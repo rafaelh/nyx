@@ -1,6 +1,7 @@
 package setup
 
 import (
+	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -40,6 +41,14 @@ func (m *model) viewCursor() (string, *tea.Cursor) {
 	}
 	return strings.Join(lines, "\n"), cursor
 }
+
+// busy reports whether a key test, a check of gh's sign-in or a threat-data update runs.
+func (m *model) busy() bool {
+	return m.updating || slices.ContainsFunc(m.keys, func(r *keyRow) bool { return r.testing() || r.gh.running() })
+}
+
+// spinning is the text of work under way, after a spinner that turns while it runs.
+func (m *model) spinning(text string) string { return screen.Spinner(m.now()) + " " + text }
 
 func (m *model) tooSmall() string { return screen.TooSmall(sizeMessage, m.width) }
 

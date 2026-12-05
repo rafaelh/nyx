@@ -29,3 +29,15 @@ func (m *model) View() (string, *tea.Cursor) { return m.viewCursor() }
 
 // Scrub implements screen.Model: it removes every known key from s.
 func (m *model) Scrub(s string) string { return m.scrub(s) }
+
+// Status implements screen.Model: the window title, marked while there are unsaved changes, and
+// busy, with the terminal's progress indicator, while a key test, a check of gh's sign-in or a
+// threat-data update runs.
+func (m *model) Status() screen.Status {
+	title := "nyx setup"
+	if m.changes() > 0 {
+		title += " (unsaved changes)"
+	}
+	busy := m.busy()
+	return screen.Status{Title: title, Busy: busy, Progress: busy}
+}

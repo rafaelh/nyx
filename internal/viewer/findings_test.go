@@ -75,7 +75,6 @@ func TestFindings_RowDetailShowsTheFindings(t *testing.T) {
 	i := openDetail(t, h, "Hosts", "target-a.example.net", 10)
 	got := detail(h, i, 10)
 	want := []string{
-		"name: a.example.com", // the grouping column; at 120 columns the line draws every other
 		"findings: • low takeover dangling-alias",
 		"            a.example.com is an alias of target-a.example.net, which leads to no address",
 	}
@@ -89,10 +88,9 @@ func TestFindings_RowDetailShowsTheFindings(t *testing.T) {
 	at := h.find("findings: • low takeover")
 	checkCell(t, d, h.rawBody()[at], "low takeover dangling-alias", "severity-low", "the finding")
 
-	// A row of a group no finding names shows none.
+	// A row of a group no finding names shows none, and here leaves its row nothing to open.
 	h.press("enter")
-	i = openDetail(t, h, "Hosts", "192.0.2.30", 10)
-	mustNotHave(t, strings.Join(detail(h, i, 10), "\n"), "findings:")
+	noDetail(t, h, "Hosts", "192.0.2.30")
 }
 
 // In the Hosts tab, a TXT line whose host a current finding names has a fold marker, and enter
@@ -208,8 +206,7 @@ func TestFindings_RowDetailShowsTheFindingsAboutIt(t *testing.T) {
 		t.Errorf("the detail of port 23 lacks its finding:\n%s", got)
 	}
 	h.press("enter")
-	i = openDetail(t, h, "Services", "443", 10)
-	mustNotHave(t, strings.Join(detail(h, i, 10), "\n"), "findings:")
+	noDetail(t, h, "Services", "443")
 }
 
 // A detail's findings are a list under one "findings:" label, highest severity first, each

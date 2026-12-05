@@ -9,7 +9,9 @@ nyx limits what target-owned systems can receive. It sends only:
   unprompted and sends nothing.
 - **HTTP(S) GET and HEAD requests** to in-scope, non-excluded hosts, to same-host links found
   while crawling, to each service's `/robots.txt` and `/sitemap.xml` and the same-host URLs they
-  list (robots.txt is read, not obeyed), to the paths on the sensitive-path list, to same-site
+  list (robots.txt is read, not obeyed), to the pages web archives list on a current service
+  (each once, without its query, up to `archived_pages.max_per_origin` per origin), to the paths on
+  the sensitive-path list, to same-site
   script files referenced by crawled pages (the URLs found inside a script are recorded, never
   requested), and to one favicon per web
   service: the same-host `<link rel="icon">` URL of its page, or `/favicon.ico`.
@@ -274,7 +276,7 @@ without a relay, and is always present. The username and password never appear i
 
 Without `--passive`, every recon run includes the procedures that contact target-owned systems;
 nothing else turns them on. `--passive` restricts a run to third-party sources. The procedures that contact target-owned systems
-(`httpprobe`, `crawl`, `jsparse`, `sensitive-paths`, `origincheck`, `ports` and `takeover`'s HTTP fingerprinting) are
+(`httpprobe`, `crawl`, `archived-pages`, `jsparse`, `sensitive-paths`, `origincheck`, `ports` and `takeover`'s HTTP fingerprinting) are
 shown as `not-configured (passive-only)`. Takeover findings that DNS evidence alone supports are
 still reported. `banner-names` and `text-names` contact nothing and still run, reading the hostnames
 below each root in the banners and web text an earlier active run kept. The restriction applies to that run only; a later run without `--passive` performs

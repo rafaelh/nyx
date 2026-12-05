@@ -597,6 +597,12 @@ func TestView_ChangesNothingAndContactsNothing(t *testing.T) {
 	h := viewHarness(t)
 	dir := t.TempDir()
 	everyOutputFile(t, dir)
+	// A source too wide for the row's line to draw whole, so that the row has a detail to open.
+	wide := "scope-source" + strings.Repeat("-wide", 40)
+	clitest.WriteResults(t, dir, map[string]string{
+		"scope.csv": "type,value,source,current,first_seen,last_seen\n" +
+			"scope-type,scope-value," + wide + ",true,2026-10-01,2026-10-31\n",
+	})
 	before, db := listing(t, dir), readBytes(t, filepath.Join(dir, ".nyx", "state.db"))
 	// Down past scope.csv's group heading to its row, its detail, every tab and back to Scope,
 	// then r once a row has been added to scope.csv, then the key list.
@@ -621,9 +627,9 @@ func TestView_ChangesNothingAndContactsNothing(t *testing.T) {
 	})
 	opened(t, h, code)
 	text := clitest.ScreenText(h.Stdout.String())
-	// The session opened a row's detail, which holds its grouping column. Every file is read at open and again by r, whatever
-	// tabs are visited, so the checks below cover all of them.
-	if !strings.Contains(text, "type: scope-type") {
+	// The session opened a row's detail, which holds the source its line cuts. Every file is read
+	// at open and again by r, whatever tabs are visited, so the checks below cover all of them.
+	if !strings.Contains(text, "source: scope-source-wide") {
 		t.Error("the session never drew a row's detail")
 	}
 	if !rereadShown {

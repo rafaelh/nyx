@@ -1050,3 +1050,48 @@ func TestPut_BumpsKindVersionAndCompletesNothing(t *testing.T) {
 		t.Errorf("findings' observations = %v, want f1", obs)
 	}
 }
+
+// CompleteKeeping keeps what the job observed before and did not observe again, and a
+// provisional observation never replaces the job's earlier one; one the job never made is stored.
+func TestCompleteKeeping(t *testing.T) {
+	t.Parallel()
+	c := newClock()
+	s, _ := open(t, c, nil)
+	s.Complete("crawl", "j", []store.Obs{
+		{Kind: "url", Key: "/", Attrs: map[string]any{"status": 200, "title": "Home"}},
+		{Kind: "url", Key: "/contact", Attrs: map[string]any{"status": 200}},
+	})
+	mustFlush(t, s)
+
+	c.advance(48 * time.Hour)
+	s.CompleteKeeping("crawl", "j", []store.Obs{
+		{Kind: "url", Key: "/", Attrs: map[string]any{"status": 202, "challenge": "SiteGround"}, Provisional: true},
+		{Kind: "url", Key: "/new", Attrs: map[string]any{"status": 202, "challenge": "SiteGround"}, Provisional: true},
+		{Kind: "url", Key: "/fresh", Attrs: map[string]any{"status": 200}},
+	})
+	mustFlush(t, s)
+	if r := rec(t, s, "url", "/"); !r.Current || r.Attrs["title"] != "Home" || r.Attrs["challenge"] != nil || r.LastSeen != "2026-11-01" {
+		t.Errorf("a provisional observation replaced the earlier one: %+v", r)
+	}
+	if r := rec(t, s, "url", "/contact"); !r.Current {
+		t.Errorf("an observation the job did not make again was dropped: %+v", r)
+	}
+	if r := rec(t, s, "url", "/new"); !r.Current || r.Attrs["challenge"] != "SiteGround" {
+		t.Errorf("a provisional observation new to the job was not stored: %+v", r)
+	}
+	if r := rec(t, s, "url", "/fresh"); !r.Current || r.LastSeen != "2026-11-03" {
+		t.Errorf("an ordinary observation was not stored: %+v", r)
+	}
+	if done, err := s.Completed("crawl"); err != nil || !hasKey(done, "j") {
+		t.Errorf("job not completed: %v %v", done, err)
+	}
+
+	// A later answer replaces them all as usual.
+	s.Complete("crawl", "j", []store.Obs{{Kind: "url", Key: "/", Attrs: map[string]any{"status": 200, "title": "Home"}}})
+	mustFlush(t, s)
+	for _, key := range []string{"/contact", "/new", "/fresh"} {
+		if r := rec(t, s, "url", key); r.Current {
+			t.Errorf("%s still current after a full answer: %+v", key, r)
+		}
+	}
+}

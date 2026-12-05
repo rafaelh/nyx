@@ -31,13 +31,13 @@ func known(name string) bool {
 
 // groupRule is how a file's rows are grouped: by column, and, when fromURL names a column, with
 // an empty value taken from the host of that column's URL (a row no longer current loses its
-// host but keeps its URL).
-type groupRule struct{ column, fromURL string }
+// host but keeps its URL). note, when set, names the column a value group's heading shows.
+type groupRule struct{ column, fromURL, note string }
 
 // groupRuleOf is how file's rows are grouped; its column is "" when they are not.
 func groupRuleOf(file string) groupRule {
 	if f, ok := schema.Lookup(file); ok {
-		return groupRule{column: f.GroupBy, fromURL: f.GroupFromURL}
+		return groupRule{column: f.GroupBy, fromURL: f.GroupFromURL, note: f.GroupNote}
 	}
 	if schema.IsRiskFile(file) {
 		return groupRule{column: "severity"}
@@ -62,7 +62,12 @@ func severityRank(severity string) int {
 }
 
 // ListSeparator is the separator nyx joins a list column of file with, or "" when the column
-// is not a list and is shown whole. Nothing in a file the schema does not know is a list.
+// is not a list and is shown whole. Nothing in a file the schema does not know is a list. A
+// column nyx view combines (schema File.Combine) that is not a list is one in the view, joined
+// with combinedSep.
 func ListSeparator(file, column string) string {
-	return schema.ColumnOf(file, column).Sep
+	if sep := schema.ColumnOf(file, column).Sep; sep != "" || !combines(file, column) {
+		return sep
+	}
+	return combinedSep
 }

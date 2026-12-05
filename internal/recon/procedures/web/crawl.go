@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/rafaelh/nyx/internal/egress"
+	"github.com/rafaelh/nyx/internal/knowledge/challenge"
 	"github.com/rafaelh/nyx/internal/knowledge/cloudstorage"
 	"github.com/rafaelh/nyx/internal/knowledge/technology"
 	"github.com/rafaelh/nyx/internal/knowledge/weburl"
@@ -81,6 +82,7 @@ type recordedURL struct {
 	url, host, title string
 	status           int
 	techs            []string // the technologies the fetched response showed
+	challenge        string   // the provider whose bot challenge answered in place of the page
 }
 
 type queued struct {
@@ -95,6 +97,9 @@ type crawler struct {
 
 	gets     int
 	visited  map[string]bool
+	// challenged names the provider of the first bot challenge met, after which the crawl stops:
+	// the pages it would ask for next would get one too.
+	challenged string
 	recorded map[string]int
 	urls     []recordedURL
 	queue    []queued
@@ -119,26 +124,26 @@ type storageRef struct {
 	via       string // "link" for an <a> or <area>, else "asset"
 }
 
-// Run fails only when the root fetch errors; other page failures are skipped.
+// Run fails only when the root fetch errors; other page failures are skipped. A bot challenge
+// ends the crawl, which keeps what it found before: see run.Challenged.
 func (*Crawl) Run(ctx context.Context, chk run.Job, e egress.Clients) ([]run.Observation, error) {
 	in := chk.Input.(crawlInput)
 	in.unit.later = laterKey("crawl", chk.Key)
-	c := &crawler{ctx: ctx, in: in, e: e, visited: map[string]bool{in.start: true}, recorded: map[string]int{}, storage: map[string]*storageRef{}, scripts: map[string]bool{}, ids: newIdentifierSet(in.origin, in.host, newObsSet()), keep: takeable(in.sc, in.host)}
-	c.names.later = laterRule(in.sc, in.host)
+	c := newCrawler(ctx, in, e)
 	c.record(in.start)
 	root, scan, err := c.fetchPage(egress.Root(in.host, in.scheme, in.port), in.start)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", chk.Key, err)
 	}
-	if !scan { // not answering, or the root moved to another origin, which has its own crawl
-		return c.observations(), nil
+	if !scan { // not answering, a challenge, or the root moved to another origin, which has its own crawl
+		return c.result()
 	}
 	robots, _ := weburl.NormaliseURL(in.origin + "/robots.txt")
 	sitemap, _ := weburl.NormaliseURL(in.origin + "/sitemap.xml")
 	c.visited[robots], c.visited[sitemap] = true, true // read as lists below, not crawled as pages
 	c.scan(root, 0)
 	c.readLists(robots, sitemap)
-	for len(c.queue) > 0 && c.gets < in.pages {
+	for len(c.queue) > 0 && c.gets < in.pages && c.challenged == "" {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
@@ -155,12 +160,29 @@ func (*Crawl) Run(ctx context.Context, chk run.Job, e egress.Clients) ([]run.Obs
 			c.scan(resp, q.depth)
 		}
 	}
+	return c.result()
+}
+
+// result is the crawl's observations, with a run.Challenged error if it met a bot challenge.
+func (c *crawler) result() ([]run.Observation, error) {
+	if c.challenged != "" {
+		return c.observations(), &run.Challenged{Provider: c.challenged}
+	}
 	return c.observations(), nil
+}
+
+// newCrawler starts a crawl of in.start, which counts as visited.
+func newCrawler(ctx context.Context, in crawlInput, e egress.Clients) *crawler {
+	c := &crawler{ctx: ctx, in: in, e: e, visited: map[string]bool{in.start: true}, recorded: map[string]int{},
+		storage: map[string]*storageRef{}, scripts: map[string]bool{}, ids: newIdentifierSet(in.origin, in.host, newObsSet()),
+		keep: takeable(in.sc, in.host)}
+	c.names.later = laterRule(in.sc, in.host)
+	return c
 }
 
 // fetchPage follows same-origin redirects, charging each GET to the page limit. External
 // redirects are recorded without fetching. scan is true only when a page answered on this
-// origin.
+// origin, and not with a bot challenge.
 func (c *crawler) fetchPage(req egress.Request, page string) (resp egress.Response, scan bool, err error) {
 	for hop := 0; ; hop++ {
 		c.gets++
@@ -174,6 +196,10 @@ func (c *crawler) fetchPage(req egress.Request, page string) (resp egress.Respon
 		}
 		resp = r
 		c.fetched(page, r)
+		if p := challenge.Detect(r.Header, r.Body); p != "" {
+			c.challenge(page, p)
+			return resp, false, nil
+		}
 		c.names.read(r, c.keep)
 		if !isRedirect(r.Status) || r.Location == "" || hop >= maxHops {
 			return resp, true, nil
@@ -206,10 +232,7 @@ func (c *crawler) scan(resp egress.Response, depth int) {
 	if !ok {
 		return
 	}
-	pageURL, _ := weburl.NormaliseURL(resp.URL())
-	if i, ok := c.recorded[pageURL]; ok {
-		c.urls[i].title = pg.title()
-	}
+	pageURL := c.title(resp, pg)
 	c.ids.source(resp.Body)
 	if depth == 0 { // the root page
 		c.ids.add(kinds.IdentifierCopyright, pg.copyright())
@@ -246,6 +269,15 @@ func (c *crawler) scan(resp egress.Response, depth int) {
 			c.scriptRef(abs)
 		}
 	}
+}
+
+// title records the title of a recorded page, and returns the page's normalised URL.
+func (c *crawler) title(resp egress.Response, pg page) string {
+	pageURL, _ := weburl.NormaliseURL(resp.URL())
+	if i, ok := c.recorded[pageURL]; ok {
+		c.urls[i].title = pg.title()
+	}
+	return pageURL
 }
 
 // scriptRef records loaded script URLs, including external hosts, without fetching them.
@@ -321,15 +353,30 @@ func (c *crawler) fetched(page string, r egress.Response) {
 	}
 }
 
+// challenge records that a bot challenge answered in place of page, for the rest of the run too
+// (run.NoteChallenge).
+func (c *crawler) challenge(page, provider string) {
+	if c.challenged == "" {
+		c.challenged = provider
+		run.NoteChallenge(c.ctx, c.in.origin, provider)
+	}
+	if i, ok := c.recorded[page]; ok {
+		c.urls[i].challenge = provider
+	}
+}
+
 // observations leaves out the URLs and scripts of a host the cap left out of the names taken.
 func (c *crawler) observations() []run.Observation {
 	text := commitText(c.ctx, &c.names, c.in.unit)
 	var out []run.Observation
 	for _, u := range c.urls {
 		if !c.names.leftOut(u.host, c.keep) {
-			out = append(out, kinds.URL.Obs(u.url, kinds.URLAttrs{
+			o := kinds.URL.Obs(u.url, kinds.URLAttrs{
 				URL: u.url, Host: u.host, Status: u.status, Title: u.title, Technologies: strings.Join(u.techs, technology.Sep),
-			}))
+				Challenge: u.challenge,
+			})
+			o.Provisional = u.challenge != ""
+			out = append(out, o)
 		}
 	}
 	out = append(out, text...)

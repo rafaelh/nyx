@@ -187,6 +187,25 @@ func openDetail(t *testing.T, h *vt, tab, first string, col int) int {
 	return -1
 }
 
+// noDetail checks that the row of tab holding first has nothing to open: no marker, and enter
+// opens no detail.
+func noDetail(t *testing.T, h *vt, tab, first string) {
+	t.Helper()
+	h.toTab(tab)
+	h.press("home")
+	for range 40 {
+		if i, l := h.selected(); strings.Contains(l, first) && !groupMarked(l) {
+			h.press("enter")
+			if strings.ContainsAny(l, "▸▾") || len(detail(h, i, 6)) > 0 {
+				t.Errorf("the row %q has a detail to open:\n%s", l, h.bodyText())
+			}
+			return
+		}
+		h.press("down")
+	}
+	t.Fatalf("no row holds %s:\n%s", first, h.bodyText())
+}
+
 // webColumns are web-services.csv's columns as nyx recon writes them, before the last three.
 var webColumns = func() []string {
 	for _, f := range schema.Files() {
@@ -219,9 +238,9 @@ func fullWebRow() map[string]string {
 	}
 }
 
-// The detail lists every non-empty column the row's line does not draw, the grouping column and
-// the last three included, in file order at column 10 (web-services.csv is grouped), and leaves
-// out the empty ones and those the line draws whole.
+// The detail lists every non-empty column the row's line does not draw, the last three included,
+// in file order at column 10 (web-services.csv is grouped), and leaves out the empty ones, those
+// the line draws whole and the grouping column, which the group heading shows.
 func TestDetail_ListsEveryNonEmptyColumnTheRowDoesNotShow(t *testing.T) {
 	t.Parallel()
 	set := fullWebRow()
@@ -230,7 +249,7 @@ func TestDetail_ListsEveryNonEmptyColumnTheRowDoesNotShow(t *testing.T) {
 	if row < 0 {
 		t.Fatal("no row selected")
 	}
-	// At 80 columns the line draws url, port, scheme, status and title.
+	// At 80 columns the line draws url, port, scheme, status and title, and the heading host.
 	drawn := []string{"url", "port", "scheme", "status", "title"}
 	for _, c := range drawn {
 		if !strings.Contains(h.body()[row], set[c]) {
@@ -239,7 +258,7 @@ func TestDetail_ListsEveryNonEmptyColumnTheRowDoesNotShow(t *testing.T) {
 	}
 	var want []string
 	for _, c := range dated(webColumns...) {
-		if set[c] != "" && (c != "current" || set[c] != "true") && !slices.Contains(drawn, c) {
+		if set[c] != "" && (c != "current" || set[c] != "true") && c != "host" && !slices.Contains(drawn, c) {
 			want = append(want, c+": "+set[c])
 		}
 	}
@@ -428,8 +447,8 @@ func TestDetail_EnterOnADetailLineFoldsItAndSelectsTheRow(t *testing.T) {
 	if _, l := h.selected(); !strings.Contains(l, hostN(1)) {
 		t.Errorf("selected %q, want the row", l)
 	}
-	if _, l2 := h.footer(); strings.TrimSpace(l2) != "enter Details" {
-		t.Errorf("footer line 2 = %q, want enter Details", l2)
+	if _, l2 := h.footer(); strings.TrimSpace(l2) != "enter Details  y Copy" {
+		t.Errorf("footer line 2 = %q, want enter Details and y Copy", l2)
 	}
 }
 

@@ -46,6 +46,13 @@ type JSParse struct {
 // Archive limits public-archive URL selection.
 type Archive struct{ MaxURLs int }
 
+// ArchivedPages holds the settings of the archived-pages procedure.
+type ArchivedPages struct {
+	// MaxPerOrigin caps the archived pages requested per origin without changing job keys, as
+	// JSParse.MaxScripts does.
+	MaxPerOrigin int
+}
+
 // Permutations holds the subdomain-permutation settings.
 type Permutations struct {
 	Enabled    bool
@@ -172,6 +179,7 @@ type Settings struct {
 	Shodan                   Shodan
 	ReverseIP                ReverseIP
 	JSParse                  JSParse
+	ArchivedPages            ArchivedPages
 	IdentifierPivot          IdentifierPivot
 	GitHub                   GitHub
 	DNSHistory               DNSHistory

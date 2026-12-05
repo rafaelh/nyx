@@ -40,7 +40,8 @@ agent running full recon passes that take 35 mins or more.
 In `nyx setup` and `nyx view`, click a tab to switch to it and use the mouse wheel over the
 body to scroll. In setup, click a row to select it or click a Skip checkbox to toggle it.
 Press **F2** in either command to select text by dragging, use your terminal’s usual Copy
-shortcut, then press **F2** again to resume mouse controls.
+shortcut, then press **F2** again to resume mouse controls. In `nyx view`, `y` copies the
+selected line instead.
 
 ## Documentation
 

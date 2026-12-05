@@ -68,6 +68,11 @@ type Section struct {
 	// in Header, and means something only when Grouped is true.
 	Grouped bool
 	GroupBy int
+	// Noted reports whether a value group's heading shows the values of a column that describes
+	// the grouping value (schema File.GroupNote); NoteBy is that column's index in Header, and
+	// means something only when Noted is true.
+	Noted  bool
+	NoteBy int
 	// Groups are the section's rows in groups. A TXT file, and an ungrouped CSV section with a
 	// header, has a single GroupWhole group, and a grouped one a group for each value, then
 	// GroupNone and GroupOld when they have rows (none when it has no rows). A problem section
@@ -95,6 +100,9 @@ const (
 type Group struct {
 	Kind  GroupKind
 	Value Cell  // the grouping value of a GroupValue group
+	// Note is the GroupValue group's values in the section's NoteBy column, each once, in order,
+	// joined with ", ", or "" when it has none.
+	Note string
 	Rows  []int // indexes into Section.Rows, in file order
 }
 

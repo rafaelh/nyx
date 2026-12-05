@@ -67,7 +67,7 @@ var tabs = []Tab{
 	}},
 	{Name: TabWeb, Files: []File{
 		{Name: "web-services.csv", Columns: []Column{
-			c("url"), c("host"), c("port"), c("scheme"), c("status"), c("title"), c("server"), l("technologies"), c("redirect"),
+			c("url"), c("host"), c("port"), c("scheme"), c("status"), c("title"), c("challenge"), c("server"), l("technologies"), c("redirect"),
 			c("final_url"), c("tls_subject"), l("tls_sans"), c("tls_issuer"), c("tls_expiry"), c("tls_version"), c("tls_cipher"), c("tls_trust"),
 			c("hsts"), l("insecure_cookies"), c("directory_listing"), l("version_disclosure"), l("analytics_ids"), l("pixel_ids"),
 			l("favicon_hash"), l("copyright"),
@@ -78,15 +78,19 @@ var tabs = []Tab{
 			link("sensitive-paths", col("url"), Key{Column: "url", Less: "path"}),
 		}},
 		{Name: "urls.csv", Columns: []Column{
-			c("url"), c("host"), c("status"), c("title"), {Name: "found_by", Sep: ","}, l("technologies"),
+			c("url"), c("host"), c("status"), c("title"), c("challenge"), {Name: "found_by", Sep: ","}, l("technologies"),
 		}, GroupBy: "host", GroupFromURL: "url"},
 		{Name: "technologies.csv", Columns: []Column{
 			c("technology"), c("version"), l("categories"), c("cpe"), as("host", ByContent), c("port"), c("url"), l("found_by"),
-		}, GroupBy: "technology"},
+		}, GroupBy: "technology", GroupNote: "categories",
+			// A host's technologies are nearly always the same on port 80 as on 443: one row lists
+			// both, and the host and its ports lead, as a version is seldom known.
+			ViewOrder: []string{"technology", "host", "port", "version"}, Combine: []string{"port", "url", "found_by"}},
 		// The URLs nyx has no response from, which are mostly the many archived variants of a
-		// page: last, and folded, so that they do not bury the URLs that answered.
+		// page: last, and folded, so that they do not bury the URLs that answered. Each page's
+		// variants show under its row of urls.csv when nyx fetched it, and else as one row.
 		{Name: "unfetched-urls.csv", Columns: []Column{c("url"), c("host"), {Name: "found_by", Sep: ","}},
-			GroupBy: "host", GroupFromURL: "url", Folded: true, NoTechnologies: true},
+			GroupBy: "host", GroupFromURL: "url", Folded: true, NoTechnologies: true, Variants: "url", PagesIn: "urls.csv"},
 	}},
 	{Name: TabServices, Files: []File{
 		{Name: "open-ports.csv", Columns: []Column{
@@ -147,4 +151,15 @@ var files, byName = func() ([]File, map[string]File) {
 		}
 	}
 	return all, m
+}()
+
+// pagesFor holds the files another names as PagesIn, whose rows nyx view gives variants.
+var pagesFor = func() map[string]bool {
+	m := map[string]bool{}
+	for _, f := range files {
+		if f.PagesIn != "" {
+			m[f.PagesIn] = true
+		}
+	}
+	return m
 }()
