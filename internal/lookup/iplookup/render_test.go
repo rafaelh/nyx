@@ -364,6 +364,43 @@ func TestRender_WebHostsThatAreIPv6AreBracketed(t *testing.T) {
 	}
 }
 
+// A web URL names its port unless it is the scheme's default, so it is the URL that was asked.
+func TestRender_WebURLsNameNonDefaultPorts(t *testing.T) {
+	t.Parallel()
+	r := private()
+	r.Web = []WebEntry{
+		{Port: 80, Scheme: "http", Host: "a.example.com", Outcome: OutcomeNoAnswer},
+		{Port: 443, Scheme: "https", Host: "a.example.com", Outcome: OutcomeNoAnswer},
+		{Port: 8080, Scheme: "http", Host: "a.example.com", Outcome: OutcomeNoAnswer},
+		{Port: 8443, Scheme: "https", Host: "2001:db8::1", Outcome: OutcomeNoAnswer},
+	}
+	got := renderTo(t, []Record{r}, "web", true, stream(false, palette.None, 100))
+	for _, want := range []string{
+		"- 80 http://a.example.com/: no-answer\n", "- 443 https://a.example.com/: no-answer\n",
+		"- 8080 http://a.example.com:8080/: no-answer\n", "- 8443 https://[2001:db8::1]:8443/: no-answer\n",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("lacks %q:\n%s", want, got)
+		}
+	}
+}
+
+// Certificate names that clean to nothing are left out, not shown as empty entries.
+func TestRender_TLSNamesSkipBlankEntries(t *testing.T) {
+	t.Parallel()
+	r := private()
+	r.TLS = []TLSEntry{
+		{Port: 443, Outcome: OutcomeOK, Names: []string{"a.example.com", "\x1b[0m", "b.example.com"}},
+		{Port: 993, Outcome: OutcomeOK, Names: []string{" "}},
+	}
+	got := renderTo(t, []Record{r}, "tls", true, stream(false, palette.None, 100))
+	for _, want := range []string{"- 443 no server name: ok; names a.example.com, b.example.com\n", "- 993 no server name: ok\n"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("lacks %q:\n%s", want, got)
+		}
+	}
+}
+
 // Abuse sections distinguish matching entries, no matches and unknown origin AS.
 func TestRender_AbusiveSections(t *testing.T) {
 	t.Parallel()

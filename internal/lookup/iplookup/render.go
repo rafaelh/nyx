@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/rafaelh/nyx/internal/knowledge/weburl"
 	"github.com/rafaelh/nyx/internal/term/layout"
 	"github.com/rafaelh/nyx/internal/term/palette"
 	"github.com/rafaelh/nyx/internal/term/sanitize"
@@ -283,11 +284,13 @@ func tlsLine(e TLSEntry) string {
 		name = n
 	}
 	var names string
-	if len(e.Names) > 0 {
-		cleaned := make([]string, len(e.Names))
-		for i, n := range e.Names {
-			cleaned[i] = sanitize.Squash(n)
+	var cleaned []string
+	for _, n := range e.Names {
+		if v := sanitize.Squash(n); v != "" {
+			cleaned = append(cleaned, v)
 		}
+	}
+	if len(cleaned) > 0 {
 		names = "names " + strings.Join(cleaned, ", ")
 	}
 	var issuer, expiry string
@@ -301,10 +304,8 @@ func tlsLine(e TLSEntry) string {
 }
 
 func webLine(e WebEntry) string {
-	host := sanitize.Squash(e.Host)
-	if strings.Contains(host, ":") { // an IPv6 address
-		host = "[" + host + "]"
-	}
+	// The URL the request went to: a port other than the scheme's default is named.
+	origin := weburl.Origin(sanitize.Line(e.Scheme), sanitize.Squash(e.Host), e.Port)
 	var status, server, title, location string
 	if e.Status != nil {
 		status = "status " + strconv.Itoa(*e.Status)
@@ -318,7 +319,7 @@ func webLine(e WebEntry) string {
 	if v := text(e.Location); v != "" {
 		location = "redirects to " + v
 	}
-	return fmt.Sprintf("%d %s://%s/: %s", e.Port, sanitize.Line(e.Scheme), host, join(sanitize.Line(e.Outcome), status, server, title, location))
+	return fmt.Sprintf("%d %s/: %s", e.Port, origin, join(sanitize.Line(e.Outcome), status, server, title, location))
 }
 
 func failureLine(f Failure) string {
