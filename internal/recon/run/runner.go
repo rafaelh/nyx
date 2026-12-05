@@ -559,9 +559,7 @@ func (r *Runner) runProcedure(ctx context.Context, s Procedure, first bool) (boo
 		return false, err
 	}
 	sr.execute()
-	if ctx.Err() != nil {
-		return sr.attempted.Load() > 0, nil //nolint:nilerr // pass sees the cancelled context and reports the interruption
-	}
+	// Warn before checking for an interruption: these jobs' outcomes stand either way.
 	if n := sr.aborted.Load(); n > 0 {
 		r.warn("%s: quota spent or key rejected; %d jobs will be retried next run", name, n)
 	}
@@ -569,6 +567,9 @@ func (r *Runner) runProcedure(ctx context.Context, s Procedure, first bool) (boo
 		n := sr.challenged[provider]
 		r.warn("%s: %d %s got a %s bot challenge instead of an answer; %s earlier results are kept",
 			name, n, layout.Plural(n, "job", "jobs"), provider, layout.Plural(n, "its", "their"))
+	}
+	if ctx.Err() != nil {
+		return sr.attempted.Load() > 0, nil //nolint:nilerr // pass sees the cancelled context and reports the interruption
 	}
 
 	n := int(sr.attempted.Load())
@@ -684,11 +685,19 @@ func (r *Runner) relayPending(procedure, key string) {
 }
 
 // emitCounts uses the rendered snapshot's visibility rules so emitted totals match the output
-// rows. Only changed counts produce events.
+// rows. Only changed counts produce events, including a zero for a category that has dropped out
+// of the totals since it was last emitted.
 func (r *Runner) emitCounts(snap output.Snapshot) {
 	totals := snap.Vis.Totals(snap.Records)
 	r.lastTot = totals
-	for _, k := range slices.Sorted(maps.Keys(totals)) {
+	keys := slices.Collect(maps.Keys(totals))
+	for k := range r.counts {
+		if _, ok := totals[k]; !ok {
+			keys = append(keys, k)
+		}
+	}
+	slices.Sort(keys)
+	for _, k := range keys {
 		if r.counts[k] != totals[k] {
 			r.counts[k] = totals[k]
 			r.emit("count", map[string]any{"category": k, "n": totals[k]})
