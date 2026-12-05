@@ -90,6 +90,19 @@ func TestSensitivePathValidation(t *testing.T) {
 	}
 }
 
+// An entry that is a list is named by number alone, not with an empty quoted value.
+func TestSensitivePathNonScalarEntryMessage(t *testing.T) {
+	t.Parallel()
+	_, err := load(t, nil, "", "--sensitive-paths", writeFile(t, "- [/a, /b]\n"))
+	if err == nil || !strings.Contains(err.Error(), "entry 1 is not a mapping") || strings.Contains(err.Error(), `""`) {
+		t.Errorf("err = %v, want entry 1 named without an empty value", err)
+	}
+	_, err = load(t, nil, "", "--sensitive-paths", writeFile(t, "- /admin\n"))
+	if err == nil || !strings.Contains(err.Error(), `entry 1 ("/admin") is not a mapping`) {
+		t.Errorf("err = %v, want the scalar entry quoted", err)
+	}
+}
+
 func TestDKIMSelectors(t *testing.T) {
 	t.Parallel()
 	sel := config.DKIMSelectors()

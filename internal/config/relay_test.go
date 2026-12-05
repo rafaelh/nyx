@@ -481,6 +481,25 @@ func TestLoadRelay_FileProblems(t *testing.T) {
 	}
 }
 
+// A relay setting that is a list or section, or an egress that is not a section, is a problem for
+// LoadRelay and LoadNetwork, as it is for Load, rather than no relay.
+func TestLoadRelay_RejectsMisshapenRelay(t *testing.T) {
+	t.Parallel()
+	env := relayEnv(t)
+	for _, body := range []string{
+		"egress:\n  socks5: [\"127.0.0.1:1080\"]\n",
+		"egress:\n  socks5:\n    host: 127.0.0.1\n",
+		"egress: 127.0.0.1:1080\n",
+		"egress:\n  socks5: 127.0.0.1:1080\n  socks5_username: [alice]\n  socks5_password: s3cret\n",
+	} {
+		path := writeFile(t, body)
+		loadRelayFails(t, body, path, true, env, "s3cret")
+		if n, err := config.LoadNetwork(path, true, env); err == nil {
+			t.Errorf("%q: LoadNetwork gave %+v and no error", body, n)
+		}
+	}
+}
+
 // Every other setting, unknown keys and invalid values included, is ignored.
 func TestLoadRelay_IgnoresOtherSettings(t *testing.T) {
 	t.Parallel()

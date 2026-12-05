@@ -34,7 +34,7 @@ func parsePortItems(items []string) ([]int, error) {
 
 // FormatPorts renders ports with consecutive runs compressed ("21-23,80").
 func FormatPorts(ports []int) string {
-	ps := slices.Sorted(slices.Values(ports))
+	ps := slices.Compact(slices.Sorted(slices.Values(ports)))
 	var parts []string
 	for i := 0; i < len(ps); {
 		j := i

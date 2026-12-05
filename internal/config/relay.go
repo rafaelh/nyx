@@ -230,7 +230,8 @@ func LoadRelay(path string, explicit bool, env Env) (Relay, error) {
 
 // readNetworkConfig reads the config file at path (the default path when explicit is false)
 // for LoadRelay and LoadNetwork. It returns nil when there is no file to read, adding a problem
-// when one is required, unreadable or unparseable.
+// when one is required, unreadable or unparseable. It adds a problem for each relay setting of the
+// wrong shape too, but still returns the file.
 func readNetworkConfig(path string, explicit bool, env Env, probs *clierr.Problems) *viper.Viper {
 	if path == "" && !explicit {
 		path = DefaultConfigPath(env)
@@ -252,5 +253,24 @@ func readNetworkConfig(path string, explicit bool, env Env, probs *clierr.Proble
 		probs.Add("config", path, msg, "")
 		return nil
 	}
+	checkRelayShape(v, probs)
 	return v
+}
+
+// checkRelayShape adds a problem for an egress that is not a section, and for each relay setting
+// that is a list or section, which readRelaySettings would otherwise read as empty and so as no
+// relay. Load reports these through checkFile; LoadRelay and LoadNetwork read no other setting.
+// No problem quotes the value, which may hold a credential.
+func checkRelayShape(v *viper.Viper, probs *clierr.Problems) {
+	if e := v.Get("egress"); e != nil {
+		if _, isSection := e.(map[string]any); !isSection {
+			probs.Add("egress", "", "egress: must be a section holding socks5, socks5_username, socks5_password", "")
+			return
+		}
+	}
+	for _, key := range []string{relayAddrKey, relayUserKey, relayPassKey} {
+		if why := shapeValue.problem(v.Get(key)); why != "" {
+			probs.Add(key, "", key+": "+why, "")
+		}
+	}
 }

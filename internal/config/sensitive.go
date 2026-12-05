@@ -123,7 +123,11 @@ type rawSensitivePath struct {
 // decodeSensitivePath requires a known-field mapping and reports validation by entry number.
 func decodeSensitivePath(num int, n yaml.Node) (SensitivePath, error) {
 	if n.Kind != yaml.MappingNode {
-		return SensitivePath{}, fmt.Errorf("entry %d (%q) is not a mapping: each entry needs a path and a signature or magic", num, strings.TrimSpace(n.Value))
+		const why = "is not a mapping: each entry needs a path and a signature or magic"
+		if n.Kind != yaml.ScalarNode {
+			return SensitivePath{}, fmt.Errorf("entry %d %s", num, why)
+		}
+		return SensitivePath{}, fmt.Errorf("entry %d (%q) %s", num, strings.TrimSpace(n.Value), why)
 	}
 	for j := 0; j+1 < len(n.Content); j += 2 {
 		if k := n.Content[j].Value; !sensitiveFields[k] {

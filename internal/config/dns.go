@@ -218,7 +218,7 @@ func checkLocalResolver(raw any, probs *clierr.Problems) netip.AddrPort {
 		}
 		addr, why, hint := ParseResolver(val)
 		if why != "" {
-			if strings.ContainsAny(strings.TrimSpace(val), " \t,") {
+			if strings.TrimSpace(val) == val && strings.ContainsAny(val, " \t,") {
 				hint = "give one address"
 			}
 			probs.Add(dnsLocalKey, val, fmt.Sprintf("%s: invalid value %q: %s", dnsLocalKey, val, why), hint)

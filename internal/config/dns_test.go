@@ -434,7 +434,7 @@ func TestDNSSetting_ReportsEveryResolverEntry(t *testing.T) {
 // the fault, under either key.
 func TestDNSSetting_BlanksAroundOneAddress(t *testing.T) {
 	t.Parallel()
-	for _, line := range []string{`resolvers: "10.0.0.2 "`, `resolvers: [" 10.0.0.2"]`, `local_resolver: "10.0.0.2 "`} {
+	for _, line := range []string{`resolvers: "10.0.0.2 "`, `resolvers: [" 10.0.0.2"]`, `local_resolver: "10.0.0.2 "`, `local_resolver: " 10.0.0.2,10.0.0.3"`} {
 		t.Run(line, func(t *testing.T) {
 			t.Parallel()
 			eachDNSLoader(t, dnsYAML(line), func(t *testing.T, _ config.DNS, err error) {
