@@ -152,14 +152,30 @@ type LogLine struct{ time, Level, Message string }
 // LogLayout is the start of a plain log line: "HH:MM:SS | LEVEL | ".
 var LogLayout = regexp.MustCompile(`^(\d\d:\d\d:\d\d) \| (DEBUG|INFO |WARN |ERROR|CRIT ) \| `)
 
+// anyLogPrefix is the start of a log line in either layout, once escapes are removed: the plain
+// "HH:MM:SS | LEVEL | " or the coloured "HH:MM:SS │  LEVEL  │ ", whose badge is padded.
+var anyLogPrefix = regexp.MustCompile(`^(\d\d:\d\d:\d\d)(?: \| (DEBUG|INFO |WARN |ERROR|CRIT ) \| | │  (DEBUG|INFO |WARN |ERROR|CRIT )  │ )`)
+
+// logPrefix parses the start of a log line in either layout, returning its time, its level and
+// the message after it, with escapes removed.
+func logPrefix(l string) (when, level, msg string, ok bool) {
+	p := fixture.StripSGR(l)
+	m := anyLogPrefix.FindStringSubmatch(p)
+	if m == nil {
+		return "", "", "", false
+	}
+	return m[1], strings.TrimSpace(m[2] + m[3]), p[len(m[0]):], true
+}
+
 // LogLines folds wrapped/multiline continuations into messages using the 19/21-cell message
-// columns. It skips closing errors and hints.
+// columns. It reads the plain and the coloured layout, removing escapes, and skips closing
+// errors and hints.
 func (h *Harness) LogLines() []LogLine {
 	var out []LogLine
 	last := false // the previous line was a log line or a continuation of one
 	for l := range strings.SplitSeq(h.Stderr.String(), "\n") {
-		if m := LogLayout.FindStringSubmatch(l); m != nil {
-			out = append(out, LogLine{m[1], strings.TrimSpace(m[2]), l[len(m[0]):]})
+		if when, level, msg, ok := logPrefix(l); ok {
+			out = append(out, LogLine{when, level, msg})
 			last = true
 			continue
 		}

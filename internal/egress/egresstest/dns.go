@@ -414,6 +414,19 @@ func (d *DNS) Queried(qtype string) []string {
 	return out
 }
 
+// Names returns the sorted names queried for any type, each once.
+func (d *DNS) Names() []string {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	var out []string
+	for k := range d.queries {
+		n, _, _ := strings.Cut(k, "|")
+		out = append(out, n)
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
 // typeKey is the "name|TYPE" key for a name and a query type given in either case.
 func typeKey(name, qtype string) string {
 	return dnsname.Normalise(name) + "|" + strings.ToUpper(qtype)

@@ -19,9 +19,11 @@ import (
 
 // ---- downloaded copies ----
 
-// ThreatDir is the threat-data directory of the harness's runs: beside the default config file.
+// ThreatDir is the threat-data directory of the harness's runs: beside the default config file,
+// found as nyx finds it. It fails the test when the environment gives nyx no such directory.
 func ThreatDir(h *clitest.Harness) string {
-	return filepath.Join(h.Env["XDG_CONFIG_HOME"], "nyx", "threat-data")
+	h.T.Helper()
+	return filepath.Join(filepath.Dir(h.ConfigPath()), "threat-data")
 }
 
 // WriteThreatFile writes one file of the threat-data directory, creating the directory.

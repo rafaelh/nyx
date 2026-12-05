@@ -64,6 +64,20 @@ func TestDNS_TheDeepestAnySuffixWins(t *testing.T) {
 	}
 }
 
+// Names lists every name asked about, whatever the query type, including types no helper
+// configures.
+func TestDNS_NamesCoversEveryType(t *testing.T) {
+	t.Parallel()
+	d := egresstest.NewDNS(t)
+	query(t, d, "b.test", mdns.TypeA, 2*time.Second)
+	query(t, d, "a.test", mdns.TypeHTTPS, 2*time.Second)
+	query(t, d, "c.test", mdns.TypeDS, 2*time.Second)
+	query(t, d, "b.test", mdns.TypeAAAA, 2*time.Second)
+	if got, want := d.Names(), []string{"a.test", "b.test", "c.test"}; !slices.Equal(got, want) {
+		t.Errorf("Names() = %v, want %v", got, want)
+	}
+}
+
 // The per-type helpers accept a query type in lower case, as Count and Queried do.
 func TestDNS_TypeHelpersIgnoreCase(t *testing.T) {
 	t.Parallel()

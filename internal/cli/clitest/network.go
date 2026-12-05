@@ -1,8 +1,6 @@
 package clitest
 
 import (
-	"slices"
-	"sort"
 	"testing"
 
 	"github.com/rafaelh/nyx/internal/egress/egresstest"
@@ -35,15 +33,5 @@ var DNSReconInvalid = []struct {
 	{"dns not a mapping", "dns", "10.0.0.2", "dns"},
 }
 
-// dnsTypes are the query types dnsNames asks the fake about.
-var dnsTypes = []string{"A", "AAAA", "PTR", "TXT", "MX", "NS", "SOA", "CAA", "SRV", "CNAME"}
-
 // DNSNames are the names a fake DNS server was asked about, of any type, sorted and without repeats.
-func DNSNames(d *egresstest.DNS) []string {
-	var out []string
-	for _, ty := range dnsTypes {
-		out = append(out, d.Queried(ty)...)
-	}
-	sort.Strings(out)
-	return slices.Compact(out)
-}
+func DNSNames(d *egresstest.DNS) []string { return d.Names() }

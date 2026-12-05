@@ -29,8 +29,12 @@ func Vcard(name string) []any {
 }
 
 func (n RDAPNet) Json() map[string]any {
+	version := "v4"
+	if netip.MustParseAddr(n.Start).Is6() {
+		version = "v6"
+	}
 	return map[string]any{"objectClassName": "ip network", "handle": n.Handle, "startAddress": n.Start, "endAddress": n.End,
-		"ipVersion": "v4", "name": "NET-" + n.Handle,
+		"ipVersion": version, "name": "NET-" + n.Handle,
 		"entities": []any{
 			map[string]any{"objectClassName": "entity", "handle": "ABUSE", "roles": []string{"abuse"}, "vcardArray": Vcard("Abuse Desk")},
 			map[string]any{"objectClassName": "entity", "handle": "ORG-" + n.Handle, "roles": []string{"registrant"}, "vcardArray": Vcard(n.Registrant)},

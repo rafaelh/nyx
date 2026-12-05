@@ -35,7 +35,7 @@ type Harness struct {
 	Signals                  chan os.Signal // nil means the run takes no signals
 	StdoutTTY                bool
 	StderrTTY                bool
-	StdoutWidth, stderrWidth int // the terminal width each stream reports; 0 means none
+	StdoutWidth, StderrWidth int // the terminal width each stream reports; 0 means none
 	Loc                      *time.Location
 	Egress                   egress.Options
 	Now                      time.Time
@@ -107,7 +107,7 @@ func (h *Harness) Deps() cli.Deps {
 		StdoutIsTTY:   func() bool { return h.StdoutTTY },
 		StderrIsTTY:   func() bool { return h.StderrTTY },
 		StdoutWidth:   func() int { return h.StdoutWidth },
-		StderrWidth:   func() int { return h.stderrWidth },
+		StderrWidth:   func() int { return h.StderrWidth },
 		Location:      h.Loc,
 		Clock:         func() time.Time { return h.Now },
 		Version:       h.Version,
@@ -188,7 +188,9 @@ func (h *Harness) ResetOutput() {
 // reached a network canary.
 func (h *Harness) Untouched() {
 	h.T.Helper()
-	if entries, _ := os.ReadDir(h.OutputDir); len(entries) != 0 {
+	if entries, err := os.ReadDir(h.OutputDir); err != nil {
+		h.T.Errorf("cannot check the output directory: %v", err)
+	} else if len(entries) != 0 {
 		h.T.Errorf("the call created %d entries in the output directory", len(entries))
 	}
 	if h.Network() != 0 {

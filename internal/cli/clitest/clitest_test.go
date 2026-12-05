@@ -1,13 +1,22 @@
 package clitest
 
 import (
+	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"go.yaml.in/yaml/v3"
+
+	"github.com/rafaelh/nyx/internal/recon/report"
+	"github.com/rafaelh/nyx/internal/recon/run"
+	"github.com/rafaelh/nyx/internal/term/layout"
+	"github.com/rafaelh/nyx/internal/term/palette"
+	"github.com/rafaelh/nyx/internal/testkit"
 )
 
 func TestErrorLines(t *testing.T) {
@@ -32,6 +41,8 @@ func TestErrorLines(t *testing.T) {
 		{"no human log may follow the error", []string{human, info}, false, []string{human}, true},
 		{"debug may accompany a JSON error", []string{debug, cont, jsonE, debug}, true, []string{jsonE}, false},
 		{"info may not accompany a JSON error", []string{info, jsonE}, true, []string{jsonE}, true},
+		{"a coloured info line may not accompany a JSON error", []string{colourLine(report.Info, "started"), jsonE}, true, []string{jsonE}, true},
+		{"a coloured debug line may accompany a JSON error", []string{colourLine(report.Debug, "first"), jsonE}, true, []string{jsonE}, false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -134,5 +145,101 @@ func TestRelayReplacesOnlyTheSocksSettings(t *testing.T) {
 	egress, _ = readConfig(t, h)["egress"].(map[string]any)
 	if len(egress) != 1 || egress["user_agent"] != "ua" {
 		t.Errorf("after Relay(\"\"), egress = %v, want only user_agent", egress)
+	}
+}
+
+// colourLine is a log line as a 24-bit colour terminal shows it.
+func colourLine(l report.Level, msg string) string {
+	return report.Line(layout.Stream{Terminal: true, Depth: palette.TrueColor, Width: func() int { return 200 }},
+		time.Date(2026, 11, 1, 9, 0, 0, 0, time.UTC), l, msg)
+}
+
+func TestLogLinesReadsBothLayouts(t *testing.T) {
+	t.Parallel()
+	at := time.Date(2026, 11, 1, 9, 0, 0, 0, time.UTC)
+	plain := report.Line(layout.Stream{}, at, report.Warn, "plain\nmore")
+	h := New(t)
+	h.Stderr.WriteString(plain + "\n" + colourLine(report.Crit, "coloured") + "\n" + strings.Repeat(" ", 21) + "wrapped\n")
+	want := []LogLine{{"09:00:00", "WARN", "plain more"}, {"09:00:00", "CRIT", "coloured wrapped"}}
+	if got := h.LogLines(); !slices.Equal(got, want) {
+		t.Errorf("LogLines() = %q, want %q\nstderr %q", got, want, h.Stderr.String())
+	}
+}
+
+func TestFindsRejectsAMalformedFixture(t *testing.T) {
+	t.Parallel()
+	obs := List(testkit.Obs("hostname", "a.example.com"))
+	got := Finds("k1", obs, "k2", nil)
+	if len(got) != 2 || len(got["k1"]) != 1 || got["k2"] != nil {
+		t.Errorf("Finds = %v", got)
+	}
+	for name, args := range map[string][]any{
+		"an unpaired key":    {"k1", obs, "k2"},
+		"a key not a string": {1, obs},
+		"a lone observation": {"k1", run.Observation{}},
+	} {
+		func() {
+			defer func() {
+				if recover() == nil {
+					t.Errorf("%s: Finds did not panic", name)
+				}
+			}()
+			Finds(args...)
+		}()
+	}
+}
+
+func TestSequenceKeepsWhatAShortReadLeaves(t *testing.T) {
+	t.Parallel()
+	s := &Sequence{Chunks: []string{"abcdef", "g"}}
+	var got []string
+	buf := make([]byte, 4)
+	for {
+		n, err := s.Read(buf)
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		got = append(got, string(buf[:n]))
+	}
+	if want := []string{"abcd", "ef", "g"}; !slices.Equal(got, want) {
+		t.Errorf("reads = %q, want %q", got, want)
+	}
+}
+
+func TestJSONArgsLeavesTheCallersArrayAlone(t *testing.T) {
+	t.Parallel()
+	base := make([]string, 1, 4)
+	base[0] = "ip"
+	a := JSONArgs(true, base...)
+	b := JSONArgs(true, append(base, "x")...)
+	if !slices.Equal(a, []string{"ip", "--json"}) || !slices.Equal(b, []string{"ip", "x", "--json"}) {
+		t.Errorf("JSONArgs = %q and %q", a, b)
+	}
+}
+
+func TestRDAPNetNamesItsIPVersion(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct{ start, end, want string }{
+		{"192.0.2.0", "192.0.2.255", "v4"},
+		{"2001:db8::", "2001:db8::ffff", "v6"},
+	} {
+		if got := (RDAPNet{tt.start, tt.end, "H", "Org"}).Json()["ipVersion"]; got != tt.want {
+			t.Errorf("%s: ipVersion = %v, want %s", tt.start, got, tt.want)
+		}
+	}
+}
+
+func TestColourAtSetsTheDepthItIsAskedFor(t *testing.T) {
+	t.Parallel()
+	for _, d := range []palette.Depth{palette.None, palette.Color16, palette.Color256, palette.TrueColor} {
+		h := New(t)
+		// An earlier setting at each extreme must not survive.
+		h.SetEnv("COLORTERM", "truecolor")
+		h.SetEnv("TERM", "xterm-256color")
+		h.SetEnv("NO_COLOR", "1")
+		ColourAt(t, h, d)
+		if got := palette.Detect(h.StdoutTTY, func(k string) string { return h.Env[k] }); got != d {
+			t.Errorf("ColourAt(%v) gives depth %v", d, got)
+		}
 	}
 }

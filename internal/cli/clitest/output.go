@@ -39,11 +39,16 @@ func GoldenPlain(t *testing.T, name string, capture func(tune func(*Harness)) (*
 	t.Helper()
 	var want string
 	for i, v := range colourVariants {
+		var tuned *Harness
 		h, got := capture(func(h *Harness) {
+			tuned = h
 			for k, val := range v.env {
 				h.SetEnv(k, val)
 			}
 		})
+		if tuned == nil || tuned != h {
+			t.Fatalf("%s: capture did not apply tune to the harness it returned, so %s was not checked", name, v.name)
+		}
 		if h.StdoutTTY || h.StderrTTY {
 			t.Fatal("a plain capture must not be on a terminal")
 		}

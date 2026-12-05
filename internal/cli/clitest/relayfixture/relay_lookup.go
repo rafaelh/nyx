@@ -189,11 +189,12 @@ func Loose(h *clitest.Harness) LooseEnvelope {
 	return LooseEnvelope{Raw: top.Data, Meta: top.Meta, t: h.T}
 }
 
-// Data is the envelope's list of records.
+// Data is the envelope's list of records. It fails the test when data is null or absent, which
+// would otherwise read as an empty list.
 func (e LooseEnvelope) Data() []json.RawMessage {
 	e.t.Helper()
 	var out []json.RawMessage
-	if err := json.Unmarshal(e.Raw, &out); err != nil {
+	if err := json.Unmarshal(e.Raw, &out); err != nil || out == nil {
 		e.t.Fatalf("data is not a list: %v\n%s", err, e.Raw)
 	}
 	return out

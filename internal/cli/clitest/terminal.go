@@ -42,7 +42,8 @@ func (h *Harness) Setup(args []string, keys ...string) int {
 	return h.ExecRootTimeout(append([]string{"setup"}, args...)...)
 }
 
-// execRootTimeout bounds hung UI tests, returning the injected interruption for assertions.
+// ExecRootTimeout runs nyx with args and returns its exit code, failing the test if the run does
+// not finish within 20 seconds, so a hung UI test stops rather than blocking the suite.
 func (h *Harness) ExecRootTimeout(args ...string) int {
 	h.T.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
@@ -80,7 +81,7 @@ func TypedKey(source, value string) []string {
 // JSONArgs is args, with --json when jsonMode asks for it.
 func JSONArgs(jsonMode bool, args ...string) []string {
 	if jsonMode {
-		return append(args, "--json")
+		return slices.Concat(args, []string{"--json"})
 	}
 	return args
 }
@@ -91,9 +92,15 @@ type Sequence struct {
 	Chunks []string
 	Before map[int]func()
 	next   int
+	rest   string // what a short read left of the chunk before next
 }
 
 func (s *Sequence) Read(p []byte) (int, error) {
+	if s.rest != "" {
+		n := copy(p, s.rest)
+		s.rest = s.rest[n:]
+		return n, nil
+	}
 	if s.next >= len(s.Chunks) {
 		return 0, io.EOF
 	}
@@ -110,6 +117,7 @@ func (s *Sequence) Read(p []byte) (int, error) {
 		f()
 	}
 	n := copy(p, s.Chunks[s.next])
+	s.rest = s.Chunks[s.next][n:]
 	s.next++
 	return n, nil
 }
@@ -194,12 +202,18 @@ func Unmargined(t *testing.T, out string) string {
 func ColourAt(t *testing.T, h *Harness, d palette.Depth) {
 	t.Helper()
 	h.StdoutTTY, h.StderrTTY = true, true
+	// Start from a plain 16-colour terminal, so an earlier setting cannot raise or lower the depth.
+	h.SetEnv("COLORTERM", "")
+	h.SetEnv("TERM", "xterm")
+	h.SetEnv("NO_COLOR", "")
 	switch d {
 	case palette.TrueColor:
 		h.SetEnv("COLORTERM", "truecolor")
 	case palette.Color256:
 		h.SetEnv("TERM", "xterm-256color")
-	case palette.Color16, palette.None:
+	case palette.Color16:
 		// A terminal with neither variable set gets 16 colours.
+	case palette.None:
+		h.SetEnv("NO_COLOR", "1")
 	}
 }

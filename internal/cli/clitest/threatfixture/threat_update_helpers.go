@@ -2,7 +2,9 @@ package threatfixture
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"testing"
@@ -52,20 +54,26 @@ func BuiltIn(d0 time.Time) (*threatdata.BuiltIn, error) {
 	return &threatdata.BuiltIn{Spamhaus: l, Ipapi: IpapiAt(d0, 0)}, nil
 }
 
-// FirstPath is the path of a source's first list.
+// FirstPath is the path of a source's first list. It panics on an unknown source, so a slip in a
+// test cannot quietly check the other source.
 func FirstPath(source string) string {
-	if source == threatdata.Spamhaus {
-		return threatfeed.PathV4
-	}
-	return threatfeed.PathNetworks
+	return bySource(source, threatfeed.PathV4, threatfeed.PathNetworks)
 }
 
-// StateFile is the name of a source's state file.
+// StateFile is the name of a source's state file. It panics on an unknown source.
 func StateFile(source string) string {
-	if source == threatdata.Spamhaus {
-		return tdSpamhausState
+	return bySource(source, tdSpamhausState, tdIpapiState)
+}
+
+// bySource is forSpamhaus or forIpapi, whichever source names.
+func bySource(source, forSpamhaus, forIpapi string) string {
+	switch source {
+	case threatdata.Spamhaus:
+		return forSpamhaus
+	case threatdata.Ipapi:
+		return forIpapi
 	}
-	return tdIpapiState
+	panic(fmt.Sprintf("threatfixture: unknown threat-data source %q", source))
 }
 
 // State is a source's state file.
@@ -79,7 +87,11 @@ func ReadState(t *testing.T, dir, source string) State {
 	t.Helper()
 	var s State
 	b, err := os.ReadFile(filepath.Join(dir, StateFile(source)))
+	if errors.Is(err, fs.ErrNotExist) {
+		return s
+	}
 	if err != nil {
+		t.Errorf("%s's state: %v", source, err)
 		return s
 	}
 	if err := json.Unmarshal(b, &s); err != nil {

@@ -108,9 +108,9 @@ func (h *Harness) TheError(jsonMode bool) Failure {
 func errorLines(stderr string, jsonMode bool) (lines, problems []string) {
 	inLog := false
 	for l := range strings.SplitSeq(strings.TrimRight(stderr, "\n"), "\n") {
-		if m := LogLayout.FindStringSubmatch(l); m != nil {
-			if jsonMode && m[2] != "DEBUG" {
-				problems = append(problems, fmt.Sprintf("stderr holds a %s log line beside the JSON error: %q", strings.TrimSpace(m[2]), l))
+		if _, level, _, ok := logPrefix(l); ok {
+			if jsonMode && level != "DEBUG" {
+				problems = append(problems, fmt.Sprintf("stderr holds a %s log line beside the JSON error: %q", level, l))
 			}
 			if !jsonMode && len(lines) != 0 {
 				problems = append(problems, fmt.Sprintf("a log line follows the error on stderr: %q", l))

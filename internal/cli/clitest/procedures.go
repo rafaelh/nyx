@@ -2,6 +2,7 @@ package clitest
 
 import (
 	"context"
+	"fmt"
 	"maps"
 	"slices"
 	"testing"
@@ -46,11 +47,24 @@ func (*Src) CandidateSources() map[string]string {
 	return m
 }
 
+// Finds pairs each job key with what the job finds: a []run.Observation, or nil when the job
+// finds nothing. It panics on an unpaired key or a value of another type, so a slip in a
+// fixture cannot quietly drop a job or its observations.
 func Finds(keyAndObs ...any) map[string][]run.Observation {
+	if len(keyAndObs)%2 != 0 {
+		panic(fmt.Sprintf("Finds: %d arguments, want key and observations pairs", len(keyAndObs)))
+	}
 	m := map[string][]run.Observation{}
-	for i := 0; i+1 < len(keyAndObs); i += 2 {
-		found, _ := keyAndObs[i+1].([]run.Observation) // nil: the job finds nothing
-		m[keyAndObs[i].(string)] = found
+	for i := 0; i < len(keyAndObs); i += 2 {
+		key, ok := keyAndObs[i].(string)
+		if !ok {
+			panic(fmt.Sprintf("Finds: key %d is %T, want string", i/2, keyAndObs[i]))
+		}
+		found, ok := keyAndObs[i+1].([]run.Observation)
+		if !ok && keyAndObs[i+1] != nil {
+			panic(fmt.Sprintf("Finds: %s's observations are %T, want []run.Observation or nil", key, keyAndObs[i+1]))
+		}
+		m[key] = found
 	}
 	return m
 }
