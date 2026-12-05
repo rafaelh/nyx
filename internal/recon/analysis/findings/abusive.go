@@ -24,8 +24,8 @@ func (d *calc) abusiveNetworks() []Finding {
 	if snap == nil && drop == nil {
 		return nil
 	}
-	names := d.abusiveHostnames()
 	units := d.netblockOwners()
+	var names map[netip.Addr][]string // built at the first match: most addresses match nothing
 	var out []Finding
 	for _, a := range d.abusiveAddrs() {
 		var m abusiveMatches
@@ -44,6 +44,9 @@ func (d *calc) abusiveNetworks() []Finding {
 		}
 		if m.none() {
 			continue
+		}
+		if names == nil {
+			names = d.abusiveHostnames()
 		}
 		out = append(out, abusiveFinding(a, names[a], m))
 	}

@@ -7,6 +7,7 @@ import (
 
 	"github.com/rafaelh/nyx/internal/knowledge/banner"
 	"github.com/rafaelh/nyx/internal/knowledge/eol"
+	"github.com/rafaelh/nyx/internal/knowledge/technology"
 	"github.com/rafaelh/nyx/internal/recon/kinds"
 )
 
@@ -78,8 +79,8 @@ func (a *eolAssessor) webServices() {
 	}
 	for key, attrs := range d.serviceAttrs() {
 		values := append([]string{attrs.Server}, headers[key]...)
-		for tech := range strings.SplitSeq(attrs.Technologies, ";") {
-			if name, version, ok := strings.Cut(tech, ":"); ok && version != "" {
+		for _, tech := range technology.Parse(attrs.Technologies) {
+			if name, version := technology.Split(tech); version != "" {
 				a.add(key, netip.AddrPort{}, name, version, banner.Distro(version) || headerDistro(version, values), false)
 			}
 		}

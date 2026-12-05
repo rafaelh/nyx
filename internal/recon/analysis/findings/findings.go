@@ -154,7 +154,8 @@ func (d *calc) serviceAttrs() map[string]kinds.WebServiceAttrs {
 	return d.svcAttrs
 }
 
-// hostnamesByIP is the in-scope hostnames behind each address, computed once.
+// hostnamesByIP is the non-excluded hostnames behind each address, computed once. They include
+// candidates as well as in-scope names, as ips.csv does.
 func (d *calc) hostnamesByIP() map[netip.Addr][]string {
 	if d.hosts == nil {
 		d.hosts = d.in.Inv.HostnamesByIP(d.in.Scope)
@@ -210,15 +211,27 @@ func (d *calc) sensitivePaths() []Finding {
 		}
 	}
 	var out []Finding
+	// Entries with the same path but different matchers share a finding key: keep the most
+	// severe hit, so the result does not depend on the order of the entries' hashes.
+	at := map[string]int{} // finding key -> index in out
 	for _, r := range d.current(kinds.SensitiveHit) {
 		a := kinds.SensitiveHit.Attrs(r)
 		if _, ok := svcs[a.Service]; !ok {
 			continue
 		}
 		sev := cmp.Or(severity[a.Path+"|"+a.Hash], Medium)
-		out = append(out, newFinding(SensitivePaths, a.Path, sev, a.URL,
+		f := newFinding(SensitivePaths, a.Path, sev, a.URL,
 			fmt.Sprintf("%s answered %d with %q", a.URL, a.Status, a.Signature),
-			map[string]any{"url": a.URL, "path": a.Path, "status": a.Status, "size": a.Size, "signature": a.Signature}))
+			map[string]any{"url": a.URL, "path": a.Path, "status": a.Status, "size": a.Size, "signature": a.Signature})
+		k := f.Key()
+		if i, ok := at[k]; ok {
+			if Higher(sev, out[i].Severity) {
+				out[i] = f
+			}
+			continue
+		}
+		at[k] = len(out)
+		out = append(out, f)
 	}
 	return out
 }
@@ -246,8 +259,8 @@ func (d *calc) email() []Finding {
 				add("spf-lookups", fmt.Sprintf("SPF needs %d DNS lookups (the limit is 10)", n))
 			}
 		}
-		// Report the root SPF record's all mechanism even when an included record makes
-		// SPF invalid.
+		// Report the all mechanism SPF evaluation reached (the root's record, or the record it
+		// redirects to) even when an included record makes SPF invalid.
 		switch a.SPFAll {
 		case "+all":
 			add("spf-all-plus", "SPF allows anyone to send: "+spf)

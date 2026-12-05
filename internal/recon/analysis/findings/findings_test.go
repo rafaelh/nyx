@@ -359,6 +359,29 @@ func TestSensitiveHits(t *testing.T) {
 	wantSet(t, f.derive(t))
 }
 
+// Two entries for one path with different matchers share a finding: the more severe hit names
+// it, whatever the order of their hashes.
+func TestSensitiveHits_SamePathKeepsMostSevere(t *testing.T) {
+	t.Parallel()
+	low := config.SensitivePath{Path: "/.env", Signature: "A", Status: 200, Severity: "low"}
+	high := config.SensitivePath{Path: "/.env", Signature: "B", Status: 200, Severity: "high"}
+	for _, entries := range [][]config.SensitivePath{{low, high}, {high, low}} {
+		f := newFixture()
+		f.host("www.example.com")
+		f.add(rec("web_service", "https://www.example.com", "host", "www.example.com", "scheme", "https"))
+		f.set.SensitivePathEntries = entries
+		for _, e := range entries {
+			f.add(rec("sensitive_hit", "https://www.example.com|/.env|"+e.Hash(), "service", "https://www.example.com", "host", "www.example.com",
+				"url", "https://www.example.com/.env", "path", "/.env", "status", 200.0, "size", 10.0, "signature", e.Signature, "hash", e.Hash()))
+		}
+		got := f.derive(t)
+		wantSet(t, got, "sensitive-paths//.env=high")
+		if x := byKey(got)["sensitive-paths|/.env|https://www.example.com/.env"]; x.Attrs["signature"] != "B" {
+			t.Errorf("kept the less severe hit: %+v", x.Attrs)
+		}
+	}
+}
+
 func storageRec(provider, name, container string, kv ...any) store.Record {
 	kv = append([]any{"provider", provider, "name", name, "container", container}, kv...)
 	return rec("storage", cloudstorage.Key(provider, name, container), kv...)
