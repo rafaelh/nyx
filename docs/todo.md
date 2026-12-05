@@ -19,22 +19,6 @@ them as pure refactors.
 
 ## Design changes
 
-### Bind CSV values to column names when a writer next changes
-
-The shared schema defines headers, but writers such as
-[`codeMentionRows`](../internal/recon/output/codementions.go) supply values positionally.
-Swapping two columns in the schema can put valid values under the wrong headings even when
-every row has the correct length.
-
-- Start with one CSV writer. Add a small concrete helper in `internal/recon/output` that binds
-  values by schema column name and produces `Row.Cells` in the order of `schema.File.Columns`.
-  Catch unknown names, allow intentionally empty values, and leave the three run columns to
-  `writeCSV`. Continue using the schema's separators for list values.
-- Test the written CSV with distinct values for neighbouring fields. Reorder those columns in
-  a test schema and assert that each header still names the right value. Cover an unknown name
-  and an older record with an empty optional field. For the production schema, compare the
-  header and row with existing output. Migrate other writers as their columns change.
-
 ### Give output publication state one owner inside the runner
 
 [`Runner.render`](../internal/recon/run/runner.go) coordinates flushing and derivation, compares

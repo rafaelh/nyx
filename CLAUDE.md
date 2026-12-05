@@ -31,7 +31,8 @@ Check the current code and tests before treating a documented detail as a requir
   so a resumed run retries only unfinished or failed work. A plain re-run refreshes every
   procedure; see `internal/recon/run/refresh.go` and `--resume`.
 - CSV columns can change. Update `internal/recon/output/schema` and [the output guide](docs/output.md)
-  together when changing a file or its columns.
+  together when changing a file or its columns. When you change a writer's columns, move it to
+  `bindCells` so it places values by column name rather than by position.
 
 ## Testing
 

@@ -609,3 +609,30 @@ func providerHostRows(s Snapshot) []Row {
 	}
 	return derivedRows(s, kinds.Hostname, cells)
 }
+
+// bindCells places a row's values, keyed by column name, in the order of f's columns, so a change
+// to the schema's order cannot put a value under another column's header. Give "" for a column
+// with nothing to say. A list value must already be joined with the column's separator
+// (schema.File.Join). writeCSV adds the RunColumns, so values may not name them.
+//
+// It panics when values names a column f does not have, or leaves out one it does: the writer and
+// the schema disagree, which any test of a run shows. Writers that still place cells by position
+// move to it as their columns change.
+func bindCells(f schema.File, values map[string]string) []string {
+	cells := make([]string, len(f.Columns))
+	for i, c := range f.Columns {
+		v, ok := values[c.Name]
+		if !ok {
+			panic("output: no value for " + f.Name + " column " + c.Name)
+		}
+		cells[i] = v
+	}
+	if len(values) != len(cells) {
+		for name := range values {
+			if _, ok := f.Column(name); !ok {
+				panic("output: " + f.Name + " has no column " + name)
+			}
+		}
+	}
+	return cells
+}

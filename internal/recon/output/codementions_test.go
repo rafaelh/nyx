@@ -1,6 +1,14 @@
 package output_test
 
 import (
+	"bytes"
+	"encoding/csv"
+	"os"
+	"path/filepath"
+	"slices"
+
+	"github.com/rafaelh/nyx/internal/recon/output"
+	"github.com/rafaelh/nyx/internal/recon/output/schema"
 	"testing"
 
 	"github.com/rafaelh/nyx/internal/recon/store"
@@ -109,5 +117,120 @@ func TestCodeMentionsFile_SnippetAndArchived(t *testing.T) {
 		if m := got[cmURL(repo)]; m["archived"] != want[0] || m["snippet"] != want[1] {
 			t.Errorf("%s: archived %q snippet %q, want %q %q", repo, m["archived"], m["snippet"], want[0], want[1])
 		}
+	}
+}
+
+// cmCSVSnapshot holds a mention whose neighbouring fields all differ, and one recorded before nyx
+// asked GitHub whether a repository is archived or kept the matched lines.
+func cmCSVSnapshot() output.Snapshot {
+	full := cmRec("public_code_mention", "full", true, "2026-10-01")
+	full.Attrs["path"] = "deploy/values.yml"
+	full.Attrs["hostnames"] = "a.example.com;b.example.com"
+	full.Attrs["archived"] = true
+	full.Attrs["snippet"] = "host: a.example.com"
+	return snapshot(map[string][]store.Record{"public_code_mention": {
+		full, cmRec("public_code_mention", "older", true, "2026-09-01"),
+	}})
+}
+
+// renderCSV writes f's rows of snap and returns its header and records.
+func renderCSV(t *testing.T, f output.File, snap output.Snapshot) (header []string, records [][]string) {
+	t.Helper()
+	dir := t.TempDir()
+	if err := output.Render(dir, []output.File{f}, snap, false); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(filepath.Join(dir, f.Name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	all, err := csv.NewReader(bytes.NewReader(data)).ReadAll()
+	if err != nil || len(all) == 0 {
+		t.Fatalf("read %s: %v, %d lines", f.Name, err, len(all))
+	}
+	return all[0], all[1:]
+}
+
+// code-mentions.csv keeps the header and rows it had when its values were placed by position.
+func TestCodeMentionsCSV_Production(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	if err := output.Render(dir, []output.File{file(t, "code-mentions.csv")}, cmCSVSnapshot(), false); err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(filepath.Join(dir, "code-mentions.csv"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "repository,path,url,hostnames,root,archived,snippet,current,first_seen,last_seen\n" +
+		"acme/full,deploy/values.yml,https://github.com/acme/full/blob/main/f.yml,a.example.com;b.example.com,example.com,true,host: a.example.com,true,2026-10-01,2026-11-01\n" +
+		"acme/older,f.yml,https://github.com/acme/older/blob/main/f.yml,,example.com,,,true,2026-09-01,2026-11-01\n"
+	if string(got) != want {
+		t.Errorf("code-mentions.csv =\n%s\nwant\n%s", got, want)
+	}
+}
+
+// Each value of code-mentions.csv stays under its own header when the schema orders the columns
+// differently, and an older record leaves its optional fields empty.
+func TestCodeMentionsCSV_Reordered(t *testing.T) {
+	t.Parallel()
+	sf := schema.MustLookup("code-mentions.csv")
+	sf.Columns = slices.Clone(sf.Columns)
+	slices.Reverse(sf.Columns)
+	f := output.File{Name: sf.Name, Format: output.CSV, Columns: sf.Names(), Rows: output.CodeMentionRows(sf)}
+	header, records := renderCSV(t, f, cmCSVSnapshot())
+	if want := append(sf.Names(), schema.RunColumns...); !slices.Equal(header, want) {
+		t.Fatalf("header = %v, want %v", header, want)
+	}
+	byRepo := map[string]map[string]string{}
+	for _, rec := range records {
+		m := map[string]string{}
+		for i, h := range header {
+			m[h] = rec[i]
+		}
+		byRepo[m["repository"]] = m
+	}
+	for repo, want := range map[string]map[string]string{
+		"acme/full": {
+			"path": "deploy/values.yml", "url": cmURL("full"), "hostnames": "a.example.com;b.example.com",
+			"root": "example.com", "archived": "true", "snippet": "host: a.example.com",
+			"current": "true", "first_seen": "2026-10-01", "last_seen": "2026-11-01",
+		},
+		"acme/older": {
+			"path": "f.yml", "url": cmURL("older"), "hostnames": "", "root": "example.com", "archived": "", "snippet": "",
+			"current": "true", "first_seen": "2026-09-01", "last_seen": "2026-11-01",
+		},
+	} {
+		got := byRepo[repo]
+		for col, v := range want {
+			if got[col] != v {
+				t.Errorf("%s: %s = %q, want %q", repo, col, got[col], v)
+			}
+		}
+	}
+}
+
+// Binding a value to a column the file does not have, a run column included, or leaving a column
+// out panics, and an empty value is kept.
+func TestBindCells(t *testing.T) {
+	t.Parallel()
+	f := schema.File{Name: "t.csv", Columns: []schema.Column{{Name: "a"}, {Name: "b"}}}
+	if got := output.BindCells(f, map[string]string{"b": "B", "a": ""}); !slices.Equal(got, []string{"", "B"}) {
+		t.Errorf("cells = %q, want [\"\" \"B\"]", got)
+	}
+	for name, values := range map[string]map[string]string{
+		"unknown": {"a": "A", "b": "B", "c": "C"},
+		"run":     {"a": "A", "b": "B", "current": "true"},
+		"missing": {"a": "A"},
+		"swapped": {"a": "A", "c": "B"},
+	} {
+		func() {
+			defer func() {
+				if recover() == nil {
+					t.Errorf("%s: no panic", name)
+				}
+			}()
+			output.BindCells(f, values)
+		}()
 	}
 }
