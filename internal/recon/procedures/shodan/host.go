@@ -91,8 +91,8 @@ func (*Host) Jobs(ctx context.Context, v run.View) iter.Seq2[run.Job, error] {
 type hostAnswer struct {
 	Hostnames []string `json:"hostnames"`
 	Data      []struct {
-		Port      int      `json:"port"`
-		Transport string   `json:"transport"`
+		Port      int       `json:"port"`
+		Transport string    `json:"transport"`
 		Data      string    `json:"data"`
 		Timestamp string    `json:"timestamp"`
 		Hostnames []string  `json:"hostnames"`

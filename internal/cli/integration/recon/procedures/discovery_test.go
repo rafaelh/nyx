@@ -284,6 +284,33 @@ func TestSources_TruncatedBodyIsAnError(t *testing.T) {
 	}
 }
 
+// An unreadable shodan-dns answer fails the job with the cause, and an empty one fails it too.
+func TestSources_UnreadableShodanDNSAnswerGivesTheCause(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ body, want string }{
+		{"<html>Service Unavailable</html>", "invalid character"},
+		{"{}", "unreadable response"},
+	} {
+		w := newWorld(t)
+		w.h.SetKey("shodan", "sh-key")
+		w.handle("api.shodan.io", func(rw http.ResponseWriter, r *http.Request) {
+			if strings.HasPrefix(r.URL.Path, "/dns/domain/") {
+				_, _ = rw.Write([]byte(tc.body))
+				return
+			}
+			http.NotFound(rw, r)
+		})
+		w.h.Partial(w.run("--passive", "example.com"), true)
+		f := w.h.FailedJobs("shodan-dns")
+		if len(f) != 1 || !strings.Contains(f[0].Err, "unreadable response") || !strings.Contains(f[0].Err, tc.want) {
+			t.Errorf("body %q: failures = %q, want one naming %q", tc.body, f, tc.want)
+		}
+		if done := w.h.Completed(clitest.Engagement, "shodan-dns"); len(done) != 0 {
+			t.Errorf("body %q: an unreadable answer was recorded as complete: %v", tc.body, done)
+		}
+	}
+}
+
 // An unreadable Wayback page count is a failure, not "zero pages, complete".
 func TestSources_UnreadableWaybackPageCountIsAnError(t *testing.T) {
 	t.Parallel()

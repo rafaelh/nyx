@@ -85,7 +85,10 @@ func (*DNS) Run(ctx context.Context, c run.Job, e egress.Clients) ([]run.Observa
 			return nil, fmt.Errorf("shodan-dns %s: %w", in.root, err)
 		}
 		var r dnsAnswer
-		if err := json.Unmarshal(body, &r); err != nil || r.Domain == "" && r.Subdomains == nil && r.Data == nil {
+		if err := json.Unmarshal(body, &r); err != nil {
+			return nil, fmt.Errorf("shodan-dns %s: unreadable response: %w", in.root, err)
+		}
+		if r.Domain == "" && r.Subdomains == nil && r.Data == nil {
 			return nil, fmt.Errorf("shodan-dns %s: unreadable response", in.root)
 		}
 		for _, n := range httpsrc.JoinLabels(in.root, r.Subdomains) {

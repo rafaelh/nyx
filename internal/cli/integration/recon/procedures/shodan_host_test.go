@@ -3,6 +3,7 @@ package procedures_test
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"regexp"
 	"slices"
@@ -450,6 +451,36 @@ func TestShodanHost_TruncatedSearchReturnedUDPOnly(t *testing.T) {
 	}
 	if n := len(p.obsAttrs(clitest.Engagement, "reported_port")); n != 0 {
 		t.Errorf("%d reported_port records from UDP matches", n)
+	}
+}
+
+// The netblock search cleans its matches' hostnames as shodan-host does: an address or a public
+// suffix is no hostname, and a wildcard is the name it stands under.
+func TestShodan_SearchHostnamesAreCleaned(t *testing.T) {
+	t.Parallel()
+	p := newPorts(t)
+	f := p.shodan()
+	f.search = func(int) string {
+		return searchJSON(1, matchJSON("198.51.100.1", svc{port: 8080, transport: "tcp", seen: "2026-10-29T10:00:00",
+			hostnames: []string{"*.wild.example.com", "198.51.100.9", "co.uk", "Mail.Example.com"}}))
+	}
+	p.mustPassive("--ports", "8080", "--cidr", "198.51.100.0/30")
+
+	names := p.obsAttrs(clitest.Engagement, "hostname")
+	for _, bad := range []string{"*.wild.example.com", "198.51.100.9", "co.uk"} {
+		if _, ok := names[bad]; ok {
+			t.Errorf("%q was recorded as a hostname", bad)
+		}
+	}
+	for _, good := range []string{"wild.example.com", "mail.example.com"} {
+		if _, ok := names[good]; !ok {
+			t.Errorf("%q was not recorded as a hostname; hostnames = %v", good, slices.Sorted(maps.Keys(names)))
+		}
+	}
+	for key := range p.obsAttrs(clitest.Engagement, "ip_hostname") {
+		if strings.Contains(key, "*") || strings.Contains(key, "198.51.100.9") || strings.HasSuffix(key, "|co.uk") {
+			t.Errorf("ip_hostname %q pairs the address with a name that is not one", key)
+		}
 	}
 }
 

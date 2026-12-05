@@ -17,7 +17,6 @@ import (
 
 	"github.com/rafaelh/nyx/internal/egress"
 	"github.com/rafaelh/nyx/internal/input"
-	"github.com/rafaelh/nyx/internal/knowledge/dnsname"
 	"github.com/rafaelh/nyx/internal/knowledge/technology"
 	"github.com/rafaelh/nyx/internal/recon/analysis/candidates"
 	"github.com/rafaelh/nyx/internal/recon/kinds"
@@ -147,9 +146,9 @@ type search struct {
 }
 
 type match struct {
-	IPStr     string   `json:"ip_str"`
-	Port      int      `json:"port"`
-	Transport string   `json:"transport"`
+	IPStr     string    `json:"ip_str"`
+	Port      int       `json:"port"`
+	Transport string    `json:"transport"`
 	Data      string    `json:"data"`
 	Timestamp string    `json:"timestamp"`
 	Hostnames []string  `json:"hostnames"`
@@ -206,8 +205,9 @@ func recordMatch(obs []run.Observation, seen map[string]bool, m match) []run.Obs
 		obs = append(obs, o)
 	}
 	for _, h := range m.Hostnames {
-		h = dnsname.Normalise(h)
-		if h == "" {
+		// Clean as shodan-host does: an address or public suffix is no hostname, and a wildcard
+		// is the name it stands under.
+		if h = input.CleanName(h); h == "" {
 			continue
 		}
 		back := kinds.IPHostname.Obs(kinds.IPHostnameAttrs{IP: ip, Hostname: h, Source: "shodan"})

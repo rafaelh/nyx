@@ -57,10 +57,14 @@ func Observations(ctx context.Context, e egress.Clients, sc *scope.Scope, host s
 // owned returns the A/AAAA values whose owner is the host or a name its alias chain reaches,
 // ignoring any other address an answer carries.
 func owned(host string, res egress.DNSResult) []string {
+	// Follow the aliases until no more join the chain, so their order in the answer does not matter.
 	chain := map[string]bool{host: true}
-	for _, c := range res.CNAMEs {
-		if chain[c.Name] {
-			chain[c.Target] = true
+	for grew := true; grew; {
+		grew = false
+		for _, c := range res.CNAMEs {
+			if chain[c.Name] && !chain[c.Target] {
+				chain[c.Target], grew = true, true
+			}
 		}
 	}
 	var out []string
