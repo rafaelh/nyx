@@ -141,7 +141,7 @@ func ParseService(origin string) (Service, bool) {
 	}
 	port := weburl.DefaultPort(u.Scheme)
 	if p := u.Port(); p != "" {
-		if port, err = strconv.Atoi(p); err != nil {
+		if port, err = strconv.Atoi(p); err != nil || port < 1 || port > 65535 {
 			return Service{}, false
 		}
 	}
@@ -276,6 +276,7 @@ func Link(resp Response, href string) (Request, error) {
 	if host != resp.origin.host {
 		return nil, errors.New("link is not on the same host as the page it was found on")
 	}
+	t.maxBody = 0 // only a redirect keeps the body cap of the request it answers
 	return req{t}, nil
 }
 
@@ -482,8 +483,11 @@ func (e *Egress) fetch(ctx context.Context, method string, tg target, pl httpPla
 		Proxy:              nil,
 		DisableKeepAlives:  true,
 		DisableCompression: true,
-		TLSClientConfig:    targetTLSConfig(pl.host),
-		DialContext:        e.dialFirst(pl.addrs, tg.port, deadline),
+		// The headers are kept with the response, so they get the body's cap rather than the
+		// transport's 10 MiB default.
+		MaxResponseHeaderBytes: MaxTargetBody,
+		TLSClientConfig:        targetTLSConfig(pl.host),
+		DialContext:            e.dialFirst(pl.addrs, tg.port, deadline),
 	}
 	defer tr.CloseIdleConnections()
 	client := &http.Client{Transport: tr, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}

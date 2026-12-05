@@ -85,6 +85,45 @@ func TestCloseDropsIdleThirdPartyConnections(t *testing.T) {
 	}
 }
 
+// A link takes the ordinary page cap even when found in a script response; only a redirect keeps
+// the cap of the request it answers.
+func TestLinkDoesNotKeepTheScriptCap(t *testing.T) {
+	t.Parallel()
+	script := Response{origin: &origin{scheme: "http", host: "www.example.com", port: 80, uri: "/a.js", maxBody: MaxScriptBody}}
+	link, err := Link(script, "/page")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := link.target().bodyCap(); got != MaxTargetBody {
+		t.Errorf("link from a script response reads up to %d bytes, want MaxTargetBody", got)
+	}
+	script.Location = "/b.js"
+	redirect, err := Redirect(script)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := redirect.target().bodyCap(); got != MaxScriptBody {
+		t.Errorf("redirect from a script response reads up to %d bytes, want MaxScriptBody", got)
+	}
+}
+
+// ParseService rejects a web_service key whose port is out of range.
+func TestParseServicePortRange(t *testing.T) {
+	t.Parallel()
+	for origin, want := range map[string]bool{
+		"https://a.example":       true,
+		"http://a.example:1":      true,
+		"http://a.example:65535":  true,
+		"http://a.example:0":      false,
+		"http://a.example:65536":  false,
+		"https://a.example:99999": false,
+	} {
+		if _, ok := ParseService(origin); ok != want {
+			t.Errorf("ParseService(%q) ok = %v, want %v", origin, ok, want)
+		}
+	}
+}
+
 // Link compares an IP-literal host in its canonical form, as the page's host is kept.
 func TestLinkComparesAnAddressCanonically(t *testing.T) {
 	t.Parallel()

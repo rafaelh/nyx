@@ -369,6 +369,35 @@ func TestHTTPSensitivePathAndLink(t *testing.T) {
 	}
 }
 
+// Response headers are kept with the response, so they share the body's cap: a target that sends
+// more than MaxTargetBody of them gives no service rather than a Response holding them.
+func TestHTTPResponseHeadersAreCapped(t *testing.T) {
+	t.Parallel()
+	var size atomic.Int64
+	f := newHTTPFixture(t, egress.Options{}, func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("X-Filler", strings.Repeat("a", int(size.Load())))
+		_, _ = w.Write([]byte("ok"))
+	})
+	get := func() egress.HTTPResult {
+		t.Helper()
+		res, err := f.client().Get(context.Background(), egress.Root("www.example.com", "http", f.port))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res
+	}
+	size.Store(egress.MaxTargetBody / 2)
+	if res := get(); res == nil {
+		t.Error("headers under the cap: no result")
+	} else if r, ok := res.(egress.Response); !ok || len(r.HeaderValue("X-Filler")) != egress.MaxTargetBody/2 {
+		t.Errorf("headers under the cap: %T, want a Response with the whole header", res)
+	}
+	size.Store(2 * egress.MaxTargetBody)
+	if res, want := get(), (egress.NoService{Reason: egress.NoServiceOther}); res != want {
+		t.Errorf("headers over the cap: %T, want %#v", res, want)
+	}
+}
+
 func isRefused(res egress.HTTPResult) bool { _, ok := res.(egress.Refused); return ok }
 
 func TestHTTPRedirectNotFollowed(t *testing.T) {
