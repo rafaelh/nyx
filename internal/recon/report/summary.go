@@ -118,7 +118,7 @@ func writeSummaryBlocks(o summaryWriter, env Envelope) {
 	}
 	o.counts(rows)
 	if s.UnconfirmedRiskyPorts > 0 {
-		o.text(fmt.Sprintf("%d risky ports reported by Shodan, unconfirmed", s.UnconfirmedRiskyPorts))
+		o.text(layout.Count(s.UnconfirmedRiskyPorts, "risky port", "risky ports") + " reported by Shodan, unconfirmed")
 	}
 	if s.HostsInScopeByAddress > 0 {
 		o.text(layout.Count(s.HostsInScopeByAddress, "host", "hosts") + " in scope by address")
@@ -130,7 +130,8 @@ func writeSummaryBlocks(o summaryWriter, env Envelope) {
 		o.text("Sent through the SOCKS5 relay " + *env.Meta.Relay)
 	}
 	if env.Meta.DeadlineExceeded {
-		o.text(fmt.Sprintf("Stopped by the deadline: %d jobs completed, %d cancelled", env.Meta.JobsCompleted, env.Meta.JobsCancelled))
+		o.text(fmt.Sprintf("Stopped by the deadline: %s completed, %d cancelled",
+			layout.Count(env.Meta.JobsCompleted, "job", "jobs"), env.Meta.JobsCancelled))
 	}
 	for _, blk := range []struct {
 		heading string

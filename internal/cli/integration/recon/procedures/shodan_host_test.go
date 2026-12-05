@@ -720,7 +720,7 @@ func TestShodanHost_ConsoleSummarySplitsOpenPorts(t *testing.T) {
 		t.Fatalf("exit %d\n%s", code, p.h.Stderr.String())
 	}
 	out := p.h.Stdout.String()
-	for _, want := range []string{"open ports (confirmed)", "open ports (third-party reported)", "1 risky ports reported by Shodan, unconfirmed"} {
+	for _, want := range []string{"open ports (confirmed)", "open ports (third-party reported)", "1 risky port reported by Shodan, unconfirmed"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("the console summary lacks %q:\n%s", want, out)
 		}
@@ -735,7 +735,7 @@ func TestShodanHost_ConsoleSummarySplitsOpenPorts(t *testing.T) {
 	if code := q.passiveText("--ports", "3389"); code != 0 {
 		t.Fatalf("exit %d", code)
 	}
-	if strings.Contains(q.h.Stdout.String(), "risky ports reported by Shodan") {
+	if strings.Contains(q.h.Stdout.String(), "reported by Shodan, unconfirmed") {
 		t.Errorf("a summary with no unconfirmed risky ports has the line:\n%s", q.h.Stdout.String())
 	}
 }

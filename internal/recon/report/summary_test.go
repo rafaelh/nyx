@@ -115,9 +115,21 @@ func TestWriteSummary_NotesAndUnconfirmedRiskyPorts(t *testing.T) {
 	}))
 	containsAll(t, out, "  shodan: the search of 198.51.100.0/24 was truncated at 10 pages\n", "  3 risky ports reported by Shodan, unconfirmed\n")
 	out = writeSummary(palette.None, withData(report.Summary{Counts: []report.CountRow{{Category: "hosts", N: 1}}}))
-	if strings.Contains(out, "risky ports reported") {
+	if strings.Contains(out, "reported by Shodan") {
 		t.Errorf("a zero count printed a line:\n%s", out)
 	}
+}
+
+// A count of one reads in the singular on the risky ports and deadline lines.
+func TestWriteSummary_SingularCounts(t *testing.T) {
+	t.Parallel()
+	env := report.Envelope{
+		Data: report.Summary{Counts: []report.CountRow{{Category: "hosts", N: 1}}, UnconfirmedRiskyPorts: 1},
+		Meta: report.Meta{DeadlineExceeded: true, JobsCompleted: 1, JobsCancelled: 1},
+	}
+	containsAll(t, writeSummary(palette.None, env),
+		"  1 risky port reported by Shodan, unconfirmed\n",
+		"  Stopped by the deadline: 1 job completed, 1 cancelled\n")
 }
 
 // The deadline line comes straight after the notes and before the first block,
