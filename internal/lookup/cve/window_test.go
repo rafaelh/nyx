@@ -103,6 +103,20 @@ func TestWindow_SlotAfterTheDeadline(t *testing.T) {
 	}
 }
 
+// A slot that starts exactly at the deadline has no time left for its request, so it is
+// refused too.
+func TestWindow_SlotAtTheDeadline(t *testing.T) {
+	t.Parallel()
+	clk := newFakeClock()
+	w := newWindow(5, 30*time.Second, clk.now)
+	reserveN(t, w, context.Background(), 5)
+	ctx, cancel := context.WithDeadline(context.Background(), clk.now().Add(30*time.Second))
+	defer cancel()
+	if d, ok := w.reserve(ctx); ok || d != 30*time.Second {
+		t.Errorf("reserve = %v, %v; want the slot at the deadline refused, with its 30s wait", d, ok)
+	}
+}
+
 // Many workers reserving at once never get more than n slots in a window.
 func TestWindow_Concurrent(t *testing.T) {
 	t.Parallel()

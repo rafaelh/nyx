@@ -160,6 +160,15 @@ func TestFromNVD_Empty(t *testing.T) {
 	}
 }
 
+// A blank description is unknown, so null rather than "".
+func TestFromNVD_BlankDescription(t *testing.T) {
+	t.Parallel()
+	rec := FromNVD(&Entry{ID: "CVE-2026-0001", Descriptions: []LangString{{Lang: "en", Value: "  \n"}}})
+	if rec.Description != nil {
+		t.Errorf("description %q, want nil", *rec.Description)
+	}
+}
+
 func TestNormaliseID(t *testing.T) {
 	t.Parallel()
 	for in, want := range map[string]struct {

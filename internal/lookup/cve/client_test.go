@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
 	"net/netip"
 	"os"
@@ -385,5 +386,72 @@ func TestClient_DeadlinePassedBeforeSending(t *testing.T) {
 	var fl *Failure
 	if !errors.As(err, &fl) || fl.Err.Code != clierr.Timeout || !fl.Err.Transient || f.calls() != 0 {
 		t.Errorf("%v after %d requests, want a transient TIMEOUT and none", err, f.calls())
+	}
+}
+
+// Without a key there is none to refuse: a 401, or a 403 naming the key, is the NVD's error
+// for that ID and does not stop the batch.
+func TestClient_UnkeyedKeyRefusalDoesNotStopTheBatch(t *testing.T) {
+	t.Parallel()
+	ctx := withTimeout(t, time.Minute)
+	for name, refusal := range map[string]answer{
+		"a 401":                {status: 401},
+		"a 403 naming the key": {status: 403, body: `{"message":"Invalid APIKEY"}`},
+	} {
+		cl, f := newTestClient(false, refusal, found(t, "rejected.json"))
+		_, err := cl.Get(ctx, "CVE-2021-44228")
+		_ = expectFailure(t, err, f, clierr.UpstreamError, false, 1, "the NVD answered HTTP", "")
+		if rec, err := cl.Get(ctx, "CVE-2021-0001"); err != nil || rec.Status != "Rejected" || f.calls() != 2 {
+			t.Errorf("%s: then %+v, %v after %d requests; want the next ID sent", name, rec, err, f.calls())
+		}
+	}
+}
+
+func TestRetryAfter(t *testing.T) {
+	t.Parallel()
+	future := time.Now().Add(time.Hour).UTC().Format(httpDate)
+	past := time.Now().Add(-time.Hour).UTC().Format(httpDate)
+	for _, c := range []struct {
+		header   string
+		min, max time.Duration
+		ok       bool
+	}{
+		{"", 0, 0, false},
+		{"soon", 0, 0, false},
+		{"-5", 0, 0, false},
+		{" 120 ", 120 * time.Second, 120 * time.Second, true},
+		// Too large to multiply by a second without overflowing to a short or negative wait.
+		{"10000000000", math.MaxInt32 * time.Second, math.MaxInt32 * time.Second, true},
+		{future, 59 * time.Minute, time.Hour, true},
+		{past, 0, 0, true},
+	} {
+		d, ok := retryAfter(c.header)
+		if ok != c.ok || d < c.min || d > c.max {
+			t.Errorf("retryAfter(%q) = %v, %v; want %v to %v, %v", c.header, d, ok, c.min, c.max, c.ok)
+		}
+	}
+}
+
+// A huge Retry-After is still a wait past the deadline, not an immediate retry.
+func TestClient_HugeRetryAfterIsNotAnImmediateRetry(t *testing.T) {
+	t.Parallel()
+	cl, f := newTestClient(false, answer{status: 429, header: map[string][]string{"Retry-After": {"10000000000"}}})
+	_, err := cl.Get(withTimeout(t, time.Minute), "CVE-2021-44228")
+	if fl := expectFailure(t, err, f, clierr.RateLimited, true, 1, "", "retry after "); fl.Wait <= 0 {
+		t.Errorf("wait %v, want a long one", fl.Wait)
+	}
+}
+
+// An upstream failure that ran out of attempts keeps the NVD's Retry-After as its wait, but
+// not a guessed backoff.
+func TestClient_ExhaustedKeepsTheNVDsWait(t *testing.T) {
+	t.Parallel()
+	cl, _ := newTestClient(false)
+	fail := &clierr.Error{Code: clierr.UpstreamError, Message: "the NVD answered HTTP 503", Transient: true}
+	if f := cl.exhausted(attempted{fail: fail, retry: true, retryAfter: "120"}, 120*time.Second); f.Wait != 120*time.Second || f.Err != fail {
+		t.Errorf("with Retry-After: %+v, want the 503 with a 120s wait", f)
+	}
+	if f := cl.exhausted(attempted{fail: fail, retry: true}, 3*time.Second); f.Wait != 0 || f.Err != fail {
+		t.Errorf("without Retry-After: %+v, want the 503 with no wait", f)
 	}
 }

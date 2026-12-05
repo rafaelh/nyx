@@ -104,8 +104,7 @@ func description(ds []LangString) *string {
 			break
 		}
 	}
-	v := strings.TrimSpace(pick.Value)
-	return &v
+	return nonEmpty(strings.TrimSpace(pick.Value))
 }
 
 // weaknesses deduplicates English CWE values in source order.

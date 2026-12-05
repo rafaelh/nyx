@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"math/rand/v2"
 	"strconv"
 	"strings"
@@ -185,7 +186,7 @@ func (c *Client) attempt(ctx context.Context, id string) attempted {
 		return a
 	}
 	switch s, meaning := resp.Status, Meaning(resp.Status, message, resp.Body); {
-	case meaning == KeyRefused:
+	case meaning == KeyRefused && c.cfg.Keyed: // without a key, there is none to refuse
 		c.stop.Store(true) // the first refused key stops the batch
 		a.fail = c.refused().Err
 	case meaning == RateLimited:
@@ -273,7 +274,11 @@ func (c *Client) exhausted(a attempted, d time.Duration) *Failure {
 	if a.rateLimit {
 		return c.rateLimited(a.fail.Message, d)
 	}
-	return &Failure{Err: a.fail}
+	f := &Failure{Err: a.fail}
+	if _, ok := retryAfter(a.retryAfter); ok { // the NVD's own wait, not a guessed backoff
+		f.Wait = d
+	}
+	return f
 }
 
 // retryPastDeadline reports rate limiting or timeout when the next retry cannot fit before the
@@ -295,15 +300,32 @@ func ended(ctx context.Context) error {
 	return &Failure{Err: &clierr.Error{Code: clierr.Timeout, Message: "no answer from the NVD before the deadline", Hint: batch.HintTimeout, Transient: true}}
 }
 
-// retryDelay uses an integer Retry-After value when present. Otherwise it doubles the backoff
-// per attempt and adds jitter in [d/2, 3d/2) to spread concurrent retries.
-func (c *Client) retryDelay(retryAfter string, attempt int) time.Duration {
-	if n, err := strconv.Atoi(strings.TrimSpace(retryAfter)); err == nil && n >= 0 {
-		return time.Duration(n) * time.Second
+// retryDelay uses a Retry-After value when present. Otherwise it doubles the backoff per
+// attempt and adds jitter in [d/2, 3d/2) to spread concurrent retries.
+func (c *Client) retryDelay(header string, attempt int) time.Duration {
+	if d, ok := retryAfter(header); ok {
+		return d
 	}
 	d := c.backoff << (attempt - 1)
 	return d/2 + rand.N(d)
 }
+
+// retryAfter reads a Retry-After value in whole seconds or as an HTTP date. ok is false when
+// the header is absent or unreadable.
+func retryAfter(header string) (time.Duration, bool) {
+	v := strings.TrimSpace(header)
+	if n, err := strconv.Atoi(v); err == nil && n >= 0 {
+		// Capped before the multiplication, which would overflow to a short or negative wait.
+		return time.Duration(min(n, math.MaxInt32)) * time.Second, true
+	}
+	if t, err := time.Parse(httpDate, v); err == nil {
+		return max(time.Until(t), 0), true
+	}
+	return 0, false
+}
+
+// httpDate is the IMF-fixdate form of an HTTP date, always in GMT.
+const httpDate = "Mon, 02 Jan 2006 15:04:05 GMT"
 
 func (c *Client) debugf(format string, args ...any) {
 	if c.cfg.Debug != nil {

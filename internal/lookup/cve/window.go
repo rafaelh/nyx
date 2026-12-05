@@ -34,7 +34,7 @@ func (w *window) reserve(ctx context.Context) (wait time.Duration, ok bool) {
 		}
 	}
 	wait = start.Sub(now)
-	if deadline, has := ctx.Deadline(); has && start.After(deadline) {
+	if deadline, has := ctx.Deadline(); has && !start.Before(deadline) { // a start at the deadline has no time left
 		return wait, false
 	}
 	if len(w.starts) == w.n {
