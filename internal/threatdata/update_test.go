@@ -701,6 +701,48 @@ func TestUpdate_ReplacesAnUnreadableCopy(t *testing.T) {
 	}
 }
 
+// A first download stores every list, and Load prefers a download of the built-in copy's date,
+// so such a list must pass the shrink rule too. A download older than the built-in copy is
+// stored but not used, so it is already current.
+func TestUpdate_FirstDownloadChecksEveryListItPutsInUse(t *testing.T) {
+	t.Parallel()
+	t.Run("a shrunken list of the built-in copy's date", func(t *testing.T) {
+		t.Parallel()
+		w := newWorld(t)
+		w.serveIpapi(day(d0), 30, 0, 30, day(d2), 20, 0, 20)
+		r := ipapiOnly(w)
+		if s := source(t, r, threatdata.Ipapi); s.Outcome != threatdata.Failed || !strings.Contains(s.Reason, "half") {
+			t.Errorf("ipapi.is: %+v, want the shrunken networks list refused", s)
+		}
+		if l := inUse(t, w.load(now), threatdata.ListNetworks); l.Downloaded || l.Entries != 80 {
+			t.Errorf("networks in use: %+v, want the built-in copy", l)
+		}
+	})
+	t.Run("a repair with an older list", func(t *testing.T) {
+		t.Parallel()
+		w := newWorld(t)
+		writeFile(t, w.dir, ipapiData, []byte(`{"networks":`), 0o600)
+		w.serveIpapi(day(d0.AddDate(0, 0, -1)), 80, 0, 80, day(d2), 20, 0, 20)
+		r := ipapiOnly(w)
+		if s := source(t, r, threatdata.Ipapi); s.Outcome != threatdata.Updated {
+			t.Errorf("ipapi.is: %+v, want updated", s)
+		}
+		if l := list(t, r, threatdata.ListNetworks); l.Outcome != threatdata.Current {
+			t.Errorf("networks: %+v, want current: the built-in copy stays in use", l)
+		}
+		if l := list(t, r, threatdata.ListASNs); l.Outcome != threatdata.Updated {
+			t.Errorf("asns: %+v, want updated", l)
+		}
+	})
+}
+
+// ipapiOnly updates only ipapi.is.
+func ipapiOnly(w *world) threatdata.Result {
+	o := w.options()
+	o.Source = threatdata.Ipapi
+	return threatdata.Update(context.Background(), o)
+}
+
 // Rejected data stops its source and preserves previous bytes/permissions.
 func TestUpdate_Refusals(t *testing.T) {
 	t.Parallel()

@@ -261,7 +261,7 @@ func (r *srcRun) execute() sourceRun {
 // replace waits for a complete source download before choosing and storing replacements.
 func (r *srcRun) replace(downloads []view) sourceRun {
 	before, copyright, terms := r.op.before()
-	forced := r.op.unreadable()
+	forced, hasPrevious := r.op.unreadable(), r.op.hasPrevious()
 	newer := make([]bool, len(downloads))
 	anyNewer := false
 	for i, d := range downloads {
@@ -271,23 +271,27 @@ func (r *srcRun) replace(downloads []view) sourceRun {
 		// Treat corrupt downloads as absent so valid fetched lists can repair the
 		// bundle.
 		newer[i] = forced || Newer(d.date, before[i].date)
-		if !newer[i] {
-			continue
-		}
-		anyNewer = true
-		if err := CheckShrink(d.Name, d.Entries, before[i].Entries); err != nil {
-			return r.fail(&failure{code: clierr.UpstreamError, reason: "refused: " + err.Error()})
-		}
+		anyNewer = anyNewer || newer[i]
 	}
 
 	after := before
+	// taken marks the stored downloads that Load will select: those at least as new as the
+	// copy in use, since it prefers downloaded data on equal dates.
+	taken := make([]bool, len(downloads))
 	if anyNewer {
+		useDownload := make([]bool, len(downloads))
+		for i, d := range downloads {
+			useDownload[i] = newer[i] || !hasPrevious
+			taken[i] = useDownload[i] && !d.date.Before(before[i].date)
+			if !taken[i] {
+				continue
+			}
+			if err := CheckShrink(d.Name, d.Entries, before[i].Entries); err != nil {
+				return r.fail(&failure{code: clierr.UpstreamError, reason: "refused: " + err.Error()})
+			}
+		}
 		if r.ctx.Err() != nil {
 			return r.fail(cancelled())
-		}
-		useDownload := make([]bool, len(downloads))
-		for i := range useDownload {
-			useDownload[i] = newer[i] || !r.op.hasPrevious()
 		}
 		var data []byte
 		after, copyright, terms, data = r.op.after(useDownload)
@@ -308,7 +312,7 @@ func (r *srcRun) replace(downloads []view) sourceRun {
 	}
 	for i := range downloads {
 		l := listResult(before[i], after[i], Current)
-		if newer[i] {
+		if newer[i] && taken[i] {
 			l.Outcome = Updated
 		}
 		out.lists = append(out.lists, l)
