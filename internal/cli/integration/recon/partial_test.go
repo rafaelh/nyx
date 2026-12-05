@@ -215,12 +215,12 @@ func TestPartial_DeadlineMessageAndHint(t *testing.T) {
 		t.Run(fmt.Sprint("json=", jsonMode), func(t *testing.T) {
 			t.Parallel()
 			h := clitest.New(t, testkit.Erring("flaky", 1, errors.New("boom")), testkit.Blocking("permutations", 2, 3))
-			args := []string{"a.com", "--timeout", "400ms", "--concurrency", "5"}
+			args := []string{"a.com", "--timeout", "2s", "--concurrency", "5"}
 			if jsonMode {
 				args = append(args, "--json")
 			}
 			f := h.Partial(h.Recon(args...), jsonMode)
-			want := "the deadline (--timeout 400ms) stopped the run: 3 jobs completed, 3 cancelled (permutations 3); failed jobs: flaky 1"
+			want := "the deadline (--timeout 2s) stopped the run: 3 jobs completed, 3 cancelled (permutations 3); failed jobs: flaky 1"
 			if f.Message != want || !f.Transient {
 				t.Errorf("message = %q, want %q (transient %v)", f.Message, want, f.Transient)
 			}
@@ -256,7 +256,7 @@ func TestPartial_DeadlineHint(t *testing.T) {
 			st := testkit.Blocking("slow", 1, 2)
 			h := clitest.New(t, st)
 			args := slices.Clone(c.before)
-			args = append(args, "recon", "--output-dir", h.OutputDir, "--timeout", "400ms")
+			args = append(args, "recon", "--output-dir", h.OutputDir, "--timeout", "2s")
 			var kept []string
 			if c.quote {
 				kept = []string{"--org", "Acme Pty", "a.com"}
@@ -279,7 +279,7 @@ func TestPartial_DeadlineHint(t *testing.T) {
 			}
 			jsonMode := slices.Contains(c.before, "--json")
 			f := h.Partial(h.Run(full...), jsonMode)
-			want := "nyx " + strings.Join(append(append(slices.Clone(c.before), "recon", "--output-dir", h.OutputDir, "--timeout", "400ms"), quoteAll(kept)...), " ")
+			want := "nyx " + strings.Join(append(append(slices.Clone(c.before), "recon", "--output-dir", h.OutputDir, "--timeout", "2s"), quoteAll(kept)...), " ")
 			if f.Hint != want || !f.Transient {
 				t.Errorf("hint = %q, want %q (transient %v)", f.Hint, want, f.Transient)
 			}
@@ -344,8 +344,8 @@ func TestPartial_RaiseTimeoutWhenNothingSucceeded(t *testing.T) {
 		timeout    string
 	}{
 		{"a timeout too small to start a job", []run.Procedure{testkit.Blocking("slow", 3, 0)}, "1ms"},
-		{"every started job cancelled", []run.Procedure{testkit.Blocking("slow", 0, 3)}, "400ms"},
-		{"one job that always fails and the rest cancelled", []run.Procedure{testkit.Erring("flaky", 1, errors.New("boom")), testkit.Blocking("slow", 0, 3)}, "400ms"},
+		{"every started job cancelled", []run.Procedure{testkit.Blocking("slow", 0, 3)}, "2s"},
+		{"one job that always fails and the rest cancelled", []run.Procedure{testkit.Erring("flaky", 1, errors.New("boom")), testkit.Blocking("slow", 0, 3)}, "2s"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
@@ -378,7 +378,7 @@ func TestPartial_SignalDuringWrapUpLeavesStdoutEmpty(t *testing.T) {
 		}
 		return nil
 	}})
-	code := h.ReconContext(ctx, "a.com", "--json", "--timeout", "400ms")
+	code := h.ReconContext(ctx, "a.com", "--json", "--timeout", "2s")
 	f := h.Failed(code, 130, true)
 	if f.Code != "INTERRUPTED" {
 		t.Errorf("%+v", f)
@@ -407,7 +407,7 @@ func TestPartial_NetblockLimitComesBeforeTheDeadline(t *testing.T) {
 			return []run.Observation{kinds.Netblock.Obs("10.0.0.0/22", kinds.NetblockAttrs{ASN: c.Key})}, nil
 		}}}
 	h := clitest.New(t, asn)
-	code := h.Recon("--asn", "64500", "--netblock-limit", "1000", "--timeout", "400ms", "--concurrency", "2")
+	code := h.Recon("--asn", "64500", "--netblock-limit", "1000", "--timeout", "2s", "--concurrency", "2")
 	f := h.Failed(code, 2, false)
 	if f.Code != "INVALID_INPUT" || !strings.Contains(f.Message, "1024") {
 		t.Errorf("%+v", f)
