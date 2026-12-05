@@ -19,11 +19,6 @@ them as pure refactors.
 
 # Too big for a clean-up pass (redesigns):
 
-- **Viewer colour tests as an oracle.** `colour_test.go` re-implements the colour rules (its column
-  lists, `typeRole`, `contentRole`, `wantRole`) to check the drawn frame, and the copy has already
-  drifted (its `typeRole` lacks A-historical, AAAA-historical and address). Checking each drawn
-  cell against `styleOf(file, col, header).role(value, row)` would keep the render check without
-  the second copy; `roleColumns` would then be checked only against `output.Default()`.
 - **Viewer re-reads.** `results.Read` parses every file one after another, and `r` parses every
   file again even when none has changed. A small worker pool (in order, checking ctx per file)
   would shorten the read; keeping each parsed section, with its sort orders, for files whose size

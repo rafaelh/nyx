@@ -3,7 +3,6 @@ package viewer
 import (
 	"cmp"
 	"fmt"
-	"net/netip"
 	"regexp"
 	"slices"
 	"strings"
@@ -16,134 +15,59 @@ import (
 	"github.com/rafaelh/nyx/internal/viewer/results"
 )
 
-// The columns each colour role is given by name, in every file.
-var (
-	severityCols = []string{"severity"}
-	hostCols     = []string{"host", "hostname", "hostnames", "name", "target"}
-	addressCols  = []string{"ip", "address", "registrant_netblock", "asn"}
-	urlCols      = []string{"url", "final_url", "redirect"}
-	statusCols   = []string{"status"}
-	yesNoCols    = []string{"confirmed", "self_hosted", "hsts", "directory_listing", "public", "in_scope", "port_eligible", "resolves", "exists", "listable", "current"}
-	dateCols     = []string{"first_seen", "last_seen", "tls_expiry", "end_date", "historical_first_seen", "historical_last_seen", "shodan_last_seen"}
-	numberCols   = []string{"port", "evidence_count", "spf_lookups", "depth", "object_count", "size"}
-)
-
-// roleColumn is a column a colour rule names; file is "" when the rule holds in every file.
-type roleColumn struct{ file, column string }
-
-// The columns a colour rule names in one file.
-var (
-	abusiveDates = []string{"drop_networks_updated", "drop_asn_updated", "networks_updated", "asns_updated"}
-	fileRoleCols = append([]roleColumn{
-		{"candidates.csv", "confidence"},
-		{"scope.csv", "value"}, {"candidates.csv", "value"}, {"resolutions.csv", "value"},
-		{"changes.csv", "key"}, {"excluded.csv", "value"}, {"risk-email.csv", "root"},
-		{"code-mentions.csv", "snippet"},
-	}, func() []roleColumn {
-		var out []roleColumn
-		for _, c := range abusiveDates {
-			out = append(out, roleColumn{"risk-abusive-network.csv", c})
-		}
-		return out
-	}()...)
-)
-
-var hostnameRE = regexp.MustCompile(`(?i)^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z0-9]([a-z0-9-]*[a-z0-9])?$`)
-
-// typeRole is the role a mixed column takes from its row's type or kind.
-func typeRole(kind string) string {
-	switch kind {
-	case "hostname", "root":
-		return "host"
-	case "cidr", "netblock", "asn", "A", "AAAA":
-		return "address"
-	}
-	return ""
+// namedCols are the columns each type is given by name, in every file nyx recon writes.
+var namedCols = map[schema.Type][]string{
+	schema.Severity: {"severity"},
+	schema.Host:     {"host", "hostname", "hostnames", "name", "target"},
+	schema.Address:  {"ip", "address", "registrant_netblock", "asn"},
+	schema.URL:      {"url", "final_url", "redirect"},
+	schema.Status:   {"status"},
+	schema.YesNo:    {"confirmed", "self_hosted", "hsts", "directory_listing", "public", "in_scope", "port_eligible", "resolves", "exists", "listable", "current"},
+	schema.Date:     {"first_seen", "last_seen", "tls_expiry", "end_date", "historical_first_seen", "historical_last_seen", "shodan_last_seen"},
+	schema.Number:   {"port", "evidence_count", "spf_lookups", "depth", "object_count", "size"},
 }
 
-// contentRole is the role of an excluded.csv value, from the value itself.
-func contentRole(v string) string {
-	if _, err := netip.ParseAddr(v); err == nil {
-		return "address"
-	}
-	if _, err := netip.ParsePrefix(v); err == nil {
-		return "address"
-	}
-	if regexp.MustCompile(`^AS\d+$`).MatchString(v) {
-		return "address"
-	}
-	if strings.Contains(v, ".") && hostnameRE.MatchString(v) {
-		return "host"
-	}
-	return ""
+// roleColumn is a column given a type in one file, which holds there over its name's type.
+type roleColumn struct {
+	file, column string
+	typ          schema.Type
 }
 
-// mixedRole is the role of a column whose role follows its row; ok is false for any other.
-func mixedRole(file, col string, row map[string]string) (string, bool) {
-	switch {
-	case col == "value" && (file == "scope.csv" || file == "candidates.csv" || file == "resolutions.csv"):
-		return typeRole(row["type"]), true
-	case file == "changes.csv" && col == "key":
-		return typeRole(row["kind"]), true
-	case file == "excluded.csv" && col == "value":
-		return contentRole(row[col]), true
-	case file == "risk-email.csv" && col == "root":
-		return "host", true
-	}
-	return "", false
+// fileRoleCols are the columns given a type in one file.
+var fileRoleCols = []roleColumn{
+	{"candidates.csv", "confidence", schema.Confidence},
+	{"scope.csv", "value", schema.ByColumn}, {"candidates.csv", "value", schema.ByColumn},
+	{"resolutions.csv", "value", schema.ByColumn}, {"changes.csv", "key", schema.ByColumn},
+	{"excluded.csv", "value", schema.ByContent}, {"technologies.csv", "host", schema.ByContent},
+	{"risk-email.csv", "root", schema.Host}, {"code-mentions.csv", "snippet", schema.Code},
+	{"risk-abusive-network.csv", "drop_networks_updated", schema.Date},
+	{"risk-abusive-network.csv", "drop_asn_updated", schema.Date},
+	{"risk-abusive-network.csv", "networks_updated", schema.Date},
+	{"risk-abusive-network.csv", "asns_updated", schema.Date},
 }
 
-// valueRole is the role of a column whose role depends on its value; ok is false for any other.
-func valueRole(file, col, v string) (string, bool) {
-	switch {
-	case col == "severity":
-		if v == "high" || v == "medium" || v == "low" {
-			return "severity-" + v, true
+// wantType is the type column col of file is given here: Text when neither list names it.
+func wantType(file, col string) schema.Type {
+	for _, rc := range fileRoleCols {
+		if rc.file == file && rc.column == col {
+			return rc.typ
 		}
-		return "", true
-	case file == "candidates.csv" && col == "confidence":
-		if v == "high" || v == "medium" || v == "low" {
-			return "confidence-" + v, true
-		}
-		return "", true
-	case col == "status":
-		if len(v) == 3 && strings.ContainsAny(v[:1], "2345") {
-			return "status-" + v[:1] + "xx", true
-		}
-		return "", true
-	case slices.Contains(yesNoCols, col):
-		switch v {
-		case "yes", "true":
-			return "yes", true
-		case "no", "false":
-			return "no", true
-		}
-		return "", true
 	}
-	return "", false
+	for t, names := range namedCols {
+		if slices.Contains(names, col) {
+			return t
+		}
+	}
+	return schema.Text
 }
 
-// wantRole is the colour role of column col of file in row; "" is plain.
-func wantRole(file, col string, row map[string]string) string {
-	if r, ok := mixedRole(file, col, row); ok {
-		return r
+// roleIn is the role the viewer's colour rule gives column col of a sample row.
+func roleIn(s sample, col string) string {
+	cells := make([]string, len(s.cols))
+	for i, c := range s.cols {
+		cells[i] = s.row[c]
 	}
-	if r, ok := valueRole(file, col, row[col]); ok {
-		return r
-	}
-	switch {
-	case slices.Contains(hostCols, col):
-		return "host"
-	case slices.Contains(addressCols, col):
-		return "address"
-	case slices.Contains(urlCols, col):
-		return "url"
-	case slices.Contains(dateCols, col), file == "risk-abusive-network.csv" && slices.Contains(abusiveDates, col):
-		return "date"
-	case slices.Contains(numberCols, col):
-		return "number"
-	}
-	return ""
+	return styleOf(s.file, col, results.Cells(s.cols)).role(s.row[col], results.Cells(cells))
 }
 
 // prefix is the escape sequence that starts text in role at depth d; "" when there is none.
@@ -331,26 +255,28 @@ func sampleRow(file string, cols []string, fi int) map[string]string {
 	row := map[string]string{"current": "true"}
 	for i, col := range cols {
 		dashed := strings.ReplaceAll(col, "_", "-")
-		switch {
+		switch typ := schema.ColumnOf(file, col).Type; {
 		case col == "current":
 		case over[file][col] != "":
 			row[col] = over[file][col]
-		case col == "severity":
+		case typ == schema.Severity:
 			row[col] = []string{"high", "medium", "low"}[fi%3]
-		case col == "status":
+		case typ == schema.Confidence:
+			row[col] = "medium"
+		case typ == schema.Status:
 			row[col] = cmp.Or(status[file], "503")
-		case numbers[col] != "":
-			row[col] = numbers[col]
-		case address[col] != "":
-			row[col] = address[col]
-		case slices.Contains(yesNoCols, col):
+		case typ == schema.Number:
+			row[col] = cmp.Or(numbers[col], fmt.Sprint(100+i))
+		case typ == schema.Address:
+			row[col] = cmp.Or(address[col], fmt.Sprintf("192.0.2.%d", 100+i))
+		case typ == schema.YesNo:
 			row[col] = yn[0]
 			yn = yn[1:]
-		case slices.Contains(hostCols, col):
+		case typ == schema.Host, typ == schema.ByContent:
 			row[col] = dashed + ".example.com"
-		case slices.Contains(urlCols, col):
+		case typ == schema.URL:
 			row[col] = "https://" + dashed + ".example.com/"
-		case slices.Contains(dateCols, col), slices.Contains(abusiveDates, col):
+		case typ == schema.Date:
 			row[col] = fmt.Sprintf("2026-%02d-%02d", 1+i%12, 1+i)
 		default:
 			row[col] = "v-" + col
@@ -436,8 +362,8 @@ func undrawn(file, col string) bool {
 	return col == "current" || col == groupCol(file) || col == f.GroupNote || schema.ColumnOf(file, col).DetailOnly
 }
 
-// Every column of every file is drawn in its role, or plain, at each depth; headings and
-// header rows are drawn in their own. A grouped file's grouping column is drawn in its group
+// Every column of every file is drawn in the role its colour rule gives the value, or plain, at
+// each depth; headings and header rows are drawn in their own. A grouped file's grouping column is drawn in its group
 // heading instead of its rows and header row.
 func TestColour_EveryColumnOfEveryFileTakesItsRole(t *testing.T) {
 	t.Parallel()
@@ -459,7 +385,7 @@ func TestColour_EveryColumnOfEveryFileTakesItsRole(t *testing.T) {
 					if undrawn(s.file, col) {
 						continue
 					}
-					checkCell(t, d, row, s.row[col], wantRole(s.file, col, s.row), s.file+" "+col)
+					checkCell(t, d, row, s.row[col], roleIn(s, col), s.file+" "+col)
 				}
 				checkHeadings(t, h, d, s, header)
 				if by == "" {
@@ -470,7 +396,7 @@ func TestColour_EveryColumnOfEveryFileTakesItsRole(t *testing.T) {
 					t.Errorf("%s: the sample row is under no group heading of %s", s.file, by)
 					continue
 				}
-				checkGroupHeading(t, d, plain, raw, s.row[by], groupNote(s), wantRole(s.file, by, s.row), s.file+" "+by)
+				checkGroupHeading(t, d, plain, raw, s.row[by], groupNote(s), roleIn(s, by), s.file+" "+by)
 			}
 		})
 	}
@@ -782,43 +708,34 @@ func TestColour_NoEscapeSequencesWithoutColour(t *testing.T) {
 	screentest.MustHave(t, all, ">", "·", "∅", "▾", "▸")
 }
 
-// Every column a colour rule names is one nyx recon writes, and the schema types exactly those.
+// Every column named here is one nyx recon writes, and the schema gives every column of every
+// file the type named here, so the colour rules colour exactly these columns, each by its type.
 func TestColour_RoleColumnsAreColumnsNyxWrites(t *testing.T) {
 	t.Parallel()
 	files := map[string][]string{}
-	inSome := map[string]bool{"current": true, "first_seen": true, "last_seen": true}
+	inSome := map[string]bool{}
 	for _, f := range schema.Files() {
 		files[f.Name] = dated(f.Names()...)
-		for _, c := range f.Names() {
+		for _, c := range files[f.Name] {
 			inSome[c] = true
 		}
 	}
-	exists := func(rc roleColumn) bool {
-		if rc.file == "" {
-			return inSome[rc.column]
-		}
-		return slices.Contains(files[rc.file], rc.column)
-	}
-	var named []roleColumn
-	for _, list := range [][]string{severityCols, hostCols, addressCols, urlCols, statusCols, yesNoCols, dateCols, numberCols} {
-		for _, c := range list {
-			named = append(named, roleColumn{"", c})
+	for typ, names := range namedCols {
+		for _, c := range names {
+			if !inSome[c] {
+				t.Errorf("type %d names column %s, which nyx recon does not write", typ, c)
+			}
 		}
 	}
-	named = append(named, fileRoleCols...)
-	for _, rc := range named {
-		if !exists(rc) {
-			t.Errorf("the colour rules name %v, which nyx recon does not write", rc)
+	for _, rc := range fileRoleCols {
+		if !slices.Contains(files[rc.file], rc.column) {
+			t.Errorf("%s %s is given a type, but nyx recon does not write it", rc.file, rc.column)
 		}
 	}
-	// The schema colours exactly the columns named here, in every file nyx recon writes.
 	for _, f := range schema.Files() {
-		for _, c := range dated(f.Names()...) {
-			isNamed := slices.ContainsFunc(named, func(rc roleColumn) bool {
-				return rc.column == c && (rc.file == f.Name || rc.file == "")
-			})
-			if typed := schema.ColumnOf(f.Name, c).Type != schema.Text; typed != isNamed {
-				t.Errorf("%s %s: the schema gives it a type: %v, the colour rules name it: %v", f.Name, c, typed, isNamed)
+		for _, c := range files[f.Name] {
+			if got, want := schema.ColumnOf(f.Name, c).Type, wantType(f.Name, c); got != want {
+				t.Errorf("%s %s: the schema gives it type %d, want %d", f.Name, c, got, want)
 			}
 		}
 	}
