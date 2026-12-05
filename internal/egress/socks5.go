@@ -257,6 +257,10 @@ func socksRequest(conn net.Conn, dest socksDest) error {
 		a := dest.addr.Addr().As16()
 		req = append(append(req, socksAtypIPv6), a[:]...)
 	default:
+		if len(dest.host) > 255 {
+			// The length is one byte: a longer name would be cut and the rest read as the port.
+			return &connectFailure{why: fmt.Sprintf("the hostname is %d bytes, longer than SOCKS5's 255", len(dest.host))}
+		}
 		req = append(append(req, socksAtypDomain, byte(len(dest.host))), dest.host...)
 	}
 	if dest.addr.IsValid() {

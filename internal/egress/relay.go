@@ -174,8 +174,13 @@ func NewRelay(cfg config.Relay, onDown func(error)) *Relay {
 	return &Relay{cfg: cfg, onDown: onDown, pool: newDNSPool(), dialTCP: dialRelay}
 }
 
-// Addr is the relay's address.
-func (r *Relay) Addr() netip.AddrPort { return r.cfg.Addr }
+// Addr is the relay's address; the zero AddrPort for no relay.
+func (r *Relay) Addr() netip.AddrPort {
+	if r == nil {
+		return netip.AddrPort{}
+	}
+	return r.cfg.Addr
+}
 
 // String is the relay's normalised address, as config.Relay.String gives it; "" for no relay.
 func (r *Relay) String() string {
@@ -216,8 +221,8 @@ func (r *Relay) setDown(err error) error {
 	cur := r.down
 	var conns []net.Conn
 	if first {
-		// Under r.mu, as before the pool moved out of Relay: no checkout between the latch and
-		// the pool's stop can hand out an idle connection through a relay already down.
+		// Under r.mu, so a later setDown returns only once the pool has stopped. A checkout reads
+		// only the pool's own latch, so one racing this call may still take an idle connection.
 		conns = r.pool.halt(cur)
 	}
 	r.mu.Unlock()

@@ -228,7 +228,9 @@ func (e *Egress) attachKey(r *ThirdPartyRequest, u *url.URL) (config.Secret, key
 	switch {
 	case pl.bodyField != "" && len(r.Body) > 0:
 		var obj map[string]any
-		if err := json.Unmarshal(r.Body, &obj); err != nil || obj == nil {
+		dec := json.NewDecoder(bytes.NewReader(r.Body))
+		dec.UseNumber() // keep numbers as written: a float64 round trip would change large ones
+		if err := dec.Decode(&obj); err != nil || obj == nil || !atEOF(dec) {
 			return key, pl, errors.New("a key body field needs a JSON object body")
 		}
 		obj[pl.bodyField] = key.Reveal()
@@ -239,6 +241,12 @@ func (e *Egress) attachKey(r *ThirdPartyRequest, u *url.URL) (config.Secret, key
 		u.RawQuery = q.Encode()
 	}
 	return key, pl, nil
+}
+
+// atEOF reports whether dec has nothing left but white space, as json.Unmarshal requires.
+func atEOF(dec *json.Decoder) bool {
+	_, err := dec.Token()
+	return errors.Is(err, io.EOF)
 }
 
 // newRequest builds the HTTP request, adding User-Agent, content type, Accept and the key

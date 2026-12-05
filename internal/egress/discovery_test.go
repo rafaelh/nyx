@@ -148,6 +148,29 @@ func TestThirdPartyKeyBodyField(t *testing.T) {
 	} else if strings.Contains(err.Error(), "sekrit-key") {
 		t.Error("key leaked into error")
 	}
+	for _, body := range []string{`{"mode":"purchase"}}`, `{"mode":"purchase"} {}`} {
+		if _, err := c.Do(context.Background(), egress.ThirdPartyRequest{
+			Method: "POST", URL: "https://api.example.net/api/v2", Body: []byte(body), KeySource: "whoisxml",
+		}); err == nil {
+			t.Errorf("a body with data after the object took a key field: %s", body)
+		}
+	}
+}
+
+// Adding the key to a JSON body leaves its other numbers exactly as written.
+func TestThirdPartyKeyBodyFieldKeepsNumbers(t *testing.T) {
+	t.Parallel()
+	var got []byte
+	c := thirdPartyServer(t, func(w http.ResponseWriter, r *http.Request) {
+		got, _ = io.ReadAll(r.Body)
+	}, egress.Options{})
+	_, err := c.Do(context.Background(), egress.ThirdPartyRequest{
+		Method: "POST", URL: "https://api.example.net/api/v2", ContentType: "application/json",
+		Body: []byte(`{"id":9007199254740993,"ratio":0.1}`), KeySource: "whoisxml",
+	})
+	if err != nil || !bytes.Contains(got, []byte(`"id":9007199254740993`)) || !bytes.Contains(got, []byte(`"ratio":0.1`)) {
+		t.Errorf("body = %s err = %v; want the numbers unchanged", got, err)
+	}
 }
 
 // A source's key prefix goes before the key in its key header, and Accept sets the Accept header.

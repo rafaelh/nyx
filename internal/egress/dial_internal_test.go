@@ -2,7 +2,9 @@ package egress
 
 import (
 	"errors"
+	"net"
 	"net/netip"
+	"strings"
 	"syscall"
 	"testing"
 )
@@ -20,6 +22,9 @@ func TestHostPortDest(t *testing.T) {
 		{in: "no-port", wantErr: true},
 		{in: "host:70000", wantErr: true},
 		{in: "host:http", wantErr: true},
+		{in: strings.Repeat("a", 255) + ":443", want: socksDest{host: strings.Repeat("a", 255), port: 443}},
+		// SOCKS5 carries the length in one byte: 256 would wrap to 0.
+		{in: strings.Repeat("a", 256) + ":443", wantErr: true},
 	} {
 		got, err := hostPortDest(c.in)
 		if (err != nil) != c.wantErr || got != c.want {
@@ -28,6 +33,27 @@ func TestHostPortDest(t *testing.T) {
 		if err == nil && got.target {
 			t.Errorf("hostPortDest(%q) is a target", c.in)
 		}
+	}
+}
+
+// socksRequest refuses a hostname whose length doesn't fit SOCKS5's one-byte field, sending
+// nothing, rather than letting the length wrap and the name's tail be read as the port.
+func TestSocksRequestRefusesALongHostname(t *testing.T) {
+	t.Parallel()
+	client, relay := net.Pipe()
+	defer func() { _ = client.Close(); _ = relay.Close() }()
+	err := socksRequest(client, socksDest{host: strings.Repeat("a", 256), port: 443})
+	if cf, ok := errors.AsType[*connectFailure](err); !ok || cf.hasRep || cf.err != nil {
+		t.Errorf("socksRequest with a 256-byte hostname = %v, want a connectFailure before any write", err)
+	}
+}
+
+// Addr, like String, Down and Close, works without a relay.
+func TestRelayAddrWithoutARelay(t *testing.T) {
+	t.Parallel()
+	var r *Relay
+	if a := r.Addr(); a.IsValid() {
+		t.Errorf("no relay's Addr = %v, want the zero AddrPort", a)
 	}
 }
 

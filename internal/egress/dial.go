@@ -69,6 +69,10 @@ func hostPortDest(hostport string) (socksDest, error) {
 	if a, err := netip.ParseAddr(host); err == nil {
 		return socksDest{addr: netip.AddrPortFrom(a, uint16(port))}, nil
 	}
+	if len(host) > 255 {
+		// SOCKS5 sends a hostname's length in one byte; refuse before contacting the relay.
+		return socksDest{}, &net.AddrError{Err: "hostname longer than 255 bytes", Addr: hostport}
+	}
 	return socksDest{host: host, port: uint16(port)}, nil
 }
 
