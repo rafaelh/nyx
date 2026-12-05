@@ -64,3 +64,104 @@ Config: describe each integer setting in one table instead of seven places.
   none. And `email` still reads mechanisms written after `all`, which RFC 7208 section 5.1 says are
   never evaluated and `spf.Policy.Applies` leaves out.
 
+
+# Code review follow-ups
+
+Findings from the December 2026 review of `internal/` that need a decision before a fix. Line
+numbers are from the review and may have moved.
+
+## Job keys
+
+Each of these changes stored keys, so a resumed engagement redoes the work or orphans old keys.
+
+- **Wildcard parents in dnsrecords (important).** `procedures/dns/records.go:139` asks NS, MX and
+  TXT of a parent that was dropped only because the zone's wildcard answered, so the wildcard's MX,
+  TXT and SPF are written against a name that doesn't exist. It needs a marker record or a key
+  change. Related: the `parent|<name>` key in `resolve.go:69` leaves out the wildcard answer, and
+  the `<name>|TXT` key in `records.go:101` leaves out the SPF depth.
+- **Scope in keys.** `procedures/dns/innetblock.go:78` (`rowsKey`) hashes the stored lookup but not
+  the scope, so `--resume` keeps stale CNAME-target rows after the scope changes; resolve and
+  dnsroot do the same. `github.go:96` (`<root>|max=<n>`) and `web/jsparse.go:90` also leave out the
+  scope.
+- **Port detection.** `web/probe.go:152` keys the job by `addr:port`, but the request uses
+  `hosts[0]` for SNI and Host, which can change between runs.
+- **Sources.** The Chaos key includes `pages=` though Chaos answers in one page
+  (`subdomains/subdomains.go:90`), so raising the setting reruns every job. `dnshistory.go:83`
+  fetches A and then AAAA in one job, so an AAAA failure pays for the A pages again. Shodan's
+  `hostInput.tenants` is missing from its key (`shodan/host.go:83`).
+- **eol findings.** The finding key includes its type (`findings/records.go:98`), so a finding that
+  moves from eol-approaching to eol shows as removed and added in `changes.csv`.
+- **Trailing dots.** `weburl.NormaliseURL` (`weburl/weburl.go:23`) keeps a trailing dot on the
+  host, so `example.com.` and `example.com` are different keys.
+
+## Output and meaning
+
+- **HSTS.** `web/posture.go:74` counts `Strict-Transport-Security: max-age=0`, or a value with no
+  max-age, as HSTS present, which also suppresses missing-hsts.
+- **Non-current code mentions.** `kinds/visibility.go:91`: `nyx export` marks them `shown:false`
+  while `code_mentions.csv` still lists them. Decide what "shown" means.
+- **Unattributed buckets.** `findings/storage.go:155`: a bucket with no input guesses raises a
+  storage-unattributed finding but has no row in `storage-unattributed.csv`.
+- **provider-hosts.csv.** `inventory/inventory.go:646`: a name whose only provider evidence is an
+  address shared through another name's CNAME gets no row, though `ProviderServed` is true.
+- **Severity rank.** Should "critical" rank above "high"? `viewer/results/table.go` puts it after
+  "low", and tests pin that. See also "One severity rank" above.
+- **Plurals.** Procedure log lines say "(1 jobs, 0 failed)" (`report/report.go:243`, and similar
+  in `cli/partial.go`); golden files pin it.
+- **`nyx --json --version`** prints plain text (`cli/cli.go:433`).
+- **Everyday flags.** A mistyped name in a `nyx.everyday` annotation silently drops the flag from
+  the root help (`cli/help.go:470`). Fail loudly, or test that every name resolves.
+
+## Matching and classification
+
+- **Organisation names.** `orgname.Org.Matches` (`orgname/orgname.go:42`) matches substrings, so
+  `--org ANZ` matches ROMANZA HOLDINGS (scope, rdap and orgpivot). Matching word prefixes is the
+  likely fix. The RDAP search uses only the first word left after legal suffixes
+  (`rdap/rdap.go:184`), so `--org "The Acme Group"` searches `the*`.
+- **RDAP range reuse.** `rdap/rdap.go:339` and `RegistrationOf` reuse a found range, so a broad ISP
+  block cached from one address hides a narrower customer block for another.
+- **Azure containers.** `risk/storage.go:279` reads an anonymous 401 or 403 as "exists", so a
+  firewalled account makes every guessed container exist.
+- **Provider patterns.** Regional and website S3 CNAMEs and execute-api don't match their entries
+  in `provider/providers.yaml:32,35`, so the NoSuchBucket takeover fingerprint never applies. It
+  needs region-label patterns.
+- **China buckets.** `cloudstorage.ParseRef` accepts `.amazonaws.com.cn`, but the lookup URLs are
+  global, so China-partition buckets are reported missing (`cloudstorage/cloudstorage.go:45`).
+- **CVE affected products.** `lookup/cve/record.go:136` ignores `Node.Negate`. Check against real
+  NVD data.
+- **Origin confirmation.** `origin/origin.go:208` confirms a candidate on a matching page title
+  alone, which a single-vhost server that ignores Host passes.
+
+## Behaviour and design
+
+- **shodan-host coverage.** `shodan/host.go:75` looks up an in-scope address only when its
+  netblock has a truncated `shodan_netblock` record, so it never runs if the netblock search failed
+  or was skipped. Documented in `docs/sources.md`.
+- **Paid pages lost.** Shodan (`shodan/shodan.go:166`, `dns.go`) throws away pages already paid for
+  when a later page fails. It needs resumable partial results.
+- **archived-pages flip-flops.** `web/archived.go:82`: a page crawl or jsparse listed without
+  fetching is dropped and re-requested on alternate runs. A fix needs per-producer attributes from
+  the store or `run.View`.
+- **gh lookup and `--timeout`.** `borrowGHToken` runs before the deadline timer
+  (`cli/recon.go:158`), so gh can use up to 15 seconds beyond it.
+- **RDAP bootstrap.** `ipsource/rdap.go:119` caches any failed fetch, so one 503 from
+  data.iana.org fails every later lookup for that family. Perhaps cache only 429.
+- **Third-party transport timeouts.** With no relay and no DNS settings, the shared transport
+  ignores ConnectTimeout and has no IdleConnTimeout (`egress/egress.go:229`). `dialFirst`
+  (`egress/http.go:526`) runs the HTTP timer while waiting for a later address's rate token, so an
+  address never contacted reports a timeout.
+- **MergeInputs.** `engagement/engagement.go:206` saves inputs one at a time with no transaction,
+  so an error leaves a partial scope.
+- **Engagement names.** `input/input.go:403` names the engagement from the raw CIDR, so
+  `10.0.0.77/24` and `10.0.0.0/24` get different directories.
+- **Symlinks.** `atomicfile/atomicfile.go:87` replaces a symlinked file with a regular one; config
+  edits resolve links, export and refresh don't.
+- **Numeric YAML values.** Unquoted API keys and relay credentials that look like numbers are
+  changed by YAML (`config/config.go:353`, `config/relay.go:139`): `007` becomes `"7"`. Reject them
+  with a hint, or document quoting.
+- **Merged config blocks.** Merging blocks that differ only in case and set the same key leaves
+  duplicate keys, and later edits fail with an unclear YAML error (`setup/configedit/doc.go:178`).
+- **Setup's gh row.** An unreadable config file mid-setup is reported as an invalid relay setting
+  (`cli/setup.go:112`); the fix belongs in `setup.GHState`.
+- **Changes without a baseline.** `recon/run/changes.go:196` rebuilds starting rows from merged
+  inputs for engagements with no saved baseline, so new rows from changed inputs aren't reported.
