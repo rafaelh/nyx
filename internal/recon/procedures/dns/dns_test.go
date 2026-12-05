@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/netip"
 	"regexp"
+	"slices"
 	"testing"
 	"time"
 
@@ -37,6 +38,29 @@ func TestWildcardProbeLabels(t *testing.T) {
 	}
 	if got := d.Queried("A"); len(got) != 2 || got[0] != "aaaa.example.com" || got[1] != "bbbb.example.com" {
 		t.Errorf("probes = %v", got)
+	}
+}
+
+// A label source that only ever repeats itself still gives two different probes, and the run
+// ends rather than drawing forever.
+func TestWildcardProbeLabelsFromARepeatingSource(t *testing.T) {
+	t.Parallel()
+	d := egresstest.NewDNS(t)
+	done := make(chan error, 1)
+	go func() {
+		_, err := dns.NewWildcard(func() string { return "aaaa" }).Run(context.Background(), run.Job{Key: "example.com"}, clients(t, d))
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the wildcard probe never finished with a label source that repeats itself")
+	}
+	if got := d.Queried("A"); len(got) != 2 || got[0] == got[1] || !slices.Contains(got, "aaaa.example.com") {
+		t.Errorf("probes = %v, want aaaa.example.com and one other", got)
 	}
 }
 

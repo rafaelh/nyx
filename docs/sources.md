@@ -239,9 +239,9 @@ under `--passive`; nothing is sent to the target's own servers but DNS lookups.
   procedure found (digits changed, wordlist words joined with a hyphen, a dot or nothing), up to
   `permutations.max_per_seed` per name. Names it found itself are not varied again. Together the
   wordlist and the variants are capped at `permutations.max_names` lookups a run; the rest are
-  deferred to the next run. Neither is tried in a zone until its wildcard check has completed, so
-  a zone whose check keeps failing gets no guessed names, and nothing is guessed directly under a
-  wildcard zone.
+  deferred to the next run. A name's variants wait until it has been resolved. Neither is tried in
+  a zone until its wildcard check has completed, so a zone whose check keeps failing gets no
+  guessed names, and nothing is guessed directly under a wildcard zone.
 - **Learned names.** The `learned-names` procedure learns the labels of the names already found and
   tries each under the other zones that have names. A name gives its labels below its input root
   (`staging.a.example.com` under `example.com` gives `staging` and `a`) when it is in scope, has

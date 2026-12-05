@@ -169,3 +169,23 @@ func TestWildcardGuard_SeedVariantsWaitForTheirZonesWildcardCheck(t *testing.T) 
 	learnMustRun(w, wl, "example.com")
 	learnWantA(t, w, 1, "asked once, in the run after the check succeeded", waiting...)
 }
+
+// A seed's variants wait until the seed has been resolved: until then no resolved name puts its
+// zone among those the wildcard procedure checks, so nothing else would hold them back. Here the
+// seed's lookup times out, so its zone f.example.com, whose wildcard answers every child, is not
+// yet checked and no variant is tried. Once the seed resolves, the zone is checked, found to be a
+// wildcard, and the seed's variants are never tried.
+func TestWildcardGuard_SeedVariantsWaitForTheSeedToResolve(t *testing.T) {
+	t.Parallel()
+	w, wl := learnWorld(t, map[string][]string{"example.com": {"api.f.example.com"}})
+	w.dns.Wildcard("f.example.com", wguardWildcardAddr)
+	w.dns.Drop("api.f.example.com")
+	variants := []string{"api1.f.example.com", "api-zzword.f.example.com"}
+
+	partialFailed(w.h, learnRun(w, wl, "example.com"), "resolve", 1)
+	learnWantA(t, w, 0, "a variant of api.f.example.com, which has not resolved yet", variants...)
+
+	w.dns.Undrop("api.f.example.com")
+	learnMustRun(w, wl, "example.com")
+	learnWantA(t, w, 0, "a variant of api.f.example.com, whose zone is a wildcard", variants...)
+}

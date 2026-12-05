@@ -50,8 +50,8 @@ func (*Permutations) Budget(s config.Settings) int { return s.Permutations.MaxNa
 // equals queried names. Keys include the wordlist hash; seed keys also include the cap, and
 // root keys version the well-known labels. Changing these inputs reruns only affected jobs.
 // Known wildcard zones and generated names directly beneath them are omitted because arbitrary
-// names already resolve there, and a root or seed whose zone's wildcard check is still pending
-// waits for it.
+// names already resolve there. A seed waits until resolve has asked it, and a root or seed whose
+// zone's wildcard check is still pending waits for that.
 func (p *Permutations) Jobs(ctx context.Context, v run.View) iter.Seq2[run.Job, error] {
 	return func(yield func(run.Job, error) bool) {
 		s := v.Settings()
@@ -71,8 +71,15 @@ func (p *Permutations) Jobs(ctx context.Context, v run.View) iter.Seq2[run.Job, 
 				return
 			}
 		}
-		// Seeds are never directly under a wildcard zone: Inventory.Seeds leaves them out.
+		// Seeds are never directly under a wildcard zone: Inventory.Seeds leaves them out. A seed
+		// waits until resolve has asked it: only a resolved name puts its zone among those the
+		// wildcard procedure checks, so before then nothing shows whether the zone answers every
+		// name.
+		resolve := NewResolve().Name()
 		for _, seed := range v.Inventory().Seeds(v.Scope(), p.Name()) {
+			if !v.DoneBy(resolve, seed) && !v.DoneBy(resolve, parentPrefix+seed) {
+				continue
+			}
 			if _, zone, _ := strings.Cut(seed, "."); wildcardPending(v, zones, zone) {
 				continue
 			}

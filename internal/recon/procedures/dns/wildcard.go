@@ -105,8 +105,11 @@ func (w *Wildcard) Run(ctx context.Context, c run.Job, e egress.Clients) ([]run.
 	answered := false
 	var servfail error
 	l1, l2 := w.label(), w.label()
-	for l2 == l1 {
+	for i := 0; l2 == l1 && i < 8; i++ {
 		l2 = w.label()
+	}
+	for l2 == l1 { // a source that keeps repeating itself must not hang the run
+		l2 = randomLabel()
 	}
 	for _, label := range []string{l1, l2} {
 		for _, qt := range []uint16{egress.TypeA, egress.TypeAAAA} {
