@@ -11,6 +11,7 @@ import (
 
 	"github.com/rafaelh/nyx/internal/recon/output/schema"
 	"github.com/rafaelh/nyx/internal/term/palette"
+	"github.com/rafaelh/nyx/internal/term/screen/screentest"
 	"github.com/rafaelh/nyx/internal/testkit/fixture"
 	"github.com/rafaelh/nyx/internal/viewer/results"
 )
@@ -390,7 +391,7 @@ func everyFile() (results.Results, []sample) {
 	for i, f := range schema.Files() {
 		tab := fileTab(f.Name)
 		if f.Format == schema.TXT {
-			ts[tab] = append(ts[tab], txtFile(f.Name, "txt-"+strings.TrimSuffix(f.Name, ".txt")+".example.com"))
+			ts[tab] = append(ts[tab], results.NewTXT(f.Name, "txt-"+strings.TrimSuffix(f.Name, ".txt")+".example.com"))
 			continue
 		}
 		cols := dated(f.Names()...)
@@ -399,7 +400,7 @@ func everyFile() (results.Results, []sample) {
 		for j, c := range cols {
 			cells[j] = row[c]
 		}
-		ts[tab] = append(ts[tab], csvFile(f.Name, cols, cells))
+		ts[tab] = append(ts[tab], results.NewCSV(f.Name, cols, cells))
 		samples = append(samples, sample{f.Name, cols, row})
 	}
 	return build(ts), samples
@@ -508,19 +509,19 @@ func checkHeadings(t *testing.T, h *vt, d palette.Depth, s sample, header string
 // what it holds.
 func TestColour_MixedColumnsFollowTheirRow(t *testing.T) {
 	t.Parallel()
-	scope := csvFile("scope.csv", dated("type", "value", "source"),
+	scope := results.NewCSV("scope.csv", dated("type", "value", "source"),
 		current("hostname", "mx-host.example.com", "input"),
 		current("root", "mx-root.example", "input"),
 		current("cidr", "192.0.2.0/25", "input"),
 		current("netblock", "198.51.100.0/25", "AS64501"),
 		current("asn", "AS64502", "input"))
-	excluded := csvFile("excluded.csv", dated("value", "reason"),
+	excluded := results.NewCSV("excluded.csv", dated("value", "reason"),
 		current("192.0.2.200", "r1"), current("198.51.100.128/25", "r2"), current("AS64999", "r3"),
 		current("out.example.com", "r4"), current("not a host", "r5"), current("localhost", "r6"))
-	resolutions := csvFile("resolutions.csv", dated("name", "type", "value", "source", "self_hosted", "historical_first_seen", "historical_last_seen"),
+	resolutions := results.NewCSV("resolutions.csv", dated("name", "type", "value", "source", "self_hosted", "historical_first_seen", "historical_last_seen"),
 		current("r.example.com", "A", "192.0.2.77", "dns", "", "", ""),
 		current("r.example.com", "AAAA", "2001:db8::77", "dns", "", "", ""))
-	changes := csvFile("changes.csv", dated("change", "kind", "key", "scope", "severity"),
+	changes := results.NewCSV("changes.csv", dated("change", "kind", "key", "scope", "severity"),
 		current("new", "hostname", "chg-host.example.com", "in scope", ""),
 		current("new", "netblock", "203.0.113.0/25", "in scope", ""))
 	h := open(t, build(tabs{"Scope": {scope, excluded}, "Hosts": {resolutions}, "Changes": {changes}}), atSize(120, 40), atDepth(palette.TrueColor))
@@ -557,7 +558,7 @@ func TestColour_MixedColumnsFollowTheirRow(t *testing.T) {
 // host's group heading, in host blue.
 func TestColour_StatusByClass(t *testing.T) {
 	t.Parallel()
-	urls := csvFile("urls.csv", dated("url", "host", "status", "found_by"),
+	urls := results.NewCSV("urls.csv", dated("url", "host", "status", "found_by"),
 		current("https://a.example.com/", "a.example.com", "200", "crawl"),
 		current("https://b.example.com/", "b.example.com", "301", "crawl"),
 		current("https://c.example.com/", "c.example.com", "404", "crawl"),
@@ -587,10 +588,10 @@ func TestColour_StatusByClass(t *testing.T) {
 // in a lighter tint of the value's role, and the parts between them in the role.
 func TestColour_SeparatorsTakeTheirRolesLighterTint(t *testing.T) {
 	t.Parallel()
-	ips := csvFile("ips.csv", dated("ip", "hostnames", "registrant_netblock"),
+	ips := results.NewCSV("ips.csv", dated("ip", "hostnames", "registrant_netblock"),
 		current("192.0.2.1", "www.example.com", "2001:db8::/32"))
-	ports := csvFile("open-ports.csv", dated("ip", "port"), current("192.0.2.9", "22;443"))
-	urls := csvFile("urls.csv", dated("url", "host"), current("https://a.io/x?y=1", "a.io"))
+	ports := results.NewCSV("open-ports.csv", dated("ip", "port"), current("192.0.2.9", "22;443"))
+	urls := results.NewCSV("urls.csv", dated("url", "host"), current("https://a.io/x?y=1", "a.io"))
 	d := palette.TrueColor
 	h := open(t, build(tabs{"Hosts": {ips}, "Services": {ports}, "Web": {urls}}), atDepth(d))
 	in := func(role, s string) string { return d.Text(palette.Viewer, role, s) }
@@ -629,11 +630,11 @@ func TestColour_SeparatorsTakeTheirRolesLighterTint(t *testing.T) {
 // severity's colour and never bold, and a high finding is bold in the detail of a row it is about.
 func TestColour_SeverityAndConfidenceAtSixteenColours(t *testing.T) {
 	t.Parallel()
-	email := csvFile("risk-email.csv", dated("severity", "root", "type", "detail"),
+	email := results.NewCSV("risk-email.csv", dated("severity", "root", "type", "detail"),
 		current("high", "example.com", "t1", "d1"), current("medium", "example.com", "t2", "d2"), current("low", "example.com", "t3", "d3"))
-	cands := csvFile("candidates.csv", candidateCols,
+	cands := results.NewCSV("candidates.csv", candidateCols,
 		current("hostname", "a.example.net", "crt", "3", "high"), current("hostname", "b.example.net", "crt", "2", "medium"), current("hostname", "c.example.net", "crt", "1", "low"))
-	posture := csvFile("email-posture.csv", dated("root", "mx", "spf"), current("example.com", "mx.example.com", "present"))
+	posture := results.NewCSV("email-posture.csv", dated("root", "mx", "spf"), current("example.com", "mx.example.com", "present"))
 	h := open(t, build(tabs{"Scope": {cands}, "Services": {posture}, "Findings": {email}}), atSize(100, 30), atDepth(palette.Color16))
 	for _, c := range []struct{ first, value, want string }{
 		{"a.example.net", "high", "\x1b[92m"}, {"b.example.net", "medium", "\x1b[95m"}, {"c.example.net", "low", "\x1b[37m"},
@@ -661,9 +662,9 @@ func TestColour_SeverityAndConfidenceAtSixteenColours(t *testing.T) {
 // A column the viewer does not know, or a value its role does not, is drawn plain.
 func TestColour_UnknownColumnsAndValuesArePlain(t *testing.T) {
 	t.Parallel()
-	notes := csvFile("notes.csv", []string{"mystery", "thing"}, []string{"m-1", "t-1"})
-	scope := csvFile("scope.csv", dated("type", "value", "source", "extra"), current("hostname", "a.example.com", "input", "e-1"))
-	ips := csvFile("ips.csv", dated("ip", "asn", "owner", "provider", "service", "in_scope", "port_eligible"),
+	notes := results.NewCSV("notes.csv", []string{"mystery", "thing"}, []string{"m-1", "t-1"})
+	scope := results.NewCSV("scope.csv", dated("type", "value", "source", "extra"), current("hostname", "a.example.com", "input", "e-1"))
+	ips := results.NewCSV("ips.csv", dated("ip", "asn", "owner", "provider", "service", "in_scope", "port_eligible"),
 		current("192.0.2.5", "AS64500", "o-1", "p-1", "s-1", "unknown", "yes"))
 	h := open(t, build(tabs{"Scope": {scope}, "Hosts": {ips}, "Other": {notes}}), atSize(120, 30), atDepth(palette.TrueColor))
 	_, row, ok := rowAt(h, "scope.csv", "a.example.com")
@@ -708,12 +709,12 @@ func onlyStyle(raw, want string) bool {
 // line is never dimmed.
 func TestColour_RowsNoLongerCurrentAreFaint(t *testing.T) {
 	t.Parallel()
-	scope := csvFile("scope.csv", dated("type", "value", "source"),
+	scope := results.NewCSV("scope.csv", dated("type", "value", "source"),
 		current("hostname", "now.example.com", "input"),
 		notCurrent("hostname", "gone.example.com", "input"))
-	changes := csvFile("changes.csv", dated("change", "kind", "key", "scope", "severity"),
+	changes := results.NewCSV("changes.csv", dated("change", "kind", "key", "scope", "severity"),
 		notCurrent("gone", "hostname", "chg.example.com", "in scope", "high"))
-	subs := txtFile("subdomains.txt", "false", "txt.example.com")
+	subs := results.NewTXT("subdomains.txt", "false", "txt.example.com")
 	res := build(tabs{"Scope": {scope}, "Hosts": {subs}, "Changes": {changes}})
 	for _, d := range colourDepths {
 		h := open(t, res, atDepth(d))
@@ -760,12 +761,12 @@ func TestColour_RowsNoLongerCurrentAreFaint(t *testing.T) {
 // Without colour no colour or style sequence is written, and markers carry the structure.
 func TestColour_NoEscapeSequencesWithoutColour(t *testing.T) {
 	t.Parallel()
-	scope := csvFile("scope.csv", dated("type", "value", "source"),
+	scope := results.NewCSV("scope.csv", dated("type", "value", "source"),
 		current("hostname", "now.example.com", "input"),
 		notCurrent("hostname", "gone.example.com", "input"))
-	cands := csvFile("candidates.csv", candidateCols,
+	cands := results.NewCSV("candidates.csv", candidateCols,
 		current("hostname", "c1.example.net", "crt", "1", "low"), current("hostname", "c2.example.net", "crt", "1", "low"))
-	res := build(tabs{"Scope": {scope, cands}, "Findings": {csvFile("risk-email.csv", dated("severity", "root", "type", "detail"), current("high", "example.com", "t", "d"))}})
+	res := build(tabs{"Scope": {scope, cands}, "Findings": {results.NewCSV("risk-email.csv", dated("severity", "root", "type", "detail"), current("high", "example.com", "t", "d"))}})
 	h := open(t, res, atDepth(palette.None))
 	h.press("enter", "down", "down", "enter", "down", "?", "down", "esc", "right", "right", "end", "left", "home")
 	h.resize(100, 20)
@@ -778,7 +779,7 @@ func TestColour_NoEscapeSequencesWithoutColour(t *testing.T) {
 	if loc := fixture.SGR.FindStringIndex(all); loc != nil {
 		t.Errorf("a frame without colour holds %q", all[loc[0]:loc[1]])
 	}
-	mustHave(t, all, ">", "·", "∅", "▾", "▸")
+	screentest.MustHave(t, all, ">", "·", "∅", "▾", "▸")
 }
 
 // Every column a colour rule names is one nyx recon writes, and the schema types exactly those.

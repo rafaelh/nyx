@@ -4,6 +4,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/rafaelh/nyx/internal/term/screen/screentest"
 	"github.com/rafaelh/nyx/internal/viewer/results"
 )
 
@@ -12,11 +13,11 @@ func unfetchedURLs(urls ...string) results.Section {
 	for _, u := range urls {
 		rows = append(rows, current(u, "a.example.com", "wayback"))
 	}
-	return csvFile("unfetched-urls.csv", dated("url", "host", "found_by"), rows...)
+	return results.NewCSV("unfetched-urls.csv", dated("url", "host", "found_by"), rows...)
 }
 
 func fetchedURLs() results.Section {
-	return csvFile("urls.csv", dated("url", "host", "status", "found_by"), current("https://a.example.com/", "a.example.com", "200", "crawl"))
+	return results.NewCSV("urls.csv", dated("url", "host", "status", "found_by"), current("https://a.example.com/", "a.example.com", "200", "crawl"))
 }
 
 // unfetched-urls.csv opens folded at the end of the Web tab, and enter unfolds it.
@@ -28,11 +29,11 @@ func TestUnfetched_StartsFoldedAtTheEnd(t *testing.T) {
 	if got := grpHeadings(h); !slices.Equal(got, want) {
 		t.Fatalf("headings = %q, want %q", got, want)
 	}
-	mustNotHave(t, h.bodyText(), "sid=1")
+	screentest.MustNotHave(t, h.bodyText(), "sid=1")
 
 	grpSelect(t, h, "unfetched-urls.csv")
 	h.press("enter")
-	mustHave(t, h.bodyText(), "▾ unfetched-urls.csv  2 rows", "sid=1", "sid=2")
+	screentest.MustHave(t, h.bodyText(), "▾ unfetched-urls.csv  2 rows", "sid=1", "sid=2")
 }
 
 // A reread keeps unfetched-urls.csv unfolded once it was unfolded, and folded while it was left
@@ -59,5 +60,5 @@ func TestUnfetched_RereadKeepsWhatWasChosen(t *testing.T) {
 	if got, want := slHeading(h, "unfetched-urls.csv"), "▾ unfetched-urls.csv  2 rows"; got != want {
 		t.Errorf("unfolded, after r the heading = %q, want %q", got, want)
 	}
-	mustHave(t, h.bodyText(), "sid=2")
+	screentest.MustHave(t, h.bodyText(), "sid=2")
 }

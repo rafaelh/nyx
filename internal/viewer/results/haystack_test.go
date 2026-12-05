@@ -45,7 +45,7 @@ func TestRead_TheHaystackIsEachRowsMatchedCellsLowerCased(t *testing.T) {
 // current, first_seen and last_seen are left out by their names, wherever they are.
 func TestIndex_LeavesOutTheColumnsNyxAddsByName(t *testing.T) {
 	t.Parallel()
-	sec := csvSec("odd.csv", []string{"last_seen", "Value", "current", "first_seen", "Note"},
+	sec := NewCSV("odd.csv", []string{"last_seen", "Value", "current", "first_seen", "Note"},
 		[]string{"2026-11-01", "Alpha", "true", "2026-10-01", "Beta"})
 	if got, want := sec.Haystack, []string{"alpha\x00beta"}; !slices.Equal(got, want) {
 		t.Errorf("Haystack = %q, want %q", got, want)
@@ -55,7 +55,7 @@ func TestIndex_LeavesOutTheColumnsNyxAddsByName(t *testing.T) {
 // With no header there are no names to leave out, so every cell is matched.
 func TestIndex_ACSVWithNoHeaderMatchesEveryCell(t *testing.T) {
 	t.Parallel()
-	sec := index(Section{File: "odd.csv", Format: CSV, Rows: [][]Cell{cellsOf([]string{"Alpha", "true", "2026-10-01"})}})
+	sec := index(Section{File: "odd.csv", Format: CSV, Rows: [][]Cell{Cells([]string{"Alpha", "true", "2026-10-01"})}})
 	if got, want := sec.Haystack, []string{"alpha\x00true\x002026-10-01"}; !slices.Equal(got, want) {
 		t.Errorf("Haystack = %q, want %q", got, want)
 	}
@@ -63,7 +63,7 @@ func TestIndex_ACSVWithNoHeaderMatchesEveryCell(t *testing.T) {
 
 func TestIndex_ATXTLineIsItsValueLowerCased(t *testing.T) {
 	t.Parallel()
-	sec := txtSec("subdomains.txt", "WWW.Example.com", "", "mail.example.com")
+	sec := NewTXT("subdomains.txt", "WWW.Example.com", "", "mail.example.com")
 	if got, want := sec.Haystack, []string{"www.example.com", "", "mail.example.com"}; !slices.Equal(got, want) {
 		t.Errorf("Haystack = %q, want %q", got, want)
 	}
@@ -118,7 +118,7 @@ func TestArrange_TheFilterMatchesTXTLines(t *testing.T) {
 // Each group keeps its list, empty when none of its rows match.
 func TestArrange_TheFilterGivesEachGroupItsList(t *testing.T) {
 	t.Parallel()
-	sec := csvSec("scope.csv", []string{"type", "value", "current", "first_seen", "last_seen"},
+	sec := NewCSV("scope.csv", []string{"type", "value", "current", "first_seen", "last_seen"},
 		[]string{"hostname", "www.example.com", "true", "2026-10-01", "2026-11-01"},
 		[]string{"root", "example.com", "true", "2026-10-01", "2026-11-01"},
 		[]string{"hostname", "mail.example.com", "true", "2026-10-01", "2026-11-01"},

@@ -9,6 +9,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/rafaelh/nyx/internal/term/screen/screentest"
 	"github.com/rafaelh/nyx/internal/viewer/results"
 )
 
@@ -79,7 +80,7 @@ func TestWatch_AChangeReadsTheFilesAgain(t *testing.T) {
 	if got := len(h.readDirs()); got != 2 {
 		t.Fatalf("a changed stamp made %d reads in all, want 2", got)
 	}
-	mustHave(t, h.bodyText(), hostN(2))
+	screentest.MustHave(t, h.bodyText(), hostN(2))
 	h.tick()
 	if got := len(h.readDirs()); got != 2 {
 		t.Errorf("the stamp of the last read read the files again: %d reads", got)
@@ -103,7 +104,7 @@ func TestWatch_StopsWithoutFocus(t *testing.T) {
 	if got := len(h.readDirs()); got != 2 {
 		t.Fatalf("regaining focus made %d reads in all, want 2", got)
 	}
-	mustHave(t, h.bodyText(), hostN(2))
+	screentest.MustHave(t, h.bodyText(), hostN(2))
 	if cmd := h.send(tea.FocusMsg{}); cmd != nil {
 		t.Error("focus while watching starts a second watch")
 	}
@@ -137,7 +138,7 @@ func TestWatch_AStampThatFailsReadsOnce(t *testing.T) {
 	st.set("", errors.New("gone"))
 	src.set(results.Results{}, errors.New("no such directory"))
 	h.tick()
-	mustHave(t, h.notice(), "no such directory")
+	screentest.MustHave(t, h.notice(), "no such directory")
 	h.tick()
 	if got := len(h.readDirs()); got != 2 {
 		t.Errorf("a stamp that keeps failing made %d reads in all, want 2", got)

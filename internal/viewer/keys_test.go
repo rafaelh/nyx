@@ -4,6 +4,9 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/rafaelh/nyx/internal/term/screen/screentest"
+	"github.com/rafaelh/nyx/internal/viewer/results"
 )
 
 // keyListText scrolls through the open key list and returns every body line it showed.
@@ -28,8 +31,8 @@ func TestKeyList_ListsEveryKey(t *testing.T) {
 	h := open(t, build(tabs{"Scope": {scopeRows(3)}}))
 	h.press("?")
 	text := strings.Join(keyListText(h), "\n")
-	mustNotHave(t, text, "▾ candidates.csv")
-	mustHave(t, text, "←", "→", "↑", "↓", "shift+tab", "ctrl+c", "?")
+	screentest.MustNotHave(t, text, "▾ candidates.csv")
+	screentest.MustHave(t, text, "←", "→", "↑", "↓", "shift+tab", "ctrl+c", "?")
 	for _, word := range []string{"tab", "k", "j", "pgup", "pg(dn|down)", "home", "end", "enter", "esc", "q"} {
 		if !regexp.MustCompile(`(^|[^a-z+])` + word + `($|[^a-z])`).MatchString(text) {
 			t.Errorf("the key list does not name %s:\n%s", word, text)
@@ -56,7 +59,7 @@ func TestKeyList_OpensAndCloses(t *testing.T) {
 			if got := strings.TrimSpace(l1 + " " + l2); got != "↑/↓ Scroll  ?/esc Close" {
 				t.Errorf("the key list's footer is %q / %q", l1, l2)
 			}
-			mustNotHave(t, h.bodyText(), "candidates.csv")
+			screentest.MustNotHave(t, h.bodyText(), "candidates.csv")
 			if quits(h.press(closer)) {
 				t.Errorf("%s in the key list quit", closer)
 			}
@@ -84,9 +87,9 @@ func TestKeyList_Scrolls(t *testing.T) {
 	}
 	h := open(t, res)
 	h.press("?")
-	mustHave(t, h.bodyText(), full[0])
+	screentest.MustHave(t, h.bodyText(), full[0])
 	h.repeat("down", len(full))
-	mustHave(t, h.bodyText(), full[len(full)-1])
+	screentest.MustHave(t, h.bodyText(), full[len(full)-1])
 }
 
 // Footer line 1 always holds ? Keys; line 2 follows the kind of line selected. On a heading it
@@ -95,7 +98,7 @@ func TestFooter_FollowsTheSelectedLine(t *testing.T) {
 	t.Parallel()
 	h := open(t, build(tabs{
 		"Scope": {scopeRows(2)},
-		"Hosts": {txtFile("subdomains.txt", "a.example.com", "b.example.com")},
+		"Hosts": {results.NewTXT("subdomains.txt", "a.example.com", "b.example.com")},
 	}))
 	for _, step := range []struct {
 		keys    []string
@@ -110,7 +113,7 @@ func TestFooter_FollowsTheSelectedLine(t *testing.T) {
 		{[]string{"down"}, "enter Hide details  y Copy", false}, // a detail line
 		{[]string{"right"}, "enter Fold", true},
 		{[]string{"down"}, "y Copy", false}, // a TXT line
-		{[]string{"right"}, "", false}, // an empty tab
+		{[]string{"right"}, "", false},      // an empty tab
 	} {
 		h.press(step.keys...)
 		l1, l2 := h.footer()
@@ -131,7 +134,7 @@ func TestKeyList_ScrollsByPageAndToTheEnds(t *testing.T) {
 	first := h.body()[0]
 	h.press("end")
 	last := h.bodyText()
-	mustHave(t, last, "Quit")
+	screentest.MustHave(t, last, "Quit")
 	h.press("pgup")
 	if h.bodyText() == last {
 		t.Error("pgup did not scroll the key list")

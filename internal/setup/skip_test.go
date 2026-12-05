@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"slices"
 	"testing"
+
+	"github.com/rafaelh/nyx/internal/term/screen/screentest"
 )
 
 func TestSkipTab_OffersTheSkippableProceduresWithTheirDescriptions(t *testing.T) {
@@ -12,9 +14,9 @@ func TestSkipTab_OffersTheSkippableProceduresWithTheirDescriptions(t *testing.T)
 	h.press("tab", "tab")
 	f := h.view()
 	for _, s := range testInfo().Procedures {
-		mustHave(t, lineWith(f, "[x] "+s.Name), s.Does)
+		screentest.MustHave(t, lineWith(f, "[x] "+s.Name), s.Does)
 	}
-	mustNotHave(t, f, "] resolve", "[x] resolve")
+	screentest.MustNotHave(t, f, "] resolve", "[x] resolve")
 }
 
 func TestSkipTab_ADescriptionIsCutToOneLineWithAnEllipsis(t *testing.T) {
@@ -24,7 +26,7 @@ func TestSkipTab_ADescriptionIsCutToOneLineWithAnEllipsis(t *testing.T) {
 	h := newTH(t, b, atSize(60, 16))
 	h.press("tab", "tab")
 	f := h.view()
-	mustHave(t, f, "…")
+	screentest.MustHave(t, f, "…")
 	if maxWidth(f) > 60 {
 		t.Errorf("a line is %d cells wide:\n%s", maxWidth(f), f)
 	}
@@ -36,10 +38,10 @@ func TestSkipTab_TogglingProceduresBuildsTheWholeListInOrder(t *testing.T) {
 	b.snap.Skip = []string{"web", "dns"}
 	h := newTH(t, b)
 	h.press("tab", "tab")
-	mustHave(t, h.view(), "[ ] web", "[ ] dns", "[x] ports")
+	screentest.MustHave(t, h.view(), "[ ] web", "[ ] dns", "[x] ports")
 	h.press("down", "enter") // initial skipped procedure
 	h.press("up", "enter")   // initial enabled procedure
-	mustHave(t, h.view(), "[x] dns", "[ ] ports")
+	screentest.MustHave(t, h.view(), "[x] dns", "[ ] ports")
 	h.press("ctrl+s")
 	if h.m.changes() != 0 {
 		t.Fatalf("not saved: %v", h.view())
@@ -56,7 +58,7 @@ func TestSkipTab_ProblemEntriesAreRemovedOneAtATime(t *testing.T) {
 	b.snap.SkipProblems = []SkipProblem{{Entry: "foo", Message: `unknown procedure "foo"`}, {Entry: "resolve", Message: `procedure "resolve" cannot be skipped`}}
 	h := newTH(t, b)
 	h.press("tab", "tab")
-	mustHave(t, h.view(), "Skip!", "foo", "resolve")
+	screentest.MustHave(t, h.view(), "Skip!", "foo", "resolve")
 	h.press("ctrl+s")
 	if n, _, _ := b.counts(); n != 0 {
 		t.Fatal("saved with problem entries still listed")
@@ -64,14 +66,14 @@ func TestSkipTab_ProblemEntriesAreRemovedOneAtATime(t *testing.T) {
 	h.goTo(2, 4) // unknown entry
 	h.press("x")
 	f := h.view()
-	mustNotHave(t, f, `unknown procedure "foo"`)
-	mustHave(t, f, `procedure "resolve" cannot be skipped`, "[ ] dns")
+	screentest.MustNotHave(t, f, `unknown procedure "foo"`)
+	screentest.MustHave(t, f, `procedure "resolve" cannot be skipped`, "[ ] dns")
 	h.press("ctrl+s") // retain unrelated invalid entry
 	if n, _, _ := b.counts(); n != 0 {
 		t.Fatal("saved with one problem entry left")
 	}
 	h.press("delete")
-	mustNotHave(t, h.view(), "cannot be skipped")
+	screentest.MustNotHave(t, h.view(), "cannot be skipped")
 	h.press("ctrl+s")
 	if len(b.saves) != 1 || !slices.Equal(b.save(t, 0).Skip, []string{"dns"}) {
 		t.Fatalf("saved %+v: dns is kept", b.saves)
@@ -88,7 +90,7 @@ func TestSkipTab_AWholeListProblemIsClearedByXOrByEditing(t *testing.T) {
 			b.snap.SkipListProblem = `skip: "none" cannot be combined with procedure names`
 			h := newTH(t, b)
 			h.press("tab", "tab")
-			mustHave(t, h.view(), `"none" cannot be combined`)
+			screentest.MustHave(t, h.view(), `"none" cannot be combined`)
 			if how == "x" {
 				h.goTo(2, 4)
 				h.press("x")
@@ -96,7 +98,7 @@ func TestSkipTab_AWholeListProblemIsClearedByXOrByEditing(t *testing.T) {
 				h.goTo(2, 1)
 				h.press("enter")
 			}
-			mustNotHave(t, h.view(), "cannot be combined")
+			screentest.MustNotHave(t, h.view(), "cannot be combined")
 			h.press("ctrl+s")
 			if len(b.saves) != 1 || b.save(t, 0).Skip == nil {
 				t.Fatalf("saved %+v: the list is rewritten", b.saves)
@@ -144,12 +146,12 @@ func TestSkipTab_ScrollsToKeepTheSelectionVisible(t *testing.T) {
 			t.Fatalf("frame is %d lines", lineCount(f))
 		}
 		sel := fmt.Sprintf("> [x] proc%02d", i)
-		mustHave(t, f, sel)
+		screentest.MustHave(t, f, sel)
 		h.press("down")
 	}
 	// Scroll back to the earlier row.
 	for i := 36; i >= 0; i-- {
-		mustHave(t, h.view(), fmt.Sprintf("proc%02d", i))
+		screentest.MustHave(t, h.view(), fmt.Sprintf("proc%02d", i))
 		h.press("up")
 	}
 }

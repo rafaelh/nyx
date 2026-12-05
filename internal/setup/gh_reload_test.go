@@ -3,6 +3,8 @@ package setup
 import (
 	"fmt"
 	"testing"
+
+	"github.com/rafaelh/nyx/internal/term/screen/screentest"
 )
 
 // Saving another edit keeps what setup knows of gh: it neither asks again nor forgets the answer.
@@ -19,7 +21,7 @@ func TestGHSignIn_SavingKeepsTheAnswerAndAsksNoMore(t *testing.T) {
 	b.save(t, 0)
 	wantCalls(t, b, false)
 	h.goTo(0, ghRow)
-	mustHave(t, ghBlock(h.view()), ghNote, "gh signed in to github.com")
+	screentest.MustHave(t, ghBlock(h.view()), ghNote, "gh signed in to github.com")
 }
 
 // Reloading after a conflict reads a new file, so the blank github row is checked again; a file
@@ -52,7 +54,7 @@ func TestGHSignIn_ReloadingChecksTheRowAgain(t *testing.T) {
 			h.drain(h.press("r"))
 			wantCalls(t, b, c.calls...)
 			h.goTo(0, ghRow)
-			mustHave(t, ghBlock(h.view()), c.want)
+			screentest.MustHave(t, ghBlock(h.view()), c.want)
 		})
 	}
 }

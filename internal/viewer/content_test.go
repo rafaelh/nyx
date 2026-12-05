@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/rafaelh/nyx/internal/term/layout"
+	"github.com/rafaelh/nyx/internal/term/screen/screentest"
 	"github.com/rafaelh/nyx/internal/viewer/results"
 )
 
@@ -24,8 +25,8 @@ func TestContent_HeadingsCountRows(t *testing.T) {
 	t.Parallel()
 	h := open(t, build(tabs{"Scope": {
 		scopeRows(3),
-		csvFile("excluded.csv", dated("value", "reason"), current("192.0.2.9", "out of scope")),
-		csvFile("notes.csv", nil),
+		results.NewCSV("excluded.csv", dated("value", "reason"), current("192.0.2.9", "out of scope")),
+		results.NewCSV("notes.csv", nil),
 	}}), atSize(80, 30))
 	for _, c := range []struct{ file, want string }{
 		{"candidates.csv", "▾ candidates.csv  3 rows"},
@@ -49,7 +50,7 @@ func TestContent_HeadingsCountRows(t *testing.T) {
 // current is never drawn.
 func TestContent_TableColumnsAlign(t *testing.T) {
 	t.Parallel()
-	h := open(t, build(tabs{"Scope": {csvFile("candidates.csv", dated("type", "value", "sources"),
+	h := open(t, build(tabs{"Scope": {results.NewCSV("candidates.csv", dated("type", "value", "sources"),
 		current("hostname", "www.example.com", "crt"),
 		current("cidr", "192.0.2.0/24", "crt"),
 		current("asn", "AS64500", "whois"),
@@ -92,7 +93,7 @@ func TestContent_TableColumnsAlign(t *testing.T) {
 func TestContent_TXTIsOneValuePerLine(t *testing.T) {
 	t.Parallel()
 	vals := []string{"a.example.com", "b.example.com", "c.example.com"}
-	h := open(t, build(tabs{"Hosts": {txtFile("subdomains.txt", vals...)}}))
+	h := open(t, build(tabs{"Hosts": {results.NewTXT("subdomains.txt", vals...)}}))
 	h.press("right")
 	at := h.find("subdomains.txt")
 	if at < 0 {
@@ -118,7 +119,7 @@ func TestLayout_AColumnIsAtMostAThirdOfTheBody(t *testing.T) {
 	for _, c := range []struct{ width, capw int }{{80, 24}, {120, 38}} {
 		t.Run(fmt.Sprint(c.width), func(t *testing.T) {
 			t.Parallel()
-			h := open(t, build(tabs{"Scope": {csvFile("notes.csv", []string{"a", "b"}, []string{long, "short"})}}), atSize(c.width, 16))
+			h := open(t, build(tabs{"Scope": {results.NewCSV("notes.csv", []string{"a", "b"}, []string{long, "short"})}}), atSize(c.width, 16))
 			at := h.find("short")
 			if at < 0 {
 				t.Fatalf("no row:\n%s", h.bodyText())
@@ -150,9 +151,9 @@ func TestLayout_TheOnlyColumnIsUncapped(t *testing.T) {
 				}
 				return []string{v}
 			}
-			h := open(t, build(tabs{"Scope": {csvFile("notes.csv", header, row(sixty), row(hundred))}}))
+			h := open(t, build(tabs{"Scope": {results.NewCSV("notes.csv", header, row(sixty), row(hundred))}}))
 			body := h.bodyText()
-			mustHave(t, body, sixty)
+			screentest.MustHave(t, body, sixty)
 			at := h.find("klmnop")
 			if at < 0 {
 				t.Fatalf("no long row:\n%s", body)
@@ -170,7 +171,7 @@ var hiddenCount = regexp.MustCompile(`\+(\d+) columns?$`)
 func TestLayout_ColumnsAreHiddenFromTheRight(t *testing.T) {
 	t.Parallel()
 	eighteen := func(c string) string { return strings.Repeat(c, 18) }
-	h := open(t, build(tabs{"Scope": {csvFile("notes.csv", []string{"a", "b", "c", "d", "e"},
+	h := open(t, build(tabs{"Scope": {results.NewCSV("notes.csv", []string{"a", "b", "c", "d", "e"},
 		[]string{eighteen("1"), eighteen("2"), eighteen("3"), eighteen("4"), eighteen("5")})}}))
 	at := h.find(eighteen("1"))
 	if at < 1 {
@@ -182,20 +183,20 @@ func TestLayout_ColumnsAreHiddenFromTheRight(t *testing.T) {
 			t.Errorf("column %d is at %d, want %d: %q", i+1, got, want, row)
 		}
 	}
-	mustNotHave(t, row, eighteen("4"), eighteen("5"))
+	screentest.MustNotHave(t, row, eighteen("4"), eighteen("5"))
 	if got := strings.TrimRight(header, " "); !strings.HasSuffix(got, "+2 columns") {
 		t.Errorf("header row %q does not end with +2 columns", got)
 	}
 
 	twentyfour := func(c string) string { return strings.Repeat(c, 24) }
-	h = open(t, build(tabs{"Scope": {csvFile("notes.csv", []string{"a", "b", "c"},
+	h = open(t, build(tabs{"Scope": {results.NewCSV("notes.csv", []string{"a", "b", "c"},
 		[]string{twentyfour("1"), twentyfour("2"), twentyfour("3")})}}))
 	at = h.find(twentyfour("1"))
 	if at < 1 {
 		t.Fatalf("no row:\n%s", h.bodyText())
 	}
-	mustHave(t, h.body()[at], twentyfour("2"))
-	mustNotHave(t, h.body()[at], twentyfour("3"))
+	screentest.MustHave(t, h.body()[at], twentyfour("2"))
+	screentest.MustNotHave(t, h.body()[at], twentyfour("3"))
 	if got := strings.TrimRight(h.body()[at-1], " "); !strings.HasSuffix(got, "+1 column") {
 		t.Errorf("header row %q does not end with +1 column", got)
 	}
@@ -207,7 +208,7 @@ func TestLayout_TheDatesAreHiddenFirst(t *testing.T) {
 	// name 20, type 4, value 20 and source 8 take 58 cells of 76: last_seen cannot fit too.
 	cols := []string{"name", "type", "value", "source"}
 	cells := []string{"www-01.example.co.uk", "AAAA", "2001:db8::1234:5678", "dns-hist"}
-	h := open(t, build(tabs{"Scope": {csvFile("ips.csv", dated(cols...), current(cells...))}}))
+	h := open(t, build(tabs{"Scope": {results.NewCSV("ips.csv", dated(cols...), current(cells...))}}))
 	at := h.find(cells[0])
 	if at < 1 {
 		t.Fatalf("no row:\n%s", h.bodyText())
@@ -218,7 +219,7 @@ func TestLayout_TheDatesAreHiddenFirst(t *testing.T) {
 			t.Errorf("header row %q hides %s before the dates", header, c)
 		}
 	}
-	mustNotHave(t, header, "last_seen", "current")
+	screentest.MustNotHave(t, header, "last_seen", "current")
 	m := hiddenCount.FindStringSubmatch(header)
 	if m == nil {
 		t.Fatalf("header row %q does not say how many columns are hidden", header)
@@ -230,12 +231,12 @@ func TestLayout_TheDatesAreHiddenFirst(t *testing.T) {
 	if m[1] != want {
 		t.Errorf("header row %q says %s hidden, want %s", header, m[1], want)
 	}
-	mustNotHave(t, h.body()[at], "true", "2026-10-30")
+	screentest.MustNotHave(t, h.body()[at], "true", "2026-10-30")
 }
 
 func TestLayout_WideCharactersStayAligned(t *testing.T) {
 	t.Parallel()
-	h := open(t, build(tabs{"Scope": {csvFile("wide.csv", []string{"name", "note"},
+	h := open(t, build(tabs{"Scope": {results.NewCSV("wide.csv", []string{"name", "note"},
 		[]string{"日本語ホスト", "x1"},
 		[]string{"abc", "x2"},
 		[]string{"ｆｕｌｌ", "x3"},
@@ -255,14 +256,14 @@ func TestLayout_WideCharactersStayAligned(t *testing.T) {
 func TestContent_AProblemReplacesTheRowsAndAShortRowIsPadded(t *testing.T) {
 	t.Parallel()
 	bad := results.Section{File: "bad.csv", Format: results.CSV, Problem: "cannot parse: record on line 2: wrong number of fields"}
-	short := csvFile("notes.csv", []string{"a", "b", "current"}, []string{"x"}, []string{"y", "z", "false"})
+	short := results.NewCSV("notes.csv", []string{"a", "b", "current"}, []string{"x"}, []string{"y", "z", "false"})
 	h := open(t, build(tabs{"Scope": {bad, short}}))
 	body := h.bodyText()
-	mustHave(t, body, "▾ bad.csv\n", "cannot parse: record on line 2: wrong number of fields", "▾ notes.csv  2 rows")
+	screentest.MustHave(t, body, "▾ bad.csv\n", "cannot parse: record on line 2: wrong number of fields", "▾ notes.csv  2 rows")
 	if l := headingLine(h, "bad.csv"); strings.Contains(l, "rows") {
 		t.Errorf("a heading with a problem shows a count: %q", l)
 	}
 	h.press("enter")
-	mustHave(t, h.bodyText(), "▸ bad.csv")
-	mustNotHave(t, h.bodyText(), "cannot parse")
+	screentest.MustHave(t, h.bodyText(), "▸ bad.csv")
+	screentest.MustNotHave(t, h.bodyText(), "cannot parse")
 }

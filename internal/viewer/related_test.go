@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/rafaelh/nyx/internal/term/palette"
+	"github.com/rafaelh/nyx/internal/term/screen/screentest"
 	"github.com/rafaelh/nyx/internal/viewer/results"
 )
 
@@ -14,16 +15,16 @@ import (
 func relatedResults(version, banner string) results.Results {
 	return build(tabs{
 		"Services": {
-			csvFile("open-ports.csv", dated("ip", "port", "banner", "hostnames"),
+			results.NewCSV("open-ports.csv", dated("ip", "port", "banner", "hostnames"),
 				current("192.0.2.20", "8080", "", "b.example.com")),
 		},
 		"Web": {
-			csvFile("technologies.csv", dated("technology", "version", "categories", "cpe", "host", "port", "url", "found_by"),
+			results.NewCSV("technologies.csv", dated("technology", "version", "categories", "cpe", "host", "port", "url", "found_by"),
 				current("Apache HTTP Server", version, "Web servers", "", "192.0.2.20", "8080", "", "shodan"),
 				current("Nginx", "1.25.3", "Web servers;Reverse proxies", "", "192.0.2.20", "8080", "", "shodan")),
 		},
 		"Findings": {
-			csvFile("risk-ports.csv", dated("severity", "ip", "port", "banner", "hostnames", "confirmed"),
+			results.NewCSV("risk-ports.csv", dated("severity", "ip", "port", "banner", "hostnames", "confirmed"),
 				current("high", "192.0.2.20", "8080", banner, "b.example.com", "yes")),
 		},
 	})
@@ -80,7 +81,7 @@ func TestRelated_FindingsThenTechnologiesWrapAndRefresh(t *testing.T) {
 	if f < 0 || tc < f {
 		t.Fatalf("the reread detail does not show the finding, then the technologies:\n%s", text)
 	}
-	mustHave(t, text, "Apache/2.4.62 (Ubuntu)", "Nginx 1.25.3")
-	mustNotHave(t, text, "2.4.41", "long enough to wrap")
+	screentest.MustHave(t, text, "Apache/2.4.62 (Ubuntu)", "Nginx 1.25.3")
+	screentest.MustNotHave(t, text, "2.4.41", "long enough to wrap")
 	checkCell(t, d, h.rawBody()[h.find("findings: • high")], "high ports", "severity-high", "the refreshed finding")
 }

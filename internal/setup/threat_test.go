@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/rafaelh/nyx/internal/term/screen"
+	"github.com/rafaelh/nyx/internal/term/screen/screentest"
 )
 
 // The credit the fake's drop_v4 list carries.
@@ -155,7 +156,7 @@ func TestThreat_TheTabComesAfterSkipAndListsEachListWithItsSourceDateCountAndCop
 	f := h.view()
 	for _, l := range testThreat() {
 		row := threatRow(t, f, l.List)
-		mustHave(t, row, l.Source, l.Date)
+		screentest.MustHave(t, row, l.Source, l.Date)
 		if !hasCount(row, l.Entries) {
 			t.Errorf("the %s row lacks its count %d:\n%s", l.List, l.Entries, row)
 		}
@@ -202,7 +203,7 @@ func TestThreat_ANoteIsShownWithItsList(t *testing.T) {
 	if !strings.Contains(flat(threatRow(t, f, "drop_v6")), note) {
 		t.Errorf("the drop_v6 row lacks its note:\n%s", f)
 	}
-	mustNotHave(t, threatRow(t, f, "drop_v4"), "bad row 3")
+	screentest.MustNotHave(t, threatRow(t, f, "drop_v4"), "bad row 3")
 }
 
 func TestThreat_UStartsOneUpdateOnlyOnTheTabAndTheTabShowsItRunning(t *testing.T) {
@@ -217,23 +218,23 @@ func TestThreat_UStartsOneUpdateOnlyOnTheTabAndTheTabShowsItRunning(t *testing.T
 	if b.updateCount() != 0 {
 		t.Error("u on the Keys tab started an update")
 	}
-	mustNotHave(t, h.view(), "updating…")
+	screentest.MustNotHave(t, h.view(), "updating…")
 
 	h.toThreat()
 	first := h.press("u")
 	if first == nil {
 		t.Fatal("u on the Threat data tab started no update")
 	}
-	mustHave(t, h.view(), "updating…")
+	screentest.MustHave(t, h.view(), "updating…")
 	if second := h.press("u"); second != nil {
 		t.Error("a second update started while the first was running")
 	}
-	mustHave(t, h.view(), "updating…")
+	screentest.MustHave(t, h.view(), "updating…")
 	h.run(first)
 	if n := b.updateCount(); n != 1 {
 		t.Errorf("UpdateThreatData was called %d times, want 1", n)
 	}
-	mustNotHave(t, h.view(), "updating…")
+	screentest.MustNotHave(t, h.view(), "updating…")
 	if again := h.press("u"); again == nil {
 		t.Error("an update could not be started after the first finished")
 	}
@@ -247,7 +248,7 @@ func TestThreat_EachRowShowsItsResultInPlaceWithTheSkipTimeAndTheFailureReason(t
 	h.toThreat()
 	h.run(h.press("u"))
 	f := h.view()
-	mustNotHave(t, f, "updating…")
+	screentest.MustNotHave(t, f, "updating…")
 	prev := -1
 	for _, l := range testThreat() {
 		row := threatRow(t, f, l.List)
@@ -258,15 +259,15 @@ func TestThreat_EachRowShowsItsResultInPlaceWithTheSkipTimeAndTheFailureReason(t
 		if !strings.Contains(flat(row), want) {
 			t.Errorf("the %s row lacks %q:\n%s", l.List, want, f)
 		}
-		mustNotHave(t, row, other)
-		mustHave(t, row, l.Source, l.Date)
+		screentest.MustNotHave(t, row, other)
+		screentest.MustHave(t, row, l.Source, l.Date)
 		if i := rowIndex(f, l.List); i <= prev {
 			t.Errorf("the %s row moved:\n%s", l.List, f)
 		} else {
 			prev = i
 		}
 	}
-	mustHave(t, f, testCopyright, testTerms)
+	screentest.MustHave(t, f, testCopyright, testTerms)
 }
 
 func TestThreat_AnUpdatedListShowsItsNewDateCountCopyAndCredit(t *testing.T) {
@@ -288,23 +289,23 @@ func TestThreat_AnUpdatedListShowsItsNewDateCountCopyAndCredit(t *testing.T) {
 	h.run(h.press("u"))
 	f := h.view()
 	v4 := threatRow(t, f, "drop_v4")
-	mustHave(t, v4, "2026-11-22T17:56:44Z", "updated (+5, -2)")
-	mustNotHave(t, v4, "2026-11-21T17:56:44Z")
+	screentest.MustHave(t, v4, "2026-11-22T17:56:44Z", "updated (+5, -2)")
+	screentest.MustNotHave(t, v4, "2026-11-21T17:56:44Z")
 	if !hasCount(v4, 815) || hasCount(v4, 812) {
 		t.Errorf("the drop_v4 row does not give the new count:\n%s", v4)
 	}
 	checkProvenance(t, v4, true)
 	nets := threatRow(t, f, "networks")
-	mustHave(t, nets, "2026-11-23", "updated (+3, -0)")
+	screentest.MustHave(t, nets, "2026-11-23", "updated (+3, -0)")
 	if !hasCount(nets, 640) {
 		t.Errorf("the networks row does not give the new count:\n%s", nets)
 	}
 	checkProvenance(t, nets, true)
-	mustHave(t, threatRow(t, f, "drop_v6"), "already current")
+	screentest.MustHave(t, threatRow(t, f, "drop_v6"), "already current")
 	if n := strings.Count(f, newCopyright); n != 1 {
 		t.Errorf("the new credit is shown %d times, want once:\n%s", n, f)
 	}
-	mustNotHave(t, f, testCopyright)
+	screentest.MustNotHave(t, f, testCopyright)
 }
 
 func TestThreat_AnUpdateIsNotAnUnsavedChange(t *testing.T) {
@@ -317,11 +318,11 @@ func TestThreat_AnUpdateIsNotAnUnsavedChange(t *testing.T) {
 	if cmd == nil {
 		t.Fatal("u started no update")
 	}
-	mustHave(t, strings.Split(h.view(), "\n")[0], "no unsaved changes")
+	screentest.MustHave(t, strings.Split(h.view(), "\n")[0], "no unsaved changes")
 	h.run(cmd)
 	f := h.view()
-	mustHave(t, strings.Split(f, "\n")[0], "no unsaved changes")
-	mustNotHave(t, tabLineOf(f), "Threat data*")
+	screentest.MustHave(t, strings.Split(f, "\n")[0], "no unsaved changes")
+	screentest.MustNotHave(t, tabLineOf(f), "Threat data*")
 	h.press("q")
 	if !h.m.quitting {
 		t.Errorf("q after an update did not quit at once:\n%s", h.view())
@@ -412,8 +413,8 @@ func TestThreat_TheUpdateHasNoKeyTestTimeout(t *testing.T) {
 		t.Errorf("the update's context ended after 60ms: %v", errAfter)
 	}
 	f := h.view()
-	mustHave(t, threatRow(t, f, "drop_v4"), "already current")
-	mustNotHave(t, f, "timed out")
+	screentest.MustHave(t, threatRow(t, f, "drop_v4"), "already current")
+	screentest.MustNotHave(t, f, "timed out")
 }
 
 func TestThreat_WithNowhereToKeepTheDataTheTabSaysWhyAndUShowsIt(t *testing.T) {
@@ -438,7 +439,7 @@ func TestThreat_WithNowhereToKeepTheDataTheTabSaysWhyAndUShowsIt(t *testing.T) {
 	if n := b.updateCount(); n != 0 {
 		t.Errorf("u ran %d updates with nowhere to keep the data", n)
 	}
-	mustNotHave(t, h.view(), "updating…")
+	screentest.MustNotHave(t, h.view(), "updating…")
 }
 
 func TestThreat_TextFromTheBackendIsDrawnSanitised(t *testing.T) {
@@ -456,11 +457,11 @@ func TestThreat_TextFromTheBackendIsDrawnSanitised(t *testing.T) {
 	h.toThreat()
 	h.run(h.press("u"))
 	for _, f := range h.frames {
-		mustNotHave(t, f, "\x1b", "\x07")
+		screentest.MustNotHave(t, f, "\x1b", "\x07")
 	}
 	f := h.view()
-	mustHave(t, f, testCopyright)
-	mustHave(t, threatRow(t, f, "networks"), "boom")
+	screentest.MustHave(t, f, testCopyright)
+	screentest.MustHave(t, threatRow(t, f, "networks"), "boom")
 }
 
 func TestThreat_EveryFrameFitsInTheMinimumSize(t *testing.T) {
@@ -526,12 +527,12 @@ func TestThreat_AResultWithoutAListLeavesItsRowAsItWas(t *testing.T) {
 	h.toThreat()
 	h.run(h.press("u"))
 	f := h.view()
-	mustNotHave(t, f, "updating…")
-	mustHave(t, threatRow(t, f, "drop_v6"), "already current")
+	screentest.MustNotHave(t, f, "updating…")
+	screentest.MustHave(t, threatRow(t, f, "drop_v6"), "already current")
 	row := threatRow(t, f, "networks")
-	mustNotHave(t, row, "already current")
-	mustHave(t, row, "2026-11-22")
-	mustHave(t, f, testCopyright)
+	screentest.MustNotHave(t, row, "already current")
+	screentest.MustHave(t, row, "2026-11-22")
+	screentest.MustHave(t, f, testCopyright)
 }
 
 func TestThreat_WithNoListsTheFootStillSaysWhy(t *testing.T) {
@@ -541,7 +542,7 @@ func TestThreat_WithNoListsTheFootStillSaysWhy(t *testing.T) {
 	b.info.ThreatUnavailable = why
 	h := newTH(t, b, atSize(120, 30))
 	h.toThreat()
-	mustHave(t, flat(h.view()), why)
+	screentest.MustHave(t, flat(h.view()), why)
 	h.press("down", "up")
 }
 
@@ -564,10 +565,10 @@ func TestThreat_EnterUpdatesTheSelectedListsSourceOnly(t *testing.T) {
 	for _, l := range testThreat() {
 		row := threatRow(t, f, l.List)
 		if l.Source == "ipapi.is" {
-			mustHave(t, row, "updating…")
-			mustNotHave(t, row, "failed")
+			screentest.MustHave(t, row, "updating…")
+			screentest.MustNotHave(t, row, "failed")
 		} else {
-			mustNotHave(t, row, "updating…")
+			screentest.MustNotHave(t, row, "updating…")
 			if !strings.Contains(flat(row), skipText) {
 				t.Errorf("the %s row lost its earlier result while ipapi.is updated:\n%s", l.List, f)
 			}
@@ -581,7 +582,7 @@ func TestThreat_EnterUpdatesTheSelectedListsSourceOnly(t *testing.T) {
 		t.Errorf("updated sources %q, want %q", got, want)
 	}
 	f = h.view()
-	mustNotHave(t, f, "updating…")
+	screentest.MustNotHave(t, f, "updating…")
 	for _, l := range testThreat() {
 		row := flat(threatRow(t, f, l.List))
 		want := skipText
@@ -599,7 +600,7 @@ func TestThreat_TheFooterOffersEnterAndUpdateAll(t *testing.T) {
 	t.Parallel()
 	h := newTH(t, newThreatFake(), atSize(120, 30))
 	h.toThreat()
-	mustHave(t, h.view(), "Update all")
+	screentest.MustHave(t, h.view(), "Update all")
 	h.press("up")
 	if cmd := h.press("enter"); cmd == nil {
 		t.Fatal("enter on the first row started no update")

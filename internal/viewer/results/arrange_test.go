@@ -6,40 +6,13 @@ import (
 	"testing"
 )
 
-// cellsOf makes a row of cells from their texts.
-func cellsOf(texts []string) []Cell {
-	out := make([]Cell, 0, len(texts))
-	for _, s := range texts {
-		out = append(out, cell(s))
-	}
-	return out
-}
-
-// csvSec is the CSV section of file with header and rows, grouped and indexed as Read leaves it.
-func csvSec(file string, header []string, rows ...[]string) Section {
-	s := Section{File: file, Format: CSV, Header: cellsOf(header)}
-	for _, r := range rows {
-		s.Rows = append(s.Rows, cellsOf(r))
-	}
-	return Prepare(s)
-}
-
-// txtSec is the TXT section of file with lines, as Read leaves it.
-func txtSec(file string, lines ...string) Section {
-	s := Section{File: file, Format: TXT}
-	for _, l := range lines {
-		s.Rows = append(s.Rows, []Cell{cell(l)})
-	}
-	return Prepare(s)
-}
-
 // columnSec is an ungrouped section of other.csv with a single column, name, a row for each value.
 func columnSec(name string, values ...string) Section {
 	rows := make([][]string, 0, len(values))
 	for _, v := range values {
 		rows = append(rows, []string{v})
 	}
-	return csvSec("other.csv", []string{name}, rows...)
+	return NewCSV("other.csv", []string{name}, rows...)
 }
 
 // arrange calls Arrange, failing the test (not the whole run) when it panics.
@@ -153,7 +126,7 @@ func TestIsOld_OnlyACurrentCellOfFalseOutsideChangesCSVIsOld(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
-			sec := csvSec(c.file, c.header, c.row)
+			sec := NewCSV(c.file, c.header, c.row)
 			if got := isOld(t, sec, sec.Rows[0]); got != c.want {
 				t.Errorf("IsOld(%s, %q) under %q = %v, want %v", c.file, c.row, c.header, got, c.want)
 			}
@@ -213,13 +186,13 @@ func TestKindOf_DecidesAColumnsSortOverAllItsRows(t *testing.T) {
 // A level column is one named severity or confidence in any file, not only a risk file.
 func TestKindOf_SeverityAndConfidenceAreLevelsInAnyFile(t *testing.T) {
 	t.Parallel()
-	changes := csvSec("changes.csv", []string{"change", "kind", "key", "scope", "severity", "current", "first_seen", "last_seen"},
+	changes := NewCSV("changes.csv", []string{"change", "kind", "key", "scope", "severity", "current", "first_seen", "last_seen"},
 		[]string{"new", "finding", "takeover:a.example.com", "in", "high", "true", "2026-10-01", "2026-11-01"},
 		[]string{"gone", "hostname", "b.example.com", "in", "", "true", "2026-10-01", "2026-11-01"})
 	if got := kindOf(t, changes, 4); got != SortLevel {
 		t.Errorf("KindOf(changes.csv, severity) = %d, want SortLevel (%d)", got, SortLevel)
 	}
-	other := csvSec("notes.csv", []string{"value", "confidence"}, []string{"a", "medium"}, []string{"b", "low"})
+	other := NewCSV("notes.csv", []string{"value", "confidence"}, []string{"a", "medium"}, []string{"b", "low"})
 	if got := kindOf(t, other, 1); got != SortLevel {
 		t.Errorf("KindOf(notes.csv, confidence) = %d, want SortLevel (%d)", got, SortLevel)
 	}
@@ -344,7 +317,7 @@ func TestArrange_TiesKeepFileOrderBothWays(t *testing.T) {
 			for i, v := range c.values {
 				rows = append(rows, []string{fmt.Sprint(i), v})
 			}
-			sec := csvSec("other.csv", []string{"id", c.column}, rows...)
+			sec := NewCSV("other.csv", []string{"id", c.column}, rows...)
 			checkArranged(t, c.name+" ascending", arrange(t, sec, "", false, 1, false), c.asc)
 			checkArranged(t, c.name+" descending", arrange(t, sec, "", false, 1, true), c.desc)
 		})
@@ -354,7 +327,7 @@ func TestArrange_TiesKeepFileOrderBothWays(t *testing.T) {
 // A column with no non-empty cell keeps the file's order.
 func TestArrange_AColumnWithNoValuesKeepsFileOrder(t *testing.T) {
 	t.Parallel()
-	sec := csvSec("other.csv", []string{"id", "note"}, []string{"b", ""}, []string{"a", ""}, []string{"c", ""})
+	sec := NewCSV("other.csv", []string{"id", "note"}, []string{"b", ""}, []string{"a", ""}, []string{"c", ""})
 	for _, desc := range []bool{false, true} {
 		checkArranged(t, fmt.Sprintf("by an empty column (desc %v)", desc), arrange(t, sec, "", false, 1, desc), []int{0, 1, 2})
 	}
@@ -363,7 +336,7 @@ func TestArrange_AColumnWithNoValuesKeepsFileOrder(t *testing.T) {
 // By -1 is the file's order, in every group.
 func TestArrange_ByMinusOneIsFileOrder(t *testing.T) {
 	t.Parallel()
-	sec := csvSec("scope.csv", []string{"type", "value", "current", "first_seen", "last_seen"},
+	sec := NewCSV("scope.csv", []string{"type", "value", "current", "first_seen", "last_seen"},
 		[]string{"hostname", "b.example.com", "true", "2026-10-01", "2026-11-01"},
 		[]string{"root", "example.com", "true", "2026-10-01", "2026-11-01"},
 		[]string{"hostname", "a.example.com", "true", "2026-10-01", "2026-11-01"},
@@ -375,14 +348,14 @@ func TestArrange_ByMinusOneIsFileOrder(t *testing.T) {
 	flat := columnSec("value", "b", "a", "", "c")
 	checkArranged(t, "other.csv in file order", arrange(t, flat, "", false, -1, false), []int{0, 1, 2, 3})
 
-	txt := txtSec("subdomains.txt", "b.example.com", "a.example.com")
+	txt := NewTXT("subdomains.txt", "b.example.com", "a.example.com")
 	checkArranged(t, "subdomains.txt in file order", arrange(t, txt, "", false, -1, false), []int{0, 1})
 }
 
 // A grouped file's rows are sorted within their groups, and the groups keep their order.
 func TestArrange_AGroupedFileSortsWithinItsGroups(t *testing.T) {
 	t.Parallel()
-	sec := csvSec("scope.csv", []string{"type", "value", "current", "first_seen", "last_seen"},
+	sec := NewCSV("scope.csv", []string{"type", "value", "current", "first_seen", "last_seen"},
 		[]string{"hostname", "b.example.com", "true", "2026-10-01", "2026-11-01"},
 		[]string{"root", "example.com", "true", "2026-10-01", "2026-11-01"},
 		[]string{"hostname", "a.example.com", "true", "2026-10-01", "2026-11-01"},
@@ -400,7 +373,7 @@ func TestArrange_AGroupedFileSortsWithinItsGroups(t *testing.T) {
 // A TXT file sorts by its value, column 0, either way, in a single list.
 func TestArrange_ATXTFileSortsByItsValue(t *testing.T) {
 	t.Parallel()
-	sec := txtSec("subdomains.txt", "b.example.com", "A.example.com", "", "c.example.com")
+	sec := NewTXT("subdomains.txt", "b.example.com", "A.example.com", "", "c.example.com")
 	before := snapshotOf(sec)
 	checkArranged(t, "subdomains.txt ascending", arrange(t, sec, "", false, 0, false), []int{1, 0, 3, 2})
 	checkArranged(t, "subdomains.txt descending", arrange(t, sec, "", false, 0, true), []int{3, 0, 1, 2})
@@ -412,7 +385,7 @@ func TestArrange_ATXTFileSortsByItsValue(t *testing.T) {
 func TestArrange_CurrentOnlyHidesOldRows(t *testing.T) {
 	t.Parallel()
 	header := []string{"target", "severity", "detail", "current", "first_seen", "last_seen"}
-	sec := csvSec("risk-zzz.csv", header,
+	sec := NewCSV("risk-zzz.csv", header,
 		[]string{"a.example.com", "high", "x", "true", "2026-10-01", "2026-11-01"},
 		[]string{"b.example.com", "", "y", "false", "2026-10-01", "2026-10-02"},
 		[]string{"c.example.com", "low", "z", "false", "2026-10-01", "2026-10-02"},
@@ -430,17 +403,17 @@ func TestArrange_CurrentOnlyHidesOldRows(t *testing.T) {
 // Current-only does not touch changes.csv, a TXT file or a CSV with no current column.
 func TestArrange_CurrentOnlyLeavesOtherFilesAlone(t *testing.T) {
 	t.Parallel()
-	changes := csvSec("changes.csv", []string{"change", "kind", "key", "scope", "severity", "current", "first_seen", "last_seen"},
+	changes := NewCSV("changes.csv", []string{"change", "kind", "key", "scope", "severity", "current", "first_seen", "last_seen"},
 		[]string{"gone", "hostname", "a.example.com", "in", "", "false", "2026-10-01", "2026-10-02"},
 		[]string{"new", "hostname", "b.example.com", "in", "", "true", "2026-10-01", "2026-11-01"},
 	)
 	checkGrouped(t, changes, "change", valueGroup("gone", 0), valueGroup("new", 1))
 	checkArranged(t, "changes.csv", arrange(t, changes, "", true, -1, false), []int{0}, []int{1})
 
-	txt := txtSec("subdomains.txt", "false", "a.example.com")
+	txt := NewTXT("subdomains.txt", "false", "a.example.com")
 	checkArranged(t, "subdomains.txt", arrange(t, txt, "", true, -1, false), []int{0, 1})
 
-	plain := csvSec("notes.csv", []string{"value", "state"}, []string{"a", "false"}, []string{"b", "true"})
+	plain := NewCSV("notes.csv", []string{"value", "state"}, []string{"a", "false"}, []string{"b", "true"})
 	checkArranged(t, "notes.csv", arrange(t, plain, "", true, -1, false), []int{0, 1})
 }
 
@@ -455,6 +428,6 @@ func TestArrange_NumbersBeyondFloatPrecisionSortExactly(t *testing.T) {
 // A TXT file sorts by its value whatever column is asked for, as KindOf decides.
 func TestArrange_ATXTFileSortsByItsValueForAnyColumn(t *testing.T) {
 	t.Parallel()
-	txt := txtSec("subdomains.txt", "b.example.com", "a.example.com", "c.example.com")
+	txt := NewTXT("subdomains.txt", "b.example.com", "a.example.com", "c.example.com")
 	checkArranged(t, "by column 2", arrange(t, txt, "", false, 2, false), []int{1, 0, 2})
 }

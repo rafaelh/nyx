@@ -19,11 +19,6 @@ them as pure refactors.
 
 # Too big for a clean-up pass (redesigns):
 
-- **Shared test helpers for the two Bubble Tea models.** The key-name table (`kp`) and
-  `mustHave`/`mustNotHave` are near-identical in `internal/setup` and `internal/viewer` tests (a
-  `screen/screentest` package). The viewer and results tests each build sections the same way
-  (`csvFile`/`txtFile` against `csvSec`/`txtSec`), which a `results/resultstest` package or an
-  exported `results.NewCell` would share.
 - **Viewer colour tests as an oracle.** `colour_test.go` re-implements the colour rules (its column
   lists, `typeRole`, `contentRole`, `wantRole`) to check the drawn frame, and the copy has already
   drifted (its `typeRole` lacks A-historical, AAAA-historical and address). Checking each drawn

@@ -9,6 +9,7 @@ import (
 
 	"github.com/rafaelh/nyx/internal/term/layout"
 	"github.com/rafaelh/nyx/internal/term/palette"
+	"github.com/rafaelh/nyx/internal/term/screen/screentest"
 	"github.com/rafaelh/nyx/internal/testkit/fixture"
 	"github.com/rafaelh/nyx/internal/viewer/results"
 )
@@ -19,7 +20,7 @@ import (
 var grpEmailCols = dated("severity", "root", "type", "detail")
 
 func grpEmail() results.Section {
-	return csvFile("risk-email.csv", grpEmailCols,
+	return results.NewCSV("risk-email.csv", grpEmailCols,
 		current("low", "short.example", "t3", "d3"+grpLong),
 		current("high", "a.example.com", "t1", "d1"+grpLong),
 		current("medium", "longer-root.example.com", "t2", "d2"+grpLong),
@@ -32,7 +33,7 @@ const grpLong = " is a detail too wide to draw whole at eighty columns"
 // grpPorts is risk-ports.csv with a high row, a low row and a row no longer current, whose
 // severity is empty.
 func grpPorts() results.Section {
-	return csvFile("risk-ports.csv", dated("severity", "ip", "port", "detail"),
+	return results.NewCSV("risk-ports.csv", dated("severity", "ip", "port", "detail"),
 		current("high", "192.0.2.1", "22", "p1"),
 		current("low", "192.0.2.2", "80", "p2"),
 		notCurrent("", "192.0.2.3", "443", "p3"))
@@ -57,7 +58,7 @@ func grpTall() results.Section {
 		n := strconv.Itoa(i + 1)
 		rows = append(rows, current(sev, "r"+n+".example.com", "t"+n, "d"+n))
 	}
-	return csvFile("risk-email.csv", grpEmailCols, rows...)
+	return results.NewCSV("risk-email.csv", grpEmailCols, rows...)
 }
 
 // grpOpen opens res and goes to the Findings tab.
@@ -154,7 +155,7 @@ func grpBold(raw string) bool {
 // same file with the column is grouped.
 func TestGroup_AFileWithoutItsGroupingColumnIsUngrouped(t *testing.T) {
 	t.Parallel()
-	named := csvFile("resolutions.csv", dated("name", "type", "value", "source"),
+	named := results.NewCSV("resolutions.csv", dated("name", "type", "value", "source"),
 		current("a.example.com", "A", "192.0.2.1", "dns"), current("b.example.com", "AAAA", "2001:db8::1", "dns"))
 	h := open(t, build(tabs{"Hosts": {named}}), atSize(80, 30))
 	h.toTab("Hosts")
@@ -162,7 +163,7 @@ func TestGroup_AFileWithoutItsGroupingColumnIsUngrouped(t *testing.T) {
 		t.Errorf("resolutions.csv with a name column has no group heading ▾ a.example.com  1 row:\n%s", h.bodyText())
 	}
 
-	unnamed := csvFile("resolutions.csv", dated("type", "value", "source"),
+	unnamed := results.NewCSV("resolutions.csv", dated("type", "value", "source"),
 		current("A", "192.0.2.1", "dns"), current("AAAA", "2001:db8::1", "dns"))
 	h = open(t, build(tabs{"Hosts": {unnamed}}), atSize(80, 30))
 	h.toTab("Hosts")
@@ -173,7 +174,7 @@ func TestGroup_AFileWithoutItsGroupingColumnIsUngrouped(t *testing.T) {
 	if colOf(header, "type") != 6 {
 		t.Errorf("the header row %q does not start at column 6", header)
 	}
-	mustNotHave(t, header, "+")
+	screentest.MustNotHave(t, header, "+")
 	// The row draws every column, so has no detail and no marker before it.
 	row, _ := grpLine(t, h, "2001:db8::1")
 	if colOf(row, "AAAA") != 6 || strings.ContainsAny(row, "▸▾") {
@@ -187,7 +188,7 @@ func TestGroup_AFileWithoutItsGroupingColumnIsUngrouped(t *testing.T) {
 func TestGroup_TheHeaderRowIsDrawnOnceAndTheColumnsAlign(t *testing.T) {
 	t.Parallel()
 	owner := "Example Networks Incorporated of Somewhere" // too wide to draw whole, so in the detail
-	ips := csvFile("ips.csv", dated("ip", "asn", "owner"), current("192.0.2.5", "AS64500", owner))
+	ips := results.NewCSV("ips.csv", dated("ip", "asn", "owner"), current("192.0.2.5", "AS64500", owner))
 	h := grpOpen(t, build(tabs{"Hosts": {ips}, "Findings": {grpEmail()}}))
 
 	at := grpHeaderRow(t, h, "root", "type", "detail")
@@ -197,7 +198,7 @@ func TestGroup_TheHeaderRowIsDrawnOnceAndTheColumnsAlign(t *testing.T) {
 		t.Errorf("the header row is body line %d, want it between the file heading (%d) and the first group heading (%d):\n%s",
 			at, section, high, h.bodyText())
 	}
-	mustNotHave(t, header, "severity")
+	screentest.MustNotHave(t, header, "severity")
 	if colOf(header, "root") != 8 {
 		t.Errorf("the header row %q does not start at column 8", header)
 	}
@@ -225,7 +226,7 @@ func TestGroup_TheHeaderRowIsDrawnOnceAndTheColumnsAlign(t *testing.T) {
 	if colOf(dl, "detail:") != 10 {
 		t.Errorf("the grouped row's detail line is %q, want detail: d1 at column 10", dl)
 	}
-	mustNotHave(t, h.bodyText(), "severity:") // the group heading shows it
+	screentest.MustNotHave(t, h.bodyText(), "severity:") // the group heading shows it
 
 	h.toTab("Hosts")
 	row, _ := grpLine(t, h, "AS64500")
@@ -251,7 +252,7 @@ func TestGroup_TheGroupingColumnIsNotCountedAsHidden(t *testing.T) {
 		low = append(low, "l"+n+"-"+strings.Repeat("x", 18))
 	}
 	header := append(append([]string{"severity"}, cols...), "current")
-	wide := csvFile("risk-wide.csv", header,
+	wide := results.NewCSV("risk-wide.csv", header,
 		append(append([]string{"high"}, high...), "true"), append(append([]string{"low"}, low...), "true"))
 	h := grpOpen(t, build(tabs{"Findings": {wide}}))
 	if h.find("▾ high  1 row") < 0 {
@@ -259,7 +260,7 @@ func TestGroup_TheGroupingColumnIsNotCountedAsHidden(t *testing.T) {
 	}
 	at := grpHeaderRow(t, h, "c01")
 	row := h.body()[at]
-	mustNotHave(t, row, "severity")
+	screentest.MustNotHave(t, row, "severity")
 	drawn := 0
 	for _, c := range cols {
 		if slices.Contains(strings.Fields(row), c) {
@@ -288,7 +289,7 @@ func TestGroup_HeadingFormat(t *testing.T) {
 		}
 	}
 	long := strings.Repeat("a", 60) + "." + strings.Repeat("b", 60) + ".example.com"
-	res := csvFile("resolutions.csv", dated("name", "type", "value"), current(long, "A", "192.0.2.1"))
+	res := results.NewCSV("resolutions.csv", dated("name", "type", "value"), current(long, "A", "192.0.2.1"))
 	h = open(t, build(tabs{"Hosts": {res}}))
 	h.toTab("Hosts")
 	l, _ := grpLine(t, h, "▾ aaaa")
@@ -320,7 +321,7 @@ func TestGroup_EnterFoldsAndUnfoldsAGroup(t *testing.T) {
 		if got := grpHeadings(h); !slices.Equal(got, grpAllHeadings) {
 			t.Errorf("depth %d: the headings at open are\n%q\nwant\n%q", d, got, grpAllHeadings)
 		}
-		mustHave(t, h.bodyText(), " t1 ", " t2 ", " t3 ", " t4 ", "p1", "p3")
+		screentest.MustHave(t, h.bodyText(), " t1 ", " t2 ", " t3 ", " t4 ", "p1", "p3")
 		h.press("down")
 		if got := grpSel(h); got != "▾ high  2 rows" {
 			t.Fatalf("depth %d: after down the selection is %q, want the high group heading", d, got)
@@ -330,13 +331,13 @@ func TestGroup_EnterFoldsAndUnfoldsAGroup(t *testing.T) {
 			t.Errorf("depth %d: after enter the selection is %q, want ▸ high  2 rows", d, got)
 		}
 		body := h.bodyText()
-		mustNotHave(t, body, " t1 ", " t4 ")
-		mustHave(t, body, "▾ medium  1 row", " t2 ", " t3 ", "▾ risk-ports.csv", "p1")
+		screentest.MustNotHave(t, body, " t1 ", " t4 ")
+		screentest.MustHave(t, body, "▾ medium  1 row", " t2 ", " t3 ", "▾ risk-ports.csv", "p1")
 		h.press("enter")
 		if got := grpHeadings(h); !slices.Equal(got, grpAllHeadings) {
 			t.Errorf("depth %d: after enter again the headings are\n%q\nwant\n%q", d, got, grpAllHeadings)
 		}
-		mustHave(t, h.bodyText(), " t1 ", " t4 ")
+		screentest.MustHave(t, h.bodyText(), " t1 ", " t4 ")
 	}
 }
 
@@ -349,7 +350,7 @@ func TestGroup_ASectionFoldKeepsItsGroupFolds(t *testing.T) {
 		t.Fatalf("the selection is %q, want the file heading", got)
 	}
 	h.press("enter")
-	mustNotHave(t, h.bodyText(), "high  2 rows", "medium  1 row", " t2 ", " t3 ")
+	screentest.MustNotHave(t, h.bodyText(), "high  2 rows", "medium  1 row", " t2 ", " t3 ")
 	h.press("enter")
 	want := slices.Clone(grpAllHeadings)
 	want[1] = "▸ high  2 rows"
@@ -357,8 +358,8 @@ func TestGroup_ASectionFoldKeepsItsGroupFolds(t *testing.T) {
 		t.Errorf("after the file is folded and unfolded the headings are\n%q\nwant\n%q", got, want)
 	}
 	body := h.bodyText()
-	mustHave(t, body, " t2 ", " t3 ")
-	mustNotHave(t, body, " t1 ", " t4 ")
+	screentest.MustHave(t, body, " t2 ", " t3 ")
+	screentest.MustNotHave(t, body, " t1 ", " t4 ")
 }
 
 // B5 and D3: a selection inside a group that folds falls back to the group heading, and one
@@ -421,12 +422,12 @@ func TestGroup_GFoldsEveryGroupThenUnfoldsThem(t *testing.T) {
 	if got, want := grpHeadings(h), grpFolded(grpAllHeadings); !slices.Equal(got, want) {
 		t.Errorf("after g the headings are\n%q\nwant\n%q", got, want)
 	}
-	mustNotHave(t, h.bodyText(), " t1 ", " t2 ", " t3 ", " t4 ", "p1", "p2", "p3")
+	screentest.MustNotHave(t, h.bodyText(), " t1 ", " t2 ", " t3 ", " t4 ", "p1", "p2", "p3")
 	h.press("g")
 	if got := grpHeadings(h); !slices.Equal(got, grpAllHeadings) {
 		t.Errorf("after g twice the headings are\n%q\nwant\n%q", got, grpAllHeadings)
 	}
-	mustHave(t, h.bodyText(), " t1 ", " t2 ", " t3 ", " t4 ", "p1", "p2", "p3")
+	screentest.MustHave(t, h.bodyText(), " t1 ", " t2 ", " t3 ", " t4 ", "p1", "p2", "p3")
 }
 
 // B6: g folds the groups of a folded section too, and counts them when it decides whether all
@@ -461,8 +462,8 @@ func TestGroup_GWithOneGroupFoldedFoldsTheRest(t *testing.T) {
 // B6: g does nothing in a tab with no groups.
 func TestGroup_GDoesNothingWithoutGroups(t *testing.T) {
 	t.Parallel()
-	ips := csvFile("ips.csv", dated("ip", "asn", "owner"), current("192.0.2.5", "AS64500", "Example"), current("192.0.2.6", "AS64500", "Example"))
-	subs := txtFile("subdomains.txt", "a.example.com", "b.example.com")
+	ips := results.NewCSV("ips.csv", dated("ip", "asn", "owner"), current("192.0.2.5", "AS64500", "Example"), current("192.0.2.6", "AS64500", "Example"))
+	subs := results.NewTXT("subdomains.txt", "a.example.com", "b.example.com")
 	h := open(t, build(tabs{"Hosts": {ips, subs}, "Findings": {grpEmail()}}), atSize(80, 30))
 	h.toTab("Hosts")
 	for _, sel := range []string{"ips.csv", "192.0.2.6", "subdomains.txt"} {
@@ -486,7 +487,7 @@ func TestGroup_ZUnfoldsEverySectionAndGroup(t *testing.T) {
 	if got := grpHeadings(h); !slices.Equal(got, grpAllHeadings) {
 		t.Errorf("after Z the headings are\n%q\nwant\n%q", got, grpAllHeadings)
 	}
-	mustHave(t, h.bodyText(), " t1 ", " t4 ", "p1", "p3")
+	screentest.MustHave(t, h.bodyText(), " t1 ", " t4 ", "p1", "p3")
 
 	h.press("z", "g", "Z")
 	if got := grpHeadings(h); !slices.Equal(got, grpAllHeadings) {
@@ -509,13 +510,13 @@ func TestGroup_TheFoldKeysLeaveDetailsOpen(t *testing.T) {
 		t.Errorf("the t1 row's detail is not open:\n%s", h.bodyText())
 	}
 	h.press("z")
-	mustNotHave(t, h.bodyText(), "detail: d1 ")
+	screentest.MustNotHave(t, h.bodyText(), "detail: d1 ")
 	h.press("Z")
 	if !opened() {
 		t.Errorf("after z and Z the t1 row's detail is not open:\n%s", h.bodyText())
 	}
 	h.press("g")
-	mustNotHave(t, h.bodyText(), "detail: d1 ")
+	screentest.MustNotHave(t, h.bodyText(), "detail: d1 ")
 	h.press("g")
 	if !opened() {
 		t.Errorf("after g and g the t1 row's detail is not open:\n%s", h.bodyText())
@@ -678,8 +679,8 @@ func TestGroup_BracketsBringTheHeadingToTheTop(t *testing.T) {
 // faint.
 func TestGroup_HeadingColours(t *testing.T) {
 	t.Parallel()
-	res := csvFile("resolutions.csv", dated("name", "type", "value"), current("n.example.com", "A", "192.0.2.1"))
-	urls := csvFile("urls.csv", dated("url", "host", "status", "found_by"), current("https://u.example.com/", "u.example.com", "200", "crawl"))
+	res := results.NewCSV("resolutions.csv", dated("name", "type", "value"), current("n.example.com", "A", "192.0.2.1"))
+	urls := results.NewCSV("urls.csv", dated("url", "host", "status", "found_by"), current("https://u.example.com/", "u.example.com", "200", "crawl"))
 	all := build(tabs{"Hosts": {res}, "Web": {urls}, "Findings": {grpEmail(), grpPorts()}})
 	for _, d := range []palette.Depth{palette.Color16, palette.TrueColor} {
 		h := grpOpen(t, all, atDepth(d))
@@ -736,7 +737,7 @@ func TestGroup_WithoutColour(t *testing.T) {
 	if loc := fixture.SGR.FindStringIndex(all); loc != nil {
 		t.Errorf("a grouped frame without colour holds %q", all[loc[0]:loc[1]])
 	}
-	mustHave(t, all, "▾ high", "▸ high")
+	screentest.MustHave(t, all, "▾ high", "▸ high")
 }
 
 // B9 and D7: the key list names [/], z, g and Z, and enter on a group heading.
@@ -780,7 +781,7 @@ func TestGroup_TheKeyListNamesTheGroupKeys(t *testing.T) {
 // in a tab with groups, within 80 cells.
 func TestGroup_TheFooterOnAHeading(t *testing.T) {
 	t.Parallel()
-	ips := csvFile("ips.csv", dated("ip", "asn", "owner"), current("192.0.2.5", "AS64500", "Example"))
+	ips := results.NewCSV("ips.csv", dated("ip", "asn", "owner"), current("192.0.2.5", "AS64500", "Example"))
 	h := grpOpen(t, build(tabs{"Hosts": {ips}, "Findings": {grpEmail(), grpPorts()}}))
 	const (
 		fold   = "enter Fold  [/] Heading  z Fold files  g Fold groups  Z Unfold all  y Copy"
@@ -838,11 +839,11 @@ func TestGroup_AHiddenGroupHeadingFallsBackToTheSectionHeading(t *testing.T) {
 	t.Parallel()
 	// The file holds a low row, then a high row: the high group comes first and holds row 1, and
 	// the low group holds row 0. The identity names a third group that is not there.
-	sec := csvFile("risk-email.csv", grpEmailCols, current("low", "l.example.com", "t1", "d1"), current("high", "h.example.com", "t2", "d2"))
+	sec := results.NewCSV("risk-email.csv", grpEmailCols, current("low", "l.example.com", "t1", "d1"), current("high", "h.example.com", "t2", "d2"))
 	sec.Grouped, sec.GroupBy = true, 0
 	sec.Groups = []results.Group{
-		{Kind: results.GroupValue, Value: cellsOf([]string{"high"})[0], Rows: []int{1}},
-		{Kind: results.GroupValue, Value: cellsOf([]string{"low"})[0], Rows: []int{0}},
+		{Kind: results.GroupValue, Value: results.Cells([]string{"high"})[0], Rows: []int{1}},
+		{Kind: results.GroupValue, Value: results.Cells([]string{"low"})[0], Rows: []int{0}},
 	}
 	for _, row := range []int{-1, 0} {
 		tv := newTabView(results.Tab{Name: "Findings", Sections: []results.Section{sec}}, true, narrowing{})

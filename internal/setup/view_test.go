@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/rafaelh/nyx/internal/term/layout"
+	"github.com/rafaelh/nyx/internal/term/screen/screentest"
 )
 
 func TestView_TooSmallShowsOnlyTheSizeMessage(t *testing.T) {
@@ -26,13 +27,13 @@ func TestView_TooSmallShowsOnlyTheSizeMessage(t *testing.T) {
 					t.Errorf("view is %q, want only the message", f)
 				}
 				if tc.w >= 40 {
-					mustHave(t, f, msg)
+					screentest.MustHave(t, f, msg)
 				}
-				mustNotHave(t, f, "securitytrails", "Settings")
+				screentest.MustNotHave(t, f, "securitytrails", "Settings")
 				return
 			}
-			mustHave(t, f, "securitytrails", "Keys", "Settings", "Skip", "q/esc Quit")
-			mustNotHave(t, f, "terminal at least")
+			screentest.MustHave(t, f, "securitytrails", "Keys", "Settings", "Skip", "q/esc Quit")
+			screentest.MustNotHave(t, f, "terminal at least")
 			if maxWidth(f) > tc.w || lineCount(f) > tc.h {
 				t.Errorf("frame is %dx%d at %dx%d:\n%s", maxWidth(f), lineCount(f), tc.w, tc.h, f)
 			}
@@ -43,25 +44,25 @@ func TestView_TooSmallShowsOnlyTheSizeMessage(t *testing.T) {
 func TestView_TheMessageComesBackToTheUIWhenTheWindowGrows(t *testing.T) {
 	t.Parallel()
 	h := newTH(t, newFake(), atSize(40, 10))
-	mustNotHave(t, h.view(), "securitytrails")
+	screentest.MustNotHave(t, h.view(), "securitytrails")
 	h.send(windowSize(80, 24))
-	mustHave(t, h.view(), "securitytrails")
+	screentest.MustHave(t, h.view(), "securitytrails")
 	h.send(windowSize(59, 24))
-	mustNotHave(t, h.view(), "securitytrails")
+	screentest.MustNotHave(t, h.view(), "securitytrails")
 }
 
 func TestView_HeaderShowsThePathAndTheChangeCount(t *testing.T) {
 	t.Parallel()
 	h := newTH(t, newFake())
 	first, _, _ := strings.Cut(h.view(), "\n")
-	mustHave(t, first, testPath, "no unsaved changes")
+	screentest.MustHave(t, first, testPath, "no unsaved changes")
 	dirty(h)
-	mustHave(t, strings.Split(h.view(), "\n")[0], "1 unsaved change")
+	screentest.MustHave(t, strings.Split(h.view(), "\n")[0], "1 unsaved change")
 	h.goTo(0, 0)
 	h.press("enter")
 	h.typ("abcdefghijklmnop")
 	h.press("enter")
-	mustHave(t, strings.Split(h.view(), "\n")[0], "2 unsaved changes")
+	screentest.MustHave(t, strings.Split(h.view(), "\n")[0], "2 unsaved changes")
 }
 
 func TestView_ALongPathIsCutAtItsStart(t *testing.T) {
@@ -73,7 +74,7 @@ func TestView_ALongPathIsCutAtItsStart(t *testing.T) {
 	if maxWidth(first) > 60 {
 		t.Errorf("header is %d wide", maxWidth(first))
 	}
-	mustHave(t, first, "…", "config.yaml", "no unsaved changes")
+	screentest.MustHave(t, first, "…", "config.yaml", "no unsaved changes")
 }
 
 func TestView_TabTitlesCarryTheChangedAndInvalidMarks(t *testing.T) {
@@ -83,23 +84,23 @@ func TestView_TabTitlesCarryTheChangedAndInvalidMarks(t *testing.T) {
 	b.snap.SkipProblems = []SkipProblem{{Entry: "foo", Message: "unknown"}}
 	h := newTH(t, b)
 	f := h.view()
-	mustHave(t, f, "Settings!", "Skip!")
-	mustNotHave(t, f, "Keys*", "Keys!", "Settings*")
+	screentest.MustHave(t, f, "Settings!", "Skip!")
+	screentest.MustNotHave(t, f, "Keys*", "Keys!", "Settings*")
 	h.press("enter")
 	h.typ("abcdefghijklmnop")
 	h.press("enter")
-	mustHave(t, h.view(), "Keys*")
+	screentest.MustHave(t, h.view(), "Keys*")
 	h.press("tab", "down", "enter", "ctrl+u")
 	h.typ("12")
 	h.press("enter")
-	mustHave(t, h.view(), "Settings*")
-	mustNotHave(t, h.view(), "Settings!", "Settings*!")
+	screentest.MustHave(t, h.view(), "Settings*")
+	screentest.MustNotHave(t, h.view(), "Settings!", "Settings*!")
 }
 
 func TestView_TheSelectedRowIsMarkedAndTabSwitchingWraps(t *testing.T) {
 	t.Parallel()
 	h := newTH(t, newFake())
-	mustHave(t, lineFor(h.view(), "securitytrails"), ">")
+	screentest.MustHave(t, lineFor(h.view(), "securitytrails"), ">")
 	h.press("down", "j")
 	if !strings.HasPrefix(lineFor(h.view(), "virustotal"), ">") {
 		t.Errorf("selection did not move:\n%s", h.view())
@@ -109,11 +110,11 @@ func TestView_TheSelectedRowIsMarkedAndTabSwitchingWraps(t *testing.T) {
 		t.Errorf("selection left the list:\n%s", h.view())
 	}
 	h.press("shift+tab")
-	mustHave(t, h.view(), "[Threat data]")
+	screentest.MustHave(t, h.view(), "[Threat data]")
 	h.press("shift+tab")
-	mustHave(t, h.view(), "[x] dns")
+	screentest.MustHave(t, h.view(), "[x] dns")
 	h.press("tab", "tab")
-	mustHave(t, h.view(), "securitytrails")
+	screentest.MustHave(t, h.view(), "securitytrails")
 }
 
 func TestView_EveryFrameFitsInTheMinimumSize(t *testing.T) {
@@ -142,10 +143,10 @@ func TestView_AnEscapeInASettingIsDrawnSanitisedButKeptInTheValue(t *testing.T) 
 	h := newTH(t, b)
 	h.press("tab")
 	f := h.view()
-	mustNotHave(t, f, "\x1b")
-	mustHave(t, lineFor(f, "output_dir"), "/data/red")
+	screentest.MustNotHave(t, f, "\x1b")
+	screentest.MustHave(t, lineFor(f, "output_dir"), "/data/red")
 	h.press("enter")
-	mustNotHave(t, h.view(), "\x1b")
+	screentest.MustNotHave(t, h.view(), "\x1b")
 	h.press("enter")
 	if got := b.check(t, 0); got != "output_dir=/data/\x1b[31mred" {
 		t.Errorf("Check got %q", got)

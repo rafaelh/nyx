@@ -10,6 +10,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/rafaelh/nyx/internal/term/layout"
+	"github.com/rafaelh/nyx/internal/term/screen/screentest"
 	"github.com/rafaelh/nyx/internal/viewer/results"
 )
 
@@ -47,7 +48,7 @@ func TestFilter_TypingNarrowsEveryTabAfterEachKey(t *testing.T) {
 	t.Parallel()
 	h := open(t, build(tabs{
 		"Scope": {candidates("alpha.example.com", "alpine.example.com", "beta.example.com")},
-		"Hosts": {txtFile("subdomains.txt", "alps.example.net", "zulu.example.net")},
+		"Hosts": {results.NewTXT("subdomains.txt", "alps.example.net", "zulu.example.net")},
 	}), atSize(80, 30))
 	h.press("/")
 	all := []string{"alpha.example.com", "alpine.example.com", "beta.example.com"}
@@ -77,7 +78,7 @@ func TestFilter_TypingNarrowsEveryTabAfterEachKey(t *testing.T) {
 func TestFilter_MatchesAColumnThatIsNotDrawn(t *testing.T) {
 	t.Parallel()
 	pad18 := func(s string) string { return s + strings.Repeat("-", 18-len(s)) }
-	h := open(t, build(tabs{"Scope": {csvFile("notes.csv", []string{"a", "b", "c", "d", "e"},
+	h := open(t, build(tabs{"Scope": {results.NewCSV("notes.csv", []string{"a", "b", "c", "d", "e"},
 		[]string{pad18("first-row"), pad18("b"), pad18("c"), pad18("d"), pad18("zz-marker-one")},
 		[]string{pad18("second-row"), pad18("b"), pad18("c"), pad18("d"), pad18("zz-marker-two")},
 	)}}))
@@ -108,7 +109,7 @@ func TestFilter_IgnoresCase(t *testing.T) {
 func TestFilter_ACutValueMatchesOnItsWholeText(t *testing.T) {
 	t.Parallel()
 	long := strings.Repeat("abcdefghij", 4) + "-tailmark"
-	h := open(t, build(tabs{"Scope": {csvFile("notes.csv", []string{"a", "b"},
+	h := open(t, build(tabs{"Scope": {results.NewCSV("notes.csv", []string{"a", "b"},
 		[]string{long, "x-one"}, []string{"short", "x-two"})}}))
 	body := h.bodyText()
 	if strings.Contains(body, "tailmark") || !strings.Contains(body, "…") {
@@ -175,7 +176,7 @@ func TestFilter_MatchesTheValueAsReadNotAsWritten(t *testing.T) {
 // current, first_seen and last_seen are not matched; another date column is.
 func TestFilter_SkipsCurrentAndTheSeenDates(t *testing.T) {
 	t.Parallel()
-	res := build(tabs{"Scope": {csvFile("certs.csv", dated("name", "tls_expiry"),
+	res := build(tabs{"Scope": {results.NewCSV("certs.csv", dated("name", "tls_expiry"),
 		current("one.example.com", "2026-12-31"),
 		current("two.example.com", "none"),
 		notCurrent("three.example.com", "none"),
@@ -210,7 +211,7 @@ func TestFilter_SkipsCurrentAndTheSeenDates(t *testing.T) {
 // move the shown cursor within the text.
 func TestFilter_TheFieldTakesEveryKey(t *testing.T) {
 	t.Parallel()
-	res := build(tabs{"Scope": {candidates("one.example.com", "two.example.com")}, "Hosts": {txtFile("subdomains.txt", "a.example.net")}})
+	res := build(tabs{"Scope": {candidates("one.example.com", "two.example.com")}, "Hosts": {results.NewTXT("subdomains.txt", "a.example.net")}})
 	h := open(t, res)
 	if c := fltCursor(h); c != nil {
 		t.Errorf("a cursor is shown before the field opens: %+v", *c)
@@ -311,7 +312,7 @@ func TestFilter_EnterKeepsEscClearsSlashReopens(t *testing.T) {
 		t.Errorf("a cursor is shown after esc: %+v", *c)
 	}
 	fltShows(t, h, "after esc", names, nil)
-	mustNotHave(t, h.header(), "filter:")
+	screentest.MustNotHave(t, h.header(), "filter:")
 	if got := strings.TrimSpace(from(headingLine(h, "candidates.csv"), 2)); got != "▾ candidates.csv  3 rows" {
 		t.Errorf("after esc the heading is %q, want the plain count", got)
 	}
@@ -325,7 +326,7 @@ func TestFilter_EnterKeepsEscClearsSlashReopens(t *testing.T) {
 // while the field is closed. No frame draws the override.
 func TestFilter_PasteAndBidiAreSanitised(t *testing.T) {
 	t.Parallel()
-	res := build(tabs{"Scope": {csvFile("notes.csv", []string{"name", "note"},
+	res := build(tabs{"Scope": {results.NewCSV("notes.csv", []string{"name", "note"},
 		[]string{"one.example.com", "alpha beta"},
 		[]string{"two.example.com", "alphabet"},
 		[]string{"three.example.com", "gamma"},

@@ -9,6 +9,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/rafaelh/nyx/internal/config"
+	"github.com/rafaelh/nyx/internal/term/screen/screentest"
 )
 
 func withKey(b *fakeBackend, name, key string) {
@@ -33,9 +34,9 @@ func TestKeyTest_ShowsEachOutcome(t *testing.T) {
 			h := newTH(t, b)
 			h.goTo(0, 1)
 			cmd := h.press("t")
-			mustHave(t, lineFor(h.view(), "shodan"), "testing")
+			screentest.MustHave(t, lineFor(h.view(), "shodan"), "testing")
 			h.run(cmd)
-			mustHave(t, lineFor(h.view(), "shodan"), tc.want)
+			screentest.MustHave(t, lineFor(h.view(), "shodan"), tc.want)
 			if len(b.tests) != 1 || b.testCall(t, 0) != (testCall{"shodan", "abcdefghijklmnop"}) {
 				t.Errorf("tests = %v", b.tests)
 			}
@@ -67,7 +68,7 @@ func TestKeyTest_NoKeyIsNotTested(t *testing.T) {
 	if cmd := h.press("t"); cmd != nil {
 		t.Error("a test was started with no key")
 	}
-	mustHave(t, h.view(), "no key")
+	screentest.MustHave(t, h.view(), "no key")
 }
 
 func TestKeyTest_AnOlderGenerationIsDiscardedAndEditingRemovesTheResult(t *testing.T) {
@@ -82,22 +83,22 @@ func TestKeyTest_AnOlderGenerationIsDiscardedAndEditingRemovesTheResult(t *testi
 	h.typ("a-different-key-1234")
 	h.press("enter")
 	h.run(stale)
-	mustNotHave(t, lineFor(h.view(), "shodan"), "accepted", "testing")
+	screentest.MustNotHave(t, lineFor(h.view(), "shodan"), "accepted", "testing")
 	// New-key results display until editing invalidates them.
 	h.run(h.press("t"))
-	mustHave(t, lineFor(h.view(), "shodan"), "accepted")
+	screentest.MustHave(t, lineFor(h.view(), "shodan"), "accepted")
 	h.press("enter")
 	h.typ("x")
 	h.press("enter")
-	mustNotHave(t, lineFor(h.view(), "shodan"), "accepted")
+	screentest.MustNotHave(t, lineFor(h.view(), "shodan"), "accepted")
 	// Clearing also invalidates the displayed result.
 	h.run(h.press("t"))
-	mustHave(t, lineFor(h.view(), "shodan"), "accepted")
+	screentest.MustHave(t, lineFor(h.view(), "shodan"), "accepted")
 	h.press("x")
-	mustNotHave(t, lineFor(h.view(), "shodan"), "accepted")
+	screentest.MustNotHave(t, lineFor(h.view(), "shodan"), "accepted")
 	// Discard late results for cleared credentials.
 	h.send(testDone{source: "shodan", gen: 0, res: TestResult{Status: TestAccepted}})
-	mustNotHave(t, lineFor(h.view(), "shodan"), "accepted")
+	screentest.MustNotHave(t, lineFor(h.view(), "shodan"), "accepted")
 }
 
 func TestKeyTest_EditingAKeyWhileItsTestRunsCancelsThatTest(t *testing.T) {
@@ -128,7 +129,7 @@ func TestKeyTest_EditingAKeyWhileItsTestRunsCancelsThatTest(t *testing.T) {
 		t.Fatal("the test was not cancelled by clearing the key")
 	}
 	h.send(<-done)
-	mustNotHave(t, lineFor(h.view(), "shodan"), "cancelled")
+	screentest.MustNotHave(t, lineFor(h.view(), "shodan"), "cancelled")
 }
 
 func TestKeyTest_TIsIgnoredWhileThatKeysTestRuns(t *testing.T) {
@@ -227,7 +228,7 @@ func TestKeyTest_GivesUpAtTheTimeoutEvenWhenTheBackendIsLate(t *testing.T) {
 	h := newTH(t, b, func(o *Options) { o.TestTimeout = 20 * time.Millisecond })
 	h.goTo(0, 1)
 	h.run(h.press("t"))
-	mustHave(t, lineFor(h.view(), "shodan"), "could not check: timed out")
+	screentest.MustHave(t, lineFor(h.view(), "shodan"), "could not check: timed out")
 }
 
 func TestKeyTest_TheDefaultTimeoutIsFifteenSeconds(t *testing.T) {
@@ -260,7 +261,7 @@ func TestKeyTest_AnEchoedKeyInAResultIsNeverShown(t *testing.T) {
 	h.goTo(0, 1)
 	h.run(h.press("t"))
 	f := h.view()
-	mustHave(t, f, "could not check")
+	screentest.MustHave(t, f, "could not check")
 	noKeyIn(t, "the frame", f, key)
 }
 
@@ -278,7 +279,7 @@ func TestKeyTest_ALongReasonIsCutToOneLine(t *testing.T) {
 	if maxWidth(f) > 60 || lineCount(f) > 16 {
 		t.Errorf("frame is %dx%d", maxWidth(f), lineCount(f))
 	}
-	mustHave(t, lineFor(f, "shodan"), "could not check: very", "…")
+	screentest.MustHave(t, lineFor(f, "shodan"), "could not check: very", "…")
 }
 
 func TestKeyTest_ALongerKeyIsMaskedWholeWhenAShorterOneIsItsStart(t *testing.T) {
@@ -295,6 +296,6 @@ func TestKeyTest_ALongerKeyIsMaskedWholeWhenAShorterOneIsItsStart(t *testing.T) 
 	h.goTo(0, 5)
 	h.run(h.press("t"))
 	f := h.view()
-	mustHave(t, f, "could not check: bad credentials for ****")
+	screentest.MustHave(t, f, "could not check: bad credentials for ****")
 	noKeyIn(t, "the frame", f, long)
 }

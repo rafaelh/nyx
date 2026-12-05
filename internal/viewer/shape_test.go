@@ -10,7 +10,7 @@ import (
 
 func TestShapeOf_HoldsWhatDoesNotChangeWithTheWidth(t *testing.T) {
 	t.Parallel()
-	sec := csvFile("notes.csv", []string{"name", "current", "note"},
+	sec := results.NewCSV("notes.csv", []string{"name", "current", "note"},
 		[]string{"a", "true", "a longer note"}, []string{"much longer name", "false"})
 	sh := shapeOf(sec)
 	if want := []int{16, 7, 13}; !slices.Equal(sh.natural, want) {
@@ -26,7 +26,7 @@ func TestShapeOf_HoldsWhatDoesNotChangeWithTheWidth(t *testing.T) {
 
 func TestTabView_EnterFlattensWithoutLayingTheSectionsOutAgain(t *testing.T) {
 	t.Parallel()
-	sec := csvFile("notes.csv", dated("name"), current("alpha"), current("beta"))
+	sec := results.NewCSV("notes.csv", dated("name"), current("alpha"), current("beta"))
 	tv := newTabView(results.Tab{Name: "Other", Sections: []results.Section{sec}}, true, narrowing{})
 	tv.rebuild(30) // too narrow for last_seen, so a row has a detail
 	if len(tv.layouts) != 1 || len(tv.layouts[0].cols) == 0 {
@@ -79,7 +79,7 @@ func TestWrapValue_BreaksAtSpacesAndSplitsAWordThatCannotFit(t *testing.T) {
 // The layout holds for any width, down to the one before the window's size is known.
 func TestLayout_AnyWidthDrawsAtLeastOneColumn(t *testing.T) {
 	t.Parallel()
-	sec := csvFile("notes.csv", dated("alpha", "beta", "gamma"), current("aaaaaaaaaa", "bbbbbbbbbb", "cccccccccc"))
+	sec := results.NewCSV("notes.csv", dated("alpha", "beta", "gamma"), current("aaaaaaaaaa", "bbbbbbbbbb", "cccccccccc"))
 	for w := range 100 {
 		l := shapeOf(sec).layout(w)
 		if len(l.cols) == 0 || len(l.cols) != len(l.widths) {

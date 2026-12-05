@@ -6,6 +6,8 @@ import (
 	"testing"
 
 	"github.com/rafaelh/nyx/internal/term/palette"
+	"github.com/rafaelh/nyx/internal/term/screen/screentest"
+	"github.com/rafaelh/nyx/internal/viewer/results"
 )
 
 // A row's detail in any tab ends with the technologies seen on the hosts and addresses it names,
@@ -17,24 +19,24 @@ func TestTechnologies_RowDetailShowsTheTechnologiesOfItsHosts(t *testing.T) {
 	techCols := dated("technology", "version", "categories", "cpe", "host", "port", "url", "found_by")
 	res := build(tabs{
 		"Hosts": {
-			csvFile("resolutions.csv", dated("name", "type", "value", "source"),
+			results.NewCSV("resolutions.csv", dated("name", "type", "value", "source"),
 				current("b.example.com", "A", "192.0.2.20", "resolve"),
 				current("c.example.com", "A", "192.0.2.30", "resolve")),
 		},
 		"Web": {
-			csvFile("technologies.csv", techCols,
+			results.NewCSV("technologies.csv", techCols,
 				current("Nginx", "1.25.3", "Web servers;Reverse proxies", "", "b.example.com", "443", "https://b.example.com", "httpprobe"),
 				current("WordPress", "", "CMS;Blogs", "", "b.example.com", "443", "https://b.example.com/blog/", "crawl"),
 				current("Apache HTTP Server", "2.4.41", "Web servers", "", "192.0.2.20", "8080", "", "shodan"),
 				notCurrent("Gone", "", "", "", "b.example.com", "443", "", "crawl")),
 		},
 		"Services": {
-			csvFile("open-ports.csv", dated("ip", "port", "banner", "hostnames"),
+			results.NewCSV("open-ports.csv", dated("ip", "port", "banner", "hostnames"),
 				current("192.0.2.20", "8080", "", "b.example.com"),
 				current("192.0.2.20", "22", "ssh-banner", "b.example.com")),
 		},
 		"Findings": {
-			csvFile("risk-ports.csv", dated("severity", "ip", "port", "banner", "hostnames", "confirmed"),
+			results.NewCSV("risk-ports.csv", dated("severity", "ip", "port", "banner", "hostnames", "confirmed"),
 				current("high", "192.0.2.20", "8080", "", "b.example.com", "yes")),
 		},
 	})
@@ -51,7 +53,7 @@ func TestTechnologies_RowDetailShowsTheTechnologiesOfItsHosts(t *testing.T) {
 	if n := strings.Count(got, "technologies:"); n != 1 {
 		t.Errorf("the resolution's detail names its technologies %d times, want once:\n%s", n, got)
 	}
-	mustNotHave(t, got, "Gone", "technology:")
+	screentest.MustNotHave(t, got, "Gone", "technology:")
 	h.press("enter")
 
 	noDetail(t, h, "Hosts", "192.0.2.30")
@@ -64,7 +66,7 @@ func TestTechnologies_RowDetailShowsTheTechnologiesOfItsHosts(t *testing.T) {
 	if f, tc := strings.Index(got, "findings:"), strings.Index(got, "technologies:"); f < 0 || tc < f {
 		t.Errorf("the open port's detail does not show its finding before its technology:\n%s", got)
 	}
-	mustNotHave(t, got, "Nginx", "WordPress")
+	screentest.MustNotHave(t, got, "Nginx", "WordPress")
 	h.press("enter")
 
 	noDetail(t, h, "Services", "ssh-banner")
@@ -75,11 +77,11 @@ func TestTechnologies_NameVersionAndCategoriesHaveTheirOwnColours(t *testing.T) 
 	t.Parallel()
 	res := build(tabs{
 		"Hosts": {
-			csvFile("resolutions.csv", dated("name", "type", "value", "source"),
+			results.NewCSV("resolutions.csv", dated("name", "type", "value", "source"),
 				current("b.example.com", "A", "192.0.2.20", "resolve")),
 		},
 		"Web": {
-			csvFile("technologies.csv", dated("technology", "version", "categories", "cpe", "host", "port", "url", "found_by"),
+			results.NewCSV("technologies.csv", dated("technology", "version", "categories", "cpe", "host", "port", "url", "found_by"),
 				current("Nginx", "1.25.3", "Web servers;Reverse proxies", "", "b.example.com", "443", "", "httpprobe")),
 		},
 	})
@@ -110,11 +112,11 @@ func TestTechnologies_RowDetailDropsItsOwnColumnWhenTheFileHasSome(t *testing.T)
 	t.Parallel()
 	res := build(tabs{
 		"Web": {
-			csvFile("technologies.csv", dated("technology", "version", "categories", "cpe", "host", "port", "url", "found_by"),
+			results.NewCSV("technologies.csv", dated("technology", "version", "categories", "cpe", "host", "port", "url", "found_by"),
 				current("Nginx", "1.25.3", "Web servers", "", "192.0.2.20", "8080", "", "shodan")),
 		},
 		"Services": {
-			csvFile("open-ports.csv", dated("ip", "port", "banner", "hostnames", "technologies"),
+			results.NewCSV("open-ports.csv", dated("ip", "port", "banner", "hostnames", "technologies"),
 				current("192.0.2.20", "8080", "", "b.example.com", "Nginx:1.25.3;PHP;Plugin00:1.0;Plugin01:1.0;Plugin02:1.0;Plugin03:1.0;Plugin04:1.0;Plugin05:1.0;Plugin06:1.0;Plugin07:1.0;Plugin08:1.0;Plugin09:1.0;Plugin10:1.0;Plugin11:1.0"),
 				current("192.0.2.20", "22", "ssh-banner", "b.example.com", "OpenSSH:9.6;Plugin00:1.0;Plugin01:1.0;Plugin02:1.0;Plugin03:1.0;Plugin04:1.0;Plugin05:1.0;Plugin06:1.0;Plugin07:1.0;Plugin08:1.0;Plugin09:1.0;Plugin10:1.0;Plugin11:1.0")),
 		},
@@ -129,7 +131,7 @@ func TestTechnologies_RowDetailDropsItsOwnColumnWhenTheFileHasSome(t *testing.T)
 	if !strings.Contains(got, "technologies: Nginx 1.25.3 (Web servers)") {
 		t.Errorf("the open port's detail lacks its technology from technologies.csv:\n%s", got)
 	}
-	mustNotHave(t, got, "Nginx:1.25.3", "PHP")
+	screentest.MustNotHave(t, got, "Nginx:1.25.3", "PHP")
 	h.press("enter")
 
 	i = openDetail(t, h, "Services", "ssh-banner", 10)
@@ -146,7 +148,7 @@ func TestTechnologies_TabLeadsWithHostsAndCombinesPorts(t *testing.T) {
 	techCols := dated("technology", "version", "categories", "cpe", "host", "port", "url", "found_by")
 	res := build(tabs{
 		"Web": {
-			csvFile("technologies.csv", techCols,
+			results.NewCSV("technologies.csv", techCols,
 				current("Amazon S3", "", "CDN", "", "a.example.com", "443", "https://a.example.com", "crawl;httpprobe"),
 				current("Amazon S3", "", "CDN", "", "a.example.com", "80", "http://a.example.com", "httpprobe"),
 				current("Microsoft HTTPAPI", "2.0", "Web servers", "", "b.example.com", "80", "http://b.example.com", "httpprobe")),
@@ -167,7 +169,7 @@ func TestTechnologies_TabLeadsWithHostsAndCombinesPorts(t *testing.T) {
 	if host, port, version := colOf(header, "host"), colOf(header, "port"), colOf(header, "version"); host >= port || port >= version {
 		t.Errorf("the header does not lead with host, port, then version: %q", header)
 	}
-	mustNotHave(t, header, "categories")
+	screentest.MustNotHave(t, header, "categories")
 	s3 := h.body()[h.find("a.example.com")]
 	if !strings.Contains(s3, "a.example.com  80, 443") {
 		t.Errorf("Amazon S3's row does not list both ports after its host: %q", s3)
@@ -181,5 +183,5 @@ func TestTechnologies_TabLeadsWithHostsAndCombinesPorts(t *testing.T) {
 	if want := "url: http://a.example.com\n     https://a.example.com"; !strings.Contains(got, want) {
 		t.Errorf("the combined row's detail lacks\n%s\nin:\n%s", want, got)
 	}
-	mustNotHave(t, got, "categories", "CDN")
+	screentest.MustNotHave(t, got, "categories", "CDN")
 }

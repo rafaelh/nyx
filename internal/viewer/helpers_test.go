@@ -15,6 +15,7 @@ import (
 	"github.com/rafaelh/nyx/internal/term/layout"
 	"github.com/rafaelh/nyx/internal/term/palette"
 	"github.com/rafaelh/nyx/internal/term/screen"
+	"github.com/rafaelh/nyx/internal/term/screen/screentest"
 	"github.com/rafaelh/nyx/internal/testkit/fixture"
 	"github.com/rafaelh/nyx/internal/viewer/results"
 )
@@ -65,55 +66,6 @@ var tabOrder = results.TabNames()
 func roleStart(d palette.Depth, g palette.Group, role string) string {
 	p, _, _ := strings.Cut(d.Text(g, role, "\x00"), "\x00")
 	return p
-}
-
-// kp turns a key name into the message Bubble Tea sends for it.
-func kp(s string) tea.KeyPressMsg {
-	switch s {
-	case "up":
-		return tea.KeyPressMsg{Code: tea.KeyUp}
-	case "down":
-		return tea.KeyPressMsg{Code: tea.KeyDown}
-	case "left":
-		return tea.KeyPressMsg{Code: tea.KeyLeft}
-	case "right":
-		return tea.KeyPressMsg{Code: tea.KeyRight}
-	case "tab":
-		return tea.KeyPressMsg{Code: tea.KeyTab}
-	case "shift+tab":
-		return tea.KeyPressMsg{Code: tea.KeyTab, Mod: tea.ModShift}
-	case "pgup":
-		return tea.KeyPressMsg{Code: tea.KeyPgUp}
-	case "pgdown":
-		return tea.KeyPressMsg{Code: tea.KeyPgDown}
-	case "home":
-		return tea.KeyPressMsg{Code: tea.KeyHome}
-	case "end":
-		return tea.KeyPressMsg{Code: tea.KeyEnd}
-	case "enter":
-		return tea.KeyPressMsg{Code: tea.KeyEnter}
-	case "esc":
-		return tea.KeyPressMsg{Code: tea.KeyEscape}
-	case "ctrl+c":
-		return tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl}
-	case "ctrl+a":
-		return tea.KeyPressMsg{Code: 'a', Mod: tea.ModCtrl}
-	case "ctrl+e":
-		return tea.KeyPressMsg{Code: 'e', Mod: tea.ModCtrl}
-	case "ctrl+u":
-		return tea.KeyPressMsg{Code: 'u', Mod: tea.ModCtrl}
-	case "backspace":
-		return tea.KeyPressMsg{Code: tea.KeyBackspace}
-	case "delete":
-		return tea.KeyPressMsg{Code: tea.KeyDelete}
-	case "space":
-		return tea.KeyPressMsg{Code: tea.KeySpace, Text: " "}
-	}
-	r := []rune(s)
-	if len(r) != 1 {
-		panic("kp: unknown key " + s)
-	}
-	return tea.KeyPressMsg{Code: r[0], Text: s}
 }
 
 // vt drives one model.
@@ -204,7 +156,7 @@ func (h *vt) press(keys ...string) tea.Cmd {
 	h.t.Helper()
 	var cmd tea.Cmd
 	for _, k := range keys {
-		cmd = h.m.Update(kp(k))
+		cmd = h.m.Update(screentest.Key(k))
 		h.snap()
 	}
 	return cmd
@@ -403,34 +355,6 @@ func from(l string, col int) string {
 
 // The results the tests show.
 
-// cellsOf gives each value its width; no values give nil, as for an empty CSV's header.
-func cellsOf(vals []string) []results.Cell {
-	if len(vals) == 0 {
-		return nil
-	}
-	out := make([]results.Cell, len(vals))
-	for i, v := range vals {
-		out[i] = results.Cell{Text: v, Width: layout.Measure(v)}
-	}
-	return out
-}
-
-func csvFile(name string, header []string, rows ...[]string) results.Section {
-	s := results.Section{File: name, Format: results.CSV, Header: cellsOf(header)}
-	for _, r := range rows {
-		s.Rows = append(s.Rows, cellsOf(r))
-	}
-	return results.Prepare(s)
-}
-
-func txtFile(name string, lines ...string) results.Section {
-	s := results.Section{File: name, Format: results.TXT}
-	for _, l := range lines {
-		s.Rows = append(s.Rows, cellsOf([]string{l}))
-	}
-	return results.Prepare(s)
-}
-
 // dated adds the three columns nyx ends every CSV with.
 func dated(cols ...string) []string { return append(cols, "current", "first_seen", "last_seen") }
 
@@ -472,7 +396,7 @@ func candidates(hosts ...string) results.Section {
 	for _, host := range hosts {
 		rows = append(rows, candidateRow(host))
 	}
-	return csvFile("candidates.csv", candidateCols, rows...)
+	return results.NewCSV("candidates.csv", candidateCols, rows...)
 }
 
 // scopeRows is candidates.csv with n current hostname rows, h1.example.com up.
@@ -515,21 +439,3 @@ func headingsOf(body []string) []string {
 }
 
 func hostN(i int) string { return "h" + strconv.Itoa(i) + ".example.com" }
-
-func mustHave(t *testing.T, s string, subs ...string) {
-	t.Helper()
-	for _, sub := range subs {
-		if !strings.Contains(s, sub) {
-			t.Errorf("missing %q in:\n%s", sub, s)
-		}
-	}
-}
-
-func mustNotHave(t *testing.T, s string, subs ...string) {
-	t.Helper()
-	for _, sub := range subs {
-		if strings.Contains(s, sub) {
-			t.Errorf("unexpected %q in:\n%s", sub, s)
-		}
-	}
-}

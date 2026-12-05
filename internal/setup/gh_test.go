@@ -10,6 +10,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/rafaelh/nyx/internal/term/screen"
+	"github.com/rafaelh/nyx/internal/term/screen/screentest"
 )
 
 // The tests of the gh sign-in on the github row (B11, D12, D21, and the screen half of B7).
@@ -142,7 +143,7 @@ func TestGHSignIn_ABlankRowShowsTheNoteAndTheSignedInState(t *testing.T) {
 	h.open()
 	wantCalls(t, b, false)
 	block := ghBlock(h.view())
-	mustHave(t, block, ghNote, "gh signed in to github.com")
+	screentest.MustHave(t, block, ghNote, "gh signed in to github.com")
 	if n := len(b.tests); n != 0 {
 		t.Errorf("a key test was sent %d times", n)
 	}
@@ -154,13 +155,13 @@ func TestGHSignIn_TheRowSaysItIsCheckingWhileGhRuns(t *testing.T) {
 	b := newGHFake(GHState{State: GHSignedIn}, nil)
 	h := ghTH(t, b)
 	cmds := h.opening()
-	mustHave(t, ghBlock(h.view()), "checking gh…")
+	screentest.MustHave(t, ghBlock(h.view()), "checking gh…")
 	for _, c := range cmds {
 		h.drain(c)
 	}
 	block := ghBlock(h.view())
-	mustNotHave(t, block, "checking gh")
-	mustHave(t, block, "gh signed in to github.com")
+	screentest.MustNotHave(t, block, "checking gh")
+	screentest.MustHave(t, block, "gh signed in to github.com")
 }
 
 // Through a real Program, opening with the row blank asks gh exactly once, and with no test.
@@ -226,14 +227,14 @@ func TestGHSignIn_EachStateShowsItsStatusAndTAsksAgain(t *testing.T) {
 			h := ghTH(t, b)
 			h.open()
 			block := ghBlock(h.view())
-			mustHave(t, block, ghNote, c.want)
-			mustNotHave(t, block, "gh signed in to github.com")
+			screentest.MustHave(t, block, ghNote, c.want)
+			screentest.MustNotHave(t, block, "gh signed in to github.com")
 			h.goTo(0, ghRow)
 			h.drain(h.press("t"))
 			wantCalls(t, b, false, true)
 			block = ghBlock(h.view())
-			mustHave(t, block, c.want)
-			mustNotHave(t, block, "gh's token")
+			screentest.MustHave(t, block, c.want)
+			screentest.MustNotHave(t, block, "gh's token")
 			if n := len(b.tests); n != 0 {
 				t.Errorf("t sent %d key tests: %v", n, b.tests)
 			}
@@ -259,10 +260,10 @@ func TestGHSignIn_TTestsGhsTokenAndShowsTheResult(t *testing.T) {
 			h := ghTH(t, b)
 			h.open()
 			h.goTo(0, ghRow)
-			mustNotHave(t, ghBlock(h.view()), "gh's token")
+			screentest.MustNotHave(t, ghBlock(h.view()), "gh's token")
 			h.drain(h.press("t"))
 			wantCalls(t, b, false, true)
-			mustHave(t, ghBlock(h.view()), c.want)
+			screentest.MustHave(t, ghBlock(h.view()), c.want)
 			if n := len(b.tests); n != 0 {
 				t.Errorf("t sent %d key tests: %v", n, b.tests)
 			}
@@ -279,11 +280,11 @@ func TestGHSignIn_AWhitespaceOnlyValueIsBlank(t *testing.T) {
 	h := ghTH(t, b)
 	h.open()
 	wantCalls(t, b, false)
-	mustHave(t, ghBlock(h.view()), ghNote, "gh signed in to github.com")
+	screentest.MustHave(t, ghBlock(h.view()), ghNote, "gh signed in to github.com")
 	h.goTo(0, ghRow)
 	h.drain(h.press("t"))
 	wantCalls(t, b, false, true)
-	mustHave(t, ghBlock(h.view()), "gh's token accepted")
+	screentest.MustHave(t, ghBlock(h.view()), "gh's token accepted")
 	if n := len(b.tests); n != 0 {
 		t.Errorf("t sent %d key tests of the spaces: %v", n, b.tests)
 	}
@@ -301,9 +302,9 @@ func TestGHSignIn_TestingGhsTokenIsNotAnUnsavedChange(t *testing.T) {
 			h.goTo(0, ghRow)
 			h.drain(h.press("t"))
 			f := h.view()
-			mustHave(t, ghBlock(f), "gh's token "+res.String())
-			mustHave(t, strings.SplitN(f, "\n", 2)[0], "no unsaved changes")
-			mustNotHave(t, lineFor(f, "github"), "*")
+			screentest.MustHave(t, ghBlock(f), "gh's token "+res.String())
+			screentest.MustHave(t, strings.SplitN(f, "\n", 2)[0], "no unsaved changes")
+			screentest.MustNotHave(t, lineFor(f, "github"), "*")
 			h.press("q")
 			if !h.m.quitting {
 				t.Errorf("quitting asked something after a test of gh's token:\n%s", h.view())
@@ -324,7 +325,7 @@ func TestGHSignIn_SavingAnotherEditSavesNothingAboutGithub(t *testing.T) {
 	h.open()
 	h.goTo(0, ghRow)
 	h.drain(h.press("t"))
-	mustHave(t, ghBlock(h.view()), "gh's token accepted")
+	screentest.MustHave(t, ghBlock(h.view()), "gh's token accepted")
 	h.goTo(1, 1) // concurrency
 	h.press("enter")
 	h.typ("7")
@@ -357,11 +358,11 @@ func TestGHSignIn_ClearingAKeyStartsOneCheck(t *testing.T) {
 		t.Errorf("t on a set key sent key tests %v, want one of that key", b.tests)
 	}
 	block := ghBlock(h.view())
-	mustHave(t, block, ghNote)
-	mustNotHave(t, block, "gh signed in", "gh not", "checking gh")
+	screentest.MustHave(t, block, ghNote)
+	screentest.MustNotHave(t, block, "gh signed in", "gh not", "checking gh")
 	h.drain(h.press("x"))
 	wantCalls(t, b, false)
-	mustHave(t, ghBlock(h.view()), ghNote, "gh signed in to github.com")
+	screentest.MustHave(t, ghBlock(h.view()), ghNote, "gh signed in to github.com")
 }
 
 // Entering only spaces makes the row blank too, which starts one check.
@@ -376,7 +377,7 @@ func TestGHSignIn_EnteringOnlySpacesStartsOneCheck(t *testing.T) {
 	h.typ("   ")
 	h.drain(h.press("enter"))
 	wantCalls(t, b, false)
-	mustHave(t, ghBlock(h.view()), ghNote, "gh not signed in to github.com")
+	screentest.MustHave(t, ghBlock(h.view()), ghNote, "gh not signed in to github.com")
 }
 
 // Entering a key while the check runs drops its result: the row shows the key, not gh's state.
@@ -393,12 +394,12 @@ func TestGHSignIn_AnEditDropsAPendingResult(t *testing.T) {
 		h.drain(c)
 	}
 	block := ghBlock(h.view())
-	mustHave(t, block, "••••5678")
-	mustNotHave(t, block, "gh signed in", "checking gh")
+	screentest.MustHave(t, block, "••••5678")
+	screentest.MustNotHave(t, block, "gh signed in", "checking gh")
 	// Clearing the entry makes the row blank again, which checks again.
 	h.drain(h.press("x"))
 	wantCalls(t, b, false, false)
-	mustHave(t, ghBlock(h.view()), ghNote, "gh signed in to github.com")
+	screentest.MustHave(t, ghBlock(h.view()), ghNote, "gh signed in to github.com")
 }
 
 // With github in the saved skip list the row says it is skipped and setup runs no gh; t says the
@@ -409,11 +410,11 @@ func TestGHSignIn_ASkippedGithubRunsNoGh(t *testing.T) {
 	b.snap.Skip = []string{"github"}
 	h := ghTH(t, b)
 	h.open()
-	mustHave(t, ghBlock(h.view()), ghSkipped)
+	screentest.MustHave(t, ghBlock(h.view()), ghSkipped)
 	h.goTo(0, ghRow)
 	h.drain(h.press("t"))
-	mustHave(t, h.view(), ghSkipped)
-	mustNotHave(t, ghBlock(h.view()), "gh signed in", "gh's token")
+	screentest.MustHave(t, h.view(), ghSkipped)
+	screentest.MustNotHave(t, ghBlock(h.view()), "gh signed in", "gh's token")
 	wantCalls(t, b)
 	if n := len(b.tests); n != 0 {
 		t.Errorf("t sent %d key tests: %v", n, b.tests)
@@ -430,7 +431,7 @@ func TestGHSignIn_OnlyTheMarkedSourceRunsGh(t *testing.T) {
 	h.goTo(0, ghRow)
 	h.drain(h.press("t"))
 	wantCalls(t, b)
-	mustNotHave(t, h.view(), ghNote, "gh signed in")
+	screentest.MustNotHave(t, h.view(), ghNote, "gh signed in")
 }
 
 // The row shows the backend's own (already redacted) reason for a test it could not make, and the
@@ -444,5 +445,5 @@ func TestGHSignIn_ShowsTheBackendsReasonForATestItCouldNotMake(t *testing.T) {
 	h.goTo(0, ghRow)
 	h.drain(h.press("t"))
 	f := h.view()
-	mustHave(t, ghBlock(f), "gh's token: could not check: api.github.com did not answer")
+	screentest.MustHave(t, ghBlock(f), "gh's token: could not check: api.github.com did not answer")
 }

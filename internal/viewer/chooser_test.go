@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/rafaelh/nyx/internal/term/palette"
+	"github.com/rafaelh/nyx/internal/term/screen/screentest"
 	"github.com/rafaelh/nyx/internal/viewer/results"
 )
 
@@ -80,14 +81,14 @@ func TestChooser_Scrolls(t *testing.T) {
 	}
 	h := choose(t, names, byNameOf(names...))
 	body := h.bodyText()
-	mustHave(t, body, "dir00")
-	mustNotHave(t, body, "dir19")
+	screentest.MustHave(t, body, "dir00")
+	screentest.MustNotHave(t, body, "dir19")
 	h.repeat("down", 19)
 	body = h.bodyText()
 	if _, l := h.selected(); !strings.Contains(l, "dir19") {
 		t.Errorf("after 19 downs selected %q, want dir19", l)
 	}
-	mustNotHave(t, body, "dir00")
+	screentest.MustNotHave(t, body, "dir00")
 	checkChooser(t, h)
 }
 
@@ -103,12 +104,12 @@ func TestChooser_EnterOpensAndEscReturns(t *testing.T) {
 	if got, want := strings.TrimRight(h.header(), " "), "nyx view  bravo  "+filepath.Join(testParent, "bravo"); got != want {
 		t.Errorf("header = %q, want %q", got, want)
 	}
-	mustHave(t, h.bodyText(), "bravo.example.com")
+	screentest.MustHave(t, h.bodyText(), "bravo.example.com")
 	l1, _ := h.footer()
 	if strings.TrimRight(l1, " ") != strings.Replace(findKeysFooter, "q Quit", "esc Back", 1) {
 		t.Errorf("footer line 1 = %q, want esc Back in a viewer opened from the chooser", l1)
 	}
-	mustNotHave(t, l1, "q Quit")
+	screentest.MustNotHave(t, l1, "q Quit")
 	if quits(h.press("esc")) {
 		t.Fatal("esc in a viewer opened from the chooser quit")
 	}
@@ -124,13 +125,13 @@ func TestChooser_EachOpenStartsFresh(t *testing.T) {
 	h := choose(t, abc, byNameOf(abc...))
 	h.run(h.press("enter"))
 	h.press("enter") // fold
-	mustHave(t, h.bodyText(), "▸ candidates.csv")
+	screentest.MustHave(t, h.bodyText(), "▸ candidates.csv")
 	h.press("esc")
 	h.run(h.press("enter"))
 	if got := len(h.readDirs()); got != 2 {
 		t.Errorf("two opens read %d times, want 2", got)
 	}
-	mustHave(t, h.bodyText(), "▾ candidates.csv", "alpha.example.com")
+	screentest.MustHave(t, h.bodyText(), "▾ candidates.csv", "alpha.example.com")
 	if _, l := h.selected(); !strings.Contains(l, "▾ candidates.csv") {
 		t.Errorf("selected %q, want the first heading", l)
 	}
@@ -169,7 +170,7 @@ func TestChooser_KeyList(t *testing.T) {
 	if got := strings.TrimSpace(l1 + " " + l2); got != "↑/↓ Scroll  ?/esc Close" {
 		t.Errorf("the key list's footer is %q / %q", l1, l2)
 	}
-	mustNotHave(t, h.bodyText(), "charlie")
+	screentest.MustNotHave(t, h.bodyText(), "charlie")
 	if quits(h.press("esc")) {
 		t.Fatal("esc in the chooser's key list quit")
 	}
@@ -204,7 +205,7 @@ func TestChooser_NamesAreDrawnWithoutTerminalControls(t *testing.T) {
 	controls := []string{"\x1b", "\x07", "\u202e", "\u2066"}
 	h := choose(t, []string{evil, "plain"}, map[string]results.Results{evil: namedScope("e.example.com"), "plain": namedScope("p.example.com")})
 	f := h.raw()
-	mustNotHave(t, f, controls...)
+	screentest.MustNotHave(t, f, controls...)
 	checkChooser(t, h)
 	if _, l := h.selected(); !strings.Contains(l, "evil") || !strings.Contains(l, "name") {
 		t.Errorf("the selected name is drawn %q", l)
@@ -214,18 +215,18 @@ func TestChooser_NamesAreDrawnWithoutTerminalControls(t *testing.T) {
 		t.Errorf("read %q, want %q", got, want)
 	}
 	f = h.raw()
-	mustNotHave(t, f, controls...)
+	screentest.MustNotHave(t, f, controls...)
 	if len(h.lines()) != h.h {
 		t.Errorf("the frame has %d lines, want %d", len(h.lines()), h.h)
 	}
-	mustHave(t, h.header(), "evil", "name")
-	mustHave(t, h.bodyText(), "e.example.com")
+	screentest.MustHave(t, h.header(), "evil", "name")
+	screentest.MustHave(t, h.bodyText(), "e.example.com")
 
 	dir := "/work/" + evil
 	d := newVT(t, results.Found{Parent: dir, Dir: dir}, func(string) results.Results { return namedScope("d.example.com") }, atDepth(palette.None))
 	d.run(d.m.Init())
-	mustNotHave(t, d.raw(), controls...)
-	mustHave(t, d.header(), "nyx view  evil", "name")
+	screentest.MustNotHave(t, d.raw(), controls...)
+	screentest.MustHave(t, d.header(), "nyx view  evil", "name")
 	if len(d.lines()) != d.h {
 		t.Errorf("the frame has %d lines, want %d", len(d.lines()), d.h)
 	}

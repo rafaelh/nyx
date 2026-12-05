@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/rafaelh/nyx/internal/term/palette"
+	"github.com/rafaelh/nyx/internal/term/screen/screentest"
 	"github.com/rafaelh/nyx/internal/viewer/results"
 )
 
@@ -15,22 +16,22 @@ func fndResults() results.Results {
 	resolutionCols := dated("name", "type", "value", "source")
 	return build(tabs{
 		"Hosts": {
-			txtFile("subdomains.txt", "a.example.com", "b.example.com", "c.example.com"),
-			csvFile("resolutions.csv", resolutionCols,
+			results.NewTXT("subdomains.txt", "a.example.com", "b.example.com", "c.example.com"),
+			results.NewCSV("resolutions.csv", resolutionCols,
 				current("a.example.com", "CNAME", "target-a.example.net", "resolve"),
 				current("b.example.com", "A", "192.0.2.20", "resolve"),
 				current("c.example.com", "A", "192.0.2.30", "resolve"),
 			),
 		},
-		"Web": {csvFile("urls.csv", dated("url", "host", "status"),
+		"Web": {results.NewCSV("urls.csv", dated("url", "host", "status"),
 			current("https://b.example.com/", "b.example.com", "200"))},
 		"Findings": {
-			csvFile("risk-takeover.csv", dated("severity", "target", "type", "service", "cname", "detail"),
+			results.NewCSV("risk-takeover.csv", dated("severity", "target", "type", "service", "cname", "detail"),
 				current("low", "a.example.com", "dangling-alias", "", "target-a.example.net",
 					"a.example.com is an alias of target-a.example.net, which leads to no address")),
-			csvFile("risk-ports.csv", dated("severity", "ip", "port", "banner", "hostnames", "confirmed"),
+			results.NewCSV("risk-ports.csv", dated("severity", "ip", "port", "banner", "hostnames", "confirmed"),
 				current("high", "192.0.2.20", "23", "", "b.example.com", "yes")),
-			csvFile("risk-web-posture.csv", dated("severity", "url", "type", "detail"),
+			results.NewCSV("risk-web-posture.csv", dated("severity", "url", "type", "detail"),
 				current("medium", "https://b.example.com", "missing-hsts", "no HSTS"),
 				notCurrent("high", "https://c.example.com", "missing-hsts", "no HSTS")),
 		},
@@ -62,7 +63,7 @@ func TestFindings_TagHostsInTheHostsTab(t *testing.T) {
 		t.Errorf("c.example.com, named only by a finding no longer current, is tagged:\n%s", text)
 	}
 	h.toTab("Web")
-	mustNotHave(t, h.bodyText(), "(finding", "(2 findings)")
+	screentest.MustNotHave(t, h.bodyText(), "(finding", "(2 findings)")
 }
 
 // Opening a row in a tagged group shows its findings after the columns its line does not draw:
@@ -160,26 +161,26 @@ func TestFindings_RowDetailShowsTheFindingsAboutIt(t *testing.T) {
 	const d = palette.TrueColor
 	res := build(tabs{
 		"Services": {
-			csvFile("open-ports.csv", dated("ip", "port", "banner", "hostnames"),
+			results.NewCSV("open-ports.csv", dated("ip", "port", "banner", "hostnames"),
 				current("192.0.2.20", "23", "telnetd", "example.com"),
 				current("192.0.2.20", "443", "", "example.com")),
-			csvFile("email-posture.csv", dated("root", "mx", "spf", "dmarc", "dmarc_policy"),
+			results.NewCSV("email-posture.csv", dated("root", "mx", "spf", "dmarc", "dmarc_policy"),
 				current("example.com", "mx.example.com", "present", "absent", ""),
 				current("example.org", "mx.example.org", "present", "present", "reject")),
 		},
 		"Findings": {
-			csvFile("risk-email.csv", dated("severity", "root", "type", "detail"),
+			results.NewCSV("risk-email.csv", dated("severity", "root", "type", "detail"),
 				current("medium", "example.com", "dmarc-missing", "no DMARC record at _dmarc.example.com"),
 				notCurrent("high", "example.com", "spf-missing", "no SPF record")),
-			csvFile("risk-ports.csv", dated("severity", "ip", "port", "banner", "hostnames", "confirmed"),
+			results.NewCSV("risk-ports.csv", dated("severity", "ip", "port", "banner", "hostnames", "confirmed"),
 				current("high", "192.0.2.20", "23", "", "example.com", "yes")),
-			csvFile("risk-web-posture.csv", dated("severity", "url", "type", "detail"),
+			results.NewCSV("risk-web-posture.csv", dated("severity", "url", "type", "detail"),
 				current("medium", "https://example.com", "missing-hsts", "no HSTS")),
 		},
 	})
 	h := open(t, res, atSize(120, 40), atDepth(d))
 	h.toTab("Services")
-	mustNotHave(t, h.bodyText(), "(finding", "findings)")
+	screentest.MustNotHave(t, h.bodyText(), "(finding", "findings)")
 
 	i := openDetail(t, h, "Services", "mx.example.com", 8)
 	got := strings.Join(detail(h, i, 8), "\n")
@@ -188,7 +189,7 @@ func TestFindings_RowDetailShowsTheFindingsAboutIt(t *testing.T) {
 			t.Errorf("the detail lacks %q:\n%s", want, got)
 		}
 	}
-	mustNotHave(t, got, "spf-missing", "ports", "missing-hsts")
+	screentest.MustNotHave(t, got, "spf-missing", "ports", "missing-hsts")
 	at := h.find("findings: • medium email")
 	checkCell(t, d, h.rawBody()[at], "medium email dmarc-missing", "severity-medium", "the finding")
 

@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+
+	"github.com/rafaelh/nyx/internal/term/screen/screentest"
 )
 
 // dirty changes concurrency to create unsaved state.
@@ -28,7 +30,7 @@ func TestQuit_WithChangesAsksAndEachAnswerDoesTheRightThing(t *testing.T) {
 			if h.m.quitting {
 				t.Fatal("quit with unsaved changes")
 			}
-			mustHave(t, h.view(), "Unsaved changes", "s Save", "d Discard", "esc Back")
+			screentest.MustHave(t, h.view(), "Unsaved changes", "s Save", "d Discard", "esc Back")
 		})
 	}
 	t.Run("save", func(t *testing.T) {
@@ -60,8 +62,8 @@ func TestQuit_WithChangesAsksAndEachAnswerDoesTheRightThing(t *testing.T) {
 		if h.m.quitting {
 			t.Fatal("quit on back")
 		}
-		mustNotHave(t, h.view(), "Unsaved changes")
-		mustHave(t, lineFor(h.view(), "concurrency"), "32")
+		screentest.MustNotHave(t, h.view(), "Unsaved changes")
+		screentest.MustHave(t, lineFor(h.view(), "concurrency"), "32")
 		if h.m.changes() != 1 {
 			t.Errorf("changes = %d: the edit is kept", h.m.changes())
 		}
@@ -108,7 +110,7 @@ func TestQuit_SavingFromTheDialogWithAnInvalidRowStaysAndSaysWhy(t *testing.T) {
 	if h.m.quitting {
 		t.Fatal("quit while a row was invalid")
 	}
-	mustHave(t, h.view(), "rate.dns: must be a number")
+	screentest.MustHave(t, h.view(), "rate.dns: must be a number")
 	if n, _, _ := b.counts(); n != 0 {
 		t.Fatal("saved with an invalid row")
 	}
@@ -124,11 +126,11 @@ func TestSave_FailureKeepsEditsAndShowsTheReasonAndPath(t *testing.T) {
 	dirty(h)
 	h.press("ctrl+s")
 	f := h.view()
-	mustHave(t, f, "permission denied", testPath, "Could not save")
+	screentest.MustHave(t, f, "permission denied", testPath, "Could not save")
 	if h.m.changes() != 1 {
 		t.Errorf("changes = %d after a failed save", h.m.changes())
 	}
-	mustHave(t, lineFor(f, "concurrency"), "32")
+	screentest.MustHave(t, lineFor(f, "concurrency"), "32")
 	if h.m.quitting {
 		t.Error("quit after a failed save")
 	}
@@ -137,7 +139,7 @@ func TestSave_FailureKeepsEditsAndShowsTheReasonAndPath(t *testing.T) {
 	if h.m.quitting {
 		t.Fatal("quit after a failed save from the dialog")
 	}
-	mustHave(t, h.view(), "permission denied")
+	screentest.MustHave(t, h.view(), "permission denied")
 }
 
 func TestSave_AfterSuccessTheSavedStateIsTheBaseline(t *testing.T) {
@@ -191,7 +193,7 @@ func TestConflict_OpensTheDialogAndReloadDiscardsTheEdits(t *testing.T) {
 	dirty(h)
 	h.press("ctrl+s")
 	f := h.view()
-	mustHave(t, f, "changed on disk", "r Reload", "o Overwrite", "esc Back")
+	screentest.MustHave(t, f, "changed on disk", "r Reload", "o Overwrite", "esc Back")
 	if _, o, _ := b.counts(); o != 0 {
 		t.Fatal("overwrote before being asked")
 	}
@@ -206,8 +208,8 @@ func TestConflict_OpensTheDialogAndReloadDiscardsTheEdits(t *testing.T) {
 	if h.m.changes() != 0 {
 		t.Errorf("changes = %d after a reload", h.m.changes())
 	}
-	mustHave(t, lineFor(h.view(), "concurrency"), "99")
-	mustNotHave(t, h.view(), "changed on disk")
+	screentest.MustHave(t, lineFor(h.view(), "concurrency"), "99")
+	screentest.MustNotHave(t, h.view(), "changed on disk")
 }
 
 func TestConflict_OverwriteWritesTheEditsAndBackReturnsToTheEdits(t *testing.T) {
@@ -216,7 +218,7 @@ func TestConflict_OverwriteWritesTheEditsAndBackReturnsToTheEdits(t *testing.T) 
 	h := newTH(t, b)
 	dirty(h)
 	h.press("ctrl+s", "esc")
-	mustNotHave(t, h.view(), "changed on disk")
+	screentest.MustNotHave(t, h.view(), "changed on disk")
 	if h.m.changes() != 1 {
 		t.Fatalf("changes = %d after back", h.m.changes())
 	}
@@ -248,7 +250,7 @@ func TestConflict_NeverWritesWithoutTheDialog(t *testing.T) {
 	h2 := newTH(t, b)
 	dirty(h2)
 	h2.press("q", "s") // conflict reached while saving from quit
-	mustHave(t, h2.view(), "changed on disk")
+	screentest.MustHave(t, h2.view(), "changed on disk")
 	if h2.m.quitting {
 		t.Fatal("quit with the save in conflict")
 	}
@@ -275,7 +277,7 @@ func TestConflict_ReloadFindingProblemsKeepsEditsAndStillOffersOverwrite(t *test
 	b.mu.Unlock()
 	h.press("r")
 	f := h.view()
-	mustHave(t, f, "line 3: could not parse the file", "unknown key: colour", testPath, "o Overwrite", "esc Back")
+	screentest.MustHave(t, f, "line 3: could not parse the file", "unknown key: colour", testPath, "o Overwrite", "esc Back")
 	if h.m.changes() != 1 {
 		t.Fatalf("changes = %d: the edits are kept", h.m.changes())
 	}
@@ -292,7 +294,7 @@ func TestConflict_OverwriteFailureStaysOpenAndShowsTheReason(t *testing.T) {
 	h := newTH(t, b)
 	dirty(h)
 	h.press("ctrl+s", "o")
-	mustHave(t, h.view(), "disk full", testPath)
+	screentest.MustHave(t, h.view(), "disk full", testPath)
 	if h.m.changes() != 1 {
 		t.Errorf("changes = %d", h.m.changes())
 	}
@@ -318,7 +320,7 @@ func TestFooter_ListsTheKeysOnEachTabAndInEachDialog(t *testing.T) {
 				h := newTH(t, newFake(), atSize(size[0], size[1]))
 				s.prep(h)
 				f := h.view()
-				mustHave(t, f, s.want...)
+				screentest.MustHave(t, f, s.want...)
 				if maxWidth(f) > size[0] || lineCount(f) > size[1] {
 					t.Errorf("frame is %dx%d:\n%s", maxWidth(f), lineCount(f), f)
 				}
@@ -330,7 +332,7 @@ func TestFooter_ListsTheKeysOnEachTabAndInEachDialog(t *testing.T) {
 			dirty(h)
 			h.press("ctrl+s")
 			f := h.view()
-			mustHave(t, f, "r Reload", "o Overwrite", "esc Back")
+			screentest.MustHave(t, f, "r Reload", "o Overwrite", "esc Back")
 			if maxWidth(f) > size[0] || lineCount(f) > size[1] {
 				t.Errorf("frame is %dx%d:\n%s", maxWidth(f), lineCount(f), f)
 			}
@@ -356,7 +358,7 @@ func TestDialogs_AProblemListTooLongForTheScreenIsCut(t *testing.T) {
 	if lineCount(f) > 16 || maxWidth(f) > 60 {
 		t.Errorf("frame is %dx%d", maxWidth(f), lineCount(f))
 	}
-	mustHave(t, f, "o Overwrite", "problem number 00", "more")
+	screentest.MustHave(t, f, "o Overwrite", "problem number 00", "more")
 	if !strings.Contains(f, "esc Back") {
 		t.Error("the footer was pushed off")
 	}

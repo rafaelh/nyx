@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/rafaelh/nyx/internal/term/screen/screentest"
 	"github.com/rafaelh/nyx/internal/viewer/results"
 )
 
@@ -12,7 +13,7 @@ import (
 // both old), low (p3 and p4, current) and two old rows with no severity, which make the
 // (no longer current) group.
 func curPorts() results.Section {
-	return csvFile("risk-ports.csv", dated("severity", "ip", "port", "detail"),
+	return results.NewCSV("risk-ports.csv", dated("severity", "ip", "port", "detail"),
 		current("high", "192.0.2.1", "22", "p1"),
 		notCurrent("high", "192.0.2.2", "23", "p2"),
 		current("low", "192.0.2.3", "80", "p3"),
@@ -29,12 +30,12 @@ func curResults() results.Results {
 	cols := candidateCols
 	return build(tabs{
 		"Scope": {
-			csvFile("candidates.csv", cols, current("hostname", "live.example.com", "crt", "1", "low"), notCurrent("hostname", "old.example.com", "crt", "1", "low")),
-			csvFile("notes.csv", []string{"name"}, []string{"n1.example.org"}, []string{"n2.example.org"}),
+			results.NewCSV("candidates.csv", cols, current("hostname", "live.example.com", "crt", "1", "low"), notCurrent("hostname", "old.example.com", "crt", "1", "low")),
+			results.NewCSV("notes.csv", []string{"name"}, []string{"n1.example.org"}, []string{"n2.example.org"}),
 		},
-		"Hosts":    {txtFile("subdomains.txt", "a.example.net", "b.example.net")},
+		"Hosts":    {results.NewTXT("subdomains.txt", "a.example.net", "b.example.net")},
 		"Findings": {curPorts()},
-		"Changes": {csvFile("changes.csv", dated("change", "kind", "key"),
+		"Changes": {results.NewCSV("changes.csv", dated("change", "kind", "key"),
 			current("added", "host", "new.example.com"),
 			notCurrent("removed", "host", "gone.example.com"))},
 	})
@@ -49,7 +50,7 @@ func curHeading(h *vt, file string) string {
 func TestCurrentOnly_CHidesOldRowsAndBack(t *testing.T) {
 	t.Parallel()
 	h := open(t, curResults(), atSize(80, 30))
-	mustHave(t, h.bodyText(), "live.example.com", "old.example.com")
+	screentest.MustHave(t, h.bodyText(), "live.example.com", "old.example.com")
 	if got := curHeading(h, "candidates.csv"); got != "▾ candidates.csv  2 rows" {
 		t.Errorf("heading at open = %q, want every row", got)
 	}
@@ -82,20 +83,20 @@ func TestCurrentOnly_EveryTabAndTheFilesItDoesNotAffect(t *testing.T) {
 		t.Errorf("Findings headings under current-only = %q, want %q", got, want)
 	}
 	body := h.bodyText()
-	mustHave(t, body, "192.0.2.1", "192.0.2.3", "192.0.2.4")
-	mustNotHave(t, body, "(no longer current)", "medium", "192.0.2.2", "192.0.2.5", "192.0.2.7")
+	screentest.MustHave(t, body, "192.0.2.1", "192.0.2.3", "192.0.2.4")
+	screentest.MustNotHave(t, body, "(no longer current)", "medium", "192.0.2.2", "192.0.2.5", "192.0.2.7")
 
 	h.toTab("Hosts")
 	if got := curHeading(h, "subdomains.txt"); got != "▾ subdomains.txt  2 lines" {
 		t.Errorf("a TXT file under current-only = %q, want its plain count", got)
 	}
-	mustHave(t, h.bodyText(), "a.example.net", "b.example.net")
+	screentest.MustHave(t, h.bodyText(), "a.example.net", "b.example.net")
 
 	h.toTab("Changes")
 	if got := curHeading(h, "changes.csv"); got != "▾ changes.csv  2 rows" {
 		t.Errorf("changes.csv under current-only = %q, want its plain count", got)
 	}
-	mustHave(t, h.bodyText(), "new.example.com", "gone.example.com")
+	screentest.MustHave(t, h.bodyText(), "new.example.com", "gone.example.com")
 	for _, g := range grpHeadings(h)[1:] {
 		if strings.Contains(g, " of ") {
 			t.Errorf("a group of changes.csv under current-only reads %q, want its plain count", g)
@@ -141,7 +142,7 @@ func TestCurrentOnly_CombinesWithAFilter(t *testing.T) {
 		t.Errorf("notes.csv under a filter = %q, want ▾ notes.csv  2 of 2 rows", got)
 	}
 	h.press("esc")
-	mustNotHave(t, h.header(), "filter:")
+	screentest.MustNotHave(t, h.header(), "filter:")
 	fltShows(t, h, "filter cleared", []string{"live.example.com"}, []string{"old.example.com"})
 	if got := strings.TrimSpace(h.notice()); !strings.HasPrefix(got, "current rows only") {
 		t.Errorf("once the filter is cleared the notice row is %q, want current-only still on", got)
@@ -162,14 +163,14 @@ func TestCurrentOnly_TheNoticeAndFooterSayItIsOn(t *testing.T) {
 		t.Errorf("notice row %q: current rows only at %d and %s at %d, want the first at the left and the second at the right", n, a, readStamp, b)
 	}
 	l1, _ := h.footer()
-	mustHave(t, l1, "c All rows")
-	mustNotHave(t, l1, "c Current")
+	screentest.MustHave(t, l1, "c All rows")
+	screentest.MustNotHave(t, l1, "c Current")
 	h.press("c")
 	if got := strings.TrimSpace(h.notice()); got != readStamp {
 		t.Errorf("after c again the notice row = %q, want %q", got, readStamp)
 	}
 	l1, _ = h.footer()
-	mustHave(t, l1, "c Current")
+	screentest.MustHave(t, l1, "c Current")
 }
 
 // During the first read, / and c take effect and apply once the rows arrive.
@@ -190,7 +191,7 @@ func TestCurrentOnly_FilterAndCurrentOnlyDuringTheFirstRead(t *testing.T) {
 	if got := curHeading(h, "notes.csv"); got != "▾ notes.csv  0 of 2 rows" {
 		t.Errorf("notes.csv once read = %q, want ▾ notes.csv  0 of 2 rows", got)
 	}
-	mustHave(t, h.header(), "filter: example.com")
+	screentest.MustHave(t, h.header(), "filter: example.com")
 	if got := strings.TrimSpace(h.notice()); !strings.HasPrefix(got, "current rows only") {
 		t.Errorf("notice row once read = %q, want current rows only", got)
 	}
@@ -203,14 +204,14 @@ func TestCurrentOnly_ANewDirectoryStartsWithEveryRow(t *testing.T) {
 	h := choose(t, []string{"alpha", "bravo"}, byName, atSize(80, 30))
 	h.run(h.press("enter"))
 	h.press("c")
-	mustNotHave(t, h.bodyText(), "old.example.com")
+	screentest.MustNotHave(t, h.bodyText(), "old.example.com")
 	if quits(h.press("esc")) {
 		t.Fatal("esc quit a viewer opened from the chooser")
 	}
 	h.press("down")
 	h.run(h.press("enter"))
-	mustHave(t, h.header(), "bravo")
-	mustHave(t, h.bodyText(), "old.example.com")
+	screentest.MustHave(t, h.header(), "bravo")
+	screentest.MustHave(t, h.bodyText(), "old.example.com")
 	if got := curHeading(h, "candidates.csv"); got != "▾ candidates.csv  2 rows" {
 		t.Errorf("heading in the new directory = %q, want every row", got)
 	}

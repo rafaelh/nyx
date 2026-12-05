@@ -55,8 +55,8 @@ func TestTabView_FoldsFollowTheFileAndTheGroupNotTheIndex(t *testing.T) {
 // Two files whose names sanitise alike fold apart.
 func TestTabView_FilesNamedAlikeFoldApart(t *testing.T) {
 	t.Parallel()
-	a := csvFile("a?.csv", dated("value", "reason"), current("192.0.2.1", "one"))
-	b := csvFile("a?.csv", dated("value", "reason"), current("192.0.2.2", "two"))
+	a := results.NewCSV("a?.csv", dated("value", "reason"), current("192.0.2.1", "one"))
+	b := results.NewCSV("a?.csv", dated("value", "reason"), current("192.0.2.2", "two"))
 	tv := newTabView(results.Tab{Name: "Other", Sections: []results.Section{a, b}}, true, narrowing{})
 	tv.rebuild(80)
 	tv.selectAt(0, 30)

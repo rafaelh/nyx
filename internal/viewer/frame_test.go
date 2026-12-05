@@ -8,6 +8,7 @@ import (
 
 	"github.com/rafaelh/nyx/internal/term/layout"
 	"github.com/rafaelh/nyx/internal/term/palette"
+	"github.com/rafaelh/nyx/internal/term/screen/screentest"
 	"github.com/rafaelh/nyx/internal/viewer/results"
 )
 
@@ -54,7 +55,7 @@ func TestFrame_SixChromeLinesAroundTheBody(t *testing.T) {
 	if len(body) != 10 {
 		t.Errorf("body has %d lines at 80×16, want 10", len(body))
 	}
-	mustHave(t, strings.Join(body, "\n"), "▾ candidates.csv  3 rows", hostN(1), hostN(3))
+	screentest.MustHave(t, strings.Join(body, "\n"), "▾ candidates.csv  3 rows", hostN(1), hostN(3))
 	if n := strings.TrimSpace(h.notice()); n != readStamp {
 		t.Errorf("notice row = %q, want %q once read", n, readStamp)
 	}
@@ -62,7 +63,7 @@ func TestFrame_SixChromeLinesAroundTheBody(t *testing.T) {
 	if got := strings.TrimRight(l1, " "); got != findKeysFooter {
 		t.Errorf("footer line 1 = %q, want %q", l1, findKeysFooter)
 	}
-	mustNotHave(t, l1, "esc Back")
+	screentest.MustNotHave(t, l1, "esc Back")
 }
 
 func TestFrame_LongPathIsCutAtItsStart(t *testing.T) {
@@ -94,13 +95,13 @@ func TestFrame_TooSmallShowsOnlyTheMessage(t *testing.T) {
 			}
 			h.resize(80, 16)
 			checkChrome(t, h)
-			mustHave(t, h.bodyText(), "candidates.csv")
+			screentest.MustHave(t, h.bodyText(), "candidates.csv")
 		})
 	}
 	t.Run("shrinking", func(t *testing.T) {
 		t.Parallel()
 		h := open(t, res, atSize(100, 30))
-		mustHave(t, h.header(), "nyx view")
+		screentest.MustHave(t, h.header(), "nyx view")
 		h.resize(79, 16)
 		if got := strings.TrimSpace(h.raw()); got != sizeMessage {
 			t.Errorf("frame = %q, want only %q", got, sizeMessage)
@@ -137,10 +138,10 @@ func everyTab() (results.Results, map[string][]string) {
 	for tab, names := range files {
 		for i, name := range names {
 			if strings.HasSuffix(name, ".txt") {
-				ts[tab] = append(ts[tab], txtFile(name, fmt.Sprintf("line%d.example.com", i)))
+				ts[tab] = append(ts[tab], results.NewTXT(name, fmt.Sprintf("line%d.example.com", i)))
 				continue
 			}
-			ts[tab] = append(ts[tab], csvFile(name, dated("value"), current(fmt.Sprintf("cell%d", i))))
+			ts[tab] = append(ts[tab], results.NewCSV(name, dated("value"), current(fmt.Sprintf("cell%d", i))))
 		}
 	}
 	return build(ts), files
@@ -180,15 +181,15 @@ func TestTabs_EveryTabAndFileInOrder(t *testing.T) {
 func TestTabs_OtherIsShownOnlyWhenTheResultsHaveIt(t *testing.T) {
 	t.Parallel()
 	h := open(t, build(tabs{"Scope": {scopeRows(1)}}))
-	mustHave(t, h.tabRow(), "Changes")
-	mustNotHave(t, h.tabRow(), "Other")
-	h = open(t, build(tabs{"Scope": {scopeRows(1)}, "Other": {csvFile("alpha.csv", []string{"a"}, []string{"x"}), txtFile("zulu.txt", "y")}}))
+	screentest.MustHave(t, h.tabRow(), "Changes")
+	screentest.MustNotHave(t, h.tabRow(), "Other")
+	h = open(t, build(tabs{"Scope": {scopeRows(1)}, "Other": {results.NewCSV("alpha.csv", []string{"a"}, []string{"x"}), results.NewTXT("zulu.txt", "y")}}))
 	if !strings.HasSuffix(strings.TrimRight(h.tabRow(), " "), "Other") {
 		t.Errorf("tab row %q does not end with Other", h.tabRow())
 	}
 	h.toTab("Other")
 	body := h.bodyText()
-	mustHave(t, body, "alpha.csv", "zulu.txt")
+	screentest.MustHave(t, body, "alpha.csv", "zulu.txt")
 	if strings.Index(body, "alpha.csv") > strings.Index(body, "zulu.txt") {
 		t.Errorf("Other's files are out of order:\n%s", body)
 	}
@@ -210,7 +211,7 @@ func TestTabs_EmptyTabsAreMarked(t *testing.T) {
 	if !strings.Contains(strings.ToLower(body), "no files") {
 		t.Errorf("the empty tab's body does not say no files were written for it:\n%s", body)
 	}
-	mustNotHave(t, body, "▾", "▸", "candidates.csv")
+	screentest.MustNotHave(t, body, "▾", "▸", "candidates.csv")
 	if _, l2 := h.footer(); strings.TrimSpace(l2) != "" {
 		t.Errorf("footer line 2 on an empty tab = %q, want blank", l2)
 	}
@@ -219,7 +220,7 @@ func TestTabs_EmptyTabsAreMarked(t *testing.T) {
 // Eight tabs, seven of them empty, fit in 80 columns whichever is selected.
 func TestTabs_EightTabsFitEightyColumns(t *testing.T) {
 	t.Parallel()
-	h := open(t, build(tabs{"Other": {csvFile("alpha.csv", []string{"a"}, []string{"x"})}}))
+	h := open(t, build(tabs{"Other": {results.NewCSV("alpha.csv", []string{"a"}, []string{"x"})}}))
 	for i, name := range tabOrder {
 		row := h.tabRow()
 		if !strings.Contains(row, "["+name+"]") {

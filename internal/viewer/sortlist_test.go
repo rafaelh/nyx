@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/rafaelh/nyx/internal/term/screen/screentest"
 	"github.com/rafaelh/nyx/internal/viewer/results"
 )
 
@@ -15,7 +16,7 @@ const slFooter = "↑/↓ Move  enter Sort  esc Close"
 // as numbers (9, 10, 100: a, b, c) and another as text (10, 100, 9: b, c, a). Its file order is
 // b, a, c.
 func slCandidates() results.Section {
-	return csvFile("candidates.csv", candidateCols,
+	return results.NewCSV("candidates.csv", candidateCols,
 		current("hostname", "b.example.com", "crt", "10", "low"),
 		current("hostname", "a.example.com", "crt", "9", "high"),
 		current("hostname", "c.example.com", "crt", "100", "medium"))
@@ -23,7 +24,7 @@ func slCandidates() results.Section {
 
 // slExcluded is excluded.csv, whose file order is m, z, k.
 func slExcluded() results.Section {
-	return csvFile("excluded.csv", dated("value", "reason"),
+	return results.NewCSV("excluded.csv", dated("value", "reason"),
 		current("m.example.net", "out of scope"),
 		current("z.example.net", "out of scope"),
 		current("k.example.net", "out of scope"))
@@ -31,7 +32,7 @@ func slExcluded() results.Section {
 
 // slSubdomains is subdomains.txt, whose file order is b, a, c.
 func slSubdomains() results.Section {
-	return txtFile("subdomains.txt", "b.example.com", "a.example.com", "c.example.com")
+	return results.NewTXT("subdomains.txt", "b.example.com", "a.example.com", "c.example.com")
 }
 
 // slOpen opens res tall enough for a whole sort list, on tab.
@@ -133,7 +134,7 @@ func TestSortList_ListsFileOrderThenEveryColumn(t *testing.T) {
 	if got := slEntries(t, h, "candidates.csv"); !slices.Equal(got, want) {
 		t.Errorf("the sort list's entries are\n%q\nwant\n%q", got, want)
 	}
-	mustNotHave(t, h.bodyText(), "a.example.com", "b.example.com", "▾ candidates.csv")
+	screentest.MustNotHave(t, h.bodyText(), "a.example.com", "b.example.com", "▾ candidates.csv")
 	if l1, _ := h.footer(); strings.TrimSpace(l1) != slFooter {
 		t.Errorf("footer line 1 with the sort list open = %q, want %q", strings.TrimSpace(l1), slFooter)
 	}
@@ -376,14 +377,14 @@ func TestSortList_SDoesNothingBeforeTheFirstRead(t *testing.T) {
 func TestSortList_SDoesNothingOnAProblemOrAHeaderlessFile(t *testing.T) {
 	t.Parallel()
 	bad := results.Section{File: "bad.csv", Format: results.CSV, Problem: "cannot parse: record on line 2: wrong number of fields"}
-	extra := csvFile("extra.csv", []string{"name", "note"}, []string{"one", "x"})
+	extra := results.NewCSV("extra.csv", []string{"name", "note"}, []string{"one", "x"})
 	for _, c := range []struct {
 		name string
 		res  results.Results
 		tab  string
 	}{
 		{"a problem section", build(tabs{"Scope": {bad, slCandidates()}}), "Scope"},
-		{"a CSV with no header", build(tabs{"Other": {csvFile("notes.csv", nil), extra}}), "Other"},
+		{"a CSV with no header", build(tabs{"Other": {results.NewCSV("notes.csv", nil), extra}}), "Other"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()

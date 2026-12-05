@@ -9,6 +9,7 @@ import (
 	"github.com/rafaelh/nyx/internal/config"
 	"github.com/rafaelh/nyx/internal/term/palette"
 	"github.com/rafaelh/nyx/internal/term/screen"
+	"github.com/rafaelh/nyx/internal/term/screen/screentest"
 )
 
 func inColour(o *Options) { o.Depth = palette.TrueColor }
@@ -35,12 +36,12 @@ func TestColour_TheSelectedRowIsBrightAndTheOthersDim(t *testing.T) {
 	h := newTH(t, b, inColour)
 	f := h.view()
 	sel := rowOf(t, f, "securitytrails")
-	mustHave(t, sel, paint(screen.RolePointer, ">"), paint(screen.RoleName, "securitytrails"), paint(screen.RoleFaint, "not set"))
+	screentest.MustHave(t, sel, paint(screen.RolePointer, ">"), paint(screen.RoleName, "securitytrails"), paint(screen.RoleFaint, "not set"))
 	other := rowOf(t, f, "shodan")
-	mustHave(t, other, paint(screen.RoleNameDim, "shodan"), paint(screen.RoleValueDim, "••••mnop"))
+	screentest.MustHave(t, other, paint(screen.RoleNameDim, "shodan"), paint(screen.RoleValueDim, "••••mnop"))
 	h.press("down")
-	mustHave(t, rowOf(t, h.view(), "shodan"), paint(screen.RolePointer, ">"), paint(screen.RoleName, "shodan"), paint(screen.RoleValue, "••••mnop"))
-	mustHave(t, h.view(), paint(screen.RoleHelp, "subdomains and DNS history"))
+	screentest.MustHave(t, rowOf(t, h.view(), "shodan"), paint(screen.RolePointer, ">"), paint(screen.RoleName, "shodan"), paint(screen.RoleValue, "••••mnop"))
+	screentest.MustHave(t, h.view(), paint(screen.RoleHelp, "subdomains and DNS history"))
 }
 
 func TestColour_ATestResultIsGreenWhenAcceptedAndRedWhenRejected(t *testing.T) {
@@ -61,7 +62,7 @@ func TestColour_ATestResultIsGreenWhenAcceptedAndRedWhenRejected(t *testing.T) {
 			h := newTH(t, b, inColour)
 			h.goTo(0, 1)
 			h.run(h.press("t"))
-			mustHave(t, rowOf(t, h.view(), "shodan"), paint(tc.role, tc.text))
+			screentest.MustHave(t, rowOf(t, h.view(), "shodan"), paint(tc.role, tc.text))
 		})
 	}
 }
@@ -71,10 +72,10 @@ func TestColour_TheFooterKeysAreAmberAndTheirDescriptionsMuted(t *testing.T) {
 	h := newTH(t, newFake(), inColour)
 	f := h.view()
 	for _, k := range []string{"↑", "↓", "←", "→", "q", "esc", "enter", "t", "x", "ctrl", "s"} {
-		mustHave(t, f, paint(screen.RoleKey, k))
+		screentest.MustHave(t, f, paint(screen.RoleKey, k))
 	}
 	for _, d := range []string{"Move", "Switch tab", "Quit", "Edit", "Test", "Clear", "Save", "/", "+"} {
-		mustHave(t, f, paint(screen.RoleHelp, d))
+		screentest.MustHave(t, f, paint(screen.RoleHelp, d))
 	}
 }
 
@@ -85,11 +86,11 @@ func TestColour_ASkippedProcedureIsFaintAndARunningOneIsNot(t *testing.T) {
 	h := newTH(t, b, inColour)
 	h.press("tab", "tab", "down", "down")
 	f := h.view()
-	mustHave(t, rowOf(t, f, "ports"), paint(screen.RoleFaint, "[ ] ports"), paint(screen.RoleFaint, "checks open TCP ports"))
-	mustHave(t, rowOf(t, f, "dns"), paint(screen.RoleNameDim, "[x] dns"), paint(screen.RoleHelp, "resolves hostnames"))
-	mustHave(t, rowOf(t, f, "web"), paint(screen.RoleName, "[x] web"))
+	screentest.MustHave(t, rowOf(t, f, "ports"), paint(screen.RoleFaint, "[ ] ports"), paint(screen.RoleFaint, "checks open TCP ports"))
+	screentest.MustHave(t, rowOf(t, f, "dns"), paint(screen.RoleNameDim, "[x] dns"), paint(screen.RoleHelp, "resolves hostnames"))
+	screentest.MustHave(t, rowOf(t, f, "web"), paint(screen.RoleName, "[x] web"))
 	h.press("up")
-	mustHave(t, rowOf(t, h.view(), "ports"), paint(screen.RoleHelp, "[ ] ports"))
+	screentest.MustHave(t, rowOf(t, h.view(), "ports"), paint(screen.RoleHelp, "[ ] ports"))
 }
 
 // No frame, coloured and cut to the smallest window, splits an escape sequence or passes the width.
@@ -124,12 +125,12 @@ func TestView_TheArrowKeysSwitchTabsAndARuleSitsUnderThem(t *testing.T) {
 		t.Errorf("line 3 is %q, want the rule", lines[2])
 	}
 	h.press("right")
-	mustHave(t, h.view(), "[Settings]")
+	screentest.MustHave(t, h.view(), "[Settings]")
 	h.press("right", "right", "right")
-	mustHave(t, h.view(), "[Keys]")
+	screentest.MustHave(t, h.view(), "[Keys]")
 	h.press("left")
-	mustHave(t, h.view(), "[Threat data]")
+	screentest.MustHave(t, h.view(), "[Threat data]")
 	h.press("tab")
-	mustHave(t, h.view(), "[Keys]")
-	mustNotHave(t, h.view(), "tab Switch")
+	screentest.MustHave(t, h.view(), "[Keys]")
+	screentest.MustNotHave(t, h.view(), "tab Switch")
 }

@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/rafaelh/nyx/internal/term/layout"
+	"github.com/rafaelh/nyx/internal/term/screen/screentest"
 )
 
 // findKeysFooter is footer line 1 in a viewer not opened from a chooser, with every row shown.
@@ -123,7 +124,7 @@ func TestFindKeys_SortIsDoneInTheSameUpdate(t *testing.T) {
 	if cmd := h.press("enter"); cmd != nil {
 		t.Error("choosing a sort returned a command")
 	}
-	mustHave(t, headingLine(h, "notes.csv"), "sorted by name ↑")
+	screentest.MustHave(t, headingLine(h, "notes.csv"), "sorted by name ↑")
 	if one, two := h.find("one.example.com"), h.find("two.example.com"); one < 0 || two < 0 || one > two {
 		t.Errorf("sorted by name, one.example.com is at %d and two.example.com at %d:\n%s", one, two, h.bodyText())
 	}

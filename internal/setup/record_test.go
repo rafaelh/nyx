@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/rafaelh/nyx/internal/config"
+	"github.com/rafaelh/nyx/internal/term/screen/screentest"
 )
 
 // recordToday is the day the record tests run on.
@@ -48,9 +49,9 @@ func TestKeyRecord_StatusShownFromTheFile(t *testing.T) {
 			h := newTH(t, b, onDay(recordToday))
 			line := lineFor(h.view(), "shodan")
 			if tc.want != "" {
-				mustHave(t, line, tc.want)
+				screentest.MustHave(t, line, tc.want)
 			}
-			mustNotHave(t, line, otherStatuses(tc.want)...)
+			screentest.MustNotHave(t, line, otherStatuses(tc.want)...)
 			if h.m.changes() != 0 {
 				t.Errorf("changes = %d, want 0: a record is not a change", h.m.changes())
 			}
@@ -73,7 +74,7 @@ func TestKeyRecord_UnsetKeyShowsNoStatus(t *testing.T) {
 	t.Parallel()
 	b := newFake()
 	h := newTH(t, b, onDay(recordToday))
-	mustNotHave(t, lineFor(h.view(), "shodan"), otherStatuses("")...)
+	screentest.MustNotHave(t, lineFor(h.view(), "shodan"), otherStatuses("")...)
 }
 
 func TestKeyRecord_EnteredKeyIsNotTestedAndSavedSo(t *testing.T) {
@@ -85,14 +86,14 @@ func TestKeyRecord_EnteredKeyIsNotTestedAndSavedSo(t *testing.T) {
 	h.press("enter")
 	h.typ("a-brand-new-shodan-key")
 	h.press("enter")
-	mustHave(t, lineFor(h.view(), "shodan"), "not tested")
-	mustNotHave(t, lineFor(h.view(), "shodan"), "accepted")
+	screentest.MustHave(t, lineFor(h.view(), "shodan"), "not tested")
+	screentest.MustNotHave(t, lineFor(h.view(), "shodan"), "accepted")
 	h.press("ctrl+s")
 	got := b.save(t, 0).Records["shodan"]
 	if want := (KeyRecord{RecordNotTested, recordToday}); got != want {
 		t.Errorf("record = %+v, want %+v", got, want)
 	}
-	mustHave(t, lineFor(h.view(), "shodan"), "not tested")
+	screentest.MustHave(t, lineFor(h.view(), "shodan"), "not tested")
 }
 
 func TestKeyRecord_TestResultIsAChangeSavedWithTheDay(t *testing.T) {
@@ -126,7 +127,7 @@ func TestKeyRecord_TestResultIsAChangeSavedWithTheDay(t *testing.T) {
 			if h.m.changes() != 0 {
 				t.Errorf("changes = %d after the save, want 0", h.m.changes())
 			}
-			mustHave(t, lineFor(h.view(), "shodan"), tc.want)
+			screentest.MustHave(t, lineFor(h.view(), "shodan"), tc.want)
 		})
 	}
 }
@@ -158,7 +159,7 @@ func TestKeyRecord_CouldNotCheckKeepsTheRecord(t *testing.T) {
 	h := newTH(t, b, onDay(recordToday))
 	h.goTo(0, 1)
 	h.run(h.press("t"))
-	mustHave(t, lineFor(h.view(), "shodan"), "could not check: rate limited")
+	screentest.MustHave(t, lineFor(h.view(), "shodan"), "could not check: rate limited")
 	if h.m.changes() != 0 {
 		t.Errorf("changes = %d, want 0", h.m.changes())
 	}
@@ -177,7 +178,7 @@ func TestKeyRecord_KeyWithoutOneGetsNotTestedOnTheNextSave(t *testing.T) {
 	if n, _, _ := b.counts(); n != 0 {
 		t.Fatal("a missing record alone was saved")
 	}
-	mustHave(t, h.view(), "No changes to save")
+	screentest.MustHave(t, h.view(), "No changes to save")
 	h.goTo(1, 1)
 	h.press("enter", "ctrl+u")
 	h.typ("4")
@@ -199,5 +200,5 @@ func TestKeyRecord_ClearedKeySendsNoRecord(t *testing.T) {
 	if _, ok := b.save(t, 0).Records["shodan"]; ok {
 		t.Error("a cleared key was given a record")
 	}
-	mustNotHave(t, lineFor(h.view(), "shodan"), otherStatuses("")...)
+	screentest.MustNotHave(t, lineFor(h.view(), "shodan"), otherStatuses("")...)
 }

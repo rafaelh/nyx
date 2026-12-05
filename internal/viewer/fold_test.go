@@ -14,28 +14,29 @@ import (
 	"github.com/rafaelh/nyx/internal/term/layout"
 	"github.com/rafaelh/nyx/internal/term/palette"
 	"github.com/rafaelh/nyx/internal/term/screen"
+	"github.com/rafaelh/nyx/internal/term/screen/screentest"
 	"github.com/rafaelh/nyx/internal/viewer/results"
 )
 
 func TestFold_EnterFoldsAndUnfoldsAHeading(t *testing.T) {
 	t.Parallel()
-	excluded := csvFile("excluded.csv", dated("value", "reason"), current("c.example.net", "out of scope"))
+	excluded := results.NewCSV("excluded.csv", dated("value", "reason"), current("c.example.net", "out of scope"))
 	for _, d := range []palette.Depth{palette.None, palette.Color16} {
 		h := open(t, build(tabs{"Scope": {scopeRows(3), excluded}}), atDepth(d))
 		body := h.bodyText()
-		mustHave(t, body, "▾ candidates.csv  3 rows", "▾ excluded.csv  1 row", hostN(1), hostN(3), "c.example.net")
-		mustNotHave(t, strings.Join(headingsOf(h.body()), "\n"), "▸")
+		screentest.MustHave(t, body, "▾ candidates.csv  3 rows", "▾ excluded.csv  1 row", hostN(1), hostN(3), "c.example.net")
+		screentest.MustNotHave(t, strings.Join(headingsOf(h.body()), "\n"), "▸")
 		h.press("enter")
 		body = h.bodyText()
 		if _, l := h.selected(); !strings.Contains(l, "▸ candidates.csv  3 rows") {
 			t.Errorf("depth %d: the folded heading is %q, want ▸ candidates.csv  3 rows selected", d, l)
 		}
-		mustNotHave(t, body, hostN(1), hostN(2), hostN(3), "▾ candidates.csv")
-		mustHave(t, body, "▾ excluded.csv", "c.example.net")
+		screentest.MustNotHave(t, body, hostN(1), hostN(2), hostN(3), "▾ candidates.csv")
+		screentest.MustHave(t, body, "▾ excluded.csv", "c.example.net")
 		h.press("enter")
 		body = h.bodyText()
-		mustHave(t, body, "▾ candidates.csv  3 rows", hostN(1), hostN(3))
-		mustNotHave(t, strings.Join(headingsOf(h.body()), "\n"), "▸")
+		screentest.MustHave(t, body, "▾ candidates.csv  3 rows", hostN(1), hostN(3))
+		screentest.MustNotHave(t, strings.Join(headingsOf(h.body()), "\n"), "▸")
 	}
 }
 
@@ -44,7 +45,7 @@ func TestFold_EnterFoldsAndUnfoldsAHeading(t *testing.T) {
 func TestFold_ARowsMarkerShowsWhetherItsDetailsAreOpen(t *testing.T) {
 	t.Parallel()
 	for _, d := range []palette.Depth{palette.None, palette.Color16} {
-		h := open(t, build(tabs{"Scope": {scopeRows(2)}, "Hosts": {txtFile("subdomains.txt", "a.example.com")}}), atDepth(d), atSize(80, 30))
+		h := open(t, build(tabs{"Scope": {scopeRows(2)}, "Hosts": {results.NewTXT("subdomains.txt", "a.example.com")}}), atDepth(d), atSize(80, 30))
 		h.toTab("Scope")
 		row := func(i int) string {
 			at := h.find(hostN(i))
@@ -224,7 +225,7 @@ func webRow(set map[string]string) results.Section {
 	for i, c := range cols {
 		row[i] = set[c]
 	}
-	return csvFile("web-services.csv", cols, row)
+	return results.NewCSV("web-services.csv", cols, row)
 }
 
 func fullWebRow() map[string]string {
@@ -306,10 +307,10 @@ func itemsAfter(h *vt, row, col int, name string) []string {
 // with the same characters is shown whole. Each value is too wide for the row's line to draw whole.
 func TestDetail_ListColumnsAreOneItemPerLine(t *testing.T) {
 	t.Parallel()
-	ips := csvFile("ips.csv", dated("ip", "asn", "owner", "provider", "service", "in_scope", "port_eligible", "hostnames"),
+	ips := results.NewCSV("ips.csv", dated("ip", "asn", "owner", "provider", "service", "in_scope", "port_eligible", "hostnames"),
 		current("192.0.2.5", "AS64500", "Example", "", "", "yes", "yes", "a.example.com;b.example.com;c.example.com"))
-	urls := csvFile("urls.csv", dated("url", "host", "status", "found_by"), current("https://u.example.com/", "u.example.com", "200", "crawl,archive,search-engine,wayback"))
-	email := csvFile("email-posture.csv", dated("root", "mx", "spf", "spf_lookups", "dmarc"),
+	urls := results.NewCSV("urls.csv", dated("url", "host", "status", "found_by"), current("https://u.example.com/", "u.example.com", "200", "crawl,archive,search-engine,wayback"))
+	email := results.NewCSV("email-posture.csv", dated("root", "mx", "spf", "spf_lookups", "dmarc"),
 		current("example.com", "", "v=spf1 include:_spf.example.com ~all", "2", "v=DMARC1; p=reject; pct=100"))
 	web := webRow(map[string]string{"url": "https://w.example.com/", "title": "Home, sweet home, where the heart is", "current": "true"})
 	res := build(tabs{"Hosts": {ips}, "Web": {urls, web}, "Services": {email}})
@@ -384,7 +385,7 @@ func TestDetail_LongValuesWrap(t *testing.T) {
 // drawing it faint and marked.
 func TestDetail_NeverShowsCurrent(t *testing.T) {
 	t.Parallel()
-	sec := csvFile("candidates.csv", candidateCols, candidateRow(hostN(1)), oldCandidateRow(hostN(2)))
+	sec := results.NewCSV("candidates.csv", candidateCols, candidateRow(hostN(1)), oldCandidateRow(hostN(2)))
 	h := open(t, build(tabs{"Scope": {sec}}), atSize(80, 40))
 	for _, host := range []string{hostN(1), hostN(2)} {
 		row := openDetail(t, h, "Scope", host, detailAt)
@@ -444,7 +445,7 @@ func TestDetail_EnterOnADetailLineFoldsItAndSelectsTheRow(t *testing.T) {
 	}
 	h.press("enter")
 	body := h.bodyText()
-	mustNotHave(t, body, "first_seen:", "last_seen:")
+	screentest.MustNotHave(t, body, "first_seen:", "last_seen:")
 	if _, l := h.selected(); !strings.Contains(l, hostN(1)) {
 		t.Errorf("selected %q, want the row", l)
 	}
@@ -455,7 +456,7 @@ func TestDetail_EnterOnADetailLineFoldsItAndSelectsTheRow(t *testing.T) {
 
 func TestDetail_EnterOnATXTLineDoesNothing(t *testing.T) {
 	t.Parallel()
-	h := open(t, build(tabs{"Hosts": {txtFile("subdomains.txt", "a.example.com", "b.example.com")}}))
+	h := open(t, build(tabs{"Hosts": {results.NewTXT("subdomains.txt", "a.example.com", "b.example.com")}}))
 	h.toTab("Hosts")
 	h.press("down")
 	before := h.raw()
@@ -505,7 +506,7 @@ func TestDetail_ResizeKeepsTheSelectionOnAWrappedLine(t *testing.T) {
 // shown when its row is opened, a list column one item per line.
 func TestDetail_IPGeolocationAndInternetDB(t *testing.T) {
 	t.Parallel()
-	ips := csvFile("ips.csv", dated("ip", "asn", "owner", "hostnames", "geo_country", "geo_city", "internetdb_tags",
+	ips := results.NewCSV("ips.csv", dated("ip", "asn", "owner", "hostnames", "geo_country", "geo_city", "internetdb_tags",
 		"internetdb_cpes", "internetdb_vulns"),
 		current("192.0.2.5", "AS64500", "Example", "a.example.com", "AU", "Sydney", "cloud;self-signed",
 			"cpe:/a:nginx:nginx", "CVE-2021-23017;CVE-2022-41741"))

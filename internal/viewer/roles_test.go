@@ -28,9 +28,9 @@ func TestRoles_AnUnlistedTypeFallsBackToTheValue(t *testing.T) {
 		if c.file == "changes.csv" {
 			valueCol = "key"
 		}
-		hdr := cellsOf([]string{c.typeCol, valueCol})
+		hdr := results.Cells([]string{c.typeCol, valueCol})
 		s := styleOf(c.file, valueCol, hdr)
-		if got := s.role(c.value, cellsOf([]string{c.typ, c.value})); got != c.want {
+		if got := s.role(c.value, results.Cells([]string{c.typ, c.value})); got != c.want {
 			t.Errorf("%s %s=%s value %q: role %q, want %q", c.file, c.typeCol, c.typ, c.value, got, c.want)
 		}
 	}
@@ -70,14 +70,14 @@ func TestRoles_StatusLevelsTypesAndContent(t *testing.T) {
 // A file's own column type holds only in that file: elsewhere a column is typed by its name.
 func TestRoles_AFileRuleAppliesOnlyToItsFile(t *testing.T) {
 	t.Parallel()
-	hdr := cellsOf([]string{"type", "value", "confidence"})
+	hdr := results.Cells([]string{"type", "value", "confidence"})
 	if s := styleOf("scope.csv", "value", hdr); s.typ != schema.ByColumn || s.byIdx != 0 {
 		t.Errorf("scope.csv value = %+v, want a rule by type, from column 0", s)
 	}
 	if s := styleOf("notes.csv", "value", hdr); s.typ != schema.Text {
 		t.Errorf("notes.csv value = %+v, want plain", s)
 	}
-	if s := styleOf("scope.csv", "value", cellsOf([]string{"value"})); s.byIdx != -1 || s.role("x.example.com", nil) != "" {
+	if s := styleOf("scope.csv", "value", results.Cells([]string{"value"})); s.byIdx != -1 || s.role("x.example.com", nil) != "" {
 		t.Errorf("a file without a type column gives %+v", s)
 	}
 }
@@ -86,7 +86,7 @@ func TestRoles_AFileRuleAppliesOnlyToItsFile(t *testing.T) {
 // colour as for its sort: a confidence column is a level for both.
 func TestRoles_AnUnknownFileIsTypedByColumnName(t *testing.T) {
 	t.Parallel()
-	hdr := cellsOf([]string{"confidence", "severity", "host"})
+	hdr := results.Cells([]string{"confidence", "severity", "host"})
 	for col, want := range map[string]string{"confidence": "confidence-high", "severity": "severity-high", "host": "host"} {
 		if got := styleOf("notes.csv", col, hdr).role("high", nil); got != want {
 			t.Errorf("notes.csv %s = %q, want %q", col, got, want)

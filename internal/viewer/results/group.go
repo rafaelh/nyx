@@ -16,6 +16,39 @@ import (
 // combined (combine), its groups and its haystack. Read prepares every section it reads.
 func Prepare(s Section) Section { return index(groupRows(combine(reorder(s)))) }
 
+// Cells makes a row of cells from texts that are already sanitised; no texts give nil, as Read
+// leaves an empty CSV's header.
+func Cells(texts []string) []Cell {
+	if len(texts) == 0 {
+		return nil
+	}
+	out := make([]Cell, len(texts))
+	for i, s := range texts {
+		out[i] = cell(s)
+	}
+	return out
+}
+
+// NewCSV is the CSV section of file with header and rows, prepared as Read leaves it. The values
+// must already be sanitised.
+func NewCSV(file string, header []string, rows ...[]string) Section {
+	s := Section{File: file, Format: CSV, Header: Cells(header)}
+	for _, r := range rows {
+		s.Rows = append(s.Rows, Cells(r))
+	}
+	return Prepare(s)
+}
+
+// NewTXT is the TXT section of file with lines, prepared as Read leaves it. The lines must already
+// be sanitised.
+func NewTXT(file string, lines ...string) Section {
+	s := Section{File: file, Format: TXT}
+	for _, l := range lines {
+		s.Rows = append(s.Rows, []Cell{cell(l)})
+	}
+	return Prepare(s)
+}
+
 // groupRows fills sec's Grouped, GroupBy and Groups. A file the schema groups, whose header
 // has its column, is grouped by that column: severity groups in the order high, medium, low, then
 // any other value, and other groups in the order their values first appear, then the current rows

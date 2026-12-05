@@ -13,6 +13,7 @@ import (
 
 	"github.com/rafaelh/nyx/internal/config"
 	"github.com/rafaelh/nyx/internal/term/layout"
+	"github.com/rafaelh/nyx/internal/term/screen/screentest"
 )
 
 // testPath is the config path the fake backend reports.
@@ -312,59 +313,12 @@ func (h *th) snap() string {
 	return f
 }
 
-// kp turns a key name into the message Bubble Tea sends for it.
-func kp(s string) tea.KeyPressMsg {
-	switch s {
-	case "enter":
-		return tea.KeyPressMsg{Code: tea.KeyEnter}
-	case "esc":
-		return tea.KeyPressMsg{Code: tea.KeyEscape}
-	case "tab":
-		return tea.KeyPressMsg{Code: tea.KeyTab}
-	case "shift+tab":
-		return tea.KeyPressMsg{Code: tea.KeyTab, Mod: tea.ModShift}
-	case "up":
-		return tea.KeyPressMsg{Code: tea.KeyUp}
-	case "down":
-		return tea.KeyPressMsg{Code: tea.KeyDown}
-	case "left":
-		return tea.KeyPressMsg{Code: tea.KeyLeft}
-	case "right":
-		return tea.KeyPressMsg{Code: tea.KeyRight}
-	case "home":
-		return tea.KeyPressMsg{Code: tea.KeyHome}
-	case "end":
-		return tea.KeyPressMsg{Code: tea.KeyEnd}
-	case "delete":
-		return tea.KeyPressMsg{Code: tea.KeyDelete}
-	case "backspace":
-		return tea.KeyPressMsg{Code: tea.KeyBackspace}
-	case "space":
-		return tea.KeyPressMsg{Code: tea.KeySpace, Text: " "}
-	case "ctrl+s":
-		return tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl}
-	case "ctrl+c":
-		return tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl}
-	case "ctrl+u":
-		return tea.KeyPressMsg{Code: 'u', Mod: tea.ModCtrl}
-	case "ctrl+a":
-		return tea.KeyPressMsg{Code: 'a', Mod: tea.ModCtrl}
-	case "ctrl+e":
-		return tea.KeyPressMsg{Code: 'e', Mod: tea.ModCtrl}
-	}
-	r := []rune(s)
-	if len(r) != 1 {
-		panic("kp: unknown key " + s)
-	}
-	return tea.KeyPressMsg{Code: r[0], Text: s}
-}
-
 // press sends each key and returns the last command.
 func (h *th) press(keys ...string) tea.Cmd {
 	h.t.Helper()
 	var cmd tea.Cmd
 	for _, k := range keys {
-		cmd = h.m.update(kp(k))
+		cmd = h.m.update(screentest.Key(k))
 		h.snap()
 	}
 	return cmd
@@ -430,24 +384,6 @@ func lineFor(frame, name string) string {
 		}
 	}
 	return ""
-}
-
-func mustHave(t *testing.T, frame string, subs ...string) {
-	t.Helper()
-	for _, s := range subs {
-		if !strings.Contains(frame, s) {
-			t.Errorf("frame lacks %q:\n%s", s, frame)
-		}
-	}
-}
-
-func mustNotHave(t *testing.T, frame string, subs ...string) {
-	t.Helper()
-	for _, s := range subs {
-		if s != "" && strings.Contains(frame, s) {
-			t.Errorf("frame has %q:\n%s", s, frame)
-		}
-	}
 }
 
 // Five-rune windows detect leaks beyond the permitted final four key characters.

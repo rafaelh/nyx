@@ -5,13 +5,16 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/rafaelh/nyx/internal/term/screen/screentest"
+	"github.com/rafaelh/nyx/internal/viewer/results"
 )
 
 // The key names the viewer matches are the ones Bubble Tea gives.
 func TestKeys_NamesAreBubbleTeas(t *testing.T) {
 	t.Parallel()
 	for _, name := range []string{"up", "down", "left", "right", "tab", "shift+tab", "pgup", "pgdown", "home", "end", "enter", "esc", "ctrl+c", "?", "q", "j", "k"} {
-		if got := kp(name).String(); got != name {
+		if got := screentest.Key(name).String(); got != name {
 			t.Errorf("key %q reads as %q", name, got)
 		}
 	}
@@ -112,7 +115,7 @@ func TestMove_TabsWrapBothWays(t *testing.T) {
 			t.Errorf("after %s the tab row is %q, want %s selected", step.key, h.tabRow(), step.want)
 		}
 	}
-	h = open(t, build(tabs{"Scope": {scopeRows(1)}, "Other": {txtFile("zulu.txt", "y")}}))
+	h = open(t, build(tabs{"Scope": {scopeRows(1)}, "Other": {results.NewTXT("zulu.txt", "y")}}))
 	h.press("left")
 	if !strings.Contains(h.tabRow(), "[Other]") {
 		t.Errorf("left from Scope selects %q, want Other", h.tabRow())
@@ -149,7 +152,7 @@ func TestMove_PositionIndicator(t *testing.T) {
 	for i := range 12 {
 		rows = append(rows, current(fmt.Sprintf("c%d.example.com", i), "out of scope"))
 	}
-	other := csvFile("excluded.csv", dated("value", "reason"), rows...)
+	other := results.NewCSV("excluded.csv", dated("value", "reason"), rows...)
 	h = open(t, build(tabs{"Scope": {scopeRows(9), other}}))
 	if got := h.pos(); got != "1/23" {
 		t.Errorf("position = %q, want 1/23", got)
@@ -166,7 +169,7 @@ func TestMove_EachTabKeepsItsSelectionAndScroll(t *testing.T) {
 	for i := range 30 {
 		lines = append(lines, fmt.Sprintf("s%d.example.com", i))
 	}
-	h := open(t, build(tabs{"Scope": {scopeRows(40)}, "Hosts": {txtFile("subdomains.txt", lines...)}}))
+	h := open(t, build(tabs{"Scope": {scopeRows(40)}, "Hosts": {results.NewTXT("subdomains.txt", lines...)}}))
 	h.repeat("down", 15)
 	scope := h.body()
 	if got := h.pos(); got != "16/41" {

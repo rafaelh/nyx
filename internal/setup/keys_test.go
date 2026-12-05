@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/rafaelh/nyx/internal/config"
+	"github.com/rafaelh/nyx/internal/term/screen/screentest"
 )
 
 func TestKeysTab_ListsNineSourcesWithWhatTheyTurnOn(t *testing.T) {
@@ -17,9 +18,9 @@ func TestKeysTab_ListsNineSourcesWithWhatTheyTurnOn(t *testing.T) {
 		if lineFor(f, src.Name) == "" {
 			t.Errorf("no row for %s:\n%s", src.Name, f)
 		}
-		mustHave(t, f, src.Turns)
+		screentest.MustHave(t, f, src.Turns)
 	}
-	mustHave(t, f, "also works without a key")
+	screentest.MustHave(t, f, "also works without a key")
 	if got := strings.Count(f, "not set"); got != 9 {
 		t.Errorf("want nine keys not set, got %d:\n%s", got, f)
 	}
@@ -43,12 +44,12 @@ func TestKeysTab_MaskedKeys(t *testing.T) {
 			b.snap.Keys["shodan"] = KeyState{Value: config.Secret(tc.key)}
 			h := newTH(t, b)
 			line := lineFor(h.view(), "shodan")
-			mustHave(t, line, tc.want)
+			screentest.MustHave(t, line, tc.want)
 			if tc.absent != "" {
-				mustNotHave(t, line, tc.absent)
+				screentest.MustNotHave(t, line, tc.absent)
 			}
 			if tc.key == "abcdefghijk" {
-				mustNotHave(t, line, "••••")
+				screentest.MustNotHave(t, line, "••••")
 			}
 		})
 	}
@@ -61,8 +62,8 @@ func TestKeysTab_KeyHoldingEscShowsSanitisedLastFour(t *testing.T) {
 	h := newTH(t, b)
 	f := h.view()
 	line := lineFor(f, "shodan")
-	mustHave(t, line, "••••jkl")
-	mustNotHave(t, f, "\x1b", "abcdefghi")
+	screentest.MustHave(t, line, "••••jkl")
+	screentest.MustNotHave(t, f, "\x1b", "abcdefghi")
 }
 
 func TestKeysTab_TypedAndPastedKeysShowOneBulletPerRune(t *testing.T) {
@@ -82,7 +83,7 @@ func TestKeysTab_TypedAndPastedKeysShowOneBulletPerRune(t *testing.T) {
 			if got, want := strings.Count(line, "•"), len([]rune(text)); got != want {
 				t.Errorf("want %d bullets, got %d in %q", want, got, line)
 			}
-			mustNotHave(t, line, "日本", "x")
+			screentest.MustNotHave(t, line, "日本", "x")
 		})
 	}
 }
@@ -97,14 +98,14 @@ func TestKeysTab_EnterReplaceAndClearAKey(t *testing.T) {
 	h.press("enter")
 	h.typ("  newkey value 5678  ")
 	h.press("enter")
-	mustHave(t, lineFor(h.view(), "shodan"), "••••5678")
+	screentest.MustHave(t, lineFor(h.view(), "shodan"), "••••5678")
 	h.press("ctrl+s")
 	if len(b.saves) != 1 || b.save(t, 0).Set["keys.shodan"] != "newkey value 5678" || len(b.save(t, 0).Clear) != 0 {
 		t.Fatalf("saved %+v", b.saves)
 	}
 	// Clear the selected credential.
 	h.press("x")
-	mustHave(t, lineFor(h.view(), "shodan"), "not set")
+	screentest.MustHave(t, lineFor(h.view(), "shodan"), "not set")
 	h.press("ctrl+s")
 	if len(b.saves) != 2 || len(b.save(t, 1).Set) != 0 || len(b.save(t, 1).Clear) != 1 || b.save(t, 1).Clear[0] != "keys.shodan" {
 		t.Fatalf("saved %+v", b.saves)
@@ -121,10 +122,10 @@ func TestKeysTab_WhitespaceOnlyEntryClearsAndDeleteClears(t *testing.T) {
 	h.press("enter")
 	h.typ("   ")
 	h.press("enter")
-	mustHave(t, lineFor(h.view(), "shodan"), "not set")
+	screentest.MustHave(t, lineFor(h.view(), "shodan"), "not set")
 	h.goTo(0, 5)
 	h.press("delete")
-	mustHave(t, lineFor(h.view(), "chaos"), "not set")
+	screentest.MustHave(t, lineFor(h.view(), "chaos"), "not set")
 	h.press("ctrl+s")
 	got := b.save(t, 0).Clear
 	if len(got) != 2 || len(b.save(t, 0).Set) != 0 {
@@ -138,7 +139,7 @@ func TestKeysTab_EscapeCancelsAnEntry(t *testing.T) {
 	h.press("enter")
 	h.typ("abcdefghijklmnop")
 	h.press("esc")
-	mustHave(t, lineFor(h.view(), "securitytrails"), "not set")
+	screentest.MustHave(t, lineFor(h.view(), "securitytrails"), "not set")
 	if h.m.changes() != 0 {
 		t.Errorf("an entry cancelled counts as %d changes", h.m.changes())
 	}
@@ -150,14 +151,14 @@ func TestKeysTab_KeyHeldInRowWithCaseVariantsIsInvalidUntilEdited(t *testing.T) 
 	b.snap.Keys["shodan"] = KeyState{Value: config.Secret("abcdefghijklmn"), Problem: "keys.shodan is set twice in the file, as Shodan and shodan"}
 	h := newTH(t, b)
 	f := h.view()
-	mustHave(t, f, "set twice in the file", "Keys!")
+	screentest.MustHave(t, f, "set twice in the file", "Keys!")
 	h.press("ctrl+s")
 	if n, _, _ := b.counts(); n != 0 {
 		t.Fatal("saved while a row was invalid")
 	}
 	h.goTo(0, 1)
 	h.press("enter", "enter") // empty accepted text removes the key
-	mustNotHave(t, h.view(), "set twice")
+	screentest.MustNotHave(t, h.view(), "set twice")
 	h.press("ctrl+s")
 	if len(b.saves) != 1 {
 		t.Fatalf("not saved after the row was cleared: %v", h.view())
@@ -214,7 +215,7 @@ func TestKeysTab_NoKeyBeyondItsLastFourAnywhere(t *testing.T) {
 	h.press("ctrl+s")
 	all := strings.Join(h.frames, "\n")
 	noKeyIn(t, "a frame", all, fileKey, typedKey, pastedKey)
-	mustHave(t, all, "••••"+typedKey[len(typedKey)-4:])
+	screentest.MustHave(t, all, "••••"+typedKey[len(typedKey)-4:])
 	for _, verb := range []string{"%v", "%+v", "%#v", "%s", "%d"} {
 		noKeyIn(t, "fmt "+verb, sprintf(verb, h.m), fileKey, typedKey, pastedKey)
 		noKeyIn(t, "fmt "+verb+" of a value", sprintf(verb, *h.m), fileKey, typedKey, pastedKey)
@@ -226,10 +227,10 @@ func TestKeysTab_PastedTextThatIsNotValidUTF8IsRefused(t *testing.T) {
 	h := newTH(t, newFake())
 	h.press("enter")
 	h.paste("abc\xffdef")
-	mustNotHave(t, lineFor(h.view(), "securitytrails"), "•")
-	mustHave(t, h.view(), "not valid UTF-8")
+	screentest.MustNotHave(t, lineFor(h.view(), "securitytrails"), "•")
+	screentest.MustHave(t, h.view(), "not valid UTF-8")
 	h.paste("abcdef")
-	mustHave(t, lineFor(h.view(), "securitytrails"), "••••••")
+	screentest.MustHave(t, lineFor(h.view(), "securitytrails"), "••••••")
 }
 
 func TestKeysTab_AShortAbandonedEntryIsNotMaskedAsAKey(t *testing.T) {

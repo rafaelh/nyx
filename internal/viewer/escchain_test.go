@@ -4,6 +4,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/rafaelh/nyx/internal/term/screen/screentest"
 )
 
 // sortListFooter is the footer while the sort list is open.
@@ -23,21 +25,21 @@ func TestEscChain_EachStepInTurn(t *testing.T) {
 	t.Parallel()
 	h := choose(t, abc, byNameOf(abc...))
 	h.run(h.press("enter"))
-	mustHave(t, h.bodyText(), "alpha.example.com")
+	screentest.MustHave(t, h.bodyText(), "alpha.example.com")
 
 	h.press("/")
 	h.typeText("zz")
-	mustNotHave(t, h.bodyText(), "alpha.example.com")
+	screentest.MustNotHave(t, h.bodyText(), "alpha.example.com")
 	escStep(t, h, "in the field")
 	if c := fltCursor(h); c != nil {
 		t.Error("the field is still open after esc")
 	}
-	mustHave(t, h.bodyText(), "alpha.example.com")
-	mustNotHave(t, h.header(), "filter:")
-	mustHave(t, h.header(), "nyx view  alpha")
+	screentest.MustHave(t, h.bodyText(), "alpha.example.com")
+	screentest.MustNotHave(t, h.header(), "filter:")
+	screentest.MustHave(t, h.header(), "nyx view  alpha")
 
 	nrwFilter(h, "alpha")
-	mustHave(t, h.header(), "filter: alpha")
+	screentest.MustHave(t, h.header(), "filter: alpha")
 
 	h.press("s")
 	if l1, _ := h.footer(); strings.TrimRight(l1, " ") != sortListFooter {
@@ -47,20 +49,20 @@ func TestEscChain_EachStepInTurn(t *testing.T) {
 	if l1, _ := h.footer(); strings.TrimRight(l1, " ") == sortListFooter {
 		t.Error("esc did not close the sort list")
 	}
-	mustHave(t, h.header(), "filter: alpha")
-	mustHave(t, h.bodyText(), "alpha.example.com")
+	screentest.MustHave(t, h.header(), "filter: alpha")
+	screentest.MustHave(t, h.bodyText(), "alpha.example.com")
 
 	h.press("?")
 	if l1, _ := h.footer(); !strings.Contains(l1, "?/esc Close") {
 		t.Fatalf("? did not open the key list: footer %q", l1)
 	}
 	escStep(t, h, "in the key list")
-	mustHave(t, h.bodyText(), "▾ candidates.csv")
-	mustHave(t, h.header(), "filter: alpha")
+	screentest.MustHave(t, h.bodyText(), "▾ candidates.csv")
+	screentest.MustHave(t, h.header(), "filter: alpha")
 
 	escStep(t, h, "with a filter in force")
-	mustNotHave(t, h.header(), "filter:")
-	mustHave(t, h.header(), "nyx view  alpha")
+	screentest.MustNotHave(t, h.header(), "filter:")
+	screentest.MustHave(t, h.header(), "nyx view  alpha")
 	if got := curHeading(h, "candidates.csv"); got != "▾ candidates.csv  1 row" {
 		t.Errorf("once the filter is cleared the heading is %q, want the plain count", got)
 	}
@@ -79,8 +81,8 @@ func TestEscChain_ClearsAFilterThenQuits(t *testing.T) {
 	h := open(t, build(tabs{"Scope": {candidates("one.example.com", "two.example.com")}}))
 	nrwFilter(h, "two")
 	escStep(t, h, "with a filter in force")
-	mustNotHave(t, h.header(), "filter:")
-	mustHave(t, h.bodyText(), "one.example.com", "two.example.com")
+	screentest.MustNotHave(t, h.header(), "filter:")
+	screentest.MustHave(t, h.bodyText(), "one.example.com", "two.example.com")
 	if !quits(h.press("esc")) {
 		t.Error("esc with no filter did not quit")
 	}

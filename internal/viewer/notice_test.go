@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/rafaelh/nyx/internal/term/screen/screentest"
 	"github.com/rafaelh/nyx/internal/viewer/results"
 )
 
@@ -118,11 +119,11 @@ func TestNotice_KeysActOnTheShownTabsDuringARead(t *testing.T) {
 	t.Parallel()
 	cols := candidateCols
 	res := build(tabs{
-		"Scope": {csvFile("candidates.csv", cols,
+		"Scope": {results.NewCSV("candidates.csv", cols,
 			current("hostname", "one.example.com", "crt", "1", "low"),
 			current("hostname", "two.example.com", "crt", "1", "low"),
 			notCurrent("hostname", "old.example.com", "crt", "1", "low"))},
-		"Hosts": {txtFile("subdomains.txt", "a.example.net")},
+		"Hosts": {results.NewTXT("subdomains.txt", "a.example.net")},
 	})
 	h := open(t, res)
 	ntcReread(t, h)
@@ -135,9 +136,9 @@ func TestNotice_KeysActOnTheShownTabsDuringARead(t *testing.T) {
 		t.Errorf("down during a re-read selected %q, want the first row", l)
 	}
 	h.press("enter")
-	mustHave(t, h.bodyText(), "first_seen:")
+	screentest.MustHave(t, h.bodyText(), "first_seen:")
 	h.press("up", "enter")
-	mustHave(t, h.bodyText(), "▸ candidates.csv")
+	screentest.MustHave(t, h.bodyText(), "▸ candidates.csv")
 	h.press("enter", "c")
 	fltShows(t, h, "c during a re-read", []string{"one.example.com"}, []string{"old.example.com"})
 	nrwFilter(h, "two")

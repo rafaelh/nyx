@@ -8,6 +8,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/rafaelh/nyx/internal/term/screen/screentest"
 	"github.com/rafaelh/nyx/internal/viewer/results"
 )
 
@@ -26,7 +27,7 @@ func TestWorking_TheFirstFrameHasTheChromeAndWorking(t *testing.T) {
 	if !strings.HasPrefix(row, "[Scope]") {
 		t.Errorf("tab row %q does not select Scope", row)
 	}
-	mustHave(t, row, tabOrder[:7]...)
+	screentest.MustHave(t, row, tabOrder[:7]...)
 }
 
 func TestWorking_QAndCtrlCQuitWhileReading(t *testing.T) {
@@ -74,7 +75,7 @@ func TestWorking_TabsSwitchWhileReading(t *testing.T) {
 	if got := strings.TrimSpace(h.notice()); got != readStamp {
 		t.Errorf("notice row = %q once read, want %q", got, readStamp)
 	}
-	mustHave(t, h.bodyText(), "candidates.csv", hostN(2))
+	screentest.MustHave(t, h.bodyText(), "candidates.csv", hostN(2))
 }
 
 // blockedRead reads every directory at once, except alpha, which waits for release.
@@ -95,7 +96,7 @@ func blockedRead(release <-chan struct{}, byName map[string]results.Results) vtO
 // namedScope is results whose Scope tab holds candidates.csv, a file that is not grouped, with
 // one row for host.
 func namedScope(host string) results.Results {
-	return build(tabs{"Scope": {csvFile("candidates.csv", candidateCols,
+	return build(tabs{"Scope": {results.NewCSV("candidates.csv", candidateCols,
 		current("hostname", host, "crt", "1", "low"))}})
 }
 
@@ -115,16 +116,16 @@ func TestWorking_AStaleReadIsDropped(t *testing.T) {
 	h.press("esc")
 	h.press("down")
 	h.run(h.press("enter"))
-	mustHave(t, h.header(), "bravo")
+	screentest.MustHave(t, h.header(), "bravo")
 	close(release)
 	for _, msg := range <-stale {
 		h.send(msg)
 	}
 	head := h.header()
 	body := h.bodyText()
-	mustHave(t, head, "bravo")
-	mustHave(t, body, "bravo.example.com")
-	mustNotHave(t, body, "alpha.example.com")
+	screentest.MustHave(t, head, "bravo")
+	screentest.MustHave(t, body, "bravo.example.com")
+	screentest.MustNotHave(t, body, "alpha.example.com")
 	if got := strings.TrimSpace(h.notice()); got != readStamp {
 		t.Errorf("notice row = %q, want %q", got, readStamp)
 	}
@@ -148,8 +149,8 @@ func TestWorking_AStaleReadDoesNotLeaveTheChooser(t *testing.T) {
 		t.Errorf("a stale read changed the chooser:\n%s\nwas\n%s", h.raw(), chooser)
 	}
 	l1, _ := h.footer()
-	mustHave(t, l1, "enter Open")
-	mustNotHave(t, h.bodyText(), "alpha.example.com", "▾")
+	screentest.MustHave(t, l1, "enter Open")
+	screentest.MustNotHave(t, h.bodyText(), "alpha.example.com", "▾")
 }
 
 func TestWorking_AFailedReadSaysSo(t *testing.T) {

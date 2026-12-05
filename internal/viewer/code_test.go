@@ -6,6 +6,7 @@ import (
 
 	"github.com/rafaelh/nyx/internal/term/layout"
 	"github.com/rafaelh/nyx/internal/term/palette"
+	"github.com/rafaelh/nyx/internal/viewer/results"
 )
 
 // textOf is the text runs make up.
@@ -137,7 +138,7 @@ func codeMentions() tabs {
 // codeMentionsWith is codeMentions with snippet as the live mention's.
 func codeMentionsWith(snippet string) tabs {
 	cols := dated("repository", "path", "url", "hostnames", "root", "archived", "snippet")
-	return tabs{"Third parties": {csvFile("code-mentions.csv", cols,
+	return tabs{"Third parties": {results.NewCSV("code-mentions.csv", cols,
 		current("acme/old-site", "conference/hotels.html", "https://github.com/acme/old-site/blob/x/conference/hotels.html", "",
 			"example.com", "true", `…housing <a href="https://www.example.com/regis">`),
 		current("acme/live", "app.json", "https://github.com/acme/live/blob/x/app.json", "", "example.com", "false",

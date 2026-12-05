@@ -10,6 +10,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/rafaelh/nyx/internal/term/screen/screentest"
 	"github.com/rafaelh/nyx/internal/viewer/results"
 )
 
@@ -52,7 +53,7 @@ func rrExcluded(values ...string) results.Section {
 	for _, v := range values {
 		rows = append(rows, current(v, "out of scope"))
 	}
-	return csvFile("excluded.csv", dated("value", "reason"), rows...)
+	return results.NewCSV("excluded.csv", dated("value", "reason"), rows...)
 }
 
 // rrSelected is the selected body line, failing the test unless it holds want.
@@ -72,22 +73,22 @@ func TestReread_ShowsWhatAppearedAndRemovesWhatWent(t *testing.T) {
 	first := build(tabs{"Scope": {candidates(hostN(1), hostN(2)), rrExcluded("x.example.net")}})
 	h, src := rrOpen(t, first)
 	at := h.raw()
-	mustHave(t, h.tabRow(), "Hosts∅")
+	screentest.MustHave(t, h.tabRow(), "Hosts∅")
 
 	src.set(build(tabs{
 		"Scope": {candidates(hostN(1), hostN(2), hostN(3))},
-		"Hosts": {txtFile("subdomains.txt", "s.example.com")},
+		"Hosts": {results.NewTXT("subdomains.txt", "s.example.com")},
 	}), nil)
 	rrReread(h)
 	body := h.bodyText()
-	mustHave(t, body, hostN(1), hostN(3))
-	mustNotHave(t, body, "excluded.csv", "x.example.net")
+	screentest.MustHave(t, body, hostN(1), hostN(3))
+	screentest.MustNotHave(t, body, "excluded.csv", "x.example.net")
 	if got, want := slHeading(h, "candidates.csv"), "▾ candidates.csv  3 rows"; got != want {
 		t.Errorf("heading = %q, want %q", got, want)
 	}
-	mustNotHave(t, h.tabRow(), "Hosts∅")
+	screentest.MustNotHave(t, h.tabRow(), "Hosts∅")
 	h.toTab("Hosts")
-	mustHave(t, h.bodyText(), "subdomains.txt", "s.example.com")
+	screentest.MustHave(t, h.bodyText(), "subdomains.txt", "s.example.com")
 
 	src.set(first, nil)
 	h.toTab("Scope")
@@ -107,8 +108,8 @@ func TestReread_KeepsTheTab(t *testing.T) {
 	h.toTab("Findings")
 	src.set(build(tabs{"Scope": {candidates(hostN(1))}, "Findings": {grpEmail(), grpPorts()}}), nil)
 	rrReread(h)
-	mustHave(t, h.tabRow(), "[Findings]")
-	mustHave(t, h.bodyText(), "risk-ports.csv", "p1")
+	screentest.MustHave(t, h.tabRow(), "[Findings]")
+	screentest.MustHave(t, h.bodyText(), "risk-ports.csv", "p1")
 }
 
 // The filter in force narrows what was read, rows new and old.
@@ -121,9 +122,9 @@ func TestReread_KeepsTheFilter(t *testing.T) {
 	src.set(build(tabs{"Scope": {candidates("alpha.example.com", "beta.example.com", "beta2.example.com", "gamma.example.com")}}), nil)
 	rrReread(h)
 	body := h.bodyText()
-	mustHave(t, body, "beta.example.com", "beta2.example.com")
-	mustNotHave(t, body, "alpha.example.com", "gamma.example.com")
-	mustHave(t, h.header(), "filter: beta")
+	screentest.MustHave(t, body, "beta.example.com", "beta2.example.com")
+	screentest.MustNotHave(t, body, "alpha.example.com", "gamma.example.com")
+	screentest.MustHave(t, h.header(), "filter: beta")
 	if got, want := slHeading(h, "candidates.csv"), "▾ candidates.csv  2 of 4 rows"; got != want {
 		t.Errorf("heading = %q, want %q", got, want)
 	}
@@ -134,12 +135,12 @@ func TestReread_KeepsCurrentOnly(t *testing.T) {
 	t.Parallel()
 	h, src := rrOpen(t, build(tabs{"Scope": {candidates(hostN(1), hostN(2))}}))
 	h.press("c")
-	src.set(build(tabs{"Scope": {csvFile("candidates.csv", candidateCols, candidateRow(hostN(1)), oldCandidateRow(hostN(2)), candidateRow(hostN(3)))}}), nil)
+	src.set(build(tabs{"Scope": {results.NewCSV("candidates.csv", candidateCols, candidateRow(hostN(1)), oldCandidateRow(hostN(2)), candidateRow(hostN(3)))}}), nil)
 	rrReread(h)
 	body := h.bodyText()
-	mustHave(t, body, hostN(1), hostN(3))
-	mustNotHave(t, body, hostN(2))
-	mustHave(t, h.notice(), "current rows only")
+	screentest.MustHave(t, body, hostN(1), hostN(3))
+	screentest.MustNotHave(t, body, hostN(2))
+	screentest.MustHave(t, h.notice(), "current rows only")
 }
 
 // The sorts stay, a TXT file's and those of a tab not in view too, and place new rows.
@@ -152,12 +153,12 @@ func TestReread_KeepsTheSorts(t *testing.T) {
 	slChoose(t, h, "subdomains.txt", "descending")
 	h.toTab("Scope")
 
-	cands := csvFile("candidates.csv", candidateCols,
+	cands := results.NewCSV("candidates.csv", candidateCols,
 		current("hostname", "b.example.com", "crt", "10", "low"),
 		current("hostname", "a.example.com", "crt", "9", "high"),
 		current("hostname", "c.example.com", "crt", "100", "medium"),
 		current("hostname", "d.example.com", "crt", "50", "low"))
-	subs := txtFile("subdomains.txt", "b.example.com", "a.example.com", "c.example.com", "d.example.com")
+	subs := results.NewTXT("subdomains.txt", "b.example.com", "a.example.com", "c.example.com", "d.example.com")
 	src.set(build(tabs{"Scope": {cands}, "Hosts": {subs}}), nil)
 	rrReread(h)
 	if got, want := slHeading(h, "candidates.csv"), "▾ candidates.csv  4 rows  sorted by evidence_count ↓"; got != want {
@@ -179,7 +180,7 @@ func TestReread_DecidesASortsKindAgain(t *testing.T) {
 	slChoose(t, h, "candidates.csv", "evidence_count")
 	slInOrder(t, h, "by evidence_count as numbers", "a.example.com", "b.example.com", "c.example.com")
 
-	cands := csvFile("candidates.csv", candidateCols,
+	cands := results.NewCSV("candidates.csv", candidateCols,
 		current("hostname", "b.example.com", "crt", "10", "low"),
 		current("hostname", "a.example.com", "crt", "9", "high"),
 		current("hostname", "c.example.com", "crt", "100", "medium"),
@@ -194,7 +195,7 @@ func TestReread_ASortByAColumnThatHasGoneIsFileOrder(t *testing.T) {
 	t.Parallel()
 	h, src := rrOpen(t, build(tabs{"Scope": {slCandidates()}}))
 	slChoose(t, h, "candidates.csv", "evidence_count")
-	src.set(build(tabs{"Scope": {csvFile("candidates.csv", dated("type", "value"),
+	src.set(build(tabs{"Scope": {results.NewCSV("candidates.csv", dated("type", "value"),
 		current("hostname", "b.example.com"),
 		current("hostname", "a.example.com"),
 		current("hostname", "c.example.com"))}}), nil)
@@ -216,7 +217,7 @@ func TestReread_KeepsTheFolds(t *testing.T) {
 	grpSelect(t, h, "▾ excluded.csv")
 	h.press("enter")
 
-	email := csvFile("risk-email.csv", grpEmailCols,
+	email := results.NewCSV("risk-email.csv", grpEmailCols,
 		current("low", "short.example", "t3", "d3"),
 		current("high", "a.example.com", "t1", "d1"),
 		current("medium", "longer-root.example.com", "t2", "d2"),
@@ -225,14 +226,14 @@ func TestReread_KeepsTheFolds(t *testing.T) {
 	src.set(build(tabs{"Scope": {candidates(hostN(1), hostN(2), hostN(3)), rrExcluded("x.example.net", "y.example.net")}, "Findings": {email}}), nil)
 	rrReread(h)
 	body := h.bodyText()
-	mustHave(t, body, hostN(3), "▸ excluded.csv  2 rows", "▾ candidates.csv")
-	mustNotHave(t, body, "x.example.net", "y.example.net")
+	screentest.MustHave(t, body, hostN(3), "▸ excluded.csv  2 rows", "▾ candidates.csv")
+	screentest.MustNotHave(t, body, "x.example.net", "y.example.net")
 	h.toTab("Findings")
 	want := []string{"▾ risk-email.csv  5 rows", "▾ high  2 rows", "▸ medium  2 rows", "▾ low  1 row"}
 	if got := grpHeadings(h); strings.Join(got, "|") != strings.Join(want, "|") {
 		t.Errorf("the headings after r are\n%q\nwant\n%q", got, want)
 	}
-	mustNotHave(t, h.bodyText(), " t2 ", " t6 ")
+	screentest.MustNotHave(t, h.bodyText(), " t2 ", " t6 ")
 }
 
 // A fold of a group that has gone is forgotten, so that g still folds the groups that are left
@@ -240,7 +241,7 @@ func TestReread_KeepsTheFolds(t *testing.T) {
 func TestReread_ForgetsTheFoldOfAGroupThatHasGone(t *testing.T) {
 	t.Parallel()
 	// risk-email.csv without its medium row, and with another high one.
-	noMedium := build(tabs{"Findings": {csvFile("risk-email.csv", grpEmailCols,
+	noMedium := build(tabs{"Findings": {results.NewCSV("risk-email.csv", grpEmailCols,
 		current("low", "short.example", "t3", "d3"),
 		current("high", "a.example.com", "t1", "d1"),
 		current("high", "b.example.com", "t4", "d4"),
@@ -300,8 +301,8 @@ func TestReread_FindsTheSelectedRowAgain(t *testing.T) {
 	t.Parallel()
 	cols := dated("name", "note")
 	row := func(name string) []string { return current(name, "x") }
-	alpha := csvFile("alpha.csv", cols, row("k1"), row("k2"))
-	h, src := rrOpen(t, build(tabs{"Other": {alpha, csvFile("bravo.csv", cols, row("k1"), row("k2"), row("k3"))}}))
+	alpha := results.NewCSV("alpha.csv", cols, row("k1"), row("k2"))
+	h, src := rrOpen(t, build(tabs{"Other": {alpha, results.NewCSV("bravo.csv", cols, row("k1"), row("k2"), row("k3"))}}))
 	h.toTab("Other")
 	grpSelect(t, h, "bravo.csv")
 	h.press("down", "down")
@@ -309,13 +310,13 @@ func TestReread_FindsTheSelectedRowAgain(t *testing.T) {
 
 	// k2 is now the last row, after k1 has taken its place.
 	moved := []string{"k2", "x", "true", "2026-08-01", "2026-11-01"}
-	src.set(build(tabs{"Other": {alpha, csvFile("bravo.csv", cols, row("k3"), row("k1"), row("k4"), moved)}}), nil)
+	src.set(build(tabs{"Other": {alpha, results.NewCSV("bravo.csv", cols, row("k3"), row("k1"), row("k4"), moved)}}), nil)
 	rrReread(h)
 	i, _ := rrSelected(t, h, "k2")
 	if bravo := h.find("bravo.csv"); i <= bravo {
 		t.Errorf("the selection is at body line %d, above bravo.csv's heading at %d:\n%s", i, bravo, h.bodyText())
 	}
-	mustHave(t, h.bodyText(), "k4")
+	screentest.MustHave(t, h.bodyText(), "k4")
 }
 
 // A row is found by its values by column name, though the file's columns have moved.
@@ -325,7 +326,7 @@ func TestReread_FindsARowWhoseColumnsMoved(t *testing.T) {
 	grpSelect(t, h, hostN(2))
 	cols := dated("value", "type", "sources", "evidence_count", "confidence")
 	row := func(host string) []string { return current(host, "hostname", "crt", "1", "low") }
-	src.set(build(tabs{"Scope": {csvFile("candidates.csv", cols, row(hostN(3)), row(hostN(1)), row(hostN(2)))}}), nil)
+	src.set(build(tabs{"Scope": {results.NewCSV("candidates.csv", cols, row(hostN(3)), row(hostN(1)), row(hostN(2)))}}), nil)
 	rrReread(h)
 	slInOrder(t, h, "as read again", hostN(3), hostN(1), hostN(2))
 	rrSelected(t, h, hostN(2))
@@ -336,7 +337,7 @@ func TestReread_FindsARowWhoseColumnsMoved(t *testing.T) {
 func TestReread_FindsHeadingsLinesAndDetailsAgain(t *testing.T) {
 	t.Parallel()
 	// risk-email.csv with two more high rows, which move every later heading down.
-	moreHigh := csvFile("risk-email.csv", grpEmailCols,
+	moreHigh := results.NewCSV("risk-email.csv", grpEmailCols,
 		current("high", "e.example.com", "t7", "d7"),
 		current("high", "f.example.com", "t8", "d8"),
 		current("low", "short.example", "t3", "d3"),
@@ -351,7 +352,7 @@ func TestReread_FindsHeadingsLinesAndDetailsAgain(t *testing.T) {
 		grpSelect(t, h, "▾ medium")
 		src.set(build(tabs{"Findings": {moreHigh, grpPorts()}}), nil)
 		rrReread(h)
-		mustHave(t, h.bodyText(), " t7 ")
+		screentest.MustHave(t, h.bodyText(), " t7 ")
 		if got := grpSel(h); got != "▾ medium  1 row" {
 			t.Errorf("the selection is %q, want ▾ medium  1 row:\n%s", got, h.bodyText())
 		}
@@ -364,7 +365,7 @@ func TestReread_FindsHeadingsLinesAndDetailsAgain(t *testing.T) {
 		grpSelect(t, h, "▾ risk-ports.csv")
 		src.set(build(tabs{"Findings": {moreHigh, grpPorts()}}), nil)
 		rrReread(h)
-		mustHave(t, h.bodyText(), " t7 ")
+		screentest.MustHave(t, h.bodyText(), " t7 ")
 		if got := grpSel(h); got != "▾ risk-ports.csv  3 rows" {
 			t.Errorf("the selection is %q, want ▾ risk-ports.csv  3 rows:\n%s", got, h.bodyText())
 		}
@@ -375,9 +376,9 @@ func TestReread_FindsHeadingsLinesAndDetailsAgain(t *testing.T) {
 		h, src := rrOpen(t, build(tabs{"Hosts": {slSubdomains()}}))
 		h.toTab("Hosts")
 		grpSelect(t, h, "a.example.com")
-		src.set(build(tabs{"Hosts": {txtFile("subdomains.txt", "x.example.com", "y.example.com", "b.example.com", "a.example.com", "c.example.com")}}), nil)
+		src.set(build(tabs{"Hosts": {results.NewTXT("subdomains.txt", "x.example.com", "y.example.com", "b.example.com", "a.example.com", "c.example.com")}}), nil)
 		rrReread(h)
-		mustHave(t, h.bodyText(), "x.example.com")
+		screentest.MustHave(t, h.bodyText(), "x.example.com")
 		rrSelected(t, h, "a.example.com")
 	})
 
@@ -386,12 +387,12 @@ func TestReread_FindsHeadingsLinesAndDetailsAgain(t *testing.T) {
 		h, src := rrOpen(t, build(tabs{"Scope": {candidates(hostN(1), hostN(2), hostN(3))}}))
 		grpSelect(t, h, hostN(2))
 		h.press("enter", "down")
-		mustHave(t, h.bodyText(), "first_seen:")
+		screentest.MustHave(t, h.bodyText(), "first_seen:")
 		src.set(build(tabs{"Scope": {candidates(hostN(0), hostN(1), hostN(2), hostN(3))}}), nil)
 		rrReread(h)
 		_, l := rrSelected(t, h, hostN(2))
-		mustHave(t, l, "hostname")
-		mustNotHave(t, h.bodyText(), "first_seen:")
+		screentest.MustHave(t, l, "hostname")
+		screentest.MustNotHave(t, h.bodyText(), "first_seen:")
 	})
 }
 
@@ -420,9 +421,9 @@ func TestReread_ARowNowHiddenByCurrentOnlyIsNotSelected(t *testing.T) {
 	h, src := rrOpen(t, build(tabs{"Scope": {candidates(hostN(1), hostN(2), hostN(3))}}))
 	h.press("c")
 	grpSelect(t, h, hostN(2))
-	src.set(build(tabs{"Scope": {csvFile("candidates.csv", candidateCols, candidateRow(hostN(1)), oldCandidateRow(hostN(2)), candidateRow(hostN(3)))}}), nil)
+	src.set(build(tabs{"Scope": {results.NewCSV("candidates.csv", candidateCols, candidateRow(hostN(1)), oldCandidateRow(hostN(2)), candidateRow(hostN(3)))}}), nil)
 	rrReread(h)
-	mustNotHave(t, h.bodyText(), hostN(2))
+	screentest.MustNotHave(t, h.bodyText(), hostN(2))
 	rrSelected(t, h, hostN(3))
 }
 
@@ -433,14 +434,14 @@ func TestReread_KeepsEveryTabsSelection(t *testing.T) {
 	row := func(name string) []string { return current(name, "x") }
 	h, src := rrOpen(t, build(tabs{
 		"Scope": {candidates(hostN(1), hostN(2), hostN(3))},
-		"Other": {csvFile("alpha.csv", cols, row("k1"), row("k2"), row("k3"))},
+		"Other": {results.NewCSV("alpha.csv", cols, row("k1"), row("k2"), row("k3"))},
 	}))
 	grpSelect(t, h, hostN(2))
 	h.toTab("Other")
 	grpSelect(t, h, "k2")
 	src.set(build(tabs{
 		"Scope": {candidates(hostN(4), hostN(3), hostN(1), hostN(2))},
-		"Other": {csvFile("alpha.csv", cols, row("k3"), row("k1"), row("k2"))},
+		"Other": {results.NewCSV("alpha.csv", cols, row("k3"), row("k1"), row("k2"))},
 	}), nil)
 	rrReread(h)
 	slInOrder(t, h, "alpha.csv as read again", "k3", "k1", "k2")
@@ -458,18 +459,18 @@ func TestReread_OtherGoneShowsChanges(t *testing.T) {
 		for _, k := range keys {
 			rows = append(rows, []string{"added", "host", k})
 		}
-		return csvFile("changes.csv", []string{"change", "kind", "key"}, rows...)
+		return results.NewCSV("changes.csv", []string{"change", "kind", "key"}, rows...)
 	}
-	h, src := rrOpen(t, build(tabs{"Changes": {changes("a.example.com")}, "Other": {txtFile("notes.txt", "a note")}}))
+	h, src := rrOpen(t, build(tabs{"Changes": {changes("a.example.com")}, "Other": {results.NewTXT("notes.txt", "a note")}}))
 	h.toTab("Other")
 	src.set(build(tabs{"Changes": {changes("a.example.com", "b.example.com")}}), nil)
 	rrReread(h)
 	row := h.tabRow()
-	mustHave(t, row, "[Changes]")
-	mustNotHave(t, row, "Other")
+	screentest.MustHave(t, row, "[Changes]")
+	screentest.MustNotHave(t, row, "Other")
 	body := h.bodyText()
-	mustHave(t, body, "changes.csv", "b.example.com")
-	mustNotHave(t, body, "notes.txt")
+	screentest.MustHave(t, body, "changes.csv", "b.example.com")
+	screentest.MustNotHave(t, body, "notes.txt")
 }
 
 // A re-read that fails leaves what was last read, with the problem in the notice row until the
@@ -492,14 +493,14 @@ func TestReread_AFailedReadKeepsTheLastRead(t *testing.T) {
 	}
 	h.press("up")
 	notice := h.notice()
-	mustNotHave(t, notice, "Could not read")
-	mustHave(t, notice, readStamp)
+	screentest.MustNotHave(t, notice, "Could not read")
+	screentest.MustHave(t, notice, readStamp)
 	rrSelected(t, h, hostN(1))
 
 	src.set(build(tabs{"Scope": {candidates(hostN(1), hostN(2), hostN(3))}}), nil)
 	rrReread(h)
-	mustHave(t, h.bodyText(), hostN(3))
-	mustHave(t, h.notice(), "read 10:00:00")
+	screentest.MustHave(t, h.bodyText(), hostN(3))
+	screentest.MustHave(t, h.notice(), "read 10:00:00")
 }
 
 // r after a first read that failed reads again, and shows the files.
@@ -512,10 +513,10 @@ func TestReread_RAfterAFailedFirstReadRecovers(t *testing.T) {
 	}
 	src.set(build(tabs{"Scope": {candidates(hostN(1))}}), nil)
 	rrReread(h)
-	mustHave(t, h.bodyText(), "candidates.csv", hostN(1))
+	screentest.MustHave(t, h.bodyText(), "candidates.csv", hostN(1))
 	notice := h.notice()
-	mustNotHave(t, notice, "Could not read")
-	mustHave(t, notice, readStamp)
+	screentest.MustNotHave(t, notice, "Could not read")
+	screentest.MustHave(t, notice, readStamp)
 }
 
 // The notice row gives the local time of the last read, from Options.Now when it is applied.
@@ -523,12 +524,12 @@ func TestReread_TakesTheReadTimeFromNow(t *testing.T) {
 	t.Parallel()
 	clk := &clock{now: readAt}
 	h, _ := rrOpen(t, build(tabs{"Scope": {candidates(hostN(1))}}), clk.opt())
-	mustHave(t, h.notice(), readStamp)
+	screentest.MustHave(t, h.notice(), readStamp)
 	clk.set(time.Date(2026, 11, 1, 23, 4, 5, 0, time.UTC))
 	rrReread(h)
 	notice := h.notice()
-	mustHave(t, notice, "read 23:04:05")
-	mustNotHave(t, notice, readStamp)
+	screentest.MustHave(t, notice, "read 23:04:05")
+	screentest.MustNotHave(t, notice, readStamp)
 }
 
 // r twice gives the same frame, which is the frame before it when nothing changed on disk: the
@@ -544,7 +545,7 @@ func TestReread_TwiceGivesTheSameFrame(t *testing.T) {
 	slChoose(t, h, "candidates.csv", "value")
 	// Fold excluded.csv, then select a row of candidates.csv scrolled into view.
 	h.press("end", "up", "enter", "up", "up", "up")
-	mustHave(t, h.bodyText(), "▸ excluded.csv")
+	screentest.MustHave(t, h.bodyText(), "▸ excluded.csv")
 	before := h.raw()
 	rrReread(h)
 	once := h.raw()
@@ -632,16 +633,16 @@ func TestReread_RDuringTheFirstReadRestartsIt(t *testing.T) {
 	for _, msg := range old {
 		h.send(msg)
 	}
-	mustNotHave(t, h.bodyText(), "first.example.com")
-	mustNotHave(t, h.notice(), "Could not read")
+	screentest.MustNotHave(t, h.bodyText(), "first.example.com")
+	screentest.MustNotHave(t, h.notice(), "Could not read")
 	h.run(again)
-	mustHave(t, h.bodyText(), "second.example.com")
+	screentest.MustHave(t, h.bodyText(), "second.example.com")
 	for _, msg := range old {
 		h.send(msg)
 	}
 	body := h.bodyText()
-	mustHave(t, body, "second.example.com")
-	mustNotHave(t, body, "first.example.com")
+	screentest.MustHave(t, body, "second.example.com")
+	screentest.MustNotHave(t, body, "first.example.com")
 	if got := h.readDirs(); len(got) != 2 {
 		t.Errorf("the directory was read %d times, want twice", len(got))
 	}
@@ -653,9 +654,9 @@ func TestReread_RDuringAReReadRestartsIt(t *testing.T) {
 	t.Parallel()
 	g := newRRGated(2, namedScope("first.example.com"), namedScope("middle.example.com"), namedScope("last.example.com"))
 	h, _ := rrOpen(t, results.Results{}, reading(g.read))
-	mustHave(t, h.bodyText(), "first.example.com")
+	screentest.MustHave(t, h.bodyText(), "first.example.com")
 	stale := rrStale(h.press("r"))
-	mustHave(t, h.bodyText(), "first.example.com")
+	screentest.MustHave(t, h.bodyText(), "first.example.com")
 	again := h.press("r")
 	if again == nil {
 		t.Fatal("r during a re-read returned no command")
@@ -665,15 +666,15 @@ func TestReread_RDuringAReReadRestartsIt(t *testing.T) {
 	for _, msg := range old {
 		h.send(msg)
 	}
-	mustNotHave(t, h.bodyText(), "middle.example.com")
+	screentest.MustNotHave(t, h.bodyText(), "middle.example.com")
 	h.run(again)
-	mustHave(t, h.bodyText(), "last.example.com")
+	screentest.MustHave(t, h.bodyText(), "last.example.com")
 	for _, msg := range old {
 		h.send(msg)
 	}
 	body := h.bodyText()
-	mustHave(t, body, "last.example.com")
-	mustNotHave(t, body, "middle.example.com", "first.example.com")
+	screentest.MustHave(t, body, "last.example.com")
+	screentest.MustNotHave(t, body, "middle.example.com", "first.example.com")
 	if got := h.readDirs(); len(got) != 3 {
 		t.Errorf("the directory was read %d times, want 3", len(got))
 	}
@@ -689,8 +690,8 @@ func TestReread_ASortListOpenWhenTheReadLandsCloses(t *testing.T) {
 	slList(t, h, "candidates.csv")
 	h.run(read)
 	body := h.bodyText()
-	mustNotHave(t, body, "Sort candidates.csv by")
-	mustHave(t, body, "▾ candidates.csv", "x.example.net")
+	screentest.MustNotHave(t, body, "Sort candidates.csv by")
+	screentest.MustHave(t, body, "▾ candidates.csv", "x.example.net")
 	if l1, _ := h.footer(); strings.TrimSpace(l1) == slFooter {
 		t.Errorf("footer line 1 is still the sort list's: %q", l1)
 	}

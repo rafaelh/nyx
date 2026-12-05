@@ -10,6 +10,7 @@ import (
 	"github.com/rafaelh/nyx/internal/term/layout"
 	"github.com/rafaelh/nyx/internal/term/palette"
 	"github.com/rafaelh/nyx/internal/term/screen"
+	"github.com/rafaelh/nyx/internal/term/screen/screentest"
 	"github.com/rafaelh/nyx/internal/testkit/fixture"
 	"github.com/rafaelh/nyx/internal/viewer/results"
 )
@@ -18,7 +19,7 @@ import (
 // two), medium (three, four) and low (five, six). Rows one and three are of type spf, and no
 // other cell holds spf.
 func nrwEmail() results.Section {
-	return csvFile("risk-email.csv", dated("severity", "root", "type", "detail"),
+	return results.NewCSV("risk-email.csv", dated("severity", "root", "type", "detail"),
 		current("high", "one.example.com", "spf", "d1"),
 		current("high", "two.example.com", "dmarc", "d2"),
 		current("medium", "three.example.com", "spf", "d3"),
@@ -29,7 +30,7 @@ func nrwEmail() results.Section {
 
 // nrwPorts is risk-ports.csv, four rows of which none holds spf.
 func nrwPorts() results.Section {
-	return csvFile("risk-ports.csv", dated("severity", "ip", "port", "detail"),
+	return results.NewCSV("risk-ports.csv", dated("severity", "ip", "port", "detail"),
 		current("high", "192.0.2.1", "22", "p1"),
 		current("high", "192.0.2.2", "23", "p2"),
 		current("low", "192.0.2.3", "80", "p3"),
@@ -61,9 +62,9 @@ func nrwHeaderRow(h *vt, cols ...string) bool {
 // none shows only its heading with 0 of N; an empty file reads 0 of 0; a problem is unaffected.
 func TestNarrowed_HeadingsCountShownOutOfTotal(t *testing.T) {
 	t.Parallel()
-	empty := csvFile("notes.csv", nil)
+	empty := results.NewCSV("notes.csv", nil)
 	h := grpOpen(t, build(tabs{
-		"Hosts":    {txtFile("subdomains.txt", "a.example.net", "b.example.net")},
+		"Hosts":    {results.NewTXT("subdomains.txt", "a.example.net", "b.example.net")},
 		"Findings": {nrwEmail(), nrwPorts(), empty, nrwBad()},
 	}), atSize(80, 40))
 	plain := []string{
@@ -87,8 +88,8 @@ func TestNarrowed_HeadingsCountShownOutOfTotal(t *testing.T) {
 		t.Errorf("headings under a filter = %q\nwant %q", got, want)
 	}
 	body := h.bodyText()
-	mustHave(t, body, "one.example.com", "three.example.com", "cannot parse: record on line 2")
-	mustNotHave(t, body, "two.example.com", "four.example.com", "five.example.com", "192.0.2.")
+	screentest.MustHave(t, body, "one.example.com", "three.example.com", "cannot parse: record on line 2")
+	screentest.MustNotHave(t, body, "two.example.com", "four.example.com", "five.example.com", "192.0.2.")
 	if nrwHeaderRow(h, "ip", "port") {
 		t.Errorf("risk-ports.csv, with no row shown, still draws its header row:\n%s", body)
 	}
@@ -139,7 +140,7 @@ func TestNarrowed_ATabShowingNothingIsMarked(t *testing.T) {
 	t.Parallel()
 	h := open(t, build(tabs{
 		"Scope":    {candidates("one.example.com", "two.example.com")},
-		"Hosts":    {txtFile("subdomains.txt", "a.example.net", "b.example.net")},
+		"Hosts":    {results.NewTXT("subdomains.txt", "a.example.net", "b.example.net")},
 		"Services": {nrwBad()},
 	}))
 	marked := func() map[string]bool {
@@ -181,7 +182,7 @@ var nrwFilterText = regexp.MustCompile(`filter: (.*?)  `)
 func TestNarrowed_TheHeaderShowsTheFilter(t *testing.T) {
 	t.Parallel()
 	h := open(t, build(tabs{"Scope": {candidates("one.example.com", "two.example.com")}}))
-	mustNotHave(t, h.header(), "filter:")
+	screentest.MustNotHave(t, h.header(), "filter:")
 	nrwFilter(h, "two")
 	head := strings.TrimRight(h.header(), " ")
 	if !strings.HasPrefix(head, "nyx view  acme  filter: two  ") || !strings.HasSuffix(head, "acme") {
@@ -247,7 +248,7 @@ func nrwKeep(names ...string) results.Section {
 	for _, n := range names {
 		rows = append(rows, []string{n, "x"})
 	}
-	return csvFile("notes.csv", []string{"name", "kind"}, rows...)
+	return results.NewCSV("notes.csv", []string{"name", "kind"}, rows...)
 }
 
 // A selected row the filter hides moves to the nearest line still shown: the one below on a
@@ -255,7 +256,7 @@ func nrwKeep(names ...string) results.Section {
 // selection then stays put through a resize and the filter being cleared.
 func TestNarrowed_AHiddenSelectionMovesToTheNearestShownLine(t *testing.T) {
 	t.Parallel()
-	grouped := csvFile("risk-email.csv", dated("severity", "root", "type", "detail"),
+	grouped := results.NewCSV("risk-email.csv", dated("severity", "root", "type", "detail"),
 		current("high", "zed-one.example.com", "spf", "dx"),
 		current("high", "zed-two.example.com", "spf", "dx"),
 		current("medium", "gone-three.example.com", "spf", "dx"),
@@ -303,7 +304,7 @@ func TestNarrowed_AHiddenSelectionMovesToTheNearestShownLine(t *testing.T) {
 // next file's heading, which lies a blank line further below.
 func TestNarrowed_TheNearestLineIsCountedInLines(t *testing.T) {
 	t.Parallel()
-	more := csvFile("more.csv", []string{"name", "kind"}, []string{"zed-x.example.com", "x"})
+	more := results.NewCSV("more.csv", []string{"name", "kind"}, []string{"zed-x.example.com", "x"})
 	h := open(t, build(tabs{"Scope": {nrwKeep("zed-a.example.com", "drop.example.com"), more}}), atSize(80, 30))
 	grpSelect(t, h, "drop.example.com")
 	nrwFilter(h, "zed")

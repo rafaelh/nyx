@@ -4,6 +4,8 @@ import (
 	"errors"
 	"strings"
 	"testing"
+
+	"github.com/rafaelh/nyx/internal/term/screen/screentest"
 )
 
 func TestSettingsTab_ShowsFileValueOrDefaultAndTheRelativeExample(t *testing.T) {
@@ -20,12 +22,12 @@ func TestSettingsTab_ShowsFileValueOrDefaultAndTheRelativeExample(t *testing.T) 
 			t.Errorf("no row for %s:\n%s", k, f)
 		}
 	}
-	mustHave(t, lineFor(f, "concurrency"), "16")
-	mustNotHave(t, lineFor(f, "concurrency"), "0x10", "(default)")
-	mustHave(t, lineFor(f, "rate.dns"), "50", "(default)")
-	mustHave(t, lineFor(f, "wordlist"), "words.txt")
-	mustHave(t, lineFor(f, "sensitive_paths"), "built-in (40 paths)", "(default)")
-	mustHave(t, f,
+	screentest.MustHave(t, lineFor(f, "concurrency"), "16")
+	screentest.MustNotHave(t, lineFor(f, "concurrency"), "0x10", "(default)")
+	screentest.MustHave(t, lineFor(f, "rate.dns"), "50", "(default)")
+	screentest.MustHave(t, lineFor(f, "wordlist"), "words.txt")
+	screentest.MustHave(t, lineFor(f, "sensitive_paths"), "built-in (40 paths)", "(default)")
+	screentest.MustHave(t, f,
 		"Relative: resolves against the directory nyx runs from, e.g. /work/out",
 		"Relative: resolves against the directory nyx runs from, e.g. /work/words.txt")
 }
@@ -44,7 +46,7 @@ func TestSettingsTab_EditChecksTheValueAndStoresWhatCheckReturns(t *testing.T) {
 	h.press("enter")
 	h.typ("  words.txt  ")
 	h.press("enter")
-	mustHave(t, lineFor(h.view(), "wordlist"), "/work/words.txt")
+	screentest.MustHave(t, lineFor(h.view(), "wordlist"), "/work/words.txt")
 	h.press("ctrl+s")
 	if got := b.save(t, 0).Set["wordlist"]; got != "/work/words.txt" {
 		t.Fatalf("saved %q", got)
@@ -66,13 +68,13 @@ func TestSettingsTab_ARejectedValueIsShownAndNotAccepted(t *testing.T) {
 	h.typ("abc")
 	h.press("enter")
 	f := h.view()
-	mustHave(t, f, "concurrency must be a whole number from 1 to 1000, got abc")
+	screentest.MustHave(t, f, "concurrency must be a whole number from 1 to 1000, got abc")
 	if h.m.changes() != 0 {
 		t.Error("a rejected value counted as a change")
 	}
 	// Invalid edits remain open for correction; Escape preserves the previous value.
 	h.press("esc")
-	mustNotHave(t, lineFor(h.view(), "concurrency"), "abc")
+	screentest.MustNotHave(t, lineFor(h.view(), "concurrency"), "abc")
 	h.press("ctrl+s")
 	if n, _, _ := b.counts(); n != 0 {
 		t.Error("saved with nothing accepted")
@@ -90,10 +92,10 @@ func TestSettingsTab_EmptyEntryClearsAndXClears(t *testing.T) {
 	h.press("ctrl+u")
 	h.typ("   ")
 	h.press("enter")
-	mustHave(t, lineFor(h.view(), "concurrency"), "8", "(default)")
+	screentest.MustHave(t, lineFor(h.view(), "concurrency"), "8", "(default)")
 	h.goTo(1, 4)
 	h.press("x")
-	mustHave(t, lineFor(h.view(), "rate.dns"), "50", "(default)")
+	screentest.MustHave(t, lineFor(h.view(), "rate.dns"), "50", "(default)")
 	h.press("ctrl+s")
 	if len(b.save(t, 0).Clear) != 2 || len(b.save(t, 0).Set) != 0 {
 		t.Fatalf("saved %+v", b.save(t, 0))
@@ -128,14 +130,14 @@ func TestSettingsTab_AnInvalidValueBlocksSavingUntilFixedOrCleared(t *testing.T)
 			h := newTH(t, b)
 			h.press("tab")
 			f := h.view()
-			mustHave(t, f, "Settings!", "concurrency: must be a whole number")
+			screentest.MustHave(t, f, "Settings!", "concurrency: must be a whole number")
 			h.goTo(1, 4)
 			h.press("x") // create another unsaved field to exercise saving
 			h.press("ctrl+s")
 			if n, _, _ := b.counts(); n != 0 {
 				t.Fatal("saved with an invalid row")
 			}
-			mustHave(t, h.view(), "concurrency")
+			screentest.MustHave(t, h.view(), "concurrency")
 			h.goTo(1, 1)
 			if how == "edit" {
 				h.press("enter", "ctrl+u")
@@ -144,7 +146,7 @@ func TestSettingsTab_AnInvalidValueBlocksSavingUntilFixedOrCleared(t *testing.T)
 			} else {
 				h.press("x")
 			}
-			mustNotHave(t, h.view(), "must be a whole number")
+			screentest.MustNotHave(t, h.view(), "must be a whole number")
 			h.press("ctrl+s")
 			if len(b.saves) != 1 {
 				t.Fatalf("not saved once fixed:\n%s", h.view())
@@ -241,9 +243,9 @@ func TestSettingsTab_EndsWithTheCompletionLine(t *testing.T) {
 			t.Errorf("width %d: the Settings tab lacks the line:\n%s", width, h.view())
 		}
 		h.goTo(0, 0)
-		mustNotHave(t, h.view(), "Tab completion")
+		screentest.MustNotHave(t, h.view(), "Tab completion")
 	}
 	h := newTH(t, newFake(), atSize(120, 30))
 	h.goTo(1, len(SettingKeys)-1)
-	mustNotHave(t, h.view(), "Tab completion")
+	screentest.MustNotHave(t, h.view(), "Tab completion")
 }
