@@ -35,8 +35,7 @@ func newCompletionCommand(inv *invocation, root *cobra.Command) *cobra.Command {
 		Example: "  nyx completion zsh > \"${fpath[1]}/_nyx\"\n" +
 			"  nyx completion bash > ~/.local/share/bash-completion/completions/nyx\n" +
 			"  source <(nyx completion zsh)",
-		Args:      cobra.ArbitraryArgs,
-		ValidArgs: completionShells,
+		Args: cobra.ArbitraryArgs,
 		// Set up once, so it stays out of the reference; setup's help and editor point to it.
 		Annotations: map[string]string{annotationNotInRoot: "true"},
 		RunE: func(c *cobra.Command, args []string) error {
@@ -106,6 +105,10 @@ func registerCompletions(root *cobra.Command, inv *invocation) {
 	}
 	procedures := procedureNames(inv.d.Procedures)
 	for _, c := range descendants(root) {
+		if !c.Runnable() {
+			c.ValidArgsFunction = noFiles // help topics take no argument
+			continue
+		}
 		switch c.CommandPath() {
 		case "nyx recon":
 			c.ValidArgsFunction = noFiles // domains
@@ -123,6 +126,14 @@ func registerCompletions(root *cobra.Command, inv *invocation) {
 			listValues(c, "fields", ipFieldChoices)
 		case "nyx setup":
 			c.ValidArgsFunction = noFiles
+		case "nyx completion":
+			// One shell, then nothing: ValidArgs would fall back to file names after it.
+			c.ValidArgsFunction = func(_ *cobra.Command, args []string, _ string) ([]string, cobra.ShellCompDirective) {
+				if len(args) > 0 {
+					return nil, cobra.ShellCompDirectiveNoFileComp
+				}
+				return completionShells, cobra.ShellCompDirectiveNoFileComp
+			}
 		case "nyx view":
 			c.ValidArgsFunction = func(_ *cobra.Command, args []string, _ string) ([]string, cobra.ShellCompDirective) {
 				if len(args) > 0 {

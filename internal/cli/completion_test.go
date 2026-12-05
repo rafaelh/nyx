@@ -83,6 +83,10 @@ func TestCompletion_OffersCommandsFlagsAndValues(t *testing.T) {
 		{[]string{"help", ""}, []string{"recon", "findings", "procedures", "completion"}, []string{"help", "stages"}, ":4"},
 		{[]string{"help", "recon", ""}, []string{"export"}, nil, ":4"},
 		{[]string{"completion", ""}, []string{"bash", "zsh"}, []string{"fish", "powershell"}, ":4"},
+		// Nothing follows the one shell, and a help topic takes no argument: no file names.
+		{[]string{"completion", "bash", ""}, nil, []string{"bash", "zsh"}, ":4"},
+		{[]string{"procedures", ""}, nil, nil, ":4"},
+		{[]string{"findings", ""}, nil, nil, ":4"},
 	} {
 		got, directive := clitest.Completions(t, h, c.args...)
 		for _, w := range c.want {

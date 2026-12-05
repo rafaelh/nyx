@@ -36,6 +36,18 @@ func TestProceduresTopic_OldNameIsUnknown(t *testing.T) {
 	}
 }
 
+// An unknown word after a command with subcommands is reported against that command: its error
+// lists the command's subcommands, not nyx's, and points to its help.
+func TestHelp_UnknownSubcommandListsTheCommandsSubcommands(t *testing.T) {
+	t.Parallel()
+	h := clitest.New(t, clitest.HelpProcedures()...)
+	f := h.Failed(h.Run("--json", "help", "recon", "foo"), 2, true)
+	if f.Code != "INVALID_INPUT" || f.Message != `unknown command "foo": the commands are export` || f.Hint != "nyx recon --help" {
+		t.Errorf("failure = %+v, want recon's subcommands and recon's help", f)
+	}
+	h.Untouched()
+}
+
 // recon's flags describe their values in the new words.
 func TestProceduresTopic_FlagDescriptions(t *testing.T) {
 	t.Parallel()

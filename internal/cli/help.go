@@ -80,11 +80,18 @@ func newHelpCommand(inv *invocation, root *cobra.Command) *cobra.Command {
 			}
 			target, rest, err := root.Find(args)
 			if err != nil || len(rest) > 0 || target.Hidden {
-				word := args[0]
-				if len(rest) > 0 {
+				word, parent := args[0], root
+				if err == nil && len(rest) > 0 {
 					word = rest[0]
+					if target.HasAvailableSubCommands() {
+						parent = target // nyx help recon foo: name recon's commands, not nyx's
+					}
 				}
-				return inv.start(c, unknownCommand(word, root))
+				e := unknownCommand(word, parent)
+				if parent != root {
+					e.Hint = parent.CommandPath() + " --help"
+				}
+				return inv.start(c, e)
 			}
 			if target == c {
 				target = root
@@ -569,8 +576,8 @@ func commandHelpBlocks(c *cobra.Command) []helpBlock {
 		b.heading("Shared flags:")
 		b.flags(flagUsages(inherited))
 	}
-	// The footer already has a final newline; add spacing only when it explicitly ends with
-	// a blank line.
+	// A blank line always comes before the footer. After it, the exit codes follow directly
+	// unless the footer itself ends with a newline, which becomes a blank line.
 	b.blank()
 	if footer := c.Annotations[annotationFooter]; footer != "" {
 		b.free(footer, valueLines(c.Annotations[annotationValues]))
