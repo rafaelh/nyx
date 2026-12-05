@@ -78,8 +78,9 @@ func (c colStyle) role(value string, row []results.Cell) string {
 	return ""
 }
 
+// levelRole is the role of level v, in any case, as severityRank ranks it.
 func levelRole(prefix, v string) string {
-	switch v {
+	switch v = strings.ToLower(v); v {
 	case "high", "medium", "low":
 		return prefix + v
 	}

@@ -61,6 +61,13 @@ func TestStamp_ChangesWithTheFilesReadReads(t *testing.T) {
 	if got := mustStamp(t, dir); got != touched {
 		t.Error("removing the new file did not give the stamp from before it")
 	}
+
+	if err := os.Chmod(path, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := mustStamp(t, dir); got == touched {
+		t.Error("a file whose mode changed, as one made readable again, left the stamp as it was")
+	}
 }
 
 // A directory that cannot be listed, and a cancelled context, are errors.

@@ -148,3 +148,18 @@ func TestReader_AnotherDirectoryIsReadAfresh(t *testing.T) {
 		t.Errorf("two directories' Hosts tabs share a Version")
 	}
 }
+
+// A file modified only just now is read again on the next read even at the same size and time,
+// as it may have been written again within its file system's timestamp granularity.
+func TestReader_ReadsAgainAFileModifiedJustNow(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	now := time.Now()
+	rewrite(t, dir, "subdomains.txt", "a.example.com\n", now)
+	var r Reader
+	readWith(t, &r, dir)
+	rewrite(t, dir, "subdomains.txt", "b.example.com\n", now)
+	if got := rowTexts(section(t, readWith(t, &r, dir), "subdomains.txt").Rows); got[0][0] != "b.example.com" {
+		t.Errorf("subdomains.txt = %q, want the line as it now is", got)
+	}
+}

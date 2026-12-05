@@ -32,6 +32,8 @@ func Stamp(ctx context.Context, dir string) (string, error) {
 			}
 			h.Write(binary.LittleEndian.AppendUint64(n[:0], uint64(info.Size())))
 			h.Write(binary.LittleEndian.AppendUint64(n[:0], uint64(info.ModTime().UnixNano())))
+			// A file made readable again changes only its mode.
+			h.Write(binary.LittleEndian.AppendUint32(n[:0], uint32(info.Mode())))
 		}
 	}
 	return strconv.FormatUint(h.Sum64(), 16), nil

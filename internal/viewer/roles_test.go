@@ -46,6 +46,9 @@ func TestRoles_StatusLevelsTypesAndContent(t *testing.T) {
 	if got := levelRole("severity-", "medium"); got != "severity-medium" {
 		t.Errorf("levelRole = %q", got)
 	}
+	if got := levelRole("severity-", "High"); got != "severity-high" {
+		t.Errorf("levelRole(High) = %q, want severity-high", got)
+	}
 	if got := levelRole("severity-", "critical"); got != "" {
 		t.Errorf("levelRole(critical) = %q, want plain", got)
 	}

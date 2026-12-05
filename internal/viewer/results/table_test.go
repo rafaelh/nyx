@@ -231,13 +231,20 @@ func checkGroupedBy(t *testing.T, file string, cols []string, want string) {
 	}
 }
 
-// Severities rank high, medium, low, then anything else.
+// Severities rank high, medium, low in any case, then anything else.
 func TestSeverityRank_HighMediumLowThenAnythingElse(t *testing.T) {
 	t.Parallel()
 	order := []string{"high", "medium", "low"}
 	for i := 1; i < len(order); i++ {
 		if a, b := severityRank(order[i-1]), severityRank(order[i]); a >= b {
 			t.Errorf("severityRank(%q) = %d, severityRank(%q) = %d, want the first lower", order[i-1], a, order[i], b)
+		}
+	}
+	for _, level := range order {
+		for _, v := range []string{strings.ToUpper(level), strings.ToUpper(level[:1]) + level[1:]} {
+			if a, b := severityRank(v), severityRank(level); a != b {
+				t.Errorf("severityRank(%q) = %d, want %q's %d", v, a, level, b)
+			}
 		}
 	}
 	low := severityRank("low")

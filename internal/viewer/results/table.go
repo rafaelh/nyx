@@ -1,6 +1,10 @@
 package results
 
-import "github.com/rafaelh/nyx/internal/recon/output/schema"
+import (
+	"strings"
+
+	"github.com/rafaelh/nyx/internal/recon/output/schema"
+)
 
 // The output schema (internal/recon/output/schema) says which tab shows each file nyx recon
 // writes, how its rows are grouped and which of its columns are lists. A file it does not know
@@ -49,9 +53,10 @@ func groupRuleOf(file string) groupRule {
 // otherLevel is severityRank's rank of a value that is not high, medium or low.
 const otherLevel = 3
 
-// severityRank orders a severity: high before medium before low before anything else.
+// severityRank orders a severity: high before medium before low before anything else, in any
+// case, as a risk file a person adds may write "High".
 func severityRank(severity string) int {
-	switch severity {
+	switch strings.ToLower(severity) {
 	case "high":
 		return 0
 	case "medium":

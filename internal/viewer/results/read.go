@@ -21,8 +21,8 @@ import (
 // Reader reads results directories as Read does, and keeps what it read: reading the same
 // directory again parses only the files whose size or modification time has changed since, and a
 // tab whose files have not changed is the Tab it gave before, Version and all. A file that could
-// not be read is read again every time. Read may be called from several goroutines; the reads
-// take turns. The zero Reader is ready to use.
+// not be read, or was modified within racyWindow of being read, is read again every time. Read
+// may be called from several goroutines; the reads take turns. The zero Reader is ready to use.
 type Reader struct {
 	mu    sync.Mutex
 	dir   string            // the directory files and tabs are from
@@ -163,11 +163,11 @@ func (r *Reader) parseAll(ctx context.Context, dir string, names []string) ([]pa
 }
 
 // parse is file name in dir as parsed, the last read's parse when its size and modification time
-// are as they were, or a zero parsed when it has gone. It only reads r.files, which no read
-// changes until its parses are done.
+// are as they were, or a zero parsed when it has gone or is no longer a regular file. It only
+// reads r.files, which no read changes until its parses are done.
 func (r *Reader) parse(dir, name string) parsed {
 	info, statErr := os.Stat(filepath.Join(dir, name))
-	if errors.Is(statErr, fs.ErrNotExist) {
+	if errors.Is(statErr, fs.ErrNotExist) || statErr == nil && !info.Mode().IsRegular() {
 		return parsed{}
 	}
 	if old, ok := r.files[name]; ok && statErr == nil && old.reuse &&
@@ -179,11 +179,16 @@ func (r *Reader) parse(dir, name string) parsed {
 		return parsed{}
 	}
 	p := parsed{sec: s, id: ids.Add(1)}
-	if statErr == nil && readOK {
+	if statErr == nil && readOK && time.Since(info.ModTime()) >= racyWindow {
 		p.size, p.mod, p.reuse = info.Size(), info.ModTime(), true
 	}
 	return p
 }
+
+// racyWindow is how long after its modification time a file's parse can be reused. A file
+// written again sooner, within its file system's timestamp granularity and at the same size,
+// would look unchanged, so it is read again until it is older than this.
+const racyWindow = 2 * time.Second
 
 // list names the files to read in dir for each tab, in order: the schema's tabs, then Other.
 // Dot-names, directories and anything that is not a regular file are left out.

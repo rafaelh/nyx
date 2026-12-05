@@ -64,6 +64,7 @@ func TestWorst_IsTheHighestSeverity(t *testing.T) {
 		{[]string{"low", "high", "medium"}, "high"},
 		{[]string{"info", "medium"}, "medium"},
 		{[]string{"info"}, "info"},
+		{[]string{"low", "High"}, "High"}, // a person-added risk file may capitalise
 	} {
 		var fs []Finding
 		for _, s := range c.sevs {
