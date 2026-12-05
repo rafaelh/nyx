@@ -60,9 +60,15 @@ func readLines(ctx context.Context, r io.Reader, w stdinWords) ([]string, error)
 	done := make(chan read, 1)
 	go func() {
 		sc := bufio.NewScanner(r)
-		sc.Buffer(make([]byte, 0, 4096), maxStdinLine)
+		// Room for the "\r\n" of a line of exactly maxStdinLine bytes; the length is checked
+		// without the line ending.
+		sc.Buffer(make([]byte, 0, 4096), maxStdinLine+len("\r\n"))
 		var lines []string
 		for sc.Scan() {
+			if len(sc.Bytes()) > maxStdinLine {
+				done <- read{nil, bufio.ErrTooLong}
+				return
+			}
 			if strings.TrimSpace(sc.Text()) != "" {
 				lines = append(lines, sc.Text())
 			}

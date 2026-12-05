@@ -61,11 +61,15 @@ func relayProblem(path string, err error) string {
 // networkProblem is the reason the network settings saved in the config file can't be used. err
 // is what config.LoadNetwork returned. When every problem is in the dns section it is "the DNS
 // setting in <path> is invalid: <why>"; when the dns section and the relay both have problems it
-// is "the network settings in <path> are invalid: <why>"; otherwise it is relayProblem's wording.
+// is "the network settings in <path> are invalid: <why>"; when the file itself can't be read or
+// parsed it is that problem alone, which names the file; otherwise it is relayProblem's wording.
 func networkProblem(path string, err error) string {
 	probs, ok := errors.AsType[clierr.Problems](err)
 	if !ok {
 		return relayProblem(path, err)
+	}
+	if !slices.ContainsFunc(probs, func(p clierr.Problem) bool { return p.Name != "config" }) {
+		return err.Error() // the file, not a setting in it: "config file <path>: <why>"
 	}
 	isDNS := func(p clierr.Problem) bool { return p.Name == "dns" || strings.HasPrefix(p.Name, "dns.") }
 	someDNS := slices.ContainsFunc(probs, isDNS)

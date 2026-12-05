@@ -32,9 +32,9 @@ type threatKeeper struct {
 	clock   func() time.Time
 	noFsync bool
 	egress  egress.Options
-	// env and configPath say where setup reads the relay from, and nothing else: the config
-	// file at configPath, or the default path when it is empty. A file the user named is required
-	// to exist when configNamed is set.
+	// env and configPath say where setup reads the relay and the dns settings from, and nothing
+	// else: the config file at configPath, or the default path when it is empty. A file the user
+	// named is required to exist when configNamed is set.
 	env         config.Env
 	configPath  string
 	configNamed bool
@@ -55,16 +55,23 @@ func (k threatKeeper) loadNetwork() (config.Network, error) {
 }
 
 // update uses an unkeyed third-party client restricted to the two source hosts, without target
-// policy, through the relay session rl (nil for none). red masks the relay's password. source
-// limits it to one source; "" updates both.
+// policy, through the relay session rl (nil for none). red masks the relay's password, in the
+// requests' errors and again in each source's reason. source limits it to one source; "" updates
+// both.
 func (k threatKeeper) update(ctx context.Context, rl *egress.Relay, dns config.DNS, red *config.Redactor, source string) threatdata.Result {
 	o := k.egress.WithDNS(dns)
 	o.Keys, o.Redactor, o.Relay = nil, red, rl
 	e := egress.New(o)
 	defer e.Close()
 	clients := e.Clients(false, []string{threatdata.SpamhausHost, threatdata.IpapiHost})
-	return threatdata.Update(ctx, threatdata.Options{Dir: k.dir, HTTP: clients.ThirdParty, Now: k.clock,
+	res := threatdata.Update(ctx, threatdata.Options{Dir: k.dir, HTTP: clients.ThirdParty, Now: k.clock,
 		NoFsync: k.noFsync, BuiltIn: k.builtIn, Source: source})
+	// A reason can quote a source's answer, such as a redirect's Location, which egress does not
+	// mask, and sanitisation can rejoin a password that egress did mask.
+	for i := range res.Sources {
+		res.Sources[i].Reason = red.Redact(res.Sources[i].Reason)
+	}
+	return res
 }
 
 // load is the lists in use now.
@@ -72,7 +79,7 @@ func (k threatKeeper) load() threatdata.Set { return k.builtIn.Load(k.dir, k.clo
 
 // runThreatUpdate updates both sources and writes their combined result. Signals return without
 // output; atomic source writes leave each bundle complete. The config file is read for the relay
-// only: configPath is where it is read from, "" for the default path.
+// and the dns settings only: configPath is where it is read from, "" for the default path.
 func runThreatUpdate(ctx context.Context, inv *invocation, configPath string) error {
 	k := newThreatKeeper(inv.d)
 	if k.dir == "" {
@@ -136,7 +143,7 @@ func threatOutcome(res threatdata.Result, jsonMode bool) *clierr.Error {
 		e.Message += ": " + strings.Join(reasons, "; ")
 	}
 	if reason, ok := sharedRelayReason(failed); ok {
-		e.Message = reason // one problem, said once
+		e.Message, e.Targets = reason, nil // one problem, said once, not again for each source
 	}
 	return e
 }
@@ -229,7 +236,7 @@ type threatList struct {
 }
 
 // threatSourceError builds the same source error for result fields and meta.errors. The update
-// uses no keys, so there is nothing to redact.
+// uses no keys, and threatKeeper.update has already masked the relay's password in the reason.
 func threatSourceError(s threatdata.SourceResult) errorLine {
 	return newErrorLine(&clierr.Error{Code: s.Code, Message: s.Reason, Hint: "can be updated " + nextUpdate(s),
 		Input: s.Source, Transient: s.Transient}, nil)

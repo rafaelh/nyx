@@ -400,6 +400,48 @@ func TestCVE_Stdin(t *testing.T) {
 	}
 }
 
+// A stdin line of exactly 64 KiB is read whatever its line ending; one byte more is too long.
+func TestCVE_StdinLineLimit(t *testing.T) {
+	t.Parallel()
+	const limit = 64 << 10
+	for _, c := range []struct {
+		name string
+		pad  int // spaces after the ID, which NormaliseID trims
+		end  string
+		ok   bool
+	}{
+		{"exactly the limit, LF", 0, "\n", true},
+		{"exactly the limit, CRLF", 0, "\r\n", true},
+		{"exactly the limit, at EOF", 0, "", true},
+		{"one byte over, LF", 1, "\n", false},
+		{"one byte over, CRLF", 1, "\r\n", false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			h := clitest.New(t)
+			nvd := newNVD(t, h)
+			id := nvd.fixture("primary-over-secondary.json")
+			h.Stdin = strings.NewReader(id + strings.Repeat(" ", limit-len(id)+c.pad) + c.end)
+			code := cveRun(h, true, "-")
+			if c.ok {
+				if code != 0 {
+					t.Fatalf("exit %d: %s", code, h.Stderr.String())
+				}
+				if got := cveEnvelope(h).ids(); !slices.Equal(got, []string{id}) {
+					t.Errorf("data %v, want %s", got, id)
+				}
+				return
+			}
+			if f := h.Failed(code, 2, true); f.Code != "INVALID_INPUT" || f.Message != "a line on stdin is longer than 64 KiB" {
+				t.Errorf("error %+v, want the line to be too long", f)
+			}
+			if len(nvd.requests()) != 0 {
+				t.Errorf("the NVD was asked %v", nvd.requests())
+			}
+		})
+	}
+}
+
 // readSpy fails the test when it is read.
 type readSpy struct{ t *testing.T }
 

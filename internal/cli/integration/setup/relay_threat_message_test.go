@@ -10,7 +10,8 @@ import (
 )
 
 // A relay that can't be used fails both sources, and the error says so once, as the relay's own
-// message, not as a summary of every source failing. The human output still lists each source.
+// message, not as a summary of every source failing, nor again on a line for each source. The
+// hint still names each source.
 func TestRelayThreat_AnUnusableRelayIsOneMessage(t *testing.T) {
 	t.Parallel()
 	for _, jsonMode := range clitest.Modes {
@@ -30,9 +31,10 @@ func TestRelayThreat_AnUnusableRelayIsOneMessage(t *testing.T) {
 					strings.Count(f.Message, rig.Addr) != 1 {
 					t.Errorf("error %+v, want a transient NETWORK_ERROR with the relay's message once", f)
 				}
-			} else if first, _, _ := strings.Cut(w.h.Stderr.String(), "\n"); !strings.HasPrefix(first, "error: "+want) ||
-				strings.Contains(w.h.Stderr.String(), "every source failed") {
-				t.Errorf("stderr's error is not the relay's message:\n%s", w.h.Stderr.String())
+			} else if stderr := w.h.Stderr.String(); !strings.HasPrefix(stderr, "error: "+want) ||
+				strings.Contains(stderr, "every source failed") || strings.Count(stderr, rig.Addr) != 1 ||
+				!strings.Contains(stderr, "hint: spamhaus can be updated now; ipapi.is can be updated now") {
+				t.Errorf("stderr is not the relay's message once, with a hint for each source:\n%s", stderr)
 			}
 			if got := w.requests(); len(got) != 0 {
 				t.Errorf("the hosts saw %v", got)

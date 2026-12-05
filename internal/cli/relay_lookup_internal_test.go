@@ -37,6 +37,34 @@ func TestTestKey_TheRelayPasswordIsMaskedInTheReason(t *testing.T) {
 	}
 }
 
+// A threat-data source's failure reason never shows the relay's password, even from a source that
+// echoes it in a redirect, which egress does not mask. As in the key test, the relay is a password
+// without an address, so the sources are reached directly and the redaction alone is under test.
+func TestThreatUpdate_TheRelayPasswordIsMaskedInTheReason(t *testing.T) {
+	t.Parallel()
+	const pass = "Pw-7d2mQx9Lr-relay"
+	srv := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, _ *http.Request) {
+		rw.Header().Set("Location", "https://elsewhere.example/?p="+pass)
+		rw.WriteHeader(http.StatusFound)
+	}))
+	t.Cleanup(srv.Close)
+	k := threatKeeper{dir: t.TempDir(), clock: time.Now, noFsync: true, egress: egress.Options{
+		SourceBaseURLs: map[string]string{threatdata.SpamhausHost: srv.URL, threatdata.IpapiHost: srv.URL}, HTTPTimeout: 5 * time.Second}}
+	relay := config.Relay{Username: "u", Password: config.Secret(pass)}
+	res := k.update(context.Background(), nil, config.DNS{}, relayRedactor(relay), "")
+	if len(res.Sources) != 2 {
+		t.Fatalf("sources %+v, want both", res.Sources)
+	}
+	for _, s := range res.Sources {
+		if s.Outcome != threatdata.Failed || !strings.Contains(s.Reason, "redirected to") {
+			t.Errorf("%s: %+v, want a failure for the redirect", s.Source, s)
+		}
+		if strings.Contains(s.Reason, pass) {
+			t.Errorf("%s: the reason shows the relay password: %q", s.Source, s.Reason)
+		}
+	}
+}
+
 // A relay setting that can't be used is worded with the path, and quotes no credential.
 func TestRelayProblem(t *testing.T) {
 	t.Parallel()
@@ -50,12 +78,17 @@ func TestRelayProblem(t *testing.T) {
 }
 
 // The network settings' reason names the dns section when every problem is in it, the relay when
-// none is, and neither when both have problems, so a DNS problem is never called a relay one.
+// none is, and neither when both have problems, so a DNS problem is never called a relay one. A
+// file that can't be read or parsed is that problem alone, which names the file, not a setting.
 func TestNetworkProblem(t *testing.T) {
 	t.Parallel()
 	const path = "/home/u/nyx.yaml"
 	relayProb := clierr.Problem{Name: "egress.socks5", Message: "egress.socks5: invalid value"}
 	dnsProb := clierr.Problem{Name: "dns.resolvers", Message: "dns.resolvers: invalid value"}
+	fileProb := clierr.Problem{Name: "config", Value: path, Message: "config file " + path + ": cannot be parsed as YAML"}
+	if got := networkProblem(path, clierr.Problems{fileProb}.Err()); got != fileProb.Message {
+		t.Errorf("an unparseable file: got %q, want %q", got, fileProb.Message)
+	}
 	for _, c := range []struct {
 		name  string
 		probs clierr.Problems
