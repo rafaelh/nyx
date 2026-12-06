@@ -480,6 +480,33 @@ func TestRedoBumpsTheKindsTheProcedureObserves(t *testing.T) {
 	}
 }
 
+// SetBy names only the producers whose own observation sets the attribute, though the record's
+// merged attributes carry it whoever set it.
+func TestSetBy(t *testing.T) {
+	t.Parallel()
+	s, _ := open(t, newClock(), nil)
+	u := func(key string, attrs map[string]any) []store.Obs {
+		return []store.Obs{{Kind: "url", Key: key, Attrs: attrs}}
+	}
+	s.Complete("crawl", "c", append(u("http://a/x", map[string]any{"url": "http://a/x"}), u("http://a/y", map[string]any{"status": 200})...))
+	s.Complete("archived-pages", "http://a/x", u("http://a/x", map[string]any{"status": 200}))
+	s.Complete("wayback", "w", u("http://a/z", map[string]any{"url": "http://a/z"}))
+	s.Complete("crtsh", "k", []store.Obs{{Kind: "hostname", Key: "a", Attrs: map[string]any{"status": 1}}})
+	mustFlush(t, s)
+
+	if r := rec(t, s, "url", "http://a/x"); r.Attrs["status"] == nil {
+		t.Fatalf("merged attributes of http://a/x lack the status: %v", r.Attrs)
+	}
+	got, err := s.SetBy("url", "status")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string][]string{"http://a/x": {"archived-pages"}, "http://a/y": {"crawl"}}
+	if !maps.EqualFunc(got, want, slices.Equal) {
+		t.Errorf("SetBy = %v, want %v", got, want)
+	}
+}
+
 // Observers excludes forgotten and retired jobs even if stale observations remain stored.
 func TestObservers(t *testing.T) {
 	t.Parallel()

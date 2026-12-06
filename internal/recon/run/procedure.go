@@ -517,6 +517,19 @@ func (v View) Observers(k kinds.Named) map[string][]Observer {
 	return out
 }
 
+// SetBy returns, by record key, the procedures whose own observation of a kind sets the
+// attribute attr. Records merges every observation's attributes, so it cannot say who set one.
+// On a store error it warns and answers nil.
+func (v View) SetBy(k kinds.Named, attr string) map[string][]string {
+	m, err := v.r.st.SetBy(k.Name(), attr)
+	if err != nil {
+		v.r.warn("reading which procedures set %s's %s: %v", k.Name(), attr, err)
+		v.cache.readFailed.Store(true)
+		return nil
+	}
+	return m
+}
+
 // ProbeHostnames returns resolved in-scope names eligible for HTTP probing, with one
 // representative per wildcard zone. Web procedures use this list to avoid probing every wildcard
 // hostname.

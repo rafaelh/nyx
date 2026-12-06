@@ -72,16 +72,17 @@ func (*ArchivedPages) Jobs(ctx context.Context, v run.View) iter.Seq2[run.Job, e
 // archivedPages groups by origin the pages to request: each path an archive lists on a host,
 // on the host's HTTPS service on its default port if it has one, or else on the archived URL's
 // own origin if that is a current service. A page whose URL another procedure has fetched is
-// left out.
+// left out: one whose own observation has a status, since a URL's merged status may be this
+// procedure's, and taking it for another's would retire the page and request it again each pass.
 func archivedPages(v run.View, services map[string]run.WebService) map[string][]string {
 	archives := v.URLArchives()
 	mine := append(slices.Clone(archives), "archived-pages")
 	fetched := map[string]bool{}
+	for key, producers := range v.SetBy(kinds.URL, "status") {
+		fetched[key] = slices.ContainsFunc(producers, func(p string) bool { return !slices.Contains(mine, p) })
+	}
 	var listed []string
 	for _, rec := range v.Records(kinds.URL) {
-		if kinds.URL.Attrs(rec).Status != 0 && slices.ContainsFunc(rec.Producers, func(p string) bool { return !slices.Contains(mine, p) }) {
-			fetched[rec.Key] = true
-		}
 		if slices.ContainsFunc(rec.Producers, func(p string) bool { return slices.Contains(archives, p) }) {
 			listed = append(listed, rec.Key)
 		}

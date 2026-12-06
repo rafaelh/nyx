@@ -857,6 +857,25 @@ func (s *Store) Observed(kind string) (map[string][]Observer, error) {
 	return s.observerMap("SELECT key, producer, job_key FROM observations WHERE kind = ? ORDER BY key, producer, job_key", kind)
 }
 
+// SetBy lists, by record key, the producers whose own observation of a kind sets the attribute
+// attr, in order. A record's attributes merge every observation's, so they cannot say which
+// producer set one.
+func (s *Store) SetBy(kind, attr string) (map[string][]string, error) {
+	rows, err := queryAll(s.db, func(r *sql.Rows) (kp [2]string, err error) {
+		err = r.Scan(&kp[0], &kp[1])
+		return kp, err
+	}, `SELECT DISTINCT key, producer FROM observations
+		WHERE kind = ? AND json_type(attrs, '$.' || ?) IS NOT NULL ORDER BY key, producer`, kind, attr)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string][]string{}
+	for _, kp := range rows {
+		out[kp[0]] = append(out[kp[0]], kp[1])
+	}
+	return out, nil
+}
+
 // observerMap groups the (record key, producer, job key) rows query returns by record key.
 func (s *Store) observerMap(query, kind string) (map[string][]Observer, error) {
 	type row struct {
