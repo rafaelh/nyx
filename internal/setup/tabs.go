@@ -21,6 +21,8 @@ const (
 type item struct {
 	lines  []line
 	cursor *cursorAt
+	// lead is the number of lines above the row's own, such as the Skip tab's column heading.
+	lead int
 }
 
 type cursorAt struct{ line, x int }
@@ -164,7 +166,7 @@ func (m *model) ghStatus(r *keyRow) (string, string) {
 	case g.token != nil && g.token.Status == TestRejected:
 		return "gh's token rejected", screen.RoleBad
 	case g.running():
-		return m.spinning("checking gh…"), screen.RoleHelp
+		return m.spinning("checking gh…"), screen.RoleName
 	case g.state == nil:
 		return "", screen.RoleHelp
 	}
@@ -190,7 +192,7 @@ func (m *model) ghStatus(r *keyRow) (string, string) {
 func (m *model) keyStatus(r *keyRow) (string, string) {
 	switch {
 	case r.testing():
-		return m.spinning("testing…"), screen.RoleHelp
+		return m.spinning("testing…"), screen.RoleName
 	case r.result != nil && r.result.Status == TestAccepted:
 		return r.result.String(), screen.RoleGood
 	case r.result != nil && r.result.Status == TestRejected:
@@ -247,36 +249,63 @@ func (m *model) settingItems() []item {
 	return out
 }
 
-// skipItems marks running procedures [x], dims skipped procedures and follows them with invalid
-// skip entries.
+// The Skip tab's columns: the run box, the refresh box under its wider heading, then the name.
+const (
+	runX     = markW                       // the run box
+	refreshX = runX + len("Run  ")         // the refresh box
+	skipName = refreshX + len("Refresh  ") // the procedure's name
+)
+
+// skipItems marks each procedure [x] in the Run column unless it is skipped, and in the Refresh
+// column unless no_refresh holds it, under a heading on the first row. A skipped procedure is
+// dimmed. Its description wraps at its own column. Invalid entries of either list follow.
 func (m *model) skipItems() []item {
 	var out []item
 	nameCol := 0
 	for _, s := range m.info.Procedures {
 		nameCol = max(nameCol, layout.Measure(s.Name))
 	}
+	descX := skipName + nameCol + 2
 	for i, s := range m.info.Procedures {
 		sel := i == m.sel[tabSkip] && m.tab == tabSkip
 		skipped := slices.Contains(m.skip.on, s.Name)
-		changed := skipped != slices.Contains(m.skip.origOn, s.Name)
-		box, name, does := "[x] ", screen.Pick(sel, screen.RoleName, screen.RoleNameDim), screen.RoleHelp
+		kept := slices.Contains(m.noRefresh.on, s.Name)
+		changed := skipped != slices.Contains(m.skip.origOn, s.Name) || kept != slices.Contains(m.noRefresh.origOn, s.Name)
+		name, does := screen.Pick(sel, screen.RoleName, screen.RoleNameDim), screen.RoleHelp
 		if skipped {
-			box, name = "[ ] ", screen.Pick(sel, screen.RoleHelp, screen.RoleFaint)
+			name = screen.Pick(sel, screen.RoleHelp, screen.RoleFaint)
 			does = name
 		}
-		l := append(append(m.marks(sel, changed), m.padded(name, box+s.Name, nameCol+len(box)+2)...), m.paint(does, s.Does))
-		out = append(out, item{lines: []line{l}})
+		l := m.marks(sel, changed)
+		l = append(l, m.padded(name, checkbox(!skipped), refreshX-runX)...)
+		l = append(l, m.padded(name, checkbox(!kept), skipName-refreshX)...)
+		l = append(l, m.padded(name, s.Name, descX-skipName)...)
+		it := item{}
+		if i == 0 {
+			it.lines, it.lead = []line{{plain(strings.Repeat(" ", runX)), m.paint(screen.RoleHelp, "Run  Refresh")}}, 1
+		}
+		for j, text := range wrap(s.Does, m.width-descX, 0) {
+			if j > 0 {
+				l = line{plain(strings.Repeat(" ", descX))}
+			}
+			it.lines = append(it.lines, append(l, m.paint(does, text)))
+		}
+		out = append(out, it)
 	}
-	for j, p := range m.skip.problems {
+	for j, x := range m.skipExtras() {
 		sel := len(m.info.Procedures)+j == m.sel[tabSkip] && m.tab == tabSkip
-		out = append(out, item{lines: []line{append(m.marks(sel, false), m.paint(screen.RoleBad, "[!] "+m.text(p.Entry)+": "+m.text(p.Message)))}})
-	}
-	if m.skip.list != "" {
-		sel := len(m.info.Procedures)+len(m.skip.problems) == m.sel[tabSkip] && m.tab == tabSkip
-		out = append(out, item{lines: []line{append(m.marks(sel, false), m.paint(screen.RoleBad, "[!] "+m.text(m.skip.list)))}})
+		text := named(x.l.key, x.l.list)
+		if x.entry >= 0 {
+			p := x.l.problems[x.entry]
+			text = p.Entry + ": " + p.Message
+		}
+		out = append(out, item{lines: []line{append(m.marks(sel, false), m.paint(screen.RoleBad, "[!] "+m.text(text)))}})
 	}
 	return out
 }
+
+// checkbox is a ticked or empty box.
+func checkbox(on bool) string { return screen.Pick(on, "[x]", "[ ]") }
 
 // threatItems formats each list's name, source, date, count, active copy, notes and latest
 // update result. Source credit and update-unavailable reasons follow the list.
@@ -301,7 +330,7 @@ func (m *model) threatItems() []item {
 		}
 		switch {
 		case m.updatingList(l):
-			lines = append(lines, m.noteLines(screen.RoleHelp, m.spinning("updating…"))...)
+			lines = append(lines, m.noteLines(screen.RoleName, m.spinning("updating…"))...)
 		case r.text != "":
 			lines = append(lines, m.noteLines(threatRole(r.outcome), r.text)...)
 		}

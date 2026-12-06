@@ -32,7 +32,7 @@ type Permutations struct{ base }
 func NewPermutations() *Permutations { return &Permutations{base{"permutations"}} }
 
 func (*Permutations) Describe() run.Description {
-	return run.Description{Does: "Variations of found labels and the wordlist that exist in DNS"}
+	return run.Description{Does: "Variations of found labels and the wordlist that exist in DNS", Unit: "names"}
 }
 
 // Configured is false when permutations are turned off.
@@ -148,7 +148,8 @@ type permInput struct {
 
 // Run queries A once per generated name, up to the concurrency setting at once: a root job is
 // thousands of lookups, and one at a time each would wait out a round trip under the DNS rate.
-// A name exists by guessExists's rule. A timeout stops the remaining lookups and
+// A name exists by guessExists's rule, and each name asked counts towards the procedure's progress.
+// A timeout stops the remaining lookups and
 // fails the whole job for retry next run. Names are recorded in generated order.
 func (p *Permutations) Run(ctx context.Context, c run.Job, e egress.Clients) ([]run.Observation, error) {
 	in := c.Input.(permInput)
@@ -166,6 +167,7 @@ func (p *Permutations) Run(ctx context.Context, c run.Job, e egress.Clients) ([]
 				return err
 			}
 			exists[i] = guessExists(res)
+			run.Progress(gctx, 1)
 			return nil
 		})
 	}

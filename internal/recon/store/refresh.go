@@ -70,6 +70,19 @@ func (s *Store) Refresh(procedure, before string) error {
 	})
 }
 
+// KeepEarlier clears procedure's refresh mark without removing the completion markers of its jobs,
+// and reports whether it has any.
+func (s *Store) KeepEarlier(procedure string) (bool, error) {
+	var kept bool
+	err := s.update(func(tx *sql.Tx) (map[string]bool, error) {
+		if _, err := tx.Exec("DELETE FROM meta WHERE key=?", metaRefresh+procedure); err != nil {
+			return nil, err
+		}
+		return nil, tx.QueryRow("SELECT EXISTS(SELECT 1 FROM jobs WHERE procedure=?)", procedure).Scan(&kept)
+	})
+	return kept, err
+}
+
 // FinishRun clears the unfinished mark and every refresh mark, and records backlog as the
 // procedures with jobs left over.
 func (s *Store) FinishRun(backlog []string) error {

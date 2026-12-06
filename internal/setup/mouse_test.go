@@ -1,6 +1,7 @@
 package setup
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -26,8 +27,16 @@ func TestMouseScrollSelectAndToggle(t *testing.T) {
 	if m.tab != tabSkip {
 		t.Fatal("click did not select Skip tab")
 	}
-	click(markW, screen.BodyTop+1)
+	click(runX, screen.BodyTop+2) // below the heading and the first procedure
 	if !m.skip.changed() || m.sel[tabSkip] != 1 {
 		t.Fatal("checkbox click did not toggle clicked procedure")
+	}
+	click(refreshX+1, screen.BodyTop+3)
+	if !m.noRefresh.changed() || m.sel[tabSkip] != 2 || !slices.Contains(m.noRefresh.on, m.info.Procedures[2].Name) {
+		t.Fatal("refresh box click did not toggle clicked procedure's refresh")
+	}
+	click(runX, screen.BodyTop) // the heading
+	if m.sel[tabSkip] != 0 || slices.Contains(m.skip.on, m.info.Procedures[0].Name) {
+		t.Fatal("a click on the heading toggled the first procedure")
 	}
 }

@@ -159,6 +159,8 @@ func TestConsoleMessageText(t *testing.T) {
 	c.Emit(ev("procedure", map[string]any{"name": "ports", "state": "not-configured", "reason": "passive-only"}))
 	c.Emit(ev("procedure", map[string]any{"name": "asn", "state": "done", "jobs": 3, "failed": 1}))
 	c.Emit(ev("procedure", map[string]any{"name": "dns", "state": "running"}))
+	c.Emit(ev("progress", map[string]any{"name": "permutations", "unit": "names", "done": int64(1200), "total": int64(5000), "listed": false}))
+	c.Emit(ev("progress", map[string]any{"name": "permutations", "unit": "names", "done": int64(2000), "total": int64(8000), "listed": true}))
 	c.Emit(ev("count", map[string]any{"category": "hosts", "n": 12}))
 	var got []string
 	for l := range strings.SplitSeq(strings.TrimSpace(c.log.String()), "\n") {
@@ -169,6 +171,8 @@ func TestConsoleMessageText(t *testing.T) {
 		"ports          not-configured (passive-only)",
 		"asn            done (3 jobs, 1 failed)",
 		"dns            running",
+		"permutations   running (1200 of 5000+ names)",
+		"permutations   running (2000 of 8000 names, 25%)",
 		"  hosts: 12",
 	}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {

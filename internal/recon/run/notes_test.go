@@ -42,7 +42,7 @@ func (r *recorded) types() []string {
 }
 
 // runOnce runs cfg's procedures over a new engagement with the root example.com, emitting to
-// a recorder and to a plain console at Info. It returns both.
+// a recorder and to a plain console at Info, and to cfg.Emitter if set. It returns the first two.
 func runOnce(t *testing.T, cfg run.Config) (*recorded, string) {
 	t.Helper()
 	eng, err := engagement.Open(t.TempDir(), engagement.Options{})
@@ -57,7 +57,11 @@ func runOnce(t *testing.T, cfg run.Config) (*recorded, string) {
 	var log bytes.Buffer
 	clock := func() time.Time { return time.Date(2026, 11, 1, 9, 0, 0, 0, time.UTC) }
 	console := report.NewConsole(report.ConsoleOptions{Log: &log, LogStream: layout.Stream{}, Min: report.Info, Clock: clock, Location: time.UTC})
-	cfg.Engagement, cfg.Emitter, cfg.NoFsync, cfg.Clock = eng, report.Tee(rec, console), true, clock
+	em := report.Tee(rec, console)
+	if cfg.Emitter != nil {
+		em = report.Tee(em, cfg.Emitter)
+	}
+	cfg.Engagement, cfg.Emitter, cfg.NoFsync, cfg.Clock = eng, em, true, clock
 	cfg.Settings = config.Defaults()
 	cfg.Egress = egress.New(egress.Options{})
 	if _, err := run.New(cfg).Run(context.Background()); err != nil {

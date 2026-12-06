@@ -94,7 +94,7 @@ the broker's internal certificate for those requests only.
   connections don't trust it: a target certificate gets the same verdict with or without it.
 - Redaction still hides the placeholder values in output.
 
-### 4. TLS key logging for target connections
+### 4. TLS key logging for target connections <- next
 
 **Why.** nyx reports on certificates and TLS versions: expired, self-signed and wrong-name
 certificates, and services that offer only TLS 1.0 or 1.1. If the egress relay decrypted and

@@ -241,7 +241,8 @@ type Required interface {
 	Required()
 }
 
-// Description is how the procedures help topic and setup present a procedure.
+// Description is how the procedures help topic, setup and the console's progress lines present a
+// procedure.
 type Description struct {
 	// Does says what the procedure finds or checks, in one line that starts with a capital letter.
 	Does string
@@ -250,6 +251,10 @@ type Description struct {
 	Key string
 	// KeyOptional is true when the procedure works without Key and uses it when set.
 	KeyOptional bool
+	// Unit names, in the plural, what a job's Cost counts, such as "names". Progress lines then
+	// count those units, which a long job reports as it goes with Progress. Empty means progress
+	// counts whole jobs.
+	Unit string
 }
 
 // GHSignIn marks a procedure whose key source can be filled from the gh CLI's sign-in when its key

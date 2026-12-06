@@ -71,7 +71,9 @@ var table = []spec{
 	{"netblock_limit", "netblock-limit", "IPv4 address count above which the run stops unless --allow-large-netblocks is given",
 		intKind{def: 4096, min: 1, field: func(s *Settings) *int { return &s.NetblockLimit }}},
 	{"skip", "skip", "Procedure to turn off for this run (repeatable; replaces the skip setting, and none clears it; see nyx help procedures)",
-		skipKind{}},
+		procedureListKind{field: func(s *Settings) *[]string { return &s.Skip }}},
+	{"no_refresh", "no-refresh", "Procedure whose earlier results a plain re-run keeps, doing only its new work (repeatable; replaces the no_refresh setting, and none clears it; --redo still redoes it)",
+		procedureListKind{def: DefaultNoRefresh, field: func(s *Settings) *[]string { return &s.NoRefresh }}},
 	{"certspotter.max_pages", "certspotter-max-pages", "Result pages followed per root from Cert Spotter",
 		intKind{def: 10, min: 1, field: func(s *Settings) *int { return &s.Certspotter.MaxPages }}},
 	{"shodan_dns.max_pages", "shodan-dns-max-pages", "Result pages followed per root from Shodan's DNS data (one query credit each)",
@@ -351,24 +353,37 @@ func (k toggleKind) parse(c settingChecker, sp spec, s *Settings) {
 	}
 }
 
-// skipKind is the list of procedures turned off (see parseSkip).
-type skipKind struct{}
+// procedureListKind is a list of procedure names, such as the procedures turned off (see
+// parseSkip). The caller checks that each names a procedure. The default is def; an empty list
+// is written "none", as the file would hold it to clear a default.
+type procedureListKind struct {
+	def   []string
+	field func(*Settings) *[]string
+}
 
-func (skipKind) setDefault(*Settings) {}
-func (skipKind) register(fs *pflag.FlagSet, name, usage string) {
+func (k procedureListKind) setDefault(s *Settings) { *k.field(s) = slices.Clone(k.def) }
+func (procedureListKind) register(fs *pflag.FlagSet, name, usage string) {
 	fs.StringArray(name, nil, usage)
 }
-func (skipKind) shape() shape           { return shapeList }
-func (skipKind) text(s Settings) string { return strings.Join(s.Skip, ",") }
-func (skipKind) parse(c settingChecker, sp spec, s *Settings) {
+func (procedureListKind) shape() shape { return shapeList }
+func (k procedureListKind) text(s Settings) string {
+	if names := *k.field(&s); len(names) > 0 {
+		return strings.Join(names, ",")
+	}
+	if len(k.def) > 0 {
+		return skipNone
+	}
+	return ""
+}
+func (k procedureListKind) parse(c settingChecker, sp spec, s *Settings) {
 	items, ok := c.list(sp.key)
 	if !ok {
 		return
 	}
-	if skip, err := parseSkip(items); err != nil {
+	if names, err := parseSkip(items); err != nil {
 		c.bad(sp.key, strings.Join(items, ","), err.Error())
 	} else {
-		s.Skip = skip
+		*k.field(s) = names
 	}
 }
 

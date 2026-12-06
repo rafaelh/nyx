@@ -176,9 +176,10 @@ func (r *settingRow) relative() string {
 	return ""
 }
 
-// skipState is the skip list being edited.
-type skipState struct {
-	on       []string // the skippable procedures the list holds, in file order, then those toggled on
+// listState is a list of procedures being edited on the Skip tab: skip or no_refresh.
+type listState struct {
+	key      string   // the setting's key
+	on       []string // the valid procedures the list holds, in file order, then those toggled on
 	problems []SkipProblem
 	list     string // a problem with the list as a whole
 
@@ -187,7 +188,15 @@ type skipState struct {
 	origList     string
 }
 
-func (s *skipState) changed() bool {
+// newListState is the list of key as the snapshot holds it.
+func newListState(key string, on []string, problems []SkipProblem, list string) listState {
+	return listState{
+		key: key, on: slices.Clone(on), problems: slices.Clone(problems), list: list,
+		origOn: slices.Clone(on), origProblems: slices.Clone(problems), origList: list,
+	}
+}
+
+func (s *listState) changed() bool {
 	if len(s.on) != len(s.origOn) || len(s.problems) != len(s.origProblems) {
 		return true
 	}
@@ -199,7 +208,7 @@ func (s *skipState) changed() bool {
 	return s.origList != "" && s.list == ""
 }
 
-func (s *skipState) toggle(name string) {
+func (s *listState) toggle(name string) {
 	if i := slices.Index(s.on, name); i >= 0 {
 		s.on = slices.Delete(s.on, i, i+1)
 	} else {
@@ -209,7 +218,7 @@ func (s *skipState) toggle(name string) {
 }
 
 // entries preserves file order, retains problem entries and appends newly enabled procedures.
-func (s *skipState) entries() []string {
+func (s *listState) entries() []string {
 	out := []string{}
 	for _, name := range s.origOn {
 		if slices.Contains(s.on, name) {
@@ -222,6 +231,40 @@ func (s *skipState) entries() []string {
 	for _, name := range s.on {
 		if !slices.Contains(s.origOn, name) {
 			out = append(out, name)
+		}
+	}
+	return out
+}
+
+// noRefreshEntries are the entries no_refresh is saved with: none for an empty list, which would
+// otherwise remove the setting and bring back its default, and no entry for the default itself.
+func (s *listState) noRefreshEntries() []string {
+	out := s.entries()
+	switch {
+	case len(out) == 0:
+		return []string{"none"}
+	case len(out) == len(config.DefaultNoRefresh) && !slices.ContainsFunc(out, func(n string) bool { return !slices.Contains(config.DefaultNoRefresh, n) }):
+		return []string{}
+	}
+	return out
+}
+
+// skipExtra is a Skip tab row below the procedures: an entry of a list that is not valid, or a
+// problem with a list as a whole (entry < 0).
+type skipExtra struct {
+	l     *listState
+	entry int
+}
+
+// skipExtras are the rows below the procedures: skip's problems, then no_refresh's.
+func (m *model) skipExtras() []skipExtra {
+	var out []skipExtra
+	for _, l := range []*listState{&m.skip, &m.noRefresh} {
+		for i := range l.problems {
+			out = append(out, skipExtra{l, i})
+		}
+		if l.list != "" {
+			out = append(out, skipExtra{l, -1})
 		}
 	}
 	return out
@@ -252,9 +295,10 @@ type model struct {
 	timeout time.Duration
 	genSeq  int
 
-	keys []*keyRow
-	sets []*settingRow
-	skip skipState
+	keys      []*keyRow
+	sets      []*settingRow
+	skip      listState
+	noRefresh listState // no_refresh, edited in the Skip tab's second column
 	// threat, updating and updateSource track threat-data lists and update progress
 	// independently of config-file changes and edits. updateSource is the one source an update
 	// is for, "" while it is for both.
@@ -379,10 +423,8 @@ func (m *model) load(snap Snapshot, keep bool) {
 		v := snap.Settings[k]
 		m.sets = append(m.sets, &settingRow{key: k, orig: v, text: v.Text, set: v.Set, problem: v.Problem})
 	}
-	m.skip = skipState{
-		on: slices.Clone(snap.Skip), problems: slices.Clone(snap.SkipProblems), list: snap.SkipListProblem,
-		origOn: slices.Clone(snap.Skip), origProblems: slices.Clone(snap.SkipProblems), origList: snap.SkipListProblem,
-	}
+	m.skip = newListState(SkipKey, snap.Skip, snap.SkipProblems, snap.SkipListProblem)
+	m.noRefresh = newListState(NoRefreshKey, snap.NoRefresh, snap.NoRefreshProblems, snap.NoRefreshListProblem)
 	m.ed, m.mode = nil, modeBrowse
 	m.typing = ""
 	m.fixScroll()
@@ -408,7 +450,7 @@ func (r *keyRow) abandon() {
 	r.cancel, r.result, r.gh = nil, nil, ghInfo{}
 }
 
-// changes counts unsaved fields, treating the entire skip list as one.
+// changes counts unsaved fields, treating each of the skip and no_refresh lists as one.
 func (m *model) changes() int {
 	n := 0
 	for _, r := range m.keys {
@@ -421,8 +463,10 @@ func (m *model) changes() int {
 			n++
 		}
 	}
-	if m.skip.changed() {
-		n++
+	for _, l := range []*listState{&m.skip, &m.noRefresh} {
+		if l.changed() {
+			n++
+		}
 	}
 	return n
 }
@@ -436,19 +480,21 @@ func (m *model) tabChanged(t tabID) bool {
 		return slices.ContainsFunc(m.sets, (*settingRow).changed)
 	case tabCount, tabThreat:
 	case tabSkip:
-		return m.skip.changed()
+		return m.skip.changed() || m.noRefresh.changed()
 	}
 	return false
 }
 
+// named is msg after the name of what it is about, unless it starts with that.
+func named(name, msg string) string {
+	if strings.HasPrefix(msg, name) {
+		return msg
+	}
+	return name + ": " + msg
+}
+
 // invalid finds the first validation problem on a tab.
 func (m *model) invalid(t tabID) (string, bool) {
-	named := func(name, msg string) string {
-		if strings.HasPrefix(msg, name) {
-			return msg
-		}
-		return name + ": " + msg
-	}
 	switch t {
 	case tabKeys:
 		for _, r := range m.keys {
@@ -463,12 +509,14 @@ func (m *model) invalid(t tabID) (string, bool) {
 			}
 		}
 	case tabSkip:
-		if len(m.skip.problems) > 0 {
-			p := m.skip.problems[0]
-			return "skip: " + p.Entry + ": " + p.Message, true
-		}
-		if m.skip.list != "" {
-			return "skip: " + m.skip.list, true
+		for _, l := range []*listState{&m.skip, &m.noRefresh} {
+			if len(l.problems) > 0 {
+				p := l.problems[0]
+				return l.key + ": " + p.Entry + ": " + p.Message, true
+			}
+			if l.list != "" {
+				return named(l.key, l.list), true
+			}
 		}
 	case tabCount, tabThreat:
 	}
@@ -511,6 +559,9 @@ func (m *model) edits() Edits {
 	if m.skip.changed() {
 		e.Skip = m.skip.entries()
 	}
+	if m.noRefresh.changed() {
+		e.NoRefresh = m.noRefresh.noRefreshEntries()
+	}
 	return e
 }
 
@@ -539,7 +590,7 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 	case tea.KeyPressMsg:
 		return m.onKey(msg)
 	case tea.MouseMsg:
-		m.onMouse(msg)
+		return m.onMouse(msg)
 	case tea.PasteMsg:
 		m.onPaste(msg.Content)
 	case testDone:
@@ -548,6 +599,11 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 		m.onGHDone(msg)
 	case threatDone:
 		m.onThreatDone(msg)
+	case screen.QuitMsg:
+		// nyx view was quit while there are unsaved changes, and shows this screen to ask.
+		return m.askQuit()
+	case screen.SwitchFailedMsg:
+		m.say(screen.RoleBad, "Can't open nyx view: "+msg.Err.Error())
 	}
 	return nil
 }
@@ -593,6 +649,10 @@ func (m *model) browseKey(s string) tea.Cmd {
 		if m.tab == tabSkip {
 			m.activate()
 		}
+	case "r":
+		if m.tab == tabSkip {
+			m.toggleRefresh()
+		}
 	case "t":
 		if m.tab == tabKeys {
 			return m.startTest()
@@ -603,6 +663,10 @@ func (m *model) browseKey(s string) tea.Cmd {
 		}
 	case "x", "delete":
 		return m.clearRow()
+	case "V":
+		if m.o.Switch {
+			return screen.Switch
+		}
 	}
 	return nil
 }
@@ -615,11 +679,7 @@ func (m *model) rows(t tabID) int {
 	case tabSettings:
 		return len(m.sets)
 	case tabSkip:
-		n := len(m.info.Procedures) + len(m.skip.problems)
-		if m.skip.list != "" {
-			n++
-		}
-		return n
+		return len(m.info.Procedures) + len(m.skipExtras())
 	case tabThreat:
 		return len(m.threat)
 	case tabCount:
@@ -646,7 +706,7 @@ func (m *model) activate() {
 		switch {
 		case i < len(m.info.Procedures):
 			m.skip.toggle(m.info.Procedures[i].Name)
-		case i < len(m.info.Procedures)+len(m.skip.problems):
+		case m.skipExtras()[i-len(m.info.Procedures)].entry >= 0:
 			m.say(screen.RoleHelp, "Press x to remove this entry")
 		default:
 			m.say(screen.RoleHelp, "Press x to clear this problem")
@@ -671,20 +731,27 @@ func (m *model) clearRow() tea.Cmd {
 	return nil
 }
 
-// clearSkip removes one invalid entry, clears a list conflict or disables a procedure.
+// clearSkip removes one invalid entry, clears a list conflict or turns a skipped procedure back
+// on.
 func (m *model) clearSkip(i int) {
 	procedures := len(m.info.Procedures)
-	switch {
-	case i < procedures:
+	if i < procedures {
 		if name := m.info.Procedures[i].Name; slices.Contains(m.skip.on, name) {
 			m.skip.toggle(name)
 		}
-	case i < procedures+len(m.skip.problems):
-		m.skip.problems = slices.Delete(m.skip.problems, i-procedures, i-procedures+1)
-	default:
-		m.skip.list = ""
+	} else if x := m.skipExtras()[i-procedures]; x.entry >= 0 {
+		x.l.problems = slices.Delete(x.l.problems, x.entry, x.entry+1)
+	} else {
+		x.l.list = ""
 	}
 	m.move(0)
+}
+
+// toggleRefresh is r on a procedure's row: whether a plain re-run refreshes it.
+func (m *model) toggleRefresh() {
+	if i := m.sel[tabSkip]; i < len(m.info.Procedures) {
+		m.noRefresh.toggle(m.info.Procedures[i].Name)
+	}
 }
 
 // setKey cancels tests and discards results when their key changes. It returns the check of gh's

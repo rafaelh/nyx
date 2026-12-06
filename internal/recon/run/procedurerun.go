@@ -13,8 +13,8 @@ import (
 	"github.com/rafaelh/nyx/internal/recon/report"
 )
 
-// procedureRun manages one procedure pass. The calling goroutine enumerates jobs and sends them to
-// a worker pool. Fields below the worker counters belong to the producer; runProcedure reads them
+// procedureRun manages one procedure pass. The calling goroutine enumerates jobs and queues them
+// for a worker pool, listing ahead of the workers so progress lines know the total early. Fields below the worker counters belong to the producer; runProcedure reads them
 // after workers finish.
 type procedureRun struct {
 	r    *Runner
@@ -29,7 +29,8 @@ type procedureRun struct {
 	view        View
 	workers     int
 
-	work      chan Job
+	queue     chan Job // admitted jobs, which feed passes on to the workers
+	progress  progress
 	attempted atomic.Int64
 	aborted   atomic.Int64 // jobs failed because the procedure aborted
 
@@ -87,22 +88,68 @@ func (r *Runner) newProcedureRun(ctx context.Context, s Procedure) (*procedureRu
 	r.mu.Lock()
 	sr.spent = r.stat(name).spent
 	r.mu.Unlock()
+	unit := s.Describe().Unit
+	sr.progress.reportsUnits = unit != ""
+	if unit == "" {
+		unit = "jobs"
+	}
+	sr.progress.every = r.cfg.ProgressEvery
+	if sr.progress.every <= 0 {
+		sr.progress.every = DefaultProgressEvery
+	}
+	sr.progress.show = func(done, total int64, listed bool) { r.showProgress(name, unit, done, total, listed) }
 	return sr, nil
 }
 
+// execute runs the pass's jobs, showing their progress while they last.
 func (sr *procedureRun) execute() {
-	sr.work = make(chan Job)
+	sr.progress.start()
+	defer sr.progress.finish()
+	sr.queue = make(chan Job)
+	work := make(chan Job)
+	go sr.feed(work)
 	var wg sync.WaitGroup
 	for range sr.workers {
 		wg.Go(func() {
-			for c := range sr.work {
+			for c := range work {
 				sr.runOne(c)
 			}
 		})
 	}
 	sr.produce()
-	close(sr.work)
+	sr.progress.listed.Store(true)
+	close(sr.queue)
 	wg.Wait()
+}
+
+// feed passes queued jobs to the workers in the order they were admitted, holding those the
+// workers are not ready for, so listing every job takes about as long as Jobs does rather than as
+// long as running them. It closes work once the queue is closed and drained, or the run is
+// cancelled: a held job then stays incomplete, like one never listed.
+func (sr *procedureRun) feed(work chan<- Job) {
+	defer close(work)
+	queue := sr.queue
+	var held []Job
+	for queue != nil || len(held) > 0 {
+		var send chan<- Job
+		var next Job
+		if len(held) > 0 {
+			send, next = work, held[0]
+		}
+		select {
+		case c, ok := <-queue:
+			if !ok {
+				queue = nil
+				continue
+			}
+			held = append(held, c)
+		case send <- next:
+			held[0] = Job{} // release its input
+			held = held[1:]
+		case <-sr.ctx.Done():
+			return
+		}
+	}
 }
 
 // abortFail counts a failure caused by a procedure abort. runProcedure emits one warning for the
@@ -128,6 +175,8 @@ func (sr *procedureRun) abortedEarlier(key string) bool {
 // incomplete for retry next run.
 func (sr *procedureRun) runOne(c Job) {
 	r, name := sr.r, sr.name
+	jp := &jobProgress{p: &sr.progress}
+	defer jp.end(c)
 	if sr.ctx.Err() != nil {
 		return
 	}
@@ -135,7 +184,7 @@ func (sr *procedureRun) runOne(c Job) {
 		return
 	}
 	fault.PointDetail("in-flight", c.Key)
-	jobCtx, rec := egress.WithRelayRecorder(sr.ctx)
+	jobCtx, rec := egress.WithRelayRecorder(context.WithValue(sr.ctx, jobProgressKey{}, jp))
 	obs, err := runJob(jobCtx, sr.s, c, sr.clients)
 	if sr.ctx.Err() != nil {
 		r.count(name, func(s *procedureStats) { s.cancelled++ })
@@ -216,7 +265,7 @@ func (sr *procedureRun) enumFail(err error) {
 	}
 }
 
-// produce sends pending jobs to workers. A panic in Jobs becomes an enumeration failure;
+// produce queues pending jobs for the workers. A panic in Jobs becomes an enumeration failure;
 // execute still closes the channel and waits for workers.
 func (sr *procedureRun) produce() {
 	var panicked error
@@ -241,8 +290,9 @@ func (sr *procedureRun) produce() {
 			sr.r.setState(sr.name, report.StateRunning, "", 0, 0)
 			sr.running = true
 		}
+		sr.progress.total.Add(sr.progress.units(c))
 		select {
-		case sr.work <- c:
+		case sr.queue <- c:
 		case <-sr.ctx.Done():
 			return
 		}

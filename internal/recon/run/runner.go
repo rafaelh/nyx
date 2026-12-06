@@ -96,6 +96,9 @@ type Config struct {
 	// Relay is the SOCKS5 relay the run's traffic goes through, as host:port, or "" without one.
 	// The header names it, and the IPv6 warning does.
 	Relay string
+	// ProgressEvery is how often a procedure still running shows its progress; zero means
+	// DefaultProgressEvery.
+	ProgressEvery time.Duration
 }
 
 // Runner coordinates procedure execution, stored state and output for an engagement.
@@ -535,6 +538,12 @@ func (r *Runner) setState(name, state, reason string, jobs, failed int) {
 		f["jobs"], f["failed"] = jobs, failed
 	}
 	r.emit("procedure", f)
+}
+
+// showProgress emits a running procedure's progress: done of total units, where total may still
+// grow until listed.
+func (r *Runner) showProgress(name, unit string, done, total int64, listed bool) {
+	r.emit("progress", map[string]any{"name": name, "unit": unit, "done": done, "total": total, "listed": listed})
 }
 
 // runProcedure reports work when a job was attempted or a redo/retirement sweep changed records.

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -63,6 +64,64 @@ func TestRefresh_RedoRefreshesOnlyItsProcedure(t *testing.T) {
 	}
 	if got := b.Executed(); !slices.Equal(got, []string{"kb"}) {
 		t.Errorf("--redo b performed %v, want kb", got)
+	}
+}
+
+// A procedure in no_refresh keeps its completed jobs through a plain re-run and does only its new
+// work, saying so; --redo still performs it again, and none in --no-refresh refreshes it.
+func TestRefresh_NoRefreshKeepsCompletedJobs(t *testing.T) {
+	t.Parallel()
+	a := clitest.NewSrc("a", clitest.Finds("ka", clitest.List(host("x.a.com"))))
+	b := clitest.NewSrc("b", clitest.Finds("kb", clitest.List(host("y.a.com"))))
+	h := clitest.New(t, a, b)
+	h.Set("no_refresh", []string{"b"})
+	if code := h.Recon("a.com"); code != 0 {
+		t.Fatal(h.Stderr.String())
+	}
+	if strings.Contains(h.Stderr.String(), "earlier results kept") {
+		t.Errorf("a first run said it kept earlier results:\n%s", h.Stderr.String())
+	}
+	a.Reset()
+	b.Reset()
+	b.Finds = clitest.Finds("kb", clitest.List(host("y.a.com")), "kb2", clitest.List(host("z.a.com")))
+	if code := h.Recon("-e", "a.com"); code != 0 {
+		t.Fatal(h.Stderr.String())
+	}
+	if got := a.Executed(); !slices.Equal(got, []string{"ka"}) {
+		t.Errorf("the re-run performed %v for a, want ka refreshed", got)
+	}
+	if got := b.Executed(); !slices.Equal(got, []string{"kb2"}) {
+		t.Errorf("the re-run performed %v for b, want only the new job kb2", got)
+	}
+	if want := "b: earlier results kept rather than refreshed (the no_refresh setting); --redo b performs it again"; !strings.Contains(h.Stderr.String(), want) {
+		t.Errorf("stderr lacks %q:\n%s", want, h.Stderr.String())
+	}
+
+	b.Reset()
+	if code := h.Recon("-e", "a.com", "--no-refresh", "none"); code != 0 {
+		t.Fatal(h.Stderr.String())
+	}
+	if got := slices.Sorted(slices.Values(b.Executed())); !slices.Equal(got, []string{"kb", "kb2"}) {
+		t.Errorf("--no-refresh none performed %v for b, want kb and kb2", got)
+	}
+	b.Reset()
+	if code := h.Recon("-e", "a.com", "--redo", "b"); code != 0 {
+		t.Fatal(h.Stderr.String())
+	}
+	if got := slices.Sorted(slices.Values(b.Executed())); !slices.Equal(got, []string{"kb", "kb2"}) {
+		t.Errorf("--redo b performed %v, want kb and kb2", got)
+	}
+}
+
+// An unknown procedure in no_refresh is a usage error.
+func TestRefresh_NoRefreshUnknownProcedure(t *testing.T) {
+	t.Parallel()
+	h := clitest.New(t, clitest.NewSrc("a", nil))
+	if code := h.Recon("a.com", "--no-refresh", "nope"); code != 2 {
+		t.Fatalf("exit %d, want 2: %s", code, h.Stderr.String())
+	}
+	if want := `unknown procedure "nope" for --no-refresh or the no_refresh setting`; !strings.Contains(h.Stderr.String(), want) {
+		t.Errorf("stderr lacks %q:\n%s", want, h.Stderr.String())
 	}
 }
 

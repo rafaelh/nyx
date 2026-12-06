@@ -19,6 +19,9 @@ func (m *model) onMouse(msg tea.MouseMsg) tea.Cmd {
 	}
 	md := m.mode()
 	click := screen.LeftClick(msg)
+	if _, at := m.tabLine(); p.Y == 1 && click && at >= 0 && p.X >= at && (md == modeTabs || md == modeChooser) {
+		return screen.Switch
+	}
 	if p.Y == 1 && click && md == modeTabs {
 		if tab := screen.TabAt(m.screenTabs(), m.tab, m.width, p.X); tab >= 0 {
 			m.tab = tab

@@ -114,6 +114,7 @@ func registerCompletions(root *cobra.Command, inv *invocation) {
 			c.ValidArgsFunction = noFiles // domains
 			flagValues(c, "redo", procedures)
 			flagValues(c, "skip", skippable(procedures, requiredProcedures(inv.d.Procedures)))
+			flagValues(c, "no-refresh", procedures)
 			dirValues(c, "output-dir")
 		case "nyx recon export":
 			flagValues(c, "kind", exportKinds())

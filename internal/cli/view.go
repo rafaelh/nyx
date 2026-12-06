@@ -9,6 +9,8 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/rafaelh/nyx/internal/clierr"
+	"github.com/rafaelh/nyx/internal/config"
+	"github.com/rafaelh/nyx/internal/term/screen"
 	"github.com/rafaelh/nyx/internal/viewer"
 	"github.com/rafaelh/nyx/internal/viewer/results"
 )
@@ -30,9 +32,10 @@ func newViewCommand(inv *invocation) *cobra.Command {
 			"It reads only the .csv and .txt files directly in that directory: when it opens, when you press r, and when\n" +
 			"their sizes or times change, which it checks every two seconds while the terminal has focus. It changes\n" +
 			"nothing, takes no lock, contacts no network, and does not read the config file, so it can be left open while\n" +
-			"nyx recon is running. It needs a terminal on stdin and stdout; without one, use nyx recon export for\n" +
-			"JSON lines. With --json an error is written as the JSON error, and that is the only effect. The files are\n" +
-			"described in docs/output.md in nyx's repository.",
+			"nyx recon is running. S, or Setup at the right of the tabs, switches to nyx setup in the same window, which\n" +
+			"reads the config file then; V there switches back. It needs a terminal on stdin and stdout; without one, use\n" +
+			"nyx recon export for JSON lines. With --json an error is written as the JSON error, and that is the only\n" +
+			"effect. The files are described in docs/output.md in nyx's repository.",
 		Example: "  nyx view\n" +
 			"  nyx view ./output/acme",
 		Args: cobra.ArbitraryArgs,
@@ -85,11 +88,35 @@ func runView(ctx context.Context, inv *invocation, positional []string) error {
 			Hint:  "run nyx recon, or give the directory that holds its results",
 			Input: map[string][]string{"directory": {input}}}
 	}
-	scr := inv.fullScreen()
-	return viewer.Run(ctx, found, viewer.Options{
+	first := viewer.New(ctx, found, inv.viewerOptions())
+	return inv.runScreens(ctx, first, func() (screen.Screen, error) {
+		path := config.DefaultConfigPath(d.Env)
+		if path == "" {
+			return nil, errors.New("no config file path: neither XDG_CONFIG_HOME nor HOME is set")
+		}
+		return openSetup(ctx, inv, path)
+	})
+}
+
+// viewerOptions are the viewer's options beside nyx setup.
+func (inv *invocation) viewerOptions() viewer.Options {
+	d, scr := inv.d, inv.fullScreen()
+	return viewer.Options{
+		In: d.Stdin, Out: inv.rawOut, Env: d.Env, Depth: inv.st.out.Depth, Width: scr.Width, Height: scr.Height,
+		Stamp:  results.Stamp,
+		Now:    func() time.Time { return d.Clock().In(d.Location) },
+		Switch: true,
+	}
+}
+
+// runScreens runs first on the terminal beside the screen open opens when it is asked for: nyx
+// setup and nyx view, either way round, so that each keeps its state while the other is shown.
+func (inv *invocation) runScreens(ctx context.Context, first screen.Screen, open func() (screen.Screen, error)) error {
+	d, scr := inv.d, inv.fullScreen()
+	sw := screen.NewSwitcher(first, open)
+	defer sw.Stop()
+	return screen.Run(ctx, sw, screen.Options{
 		In: d.Stdin, Out: inv.rawOut, Env: d.Env, Depth: inv.st.out.Depth, Width: scr.Width, Height: scr.Height,
 		OnProgram: scr.OnProgram,
-		Stamp:     results.Stamp,
-		Now:       func() time.Time { return d.Clock().In(d.Location) },
 	})
 }

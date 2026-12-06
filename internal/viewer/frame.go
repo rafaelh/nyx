@@ -51,13 +51,23 @@ func (m *model) headerLine() string {
 	return screen.Fit(l, m.width)
 }
 
-// tabRow is the tabs with the selected one in brackets, and an empty tab marked with ∅. The
-// chooser has none.
+// tabRow is the tabs with the selected one in brackets, and an empty tab marked with ∅, then
+// beside nyx setup the button that shows it. The chooser has no tabs.
 func (m *model) tabRow() string {
-	if !m.inViewer {
-		return ""
+	l, _ := m.tabLine()
+	return screen.Fit(l, m.width)
+}
+
+// tabLine is the tab row and the column its switch button starts at, -1 without one.
+func (m *model) tabLine() (screen.Line, int) {
+	var l, button screen.Line
+	if m.inViewer {
+		l = screen.TabRow(m.o.Depth, m.screenTabs(), m.tab)
 	}
-	return screen.Fit(screen.TabRow(m.o.Depth, m.screenTabs(), m.tab), m.width)
+	if m.o.Switch {
+		button = screen.SwitchButton(m.o.Depth, "S", "Setup")
+	}
+	return screen.WithButton(l, layout.Span{}, button, m.width)
 }
 
 func (m *model) screenTabs() []screen.Tab {

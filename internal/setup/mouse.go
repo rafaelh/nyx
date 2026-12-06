@@ -6,28 +6,32 @@ import (
 	"github.com/rafaelh/nyx/internal/term/screen"
 )
 
-func (m *model) onMouse(msg tea.MouseMsg) {
+func (m *model) onMouse(msg tea.MouseMsg) tea.Cmd {
 	p := msg.Mouse()
 	if m.mode != modeBrowse || m.width < minWidth || m.height < minHeight || p.X < 0 || p.X >= m.width {
-		return
+		return nil
 	}
 	click := screen.LeftClick(msg)
 	if p.Y == 1 && click {
+		if _, at := m.tabRow(); at >= 0 && p.X >= at {
+			return screen.Switch
+		}
 		if tab := screen.TabAt(m.screenTabs(), int(m.tab), m.width, p.X); tab >= 0 {
 			m.tab = tabID(tab)
 			m.notice = nil
 		}
-		return
+		return nil
 	}
 	row := p.Y - screen.BodyTop
 	if row < 0 || row >= m.bodyHeight() {
-		return
+		return nil
 	}
 	if delta := screen.WheelDelta(msg); delta != 0 {
 		m.wheel(delta)
 	} else if click {
 		m.clickItem(row, p.X)
 	}
+	return nil
 }
 
 func (m *model) clickItem(row, x int) {
@@ -39,8 +43,13 @@ func (m *model) clickItem(row, x int) {
 		}
 		m.sel[m.tab] = i
 		m.notice = nil
-		if m.tab == tabSkip && x >= markW && x < markW+3 && i < len(m.info.Procedures) {
-			m.activate()
+		if m.tab == tabSkip && row == items[i].lead && i < len(m.info.Procedures) {
+			switch {
+			case x >= runX && x < runX+3:
+				m.activate()
+			case x >= refreshX && x < refreshX+3:
+				m.toggleRefresh()
+			}
 		}
 		return
 	}

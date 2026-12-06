@@ -33,6 +33,9 @@ type StoreOptions struct {
 	// SkipEntry returns recon's reason for an invalid/unskippable procedure, or "" when
 	// accepted.
 	SkipEntry func(name string) string
+	// NoRefreshEntry returns recon's reason for a procedure no_refresh can't hold, or "" when
+	// accepted.
+	NoRefreshEntry func(name string) string
 	// Getwd resolves relative edits from setup's working directory; nil uses os.Getwd.
 	Getwd func() (string, error)
 	// NoFsync and Rename are SaveOptions, for tests.
@@ -166,10 +169,12 @@ func (s *Store) fileError(probs clierr.Problems, doc *Doc, settings config.Setti
 		fe.Problems = append(fe.Problems, red.Redact(p.Message))
 	}
 	if doc != nil {
-		if entries, ok := skipEntries(doc.Lookup("skip").Node); ok {
-			for _, e := range entries {
-				if msg := s.skipEntry(e); msg != "" {
-					fe.Problems = append(fe.Problems, msg)
+		for _, l := range s.procedureLists() {
+			if entries, ok := skipEntries(doc.Lookup(l.key).Node); ok {
+				for _, e := range entries {
+					if msg := l.entry(e); msg != "" {
+						fe.Problems = append(fe.Problems, msg)
+					}
 				}
 			}
 		}
@@ -212,11 +217,28 @@ func scalarsUnder(d *Doc, name string) []string {
 	return out
 }
 
-func (s *Store) skipEntry(name string) string {
-	if s.o.SkipEntry == nil {
-		return ""
+// procedureList is one of the Skip tab's settings: its key, the check of each entry, and the
+// list that applies while the file does not set it.
+type procedureList struct {
+	key   string
+	entry func(name string) string
+	def   []string
+}
+
+// procedureLists are skip and no_refresh.
+func (s *Store) procedureLists() []procedureList {
+	check := func(f func(string) string) func(string) string {
+		return func(name string) string {
+			if f == nil {
+				return ""
+			}
+			return f(name)
+		}
 	}
-	return s.o.SkipEntry(name)
+	return []procedureList{
+		{key: setup.SkipKey, entry: check(s.o.SkipEntry)},
+		{key: setup.NoRefreshKey, entry: check(s.o.NoRefreshEntry), def: config.DefaultNoRefresh},
+	}
 }
 
 // twice explains conflicting case-variant settings.
@@ -438,25 +460,37 @@ func skipEntries(n *yaml.Node) ([]string, bool) {
 	return names, true
 }
 
-// skip fills the skip list and its problems.
+// skip fills the skip and no_refresh lists and their problems.
 func (s *Store) skip(snap *setup.Snapshot, doc *Doc, settings config.Settings, probs clierr.Problems) {
-	e := doc.Lookup(setup.SkipKey)
-	names, ok := skipEntries(e.Node)
-	for _, name := range names {
-		if msg := s.skipEntry(name); msg != "" {
-			snap.SkipProblems = append(snap.SkipProblems, setup.SkipProblem{Entry: name, Message: msg})
+	lists := s.procedureLists()
+	snap.Skip, snap.SkipProblems, snap.SkipListProblem = s.procedures(lists[0], doc, settings.Skip, probs)
+	snap.NoRefresh, snap.NoRefreshProblems, snap.NoRefreshListProblem = s.procedures(lists[1], doc, settings.NoRefresh, probs)
+}
+
+// procedures reads list l: the names it accepts, in file order, those it doesn't, and a problem
+// with the list as a whole. read is the list as config read it. An unset list is its default.
+func (s *Store) procedures(l procedureList, doc *Doc, read []string, probs clierr.Problems) (names []string, bad []setup.SkipProblem, list string) {
+	e := doc.Lookup(l.key)
+	entries, ok := skipEntries(e.Node)
+	if e.Node == nil {
+		entries = slices.Clone(l.def)
+	}
+	for _, name := range entries {
+		if msg := l.entry(name); msg != "" {
+			bad = append(bad, setup.SkipProblem{Entry: name, Message: msg})
 		} else {
-			snap.Skip = append(snap.Skip, name)
+			names = append(names, name)
 		}
 	}
-	switch msg := problemFor(probs, setup.SkipKey); {
+	switch msg := problemFor(probs, l.key); {
 	case e.Variants != nil:
-		snap.SkipListProblem = twice(e.Variants)
+		list = twice(e.Variants)
 	case msg != "":
-		snap.SkipListProblem = msg
-	case !ok || (len(names)+len(settings.Skip) > 0 && !slices.Equal(names, settings.Skip)):
-		snap.SkipListProblem = unreadMessage
+		list = msg
+	case !ok || (len(entries)+len(read) > 0 && !slices.Equal(entries, read)):
+		list = unreadMessage
 	}
+	return names, bad, list
 }
 
 // Check validates an entered non-key setting with recon's rules. It makes relative paths
@@ -617,6 +651,11 @@ func (s *Store) edit(doc *Doc, edits setup.Edits) error {
 	}
 	if edits.Skip != nil {
 		if err := doc.SetList(setup.SkipKey, edits.Skip); err != nil {
+			return err
+		}
+	}
+	if edits.NoRefresh != nil {
+		if err := doc.SetList(setup.NoRefreshKey, edits.NoRefresh); err != nil {
 			return err
 		}
 	}

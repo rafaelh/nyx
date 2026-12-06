@@ -311,7 +311,7 @@ func TestFooter_ListsTheKeysOnEachTabAndInEachDialog(t *testing.T) {
 		for _, s := range []step{
 			{"keys", func(*th) {}, []string{"↑/↓ Move", "←/→ Switch tab", "enter Edit", "t Test", "x Clear", "ctrl+s Save", "q/esc Quit"}},
 			{"settings", func(h *th) { h.press("tab") }, []string{"↑/↓ Move", "←/→ Switch tab", "enter Edit", "x Clear", "ctrl+s Save", "q/esc Quit"}},
-			{"skip", func(h *th) { h.press("tab", "tab") }, []string{"↑/↓ Move", "←/→ Switch tab", "enter Toggle", "x Remove entry", "ctrl+s Save", "q/esc Quit"}},
+			{"skip", func(h *th) { h.press("tab", "tab") }, []string{"↑/↓ Move", "←/→ Switch tab", "enter Run", "r Refresh", "x Remove entry", "ctrl+s Save", "q/esc Quit"}},
 			{"field", func(h *th) { h.press("enter") }, []string{"enter Accept", "esc Cancel", "←/→ Move", "ctrl+u Clear"}},
 			{"quit dialog", func(h *th) { dirty(h); h.press("q") }, []string{"s Save", "d Discard", "esc Back"}},
 		} {

@@ -110,6 +110,7 @@ var tabKeys = []binding{
 		keys: []string{"?"}, label: "?", hint: say("Keys"),
 		group: "Other", help: []string{"Open or close this list"}, act: do((*model).toggleKeyList),
 	},
+	switchBinding,
 	{
 		keys: []string{"esc"}, label: "esc", hint: func(m *model) string { return screen.Pick(m.fromChooser() && m.filter == "", "Back", "") },
 		group: "Other", help: []string{"Close a field, list or filter; go back; or quit"}, act: tabsEsc,
@@ -117,6 +118,18 @@ var tabKeys = []binding{
 	{
 		keys: []string{"q", "ctrl+c"}, label: "q  ctrl+c", short: "q", hint: func(m *model) string { return screen.Pick(m.fromChooser(), "", "Quit") },
 		group: "Other", help: []string{"Quit"}, act: quitAct,
+	},
+}
+
+// switchBinding is S, which shows nyx setup when the viewer runs beside it. V there comes back.
+var switchBinding = binding{
+	keys: []string{"S"}, label: "S",
+	group: "Other", help: []string{"Switch to nyx setup; V there switches back"},
+	act: func(m *model, _ string) tea.Cmd {
+		if m.o.Switch {
+			return screen.Switch
+		}
+		return nil
 	},
 }
 

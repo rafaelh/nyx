@@ -221,23 +221,25 @@ func (t *tabView) shownOf() (shown, bool) {
 		return shown{}, false
 	}
 	si := int(r.section)
-	s := shown{kind: r.kind, file: t.foldNames[si]}
 	switch r.kind {
 	case kindGroup:
-		s.group = t.keyOf(si, int(r.group))
-	case kindDetail:
-		if s.kind = t.parentKind(si); s.kind == kindText {
-			s.text = t.sections[si].Rows[r.row][0].Text
-		} else {
-			s.values = rowValues(t.sections[si], int(r.row))
-		}
-	case kindRow:
-		s.values = rowValues(t.sections[si], int(r.row))
-	case kindText:
-		s.text = t.sections[si].Rows[r.row][0].Text
+		return shown{kind: r.kind, file: t.foldNames[si], group: t.keyOf(si, int(r.group))}, true
+	case kindRow, kindText, kindDetail:
+		return t.rowShown(si, int(r.row)), true
 	case kindHeading, kindHeader, kindProblem, kindBlank, kindEmpty:
 	}
-	return s, true
+	return shown{kind: r.kind, file: t.foldNames[si]}, true
+}
+
+// rowShown is what row or TXT line ri of section si shows.
+func (t *tabView) rowShown(si, ri int) shown {
+	s := shown{kind: t.parentKind(si), file: t.foldNames[si]}
+	if s.kind == kindText {
+		s.text = t.sections[si].Rows[ri][0].Text
+	} else {
+		s.values = rowValues(t.sections[si], ri)
+	}
+	return s
 }
 
 // rowValues are row ri's cells by column name, leaving out the columns a later run changes.
@@ -270,27 +272,28 @@ func (t *tabView) matches(r ref, s shown) bool {
 }
 
 // reselect selects the first line that shows s, or else the at-th selectable line, or the last
-// when there are fewer.
-func (t *tabView) reselect(s shown, at int) {
+// when there are fewer. It reports whether it found a line that shows s.
+func (t *tabView) reselect(s shown, at int) bool {
 	if len(t.sel) == 0 {
 		t.at = -1
-		return
+		return false
 	}
-	i := min(at, len(t.sel)-1)
+	i, found := min(at, len(t.sel)-1), false
 	for j, li := range t.sel {
 		if t.matches(t.lines[li], s) {
-			i = j
+			i, found = j, true
 			break
 		}
 	}
 	t.at = i
 	t.id = t.identOf(t.lines[t.sel[i]])
+	return found
 }
 
 // carry gives the tab, as read again and arranged, the folds old had of the files and groups it
-// still has, and leaves old's selection and scroll for it to take when it is next shown
-// (takeCarried), so that a re-read lays out only the tab in view. A file old did not have keeps
-// the fold it starts with.
+// still has and the details old had open of the rows it still has, found by what they show, and
+// leaves old's selection and scroll for it to take when it is next shown (takeCarried), so that
+// a re-read lays out only the tab in view. A file old did not have keeps the fold it starts with.
 func (t *tabView) carry(old *tabView) {
 	for si := range t.sections {
 		if name := t.foldNames[si]; slices.Contains(old.foldNames, name) {
@@ -302,6 +305,7 @@ func (t *tabView) carry(old *tabView) {
 			t.groupFolded[k] = true
 		}
 	}
+	t.carryOpen(old)
 	t.carried = old
 	if old.carried != nil {
 		t.carried = old.carried // old was not shown, so its selection is still the one it took
@@ -317,8 +321,54 @@ func (t *tabView) takeCarried() {
 		old.stale = false
 		old.reflow() // so that its selection is the one it would show
 	}
-	if s, ok := old.shownOf(); ok {
-		t.reselect(s, old.at)
-		t.top = old.top
+	s, ok := old.shownOf()
+	if !ok {
+		return
+	}
+	t.top = old.top
+	if !t.reselect(s, old.at) {
+		return
+	}
+	// A detail line is found again in its row's detail, which carry kept open, or else its row
+	// stays selected.
+	if r, _ := old.selected(); r.kind == kindDetail {
+		was := old.identOf(r)
+		id := t.id
+		id.kind, id.col, id.sub = kindDetail, was.col, was.sub
+		if at, _ := t.locate(id); at >= 0 {
+			t.at = at
+			t.id = t.identOf(t.lines[t.sel[at]])
+		}
+	}
+}
+
+// carryOpen opens the details of the rows and TXT lines that show what one old had open shows.
+func (t *tabView) carryOpen(old *tabView) {
+	var was []shown
+	for k, on := range old.open {
+		if on {
+			was = append(was, old.rowShown(k.section, k.row))
+		}
+	}
+	if len(was) == 0 {
+		return
+	}
+	for si, sec := range t.sections {
+		kind := t.parentKind(si)
+		var here []shown
+		for _, s := range was {
+			if s.file == t.foldNames[si] && s.kind == kind {
+				here = append(here, s)
+			}
+		}
+		if len(here) == 0 {
+			continue
+		}
+		for ri := range sec.Rows {
+			r := ref{kind: kind, section: int32(si), row: int32(ri)}
+			if slices.ContainsFunc(here, func(s shown) bool { return t.matches(r, s) }) {
+				t.open[rowKey{si, ri}] = true
+			}
+		}
 	}
 }

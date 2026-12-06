@@ -208,6 +208,11 @@ becomes `gone` in `changes.csv` and has `current=false`.
 - **Procedures that don't run.** A procedure turned off by `--skip`, a target procedure under
   `--passive` or one without its key keeps its earlier results. The next run that runs it
   refreshes it.
+- **Procedures not refreshed.** A procedure in the `no_refresh` setting keeps its earlier results
+  and does only new work, as under `--resume`, and the console says so. By default that is
+  `archived-pages`, which requests every page the web archives list and takes a long time.
+  `--redo archived-pages` performs it again; `--no-refresh none` refreshes every procedure for one
+  run. The Refresh column of `nyx setup`'s Skip tab edits the setting.
 - **`--resume`** keeps earlier results and does only new or unfinished work: jobs not yet
   completed, failed jobs, and the jobs that new scope or a changed setting adds.
 - **`--redo <procedure>`** performs every job of that one procedure again, and does only new or
@@ -328,7 +333,8 @@ filter and sort stay in place. It waits while the sort list is open, because a r
 | Copy the selection | `y` copies a file heading's path, a group heading's value, a row's values separated by tabs (without `current`, `first_seen` and `last_seen`), a detail line's whole value or a text-file line. It uses the terminal's clipboard sequence (OSC 52), which some terminals turn off. In tmux, set `set-clipboard on`. |
 | Copy visible text | Press `F2`, drag to select and use your terminal's Copy shortcut. Press `F2` again to resume mouse controls. |
 | Show all keys | `?` opens the list. Press `?` or `esc` to close it. |
-| Quit | `q` or `ctrl+c` exits with status 0. In the filter field, `q` enters text. |
+| Switch to `nyx setup` | `S`, or click Setup at the right of the tabs. `V` or View there switches back. Each keeps its place. `nyx setup` reads the config file only when it is first shown. |
+| Quit | `q` or `ctrl+c` exits with status 0. In the filter field, `q` enters text. With unsaved changes in `nyx setup`, it switches there and asks whether to save them. |
 
 `esc` first closes an open filter field, sort list or key list. Outside those controls it clears
 an active filter, then returns to the directory chooser if you used one. With neither a filter

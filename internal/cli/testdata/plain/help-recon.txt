@@ -51,6 +51,7 @@ Flags:
       --permutations-max integer                    Maximum permutations generated per discovered subdomain label (default 200)
       --netblock-limit integer                      IPv4 address count above which the run stops unless --allow-large-netblocks is given (default 4096)
       --skip stringArray                            Procedure to turn off for this run (repeatable; replaces the skip setting, and none clears it; see nyx help procedures)
+      --no-refresh stringArray                      Procedure whose earlier results a plain re-run keeps, doing only its new work (repeatable; replaces the no_refresh setting, and none clears it; --redo still redoes it)
       --certspotter-max-pages integer               Result pages followed per root from Cert Spotter (default 10)
       --shodan-dns-max-pages integer                Result pages followed per root from Shodan's DNS data (one query credit each) (default 10)
       --censys-max-pages integer                    Result pages followed per root from Censys (default 10)

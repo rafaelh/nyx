@@ -234,7 +234,8 @@ under `--passive`; nothing is sent to the target's own servers but DNS lookups.
 - **The wordlist under each root.** The `permutations` procedure tries each word of the wordlist
   (`wordlist`; the built-in list by default), plus a few well-known labels such as `autodiscover`,
   directly under each input root. A root's list is one job of about 103,000 lookups with the
-  built-in list.
+  built-in list. While it runs, the console shows every 30 seconds how many names it has asked out
+  of how many, as any procedure still running does with its jobs.
 - **Variants of found labels.** It also tries variants of the first label of each name another
   procedure found (digits changed, wordlist words joined with a hyphen, a dot or nothing), up to
   `permutations.max_per_seed` per name. Names it found itself are not varied again. Together the

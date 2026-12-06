@@ -16,6 +16,7 @@ var chooserMode = modeSpec{
 		{keys: moveKeys, label: "↑/↓", hint: say("Move"), act: moveChosen},
 		{keys: []string{"enter"}, label: "enter", hint: say("Open"), act: func(m *model, _ string) tea.Cmd { return m.openChosen() }},
 		{keys: []string{"?"}, label: "?", hint: say("Keys"), act: do((*model).toggleKeyList)},
+		switchBinding,
 		{keys: []string{"q", "esc", "ctrl+c"}, label: "q/esc", hint: say("Quit"), act: quitAct},
 	},
 	wheel: func(m *model, delta int) {

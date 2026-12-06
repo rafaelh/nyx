@@ -4,7 +4,7 @@ package screen
 // roles apply to the selected row first and other rows second.
 const (
 	RolePointer  = "pointer"   // the selection arrow
-	RoleName     = "name"      // a key's, setting's or procedure's name; the active tab
+	RoleName     = "name"      // a key's, setting's or procedure's name; the active tab; work under way
 	RoleNameDim  = "name-dim"  // the same, when not selected
 	RoleValue    = "value"     // a key or a setting's value
 	RoleValueDim = "value-dim" // the same, when not selected

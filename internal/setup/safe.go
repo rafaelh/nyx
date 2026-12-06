@@ -27,6 +27,13 @@ func (m *model) Update(msg tea.Msg) tea.Cmd { return m.update(msg) }
 // View implements screen.Model.
 func (m *model) View() (string, *tea.Cursor) { return m.viewCursor() }
 
+// Stop implements screen.Screen: it cancels any key test, check of gh's sign-in or threat-data
+// update still running.
+func (m *model) Stop() { m.stop() }
+
+// Unsaved implements screen.Unsaved, so that quitting nyx view asks about unsaved changes here.
+func (m *model) Unsaved() bool { return m.changes() > 0 }
+
 // Scrub implements screen.Model: it removes every known key from s.
 func (m *model) Scrub(s string) string { return m.scrub(s) }
 

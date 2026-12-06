@@ -21,6 +21,10 @@ var SettingKeys = []string{"output_dir", "concurrency", "rate.per_host", "rate.p
 // SkipKey is the setting key of the skip list.
 const SkipKey = "skip"
 
+// NoRefreshKey is the setting key of the list of procedures a plain re-run does not refresh. The
+// Skip tab edits it beside the skip list.
+const NoRefreshKey = "no_refresh"
+
 // KeyPrefix starts the key of a key source: "keys.shodan".
 const KeyPrefix = "keys."
 
@@ -61,7 +65,8 @@ type GHState struct {
 	RelayInvalid bool
 }
 
-// Procedure describes a skippable procedure on the Skip tab.
+// Procedure describes a skippable procedure on the Skip tab, where it can also be left out of a
+// re-run's refresh.
 type Procedure struct {
 	Name string
 	Does string // its one-line description, as nyx help procedures gives it
@@ -169,7 +174,8 @@ type KeyRecord struct {
 	Day    time.Time // midnight UTC of the calendar day
 }
 
-// SkipProblem is an entry of skip that is unknown or cannot be skipped.
+// SkipProblem is an entry of skip that is unknown or cannot be skipped, or of no_refresh that is
+// unknown.
 type SkipProblem struct {
 	Entry   string
 	Message string // recon's message for it
@@ -191,6 +197,11 @@ type Snapshot struct {
 	// SkipListProblem flags invalid combinations such as none with procedure names;
 	// editing/clearing resolves it.
 	SkipListProblem string
+	// NoRefresh, NoRefreshProblems and NoRefreshListProblem are no_refresh's, as the Skip fields
+	// are skip's. While the file does not set it, NoRefresh is config.DefaultNoRefresh.
+	NoRefresh            []string
+	NoRefreshProblems    []SkipProblem
+	NoRefreshListProblem string
 }
 
 // Edits records changes relative to a snapshot for conflict-checked saving.
@@ -203,6 +214,9 @@ type Edits struct {
 	// Skip replaces the full list when non-nil. An empty slice removes the setting.
 	// Unchanged entries, including invalid ones, remain in the list.
 	Skip []string
+	// NoRefresh replaces no_refresh as Skip replaces skip. An empty slice removes the setting, so
+	// its default applies; ["none"] keeps every procedure refreshed.
+	NoRefresh []string
 	// Records supplies key-test records by source. Removing a key also removes its test
 	// record, even without an entry here.
 	Records map[string]KeyRecord
@@ -210,7 +224,7 @@ type Edits struct {
 
 // Empty reports whether e changes nothing.
 func (e Edits) Empty() bool {
-	return len(e.Set) == 0 && len(e.Clear) == 0 && e.Skip == nil && len(e.Records) == 0
+	return len(e.Set) == 0 && len(e.Clear) == 0 && e.Skip == nil && e.NoRefresh == nil && len(e.Records) == 0
 }
 
 // ErrConflict is returned by Save when the file differs from the snapshot's Token.
@@ -307,4 +321,7 @@ type Options struct {
 	OnSecret func(value string)
 	// OnProgram receives a thread-safe stop/restore function before the Program starts.
 	OnProgram func(kill func())
+	// Switch is whether the editor runs beside nyx view under a screen.Switcher: V, or the button
+	// at the right of the tab row, shows the viewer.
+	Switch bool
 }

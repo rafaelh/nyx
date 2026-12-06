@@ -1,6 +1,6 @@
 === keys (cursor none) ===
 nyx setup  …ster/.config/nyx/config.yaml  no unsaved changes
-[Keys!]  Settings!   Skip!   Threat data                 1/9
+[Keys!]  Settings!   Skip!   Threat data         1/9  V View
 ────────────────────────────────────────────────────────────
 > securitytrails  not set   
                   subdomains and DNS history
@@ -21,7 +21,7 @@ nyx setup  …ster/.config/nyx/config.yaml  no unsaved changes
 enter Edit  t Test  x Clear  ctrl+s Save
 === keys: a test under way (cursor none) ===
 nyx setup  …ster/.config/nyx/config.yaml  no unsaved changes
-[Keys!]  Settings!   Skip!   Threat data                 2/9
+[Keys!]  Settings!   Skip!   Threat data         2/9  V View
 ────────────────────────────────────────────────────────────
   securitytrails  not set   
                   subdomains and DNS history
@@ -42,7 +42,7 @@ nyx setup  …ster/.config/nyx/config.yaml  no unsaved changes
 enter Edit  t Test  x Clear  ctrl+s Save
 === keys: a test result (cursor none) ===
 nyx setup  …tester/.config/nyx/config.yaml  1 unsaved change
-[Keys*!]  Settings!   Skip!   Threat data                2/9
+[Keys*!]  Settings!   Skip!   Threat data        2/9  V View
 ────────────────────────────────────────────────────────────
   securitytrails  not set   
                   subdomains and DNS history
@@ -63,7 +63,7 @@ nyx setup  …tester/.config/nyx/config.yaml  1 unsaved change
 enter Edit  t Test  x Clear  ctrl+s Save
 === keys: scrolled (cursor none) ===
 nyx setup  …tester/.config/nyx/config.yaml  1 unsaved change
-[Keys*!]  Settings!   Skip!   Threat data                6/9
+[Keys*!]  Settings!   Skip!   Threat data        6/9  V View
 ────────────────────────────────────────────────────────────
   securitytrails  not set   
                   subdomains and DNS history
@@ -84,7 +84,7 @@ nyx setup  …tester/.config/nyx/config.yaml  1 unsaved change
 enter Edit  t Test  x Clear  ctrl+s Save
 === keys: a notice (cursor none) ===
 nyx setup  …tester/.config/nyx/config.yaml  1 unsaved change
-[Keys*!]  Settings!   Skip!   Threat data                6/9
+[Keys*!]  Settings!   Skip!   Threat data        6/9  V View
 ────────────────────────────────────────────────────────────
   securitytrails  not set   
                   subdomains and DNS history
@@ -105,7 +105,7 @@ There is no key to test: enter one first
 enter Edit  t Test  x Clear  ctrl+s Save
 === keys: editing a key (cursor 18,3) ===
 nyx setup  …tester/.config/nyx/config.yaml  1 unsaved change
-[Keys*!]  Settings!   Skip!   Threat data                1/9
+[Keys*!]  Settings!   Skip!   Threat data        1/9  V View
 ────────────────────────────────────────────────────────────
 > securitytrails  
                   Type or paste the key; an empty entry cle…
@@ -126,7 +126,7 @@ enter Accept  esc Cancel
 ←/→ Move  home/end Ends  ctrl+u Clear
 === keys: a key typed (cursor 34,3) ===
 nyx setup  …tester/.config/nyx/config.yaml  1 unsaved change
-[Keys*!]  Settings!   Skip!   Threat data                1/9
+[Keys*!]  Settings!   Skip!   Threat data        1/9  V View
 ────────────────────────────────────────────────────────────
 > securitytrails  ••••••••••••••••
                   Type or paste the key; an empty entry cle…
@@ -147,7 +147,7 @@ enter Accept  esc Cancel
 ←/→ Move  home/end Ends  ctrl+u Clear
 === keys: a key changed (cursor none) ===
 nyx setup  …ester/.config/nyx/config.yaml  2 unsaved changes
-[Keys*!]  Settings!   Skip!   Threat data                1/9
+[Keys*!]  Settings!   Skip!   Threat data        1/9  V View
 ────────────────────────────────────────────────────────────
 >*securitytrails  ••••wY6z  not tested
                   subdomains and DNS history
@@ -168,7 +168,7 @@ nyx setup  …ester/.config/nyx/config.yaml  2 unsaved changes
 enter Edit  t Test  x Clear  ctrl+s Save
 === settings (cursor none) ===
 nyx setup  …ester/.config/nyx/config.yaml  2 unsaved changes
- Keys*!  [Settings!]  Skip!   Threat data 
+ Keys*!  [Settings!]  Skip!   Threat data             V View
 ────────────────────────────────────────────────────────────
 > output_dir      . (default)
   Relative: resolves against the directory nyx runs from,
@@ -189,7 +189,7 @@ nyx setup  …ester/.config/nyx/config.yaml  2 unsaved changes
 enter Edit  x Clear  ctrl+s Save
 === settings: editing a setting (cursor 18,3) ===
 nyx setup  …ester/.config/nyx/config.yaml  2 unsaved changes
- Keys*!  [Settings!]  Skip!   Threat data 
+ Keys*!  [Settings!]  Skip!   Threat data             V View
 ────────────────────────────────────────────────────────────
 > output_dir      
   concurrency     8 (default)
@@ -210,7 +210,7 @@ enter Accept  esc Cancel
 ←/→ Move  home/end Ends  ctrl+u Clear
 === settings: a setting changed (cursor none) ===
 nyx setup  …ester/.config/nyx/config.yaml  3 unsaved changes
- Keys*!  [Settings*!]  Skip!   Threat data 
+ Keys*!  [Settings*!]  Skip!   Threat data            V View
 ────────────────────────────────────────────────────────────
 >*output_dir      /srv/nyx/out
   concurrency     8 (default)
@@ -231,7 +231,7 @@ nyx setup  …ester/.config/nyx/config.yaml  3 unsaved changes
 enter Edit  x Clear  ctrl+s Save
 === settings: a rejected value (cursor 22,4) ===
 nyx setup  …ester/.config/nyx/config.yaml  3 unsaved changes
- Keys*!  [Settings*!]  Skip!   Threat data 
+ Keys*!  [Settings*!]  Skip!   Threat data            V View
 ────────────────────────────────────────────────────────────
  *output_dir      /srv/nyx/out
 > concurrency     many
@@ -252,7 +252,7 @@ enter Accept  esc Cancel
 ←/→ Move  home/end Ends  ctrl+u Clear
 === settings: a two-line notice (cursor none) ===
 nyx setup  …ester/.config/nyx/config.yaml  3 unsaved changes
- Keys*!  [Settings*!]  Skip!   Threat data 
+ Keys*!  [Settings*!]  Skip!   Threat data            V View
 ────────────────────────────────────────────────────────────
  *output_dir      /srv/nyx/out
 > concurrency     8 (default)
@@ -273,7 +273,7 @@ whoisxml: keys.whoisxml and keys.WhoisXML are both set
 enter Edit  x Clear  ctrl+s Save
 === settings: an invalid setting cleared (cursor none) ===
 nyx setup  …ester/.config/nyx/config.yaml  4 unsaved changes
- Keys*!  [Settings*]  Skip!   Threat data 
+ Keys*!  [Settings*]  Skip!   Threat data             V View
 ────────────────────────────────────────────────────────────
  *output_dir      /srv/nyx/out
   concurrency     8 (default)
@@ -294,7 +294,7 @@ nyx setup  …ester/.config/nyx/config.yaml  4 unsaved changes
 enter Edit  x Clear  ctrl+s Save
 === keys: an invalid key cleared (cursor none) ===
 nyx setup  …ester/.config/nyx/config.yaml  5 unsaved changes
-[Keys*]  Settings*   Skip!   Threat data                 4/9
+[Keys*]  Settings*   Skip!   Threat data         4/9  V View
 ────────────────────────────────────────────────────────────
  *securitytrails  ••••wY6z  not tested
                   subdomains and DNS history
@@ -315,12 +315,13 @@ nyx setup  …ester/.config/nyx/config.yaml  5 unsaved changes
 enter Edit  t Test  x Clear  ctrl+s Save
 === skip (cursor none) ===
 nyx setup  …ester/.config/nyx/config.yaml  5 unsaved changes
- Keys*   Settings*  [Skip!]  Threat data 
+ Keys*   Settings*  [Skip!]  Threat data              V View
 ────────────────────────────────────────────────────────────
-> [x] dns    resolves hostnames
-  [ ] ports  checks open TCP ports
-  [x] web    fetches home pages
-  [x] risk   derives findings
+  Run  Refresh
+> [x]  [x]      dns    resolves hostnames
+  [ ]  [x]      ports  checks open TCP ports
+  [x]  [x]      web    fetches home pages
+  [x]  [x]      risk   derives findings
   [!] crawl: unknown procedure
 
 
@@ -331,17 +332,17 @@ nyx setup  …ester/.config/nyx/config.yaml  5 unsaved changes
 
 
 
-
 ↑/↓ Move  ←/→ Switch tab  q/esc Quit
-enter Toggle  x Remove entry  ctrl+s Save
+enter Run  r Refresh  x Remove entry  ctrl+s Save
 === skip: toggled (cursor none) ===
 nyx setup  …ester/.config/nyx/config.yaml  6 unsaved changes
- Keys*   Settings*  [Skip*!]  Threat data 
+ Keys*   Settings*  [Skip*!]  Threat data             V View
 ────────────────────────────────────────────────────────────
->*[ ] dns    resolves hostnames
-  [ ] ports  checks open TCP ports
-  [x] web    fetches home pages
-  [x] risk   derives findings
+  Run  Refresh
+>*[ ]  [x]      dns    resolves hostnames
+  [ ]  [x]      ports  checks open TCP ports
+  [x]  [x]      web    fetches home pages
+  [x]  [x]      risk   derives findings
   [!] crawl: unknown procedure
 
 
@@ -352,19 +353,39 @@ nyx setup  …ester/.config/nyx/config.yaml  6 unsaved changes
 
 
 
+↑/↓ Move  ←/→ Switch tab  q/esc Quit
+enter Run  r Refresh  x Remove entry  ctrl+s Save
+=== skip: left out of the refresh (cursor none) ===
+nyx setup  …ester/.config/nyx/config.yaml  7 unsaved changes
+ Keys*   Settings*  [Skip*!]  Threat data             V View
+────────────────────────────────────────────────────────────
+  Run  Refresh
+ *[ ]  [x]      dns    resolves hostnames
+>*[ ]  [ ]      ports  checks open TCP ports
+  [x]  [x]      web    fetches home pages
+  [x]  [x]      risk   derives findings
+  [!] crawl: unknown procedure
+
+
+
+
+
+
+
+
 
 ↑/↓ Move  ←/→ Switch tab  q/esc Quit
-enter Toggle  x Remove entry  ctrl+s Save
+enter Run  r Refresh  x Remove entry  ctrl+s Save
 === skip: a notice on a problem entry (cursor none) ===
-nyx setup  …ester/.config/nyx/config.yaml  6 unsaved changes
- Keys*   Settings*  [Skip*!]  Threat data 
+nyx setup  …ester/.config/nyx/config.yaml  7 unsaved changes
+ Keys*   Settings*  [Skip*!]  Threat data             V View
 ────────────────────────────────────────────────────────────
- *[ ] dns    resolves hostnames
-  [ ] ports  checks open TCP ports
-  [x] web    fetches home pages
-  [x] risk   derives findings
+  Run  Refresh
+ *[ ]  [x]      dns    resolves hostnames
+ *[ ]  [ ]      ports  checks open TCP ports
+  [x]  [x]      web    fetches home pages
+  [x]  [x]      risk   derives findings
 > [!] crawl: unknown procedure
-
 
 
 
@@ -375,16 +396,16 @@ nyx setup  …ester/.config/nyx/config.yaml  6 unsaved changes
 
 Press x to remove this entry
 ↑/↓ Move  ←/→ Switch tab  q/esc Quit
-enter Toggle  x Remove entry  ctrl+s Save
+enter Run  r Refresh  x Remove entry  ctrl+s Save
 === skip: a problem entry removed (cursor none) ===
-nyx setup  …ester/.config/nyx/config.yaml  6 unsaved changes
- Keys*   Settings*  [Skip*]  Threat data 
+nyx setup  …ester/.config/nyx/config.yaml  7 unsaved changes
+ Keys*   Settings*  [Skip*]  Threat data              V View
 ────────────────────────────────────────────────────────────
- *[ ] dns    resolves hostnames
-  [ ] ports  checks open TCP ports
-  [x] web    fetches home pages
-> [x] risk   derives findings
-
+  Run  Refresh
+ *[ ]  [x]      dns    resolves hostnames
+ *[ ]  [ ]      ports  checks open TCP ports
+  [x]  [x]      web    fetches home pages
+> [x]  [x]      risk   derives findings
 
 
 
@@ -396,10 +417,10 @@ nyx setup  …ester/.config/nyx/config.yaml  6 unsaved changes
 
 
 ↑/↓ Move  ←/→ Switch tab  q/esc Quit
-enter Toggle  x Remove entry  ctrl+s Save
+enter Run  r Refresh  x Remove entry  ctrl+s Save
 === threat data (cursor none) ===
-nyx setup  …ester/.config/nyx/config.yaml  6 unsaved changes
- Keys*   Settings*   Skip*  [Threat data]
+nyx setup  …ester/.config/nyx/config.yaml  7 unsaved changes
+ Keys*   Settings*   Skip*  [Threat data]             V View
 ────────────────────────────────────────────────────────────
 > drop_v4         spamhaus  2026-10-21T17:56:44Z
                   812 entries, downloaded
@@ -419,8 +440,8 @@ nyx setup  …ester/.config/nyx/config.yaml  6 unsaved changes
 ↑/↓ Move  ←/→ Switch tab  q/esc Quit
 enter Update  u Update all  ctrl+s Save
 === threat data: an update under way (cursor none) ===
-nyx setup  …ester/.config/nyx/config.yaml  6 unsaved changes
- Keys*   Settings*   Skip*  [Threat data]
+nyx setup  …ester/.config/nyx/config.yaml  7 unsaved changes
+ Keys*   Settings*   Skip*  [Threat data]             V View
 ────────────────────────────────────────────────────────────
 > drop_v4         spamhaus  2026-10-21T17:56:44Z
                   812 entries, downloaded
@@ -440,8 +461,8 @@ nyx setup  …ester/.config/nyx/config.yaml  6 unsaved changes
 ↑/↓ Move  ←/→ Switch tab  q/esc Quit
 enter Update  u Update all  ctrl+s Save
 === threat data: an update's results (cursor none) ===
-nyx setup  …ester/.config/nyx/config.yaml  6 unsaved changes
- Keys*   Settings*   Skip*  [Threat data]
+nyx setup  …ester/.config/nyx/config.yaml  7 unsaved changes
+ Keys*   Settings*   Skip*  [Threat data]             V View
 ────────────────────────────────────────────────────────────
 > drop_v4         spamhaus  2026-11-01T09:30:00Z
                   815 entries, downloaded
@@ -461,15 +482,15 @@ nyx setup  …ester/.config/nyx/config.yaml  6 unsaved changes
 ↑/↓ Move  ←/→ Switch tab  q/esc Quit
 enter Update  u Update all  ctrl+s Save
 === the conflict dialog (cursor none) ===
-nyx setup  …ester/.config/nyx/config.yaml  6 unsaved changes
- Keys*   Settings*   Skip*  [Threat data]
+nyx setup  …ester/.config/nyx/config.yaml  7 unsaved changes
+ Keys*   Settings*   Skip*  [Threat data]             V View
 ────────────────────────────────────────────────────────────
 The config file changed on disk
 
 It changed after setup read it or last saved it:
 /home/tester/.config/nyx/config.yaml
 
-  r    Reload it, which discards your 6 unsaved changes
+  r    Reload it, which discards your 7 unsaved changes
   o    Overwrite it with your changes
   esc  Go back
 
@@ -482,8 +503,8 @@ It changed after setup read it or last saved it:
 r Reload  o Overwrite  esc Back
 
 === the conflict dialog: a reload with problems (cursor none) ===
-nyx setup  …ester/.config/nyx/config.yaml  6 unsaved changes
- Keys*   Settings*   Skip*  [Threat data]
+nyx setup  …ester/.config/nyx/config.yaml  7 unsaved changes
+ Keys*   Settings*   Skip*  [Threat data]             V View
 ────────────────────────────────────────────────────────────
 Reloading the config file found problems
 
@@ -495,7 +516,7 @@ Reloading the config file found problems
 - line 12: unknown key timeout
 … and more (9 problems in all)
 
-Your 6 unsaved changes are kept.
+Your 7 unsaved changes are kept.
   o    Overwrite the file with them
   r    Reload again
   esc  Go back
@@ -503,8 +524,8 @@ Your 6 unsaved changes are kept.
 r Reload  o Overwrite  esc Back
 
 === the conflict dialog closed (cursor none) ===
-nyx setup  …ester/.config/nyx/config.yaml  6 unsaved changes
- Keys*   Settings*   Skip*  [Threat data]
+nyx setup  …ester/.config/nyx/config.yaml  7 unsaved changes
+ Keys*   Settings*   Skip*  [Threat data]             V View
 ────────────────────────────────────────────────────────────
 > drop_v4         spamhaus  2026-11-01T09:30:00Z
                   815 entries, downloaded
@@ -524,12 +545,12 @@ nyx setup  …ester/.config/nyx/config.yaml  6 unsaved changes
 ↑/↓ Move  ←/→ Switch tab  q/esc Quit
 enter Update  u Update all  ctrl+s Save
 === the quit dialog (cursor none) ===
-nyx setup  …ester/.config/nyx/config.yaml  6 unsaved changes
- Keys*   Settings*   Skip*  [Threat data]
+nyx setup  …ester/.config/nyx/config.yaml  7 unsaved changes
+ Keys*   Settings*   Skip*  [Threat data]             V View
 ────────────────────────────────────────────────────────────
 Unsaved changes
 
-You have 6 unsaved changes to
+You have 7 unsaved changes to
 /home/tester/.config/nyx/config.yaml.
 
 Save them before quitting?
@@ -579,8 +600,8 @@ t
 === no columns (cursor none) ===
 
 === large again (cursor none) ===
-nyx setup  …ester/.config/nyx/config.yaml  6 unsaved changes
- Keys*   Settings*   Skip*  [Threat data]
+nyx setup  …ester/.config/nyx/config.yaml  7 unsaved changes
+ Keys*   Settings*   Skip*  [Threat data]             V View
 ────────────────────────────────────────────────────────────
 > drop_v4         spamhaus  2026-11-01T09:30:00Z
                   815 entries, downloaded
@@ -601,7 +622,7 @@ nyx setup  …ester/.config/nyx/config.yaml  6 unsaved changes
 enter Update  u Update all  ctrl+s Save
 === saved (cursor none) ===
 nyx setup  …ster/.config/nyx/config.yaml  no unsaved changes
- Keys   Settings   Skip  [Threat data]
+ Keys   Settings   Skip  [Threat data]                V View
 ────────────────────────────────────────────────────────────
 > drop_v4         spamhaus  2026-11-01T09:30:00Z
                   815 entries, downloaded

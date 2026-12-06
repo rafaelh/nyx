@@ -390,10 +390,43 @@ func TestReread_FindsHeadingsLinesAndDetailsAgain(t *testing.T) {
 		screentest.MustHave(t, h.bodyText(), "first_seen:")
 		src.set(build(tabs{"Scope": {candidates(hostN(0), hostN(1), hostN(2), hostN(3))}}), nil)
 		rrReread(h)
-		_, l := rrSelected(t, h, hostN(2))
-		screentest.MustHave(t, l, "hostname")
-		screentest.MustNotHave(t, h.bodyText(), "first_seen:")
+		i, _ := rrSelected(t, h, "first_seen:")
+		if row := strings.Split(h.bodyText(), "\n")[i-1]; !strings.Contains(row, "▾ hostname  "+hostN(2)) {
+			t.Errorf("the selected detail line is under %q, want %s's open row:\n%s", row, hostN(2), h.bodyText())
+		}
 	})
+}
+
+// The details open before a re-read stay open on the rows that show the same values, wherever
+// those rows now are, and a row that has gone takes its open detail with it.
+func TestReread_KeepsTheOpenDetails(t *testing.T) {
+	t.Parallel()
+	h, src := rrOpen(t, build(tabs{"Scope": {candidates(hostN(1), hostN(2), hostN(3))}}))
+	grpSelect(t, h, hostN(1))
+	h.press("enter")
+	grpSelect(t, h, hostN(3))
+	h.press("enter")
+	if got := strings.Count(h.bodyText(), "first_seen:"); got != 2 {
+		t.Fatalf("%d details are open before r, want 2:\n%s", got, h.bodyText())
+	}
+
+	src.set(build(tabs{"Scope": {candidates(hostN(0), hostN(2), hostN(3))}}), nil)
+	rrReread(h)
+	body := h.bodyText()
+	if got := strings.Count(body, "first_seen:"); got != 1 {
+		t.Errorf("%d details are open after r, want 1, %s's:\n%s", got, hostN(3), body)
+	}
+	lines := strings.Split(body, "\n")
+	for i, l := range lines {
+		if strings.Contains(l, hostN(3)) && !strings.Contains(l, "hostname") {
+			if i+1 >= len(lines) || !strings.Contains(strings.Join(lines[i+1:], "\n"), "first_seen:") {
+				t.Errorf("%s's detail is not open after r:\n%s", hostN(3), body)
+			}
+			if !strings.Contains(l, "▾") {
+				t.Errorf("%s's row is not marked open after r: %q", hostN(3), l)
+			}
+		}
+	}
 }
 
 // When the selected row has gone, the selection keeps its place among the selectable lines, or

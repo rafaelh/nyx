@@ -67,6 +67,17 @@ func TestColour_ATestResultIsGreenWhenAcceptedAndRedWhenRejected(t *testing.T) {
 	}
 }
 
+func TestColour_AKeyTestUnderWayIsCyan(t *testing.T) {
+	t.Parallel()
+	b := newFake()
+	withKey(b, "shodan", "abcdefghijklmnop")
+	b.testFn = func(context.Context, string, config.Secret) TestResult { return TestResult{Status: TestAccepted} }
+	h := newTH(t, b, inColour)
+	h.goTo(0, 1)
+	h.press("t")
+	screentest.MustHave(t, rowOf(t, h.view(), "shodan"), paint(screen.RoleName, screen.Spinner(h.m.now())+" testing…"))
+}
+
 func TestColour_TheFooterKeysAreAmberAndTheirDescriptionsMuted(t *testing.T) {
 	t.Parallel()
 	h := newTH(t, newFake(), inColour)
@@ -86,11 +97,11 @@ func TestColour_ASkippedProcedureIsFaintAndARunningOneIsNot(t *testing.T) {
 	h := newTH(t, b, inColour)
 	h.press("tab", "tab", "down", "down")
 	f := h.view()
-	screentest.MustHave(t, rowOf(t, f, "ports"), paint(screen.RoleFaint, "[ ] ports"), paint(screen.RoleFaint, "checks open TCP ports"))
-	screentest.MustHave(t, rowOf(t, f, "dns"), paint(screen.RoleNameDim, "[x] dns"), paint(screen.RoleHelp, "resolves hostnames"))
-	screentest.MustHave(t, rowOf(t, f, "web"), paint(screen.RoleName, "[x] web"))
+	screentest.MustHave(t, rowOf(t, f, "ports"), paint(screen.RoleFaint, "[ ]"), paint(screen.RoleFaint, "ports"), paint(screen.RoleFaint, "checks open TCP ports"))
+	screentest.MustHave(t, rowOf(t, f, "dns"), paint(screen.RoleNameDim, "[x]"), paint(screen.RoleNameDim, "dns"), paint(screen.RoleHelp, "resolves hostnames"))
+	screentest.MustHave(t, rowOf(t, f, "web"), paint(screen.RoleName, "[x]"), paint(screen.RoleName, "web"))
 	h.press("up")
-	screentest.MustHave(t, rowOf(t, h.view(), "ports"), paint(screen.RoleHelp, "[ ] ports"))
+	screentest.MustHave(t, rowOf(t, h.view(), "ports"), paint(screen.RoleHelp, "[ ]"), paint(screen.RoleHelp, "ports"))
 }
 
 // No frame, coloured and cut to the smallest window, splits an escape sequence or passes the width.

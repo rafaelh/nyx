@@ -44,12 +44,16 @@ type Options struct {
 
 	// Now is the local time, shown as when the files were last read; nil means time.Now.
 	Now func() time.Time
+
+	// Switch is whether the viewer runs beside nyx setup under a screen.Switcher: S, or the
+	// button at the right of the tab row, shows setup, and quitting asks it about unsaved changes.
+	Switch bool
 }
 
 // Run shows f until the user quits or ctx ends.
 func Run(ctx context.Context, f results.Found, o Options) error {
-	m := newModel(ctx, f, o)
-	defer m.stop()
+	m := New(ctx, f, o)
+	defer m.Stop()
 	return screen.Run(ctx, m, screen.Options{
 		In: o.In, Out: o.Out, Env: o.Env, Depth: o.Depth,
 		Width: o.Width, Height: o.Height, OnProgram: o.OnProgram,
@@ -136,6 +140,13 @@ func newModel(ctx context.Context, f results.Found, o Options) *model {
 	}
 	return m
 }
+
+// New is the viewer's screen on f, for screen.Run or a screen.Switcher. Stop it when the Program
+// ends.
+func New(ctx context.Context, f results.Found, o Options) screen.Screen { return newModel(ctx, f, o) }
+
+// Stop implements screen.Screen.
+func (m *model) Stop() { m.stop() }
 
 // stop cancels a read that is still running.
 func (m *model) stop() {
@@ -237,6 +248,8 @@ func (m *model) Update(msg tea.Msg) tea.Cmd {
 		return m.onFocus()
 	case tea.BlurMsg:
 		m.blurred = true
+	case screen.SwitchFailedMsg:
+		m.notice = "Can't open nyx setup: " + sanitize.Line(msg.Err.Error())
 	}
 	return nil
 }
@@ -321,7 +334,12 @@ func (m *model) cur() *tabView {
 	return t
 }
 
+// quit ends the viewer. Beside nyx setup it asks the Switcher to, which first shows setup when it
+// has unsaved changes; the Switcher's Stop then stops the viewer.
 func (m *model) quit() tea.Cmd {
+	if m.o.Switch {
+		return screen.Quit
+	}
 	m.stop()
 	return tea.Quit
 }

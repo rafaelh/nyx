@@ -14,7 +14,7 @@ import (
 	"github.com/rafaelh/nyx/internal/term/sanitize"
 )
 
-// Event drives console progress: run_start, procedure, found, count, warning and debug. Summary
+// Event drives console progress: run_start, procedure, progress, found, count, warning and debug. Summary
 // output is separate. Debug events include failed-job details.
 type Event struct {
 	Type   string
@@ -158,7 +158,7 @@ func str(f map[string]any, k string) string {
 	}
 }
 
-// Emit maps run_start/found/count/note to INFO, procedure failures to ERROR, other procedures to INFO,
+// Emit maps run_start/progress/found/count/note to INFO, procedure failures to ERROR, other procedures to INFO,
 // warnings to WARN and debug to DEBUG. Unknown types are ignored.
 func (c *Console) Emit(ev Event) {
 	level, ok := eventLevel(ev)
@@ -182,7 +182,7 @@ const (
 // eventLevel returns display severity and whether the event has a log line.
 func eventLevel(ev Event) (level Level, ok bool) {
 	switch ev.Type {
-	case "run_start", "found", "count", "note":
+	case "run_start", "progress", "found", "count", "note":
 		return Info, true
 	case "procedure":
 		if str(ev.Fields, "state") == StateFailed {
@@ -248,6 +248,16 @@ func procedureSpans(s layout.Stream, name, state, reason, jobs, failed string) [
 	return spans
 }
 
+// progressSpans shows a running procedure's progress like its procedure line: done of total units,
+// with a percentage once listed says the total is final, and a "+" on the total before then.
+func progressSpans(s layout.Stream, name, unit string, done, total int64, listed bool) []layout.Span {
+	rest := fmt.Sprintf(" (%d of %d+ %s)", done, total, unit)
+	if listed {
+		rest = fmt.Sprintf(" (%d of %d %s, %d%%)", done, total, unit, done*100/max(total, 1))
+	}
+	return append(procedureSpans(s, name, StateRunning, "", "", ""), layout.Span{Text: rest})
+}
+
 // foundSpans combines the success "+", optional severity badge and custom text or
 // category/value pair. Categories use the info colour.
 func foundSpans(s layout.Stream, category, value, text, severity string) []layout.Span {
@@ -279,6 +289,11 @@ func (c *Console) message(ev Event) (msg []layout.Span) {
 		msg = layout.Plain(m)
 	case "procedure":
 		msg = procedureSpans(s, str(f, "name"), str(f, "state"), str(f, "reason"), str(f, "jobs"), str(f, "failed"))
+	case "progress":
+		done, _ := f["done"].(int64)
+		total, _ := f["total"].(int64)
+		listed, _ := f["listed"].(bool)
+		msg = progressSpans(s, str(f, "name"), str(f, "unit"), done, total, listed)
 	case "found":
 		msg = foundSpans(s, str(f, "category"), str(f, "value"), str(f, "text"), str(f, "severity"))
 	case "count":

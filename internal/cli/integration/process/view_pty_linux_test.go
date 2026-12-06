@@ -5,6 +5,7 @@ package process_test
 import (
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"testing"
@@ -82,6 +83,55 @@ func TestViewMouseOnPTY(t *testing.T) {
 	s.pty.send("\x1bOQ", "q")
 	if code := s.exit(); code != 0 {
 		t.Fatalf("exit %d", code)
+	}
+	s.restored()
+}
+
+// On a real terminal, S in nyx view shows nyx setup in the same window and V shows the viewer
+// again; quitting the viewer while setup has unsaved changes asks about them in setup.
+func TestViewSwitchesToSetupOnPTY(t *testing.T) {
+	t.Parallel()
+	s := startView(t, clitest.ResultsDir(t, "switch.example.com"), "switch.example.com")
+	since := func() string { return clitest.ScreenText(s.pty.output()) }
+	waitAfter := func(what, text string, keys ...string) {
+		t.Helper()
+		mark := len(since())
+		s.pty.send(keys...)
+		waitFor(t, what, func() bool { return strings.Contains(since()[min(mark, len(since())):], text) })
+	}
+	waitAfter("nyx setup to be shown", "Threat data", "S")
+	s.pty.send("\t", "\t", "\r") // the Skip tab: skip its first procedure, unsaved
+	waitAfter("nyx view to be shown again", "Setup", "V")
+	waitAfter("setup to ask about its unsaved change", "Discard", "q")
+	s.pty.send("d")
+	if code := s.exit(); code != 0 {
+		t.Fatalf("exit %d\n%q", code, s.pty.output())
+	}
+	s.restored()
+}
+
+// On a real terminal, V in nyx setup shows nyx view on the results in the saved output_dir, and
+// S shows setup again.
+func TestSetupSwitchesToViewOnPTY(t *testing.T) {
+	t.Parallel()
+	config := filepath.Join(t.TempDir(), "config.yaml")
+	results := clitest.ResultsDir(t, "from-setup.example.com")
+	if err := os.WriteFile(config, []byte("output_dir: "+results+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s := startSetup(t, config)
+	since := func() string { return clitest.ScreenText(s.pty.output()) }
+	waitAfter := func(what, text string, keys ...string) {
+		t.Helper()
+		mark := len(since())
+		s.pty.send(keys...)
+		waitFor(t, what, func() bool { return strings.Contains(since()[min(mark, len(since())):], text) })
+	}
+	waitAfter("nyx view to be shown", "from-setup.example.com", "V")
+	waitAfter("nyx setup to be shown again", "Threat data", "S")
+	s.pty.send("q")
+	if code := s.exit(); code != 0 {
+		t.Fatalf("exit %d\n%q", code, s.pty.output())
 	}
 	s.restored()
 }

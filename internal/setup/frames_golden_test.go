@@ -101,6 +101,7 @@ func frameSession(t *testing.T, depth palette.Depth, width int) string {
 	h := newTH(t, b, atSize(width, frameHeight), func(o *Options) {
 		o.Depth = depth
 		o.Now = func() time.Time { return frameDay }
+		o.Switch = true
 	})
 	r := &frameRecorder{h: h}
 
@@ -147,11 +148,14 @@ func frameSession(t *testing.T, depth palette.Depth, width int) string {
 	h.press("x")
 	r.keep("keys: an invalid key cleared")
 
-	// Skip: browse, toggle, and an entry that is not a procedure.
+	// Skip: browse, toggle running and refreshing, and an entry that is not a procedure.
 	h.press("right", "right")
 	r.keep("skip")
 	h.press("enter")
 	r.keep("skip: toggled")
+	h.press("down", "r")
+	r.keep("skip: left out of the refresh")
+	h.press("up")
 	h.press("down", "down", "down", "down", "enter")
 	r.keep("skip: a notice on a problem entry")
 	h.press("x")

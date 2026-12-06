@@ -147,8 +147,14 @@ type PagedSource struct {
 	MaxPages int
 }
 
-// skipNone clears configured skipped procedures for one invocation.
+// skipNone, alone, is an empty procedure list: in --skip it clears the configured skipped
+// procedures for one invocation, and in no_refresh it refreshes every procedure.
 const skipNone = "none"
+
+// DefaultNoRefresh is the procedures a plain re-run keeps the earlier results of while the
+// no_refresh setting is unset: archived-pages requests every page the web archives list, which
+// takes long and seldom finds anything new.
+var DefaultNoRefresh = []string{"archived-pages"}
 
 // Settings are the validated settings for a run.
 type Settings struct {
@@ -179,7 +185,10 @@ type Settings struct {
 	Certspotter    PagedSource
 	// Skip holds normalised procedure names after resolving "none". The caller validates procedure
 	// existence.
-	Skip      []string
+	Skip []string
+	// NoRefresh holds normalised procedure names whose completed jobs a plain re-run keeps, as
+	// --resume does for every procedure. The caller validates procedure existence.
+	NoRefresh []string
 	ShodanDNS PagedSource
 	Censys    PagedSource
 	Chaos     PagedSource
@@ -410,7 +419,8 @@ func FileReadMessage(path string, err error) string {
 	return fmt.Sprintf("config file %s: %v", path, ErrorText(err))
 }
 
-// parseSkip trims, lowercases and deduplicates procedure names. A lone "none" clears the list;
+// parseSkip trims, lowercases and deduplicates the procedure names of skip or no_refresh. A lone
+// "none" clears the list;
 // combining it with procedure names is invalid.
 func parseSkip(items []string) ([]string, error) {
 	out, none := SkipNames(items)

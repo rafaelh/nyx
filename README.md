@@ -29,6 +29,7 @@ nyx recon example.com --passive        # third-party sources only; nothing at th
 nyx recon example.com                  # all procedures, including contact with target-owned systems
 nyx recon -e example-com               # refresh an existing engagement by name
 nyx recon -e example-com --resume      # only do new or unfinished work in it
+nyx recon -e example-com --redo archived-pages  # perform one procedure again, even one not refreshed
 nyx cve CVE-2021-44228                 # look a CVE up in the NVD
 nyx ip 1.1.1.1                         # who runs an address, and what is known about it
 ```
@@ -38,7 +39,12 @@ sub-commands and flags to modify them. `nyx` is agent friendly, but you probably
 agent running full recon passes that take 35 mins or more.
 
 In `nyx setup` and `nyx view`, click a tab to switch to it and use the mouse wheel over the
-body to scroll. In setup, click a row to select it or click a Skip checkbox to toggle it.
+body to scroll. In setup, click a row to select it or click a Skip checkbox to toggle it. The
+Skip tab's Run column turns a procedure off; its Refresh column says whether a plain re-run
+performs the procedure's earlier jobs again (`r` toggles it). archived-pages is not refreshed by
+default, as it takes a long time; `--redo archived-pages` performs it again. Press `V` in setup,
+or click View at the right of its tabs, to switch to `nyx view`, and `S` or Setup there to come
+back. Each keeps its place, and unsaved changes in setup are asked about when you quit.
 Press **F2** in either command to select text by dragging, use your terminal’s usual Copy
 shortcut, then press **F2** again to resume mouse controls. In `nyx view`, `y` copies the
 selected line instead.

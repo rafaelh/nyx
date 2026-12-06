@@ -467,6 +467,54 @@ func TestStore_OpenReadsSkipAsNyxReconDoes(t *testing.T) {
 	}
 }
 
+func TestStore_OpenReadsNoRefreshWithItsDefault(t *testing.T) {
+	t.Parallel()
+	noRefreshEntry := func(name string) string {
+		if name == "foo" {
+			return `unknown procedure "foo"`
+		}
+		return ""
+	}
+	type want struct {
+		names    []string
+		problems []setup.SkipProblem
+		list     bool
+	}
+	for body, c := range map[string]want{
+		"concurrency: 4\n":              {config.DefaultNoRefresh, nil, false},
+		"no_refresh: [dns, foo]\n":      {[]string{"dns"}, []setup.SkipProblem{{Entry: "foo", Message: `unknown procedure "foo"`}}, false},
+		"no_refresh: none\n":            {nil, nil, false},
+		"no_refresh: [none, dns]\n":     {[]string{"dns"}, nil, true},
+		"no_refresh: archived-pages\n":  {[]string{"archived-pages"}, nil, false},
+		"skip: [dns]\nno_refresh: []\n": {nil, nil, false},
+	} {
+		w := newWorld(t, &body, func(o *configedit.StoreOptions) { o.NoRefreshEntry = noRefreshEntry })
+		snap := w.open()
+		if !slices.Equal(snap.NoRefresh, c.names) || !slices.Equal(snap.NoRefreshProblems, c.problems) {
+			t.Errorf("%q: NoRefresh = %v, problems = %v; want %v, %v", body, snap.NoRefresh, snap.NoRefreshProblems, c.names, c.problems)
+		}
+		if got := snap.NoRefreshListProblem != ""; got != c.list {
+			t.Errorf("%q: NoRefreshListProblem = %q", body, snap.NoRefreshListProblem)
+		}
+	}
+}
+
+func TestStore_SaveWritesNoRefreshAndRemovesItForTheDefault(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, new("concurrency: 3\n"))
+	snap := w.save(w.open(), setup.Edits{NoRefresh: []string{"none"}})
+	if got := w.contents(); got != "concurrency: 3\nno_refresh:\n  - none\n" {
+		t.Errorf("file = %q", got)
+	}
+	if len(snap.NoRefresh) != 0 || snap.NoRefreshListProblem != "" {
+		t.Errorf("after saving none: NoRefresh = %v, list problem %q", snap.NoRefresh, snap.NoRefreshListProblem)
+	}
+	w.save(snap, setup.Edits{NoRefresh: []string{}})
+	if got := w.contents(); got != "concurrency: 3\n" {
+		t.Errorf("file = %q", got)
+	}
+}
+
 // NYX_* variables and NVD_API_KEY change nothing that is shown, and an invalid one does not stop setup.
 func TestStore_IgnoresNYXVariablesAndTheNVDKey(t *testing.T) {
 	t.Parallel()

@@ -112,7 +112,7 @@ func TestView_TheSelectedRowIsMarkedAndTabSwitchingWraps(t *testing.T) {
 	h.press("shift+tab")
 	screentest.MustHave(t, h.view(), "[Threat data]")
 	h.press("shift+tab")
-	screentest.MustHave(t, h.view(), "[x] dns")
+	screentest.MustHave(t, h.view(), skipRow(true, true, "dns"))
 	h.press("tab", "tab")
 	screentest.MustHave(t, h.view(), "securitytrails")
 }

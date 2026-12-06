@@ -5,7 +5,9 @@ import "slices"
 // A plain run of an engagement refreshes its earlier results: each procedure performs its jobs
 // again when the run first reaches it, and the redo sweep then drops what they no longer find.
 // A procedure is reset only when it runs, so the records of a skipped, gated or unreached
-// procedure stay current. A run limited by --redo or --resume refreshes nothing else.
+// procedure stay current. A run limited by --redo or --resume refreshes nothing else, and a
+// procedure in the no_refresh setting is not refreshed: it keeps its completed jobs and does only
+// new work, as under --resume, until --redo names it.
 //
 // A refresh lasts until a run finishes. An interrupted, timed-out or failed run leaves the run
 // unfinished, and the next run continues it rather than starting again, so runs cut short by a
@@ -39,7 +41,8 @@ func (r *Runner) startRun() error {
 }
 
 // refresh resets s's completed jobs if s is due a refresh. A procedure whose source limits or
-// charges for queries, which is one that takes a key, keeps the jobs it completed today.
+// charges for queries, which is one that takes a key, keeps the jobs it completed today. A
+// procedure in no_refresh keeps them all, and says so when it has any.
 func (r *Runner) refresh(s Procedure) error {
 	if !r.refreshing() {
 		return nil
@@ -49,11 +52,26 @@ func (r *Runner) refresh(s Procedure) error {
 	if err != nil || !due {
 		return err
 	}
+	if slices.Contains(r.cfg.Settings.NoRefresh, name) {
+		return r.keepEarlier(name)
+	}
 	before := ""
 	if s.Describe().Key != "" {
 		before = r.today()
 	}
 	return r.st.Refresh(name, before)
+}
+
+// keepEarlier clears name's refresh mark, keeping its completed jobs, and notes that it was not
+// refreshed when it has any: a first run has nothing to keep.
+func (r *Runner) keepEarlier(name string) error {
+	kept, err := r.st.KeepEarlier(name)
+	if err != nil || !kept {
+		return err
+	}
+	r.emit("note", map[string]any{"name": name,
+		"text": name + ": earlier results kept rather than refreshed (the no_refresh setting); --redo " + name + " performs it again"})
+	return nil
 }
 
 // backlog lists the procedures this run deferred or abandoned jobs for.

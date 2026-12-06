@@ -16,10 +16,10 @@ The following terms are used in this repository:
   candidate ranks, third parties from CNAMEs, and addresses egress refused to dial. It isn't part
   of a procedure, and doesn't run any jobs.
 
-
 - **Bot challenge** is a page a host or WAF serves in place of the one asked for until the client
-  proves it is a browser. It says nothing about that page, so a **job** that meets one keeps what
-  it found before (`run.Challenged`), and the rest of the run sends that origin nothing more.
+  proves it is a browser. It says nothing about that page, so a **job** that encounters a challenge
+  retains the record nyx had found before (`run.Challenged`), and the rest of the run doesn't send
+  anything further to that origin.
 
 - **Page** is a URL without its query, on its host whatever the scheme. A URL with a query, or
   another scheme, is a **variant** of its page. `archived-pages` requests each archived page once,

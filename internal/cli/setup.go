@@ -18,6 +18,9 @@ import (
 	"github.com/rafaelh/nyx/internal/ghauth"
 	"github.com/rafaelh/nyx/internal/setup"
 	"github.com/rafaelh/nyx/internal/setup/configedit"
+	"github.com/rafaelh/nyx/internal/term/screen"
+	"github.com/rafaelh/nyx/internal/viewer"
+	"github.com/rafaelh/nyx/internal/viewer/results"
 )
 
 // setupOptions are the flags of nyx setup.
@@ -33,10 +36,12 @@ func newSetupCommand(inv *invocation) *cobra.Command {
 		Use:   "setup [flags]",
 		Short: "Store API keys and common settings in the config file, and test the keys",
 		Long: "setup opens a full-screen editor for the config file: your API keys (each can be tested without being\n" +
-			"saved), the output directory and the common settings, the procedures to skip, and a tab for the threat data nyx\n" +
-			"checks addresses against. Edits to the config file are held until you save. It needs a terminal and takes no\n" +
-			"arguments. The config file is where every setting and key nyx uses is kept. A key test reads the relay\n" +
-			"(egress.socks5 and its credentials), the dns settings and the sources settings from the config file as saved.\n" +
+			"saved), the output directory and the common settings, the procedures to skip and those a plain re-run does not\n" +
+			"refresh (no_refresh), and a tab for the threat data nyx checks addresses against. Edits to the config file are\n" +
+			"held until you save. It needs a terminal and takes no arguments. The config file is where every setting and\n" +
+			"key nyx uses is kept. A key test reads the relay (egress.socks5 and its credentials), the dns settings and the\n" +
+			"sources settings from the config file as saved. V, or View at the right of the tabs, switches to nyx view in\n" +
+			"the same window, on the results in the current directory or else in output_dir as saved; S there switches back.\n" +
 			"\n" +
 			"setup --update-threat-data is its one use without the editor (u on the Threat data tab runs the same update): it\n" +
 			"downloads Spamhaus's DROP lists and ipapi.is's abuse lists, needs no terminal, reads the config file only for the\n" +
@@ -203,12 +208,24 @@ func runSetup(ctx context.Context, inv *invocation, positional []string, o *setu
 			Input:   map[string][]string{"config": {abs}}}
 	}
 
+	first, err := openSetup(ctx, inv, abs)
+	if err != nil {
+		return err
+	}
+	return inv.runScreens(ctx, first, func() (screen.Screen, error) { return openViewFromSetup(ctx, inv, abs) })
+}
+
+// openSetup opens the editor on the config file at abs, as nyx setup's screen beside nyx view.
+// An invalid file is reported as nyx setup reports it.
+func openSetup(ctx context.Context, inv *invocation, abs string) (screen.Screen, error) {
+	d := inv.d
 	names, required := procedureNames(d.Procedures), requiredProcedures(d.Procedures)
 	store := configedit.NewStore(configedit.StoreOptions{
 		Path: abs, Env: d.Env,
 		Sources: setupSources(d.Procedures), Procedures: setupProcedures(d.Procedures),
-		SkipEntry: func(name string) string { msg, _ := skipProblem(name, "", names, required); return msg },
-		Getwd:     d.Getwd, NoFsync: d.NoFsync,
+		SkipEntry:      func(name string) string { msg, _ := skipProblem(name, "", names, required); return msg },
+		NoRefreshEntry: func(name string) string { return noRefreshProblem(name, names) },
+		Getwd:          d.Getwd, NoFsync: d.NoFsync,
 	})
 	// Register all stored keys for redaction before any failure, including unknown sources
 	// that setup does not display.
@@ -222,17 +239,42 @@ func runSetup(ctx context.Context, inv *invocation, positional []string, o *setu
 		Store: store, threatKeeper: keeper, completion: completionHint(d.Env),
 		ghToken: d.GHToken, seen: seen,
 	}
-	err := setup.Run(ctx, backend, setup.Options{
+	m, err := setup.New(ctx, backend, setup.Options{
 		In: d.Stdin, Out: inv.rawOut, Env: d.Env, Depth: inv.st.out.Depth, Width: scr.Width, Height: scr.Height,
-		Now:       func() time.Time { return d.Clock().In(d.Location) },
-		OnSecret:  func(v string) { seen.add(v) },
-		OnProgram: scr.OnProgram,
+		Now:      func() time.Time { return d.Clock().In(d.Location) },
+		OnSecret: func(v string) { seen.add(v) },
+		Switch:   true,
 	})
 	if fe, ok := errors.AsType[*setup.FileError](err); ok {
-		return &clierr.Error{Code: clierr.InvalidInput,
+		return nil, &clierr.Error{Code: clierr.InvalidInput,
 			Message: fmt.Sprintf("cannot edit %s: %s", fe.Path, strings.Join(fe.Problems, "; ")),
 			Hint:    "fix the file by hand, or pass --config <file> to edit another",
 			Input:   map[string][]string{"config": {fe.Path}}}
 	}
-	return err
+	return m, err
+}
+
+// openViewFromSetup opens the viewer for V in nyx setup, on the results in the directory nyx
+// setup runs from, or else in the output_dir the config file at abs saves.
+func openViewFromSetup(ctx context.Context, inv *invocation, abs string) (screen.Screen, error) {
+	cwd, err := inv.d.Getwd()
+	var dirs []string
+	if err == nil {
+		dirs = append(dirs, cwd)
+	}
+	if s, err := config.Load(nil, abs, inv.d.Env); err == nil {
+		out := s.OutputDir
+		if !filepath.IsAbs(out) && cwd != "" {
+			out = filepath.Join(cwd, out)
+		}
+		if !slices.Contains(dirs, out) {
+			dirs = append(dirs, out)
+		}
+	}
+	for _, dir := range dirs {
+		if found, err := results.Find(dir); err == nil {
+			return viewer.New(ctx, found, inv.viewerOptions()), nil
+		}
+	}
+	return nil, fmt.Errorf("no nyx recon results in %s; give nyx view the directory that holds them", strings.Join(dirs, " or "))
 }

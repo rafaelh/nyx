@@ -38,7 +38,8 @@ func (m *model) busy() bool {
 	return m.updating || slices.ContainsFunc(m.keys, func(r *keyRow) bool { return r.testing() || r.gh.running() })
 }
 
-// spinning is the text of work under way, after a spinner that turns while it runs.
+// spinning is the text of work under way, after a spinner that turns while it runs. Callers
+// paint it in screen.RoleName, the cyan that stands out against the help text around it.
 func (m *model) spinning(text string) string { return screen.Spinner(m.now()) + " " + text }
 
 func (m *model) header() string {
@@ -72,8 +73,19 @@ func (m *model) screenTabs() []screen.Tab {
 }
 
 func (m *model) tabLine() string {
+	l, _ := m.tabRow()
+	return screen.Fit(l, m.width)
+}
+
+// tabRow is the tabs, then at the right the position and, beside nyx view, the button that
+// shows it, with the column the button starts at (-1 without one).
+func (m *model) tabRow() (line, int) {
 	l := screen.TabRow(m.o.Depth, m.screenTabs(), int(m.tab))
-	return screen.Fit(screen.RightAlign(l, m.paint(screen.RoleHelp, m.position()), m.width), m.width)
+	var button line
+	if m.o.Switch {
+		button = screen.SwitchButton(m.o.Depth, "V", "View")
+	}
+	return screen.WithButton(l, m.paint(screen.RoleHelp, m.position()), button, m.width)
 }
 
 // rule is the line between the tabs and the body.
@@ -133,7 +145,7 @@ func (m *model) keymap() [][]screen.Hint {
 	case tabSettings:
 		return [][]screen.Hint{move, {{Keys: "enter", Does: "Edit"}, {Keys: "x", Does: "Clear"}, save}}
 	case tabSkip:
-		return [][]screen.Hint{move, {{Keys: "enter", Does: "Toggle"}, {Keys: "x", Does: "Remove entry"}, save}}
+		return [][]screen.Hint{move, {{Keys: "enter", Does: "Run"}, {Keys: "r", Does: "Refresh"}, {Keys: "x", Does: "Remove entry"}, save}}
 	case tabThreat:
 		return [][]screen.Hint{move, {{Keys: "enter", Does: "Update"}, {Keys: "u", Does: "Update all"}, save}}
 	case tabCount:

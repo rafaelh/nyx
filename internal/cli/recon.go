@@ -61,7 +61,7 @@ func newReconCommand(inv *invocation) *cobra.Command {
 		Args: cobra.ArbitraryArgs,
 		Annotations: map[string]string{
 			annotationEveryday: strings.Join(reconEveryday, ","),
-			annotationValues: "Procedures accepted by --redo and --skip: " + strings.Join(names, ", ") + "\n" +
+			annotationValues: "Procedures accepted by --redo, --skip and --no-refresh: " + strings.Join(names, ", ") + "\n" +
 				"Procedures --skip refuses: " + strings.Join(requiredProcedures(inv.d.Procedures), ", "),
 			annotationNote:   "Tuning settings (rates, limits, ports, lists and the rest) are listed by nyx recon --help.",
 			annotationFooter: reconFooter,
@@ -142,6 +142,7 @@ func runRecon(ctx context.Context, inv *invocation, cmd *cobra.Command, position
 		probs.Add("redo", o.redo, fmt.Sprintf("unknown procedure %q for --redo", o.redo), "valid procedures: "+strings.Join(names, ", "))
 	}
 	validateSkip(probs, settings.Skip, o.redo, names, requiredProcedures(d.Procedures))
+	validateNoRefresh(probs, settings.NoRefresh, names)
 	if err := probs.Err(); err != nil {
 		return err
 	}
@@ -396,6 +397,24 @@ func validateSkip(probs *clierr.Problems, skip []string, redo string, names, req
 			probs.Add("skip", n, msg, hint)
 		}
 	}
+}
+
+// validateNoRefresh collects the unknown procedures of no_refresh.
+func validateNoRefresh(probs *clierr.Problems, noRefresh, names []string) {
+	for _, n := range noRefresh {
+		if msg := noRefreshProblem(n, names); msg != "" {
+			probs.Add("no-refresh", n, msg, "valid procedures: "+strings.Join(names, ", "))
+		}
+	}
+}
+
+// noRefreshProblem is why n can't be in no_refresh, or "". A name of the default is accepted
+// without its procedure, which only a test's registry lacks.
+func noRefreshProblem(n string, names []string) string {
+	if !slices.Contains(names, n) && !slices.Contains(config.DefaultNoRefresh, n) {
+		return fmt.Sprintf("unknown procedure %q for --no-refresh or the no_refresh setting", n)
+	}
+	return ""
 }
 
 // skipProblem returns a reason and hint for an unknown, redone or required procedure, otherwise

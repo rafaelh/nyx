@@ -70,12 +70,11 @@ func TestRelated_FindingsThenTechnologiesWrapAndRefresh(t *testing.T) {
 	h.resize(120, 30)
 	rrSelected(t, h, "Nginx 1.25.3 (Web servers, Reverse proxies)")
 
-	// A reread closes the detail, selecting its row; opened again, it shows what was read.
+	// A reread keeps the detail open, showing what was read, and its line selected.
 	src.set(relatedResults("2.4.62", "Apache/2.4.62 (Ubuntu)"), nil)
 	rrReread(h)
-	rrSelected(t, h, "8080")
-	h.press("enter")
-	i, _ = h.selected()
+	rrSelected(t, h, "Nginx 1.25.3 (Web servers, Reverse proxies)")
+	i = h.find("▾ 8080")
 	text := strings.Join(detail(h, i, 10), "\n")
 	f, tc := strings.Index(text, "findings: • high"), strings.Index(text, "technologies: Apache HTTP Server 2.4.62")
 	if f < 0 || tc < f {
