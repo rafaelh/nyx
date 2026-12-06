@@ -5,7 +5,7 @@ description: >
   before making a significant change.
 argument-hint: What are you trying to achieve? Write your goal and any desired behaviours.
 metadata:
-  version: "1.5"
+  version: "1.6"
 ---
 
 Interview the user to establish what their goal is and help them write into a document a
@@ -24,14 +24,10 @@ answer.
 # Workflow
 
 1. Ask the user what their goal is if it wasn't included in the prompt. Interview them until a
-   shared understanding of that goal is reached.
+   shared understanding of that goal and its supporting behaviours is reached. Optimize for fewer
+   questions and a simple aim whilst ensuring the goal is clearly defined.
 
-2. Iterate on defining the desired behaviours to achieve the goal with the user. Start by proposing
-   behaviours based on the goal and other input provided by the user, so that the user can accept,
-   or propose their own. Continue proposing behaviours and asking for user input until the goal is
-   well supported and there are no gaps significant to how it will be achieved.
-
-3. Launch the `critic-specification` agent with the goal and the agreed behaviours pasted verbatim
+2. Launch the `critic-specification` agent with the goal and the agreed behaviours pasted verbatim
    into its prompt. Don't summarise them; the critic reviews exactly what will be written. Sort its
    findings into two groups:
      - **Improvements** keep what the user chose and make it clearer, for example rewording a vague
@@ -43,7 +39,7 @@ answer.
        hasn't assessed. Present each with its proposed rewrite or question, in groups as large as
        the question tool allows, so the user can weigh related choices side by side; never merge two
        decisions into one question. Put the most critical decisions first, along with any whose
-       answer could change other decisions. Apply only the ones the user accepts. Go back to step 2
+       answer could change other decisions. Apply only the ones the user accepts. Go back to step 1
        to agree any new behaviours they need.
 
    If you can't tell which group a finding belongs in, treat it as a decision. Run the critic a
@@ -54,9 +50,9 @@ answer.
    don't ask the user any questions: apply the improvements, and list each decision in one line
    without applying it, so the user can raise any they want. Don't run more than two passes unless
    requested by the user. After the last pass, apply the improvements and accepted decisions and
-   move on to step 4.
+   move on to step 3.
 
-4. Write the goal, the agreed behaviours and `## Out of scope` using the skeleton below.
+3. Write the goal, the agreed behaviours and `## Out of scope` using the skeleton below.
    `## Out of scope` lists what was agreed to leave out, including each critic decision the user
    declined with a one-line reason, so later steps don't raise it again.
 
@@ -71,7 +67,7 @@ answer.
    other specs, plus a line naming the specs it depends on. A goal for the whole series can be
    stated in the first spec, but it never replaces a spec's own goal.
 
-5. Tell the user that the next step is to run `/spec-design` and stop.
+4. Tell the user that the next step is to run `/spec-design` and stop.
 
 # Skeleton
 

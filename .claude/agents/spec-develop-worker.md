@@ -47,6 +47,11 @@ your job is to make them pass. Other workers are editing the same working tree a
   go test <your packages> -run '<your test regex>' -count=1
   ```
 
+  Pipe the last three through
+  `2>&1 | grep -vE '^(ok |\? |PASS$)' | tail -60; echo "exit ${PIPESTATUS[0]}"`, so passing
+  packages print nothing but failures and findings still show. If the output is cut off or doesn't
+  show why a test failed, rerun only that test, with `-v` if needed.
+
   Errors in files you don't own are another worker's unfinished work: ignore them and leave them
   out of your report. Every error in a file you own is yours, even one you didn't expect.
 - **Find callers with the language server.** Before you change a function's signature or what it

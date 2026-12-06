@@ -50,8 +50,9 @@ gets built, so they must pin what each behaviour says: no less, and nothing it d
   returns zero values, so the tests fail on their assertions. Never write a stub that does part of
   the work, and never make one panic or exit.
 - **Cover what `## Tests` lists for each behaviour,** including each failure path, re-run and
-  interrupt case it names. If it lists nothing for a behaviour, write at least one test from the
-  behaviour's wording.
+  interrupt case it names. Where it lists one test for several behaviours, write one test that
+  pins them all, not one per behaviour. If it lists nothing for a behaviour, write at least one
+  test from the behaviour's wording.
 - **Don't decide what the spec leaves open.** If a behaviour can be read two ways, two behaviours
   can't both hold, or a decision contradicts a behaviour, report `blocked` and quote both sides.
   Don't pick one.
@@ -71,6 +72,10 @@ gets built, so they must pin what each behaviour says: no less, and nothing it d
   go tool -modfile=tools/go.mod golangci-lint run --new-from-rev=HEAD <your packages>
   go test <your packages> -run '<your test regex>' -count=1    # must fail, on assertions
   ```
+
+  Pipe the last three through `2>&1 | grep -vE '^(ok |\? |PASS$)'; echo "exit ${PIPESTATUS[0]}"`,
+  so passing packages print nothing but every failure message still shows. Don't add `-v` unless
+  a failure message doesn't say what the test checked.
 
   Errors in files you don't own are someone else's unfinished work: leave them out of your report.
 - **Don't claim what you haven't checked.** Before you call a behaviour untestable or a spec fact

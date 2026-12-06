@@ -3,9 +3,9 @@ name: spec-develop
 description: >
   Implement a specification file into code and tests. Use after a plan has been made and the user
   wants to implement it.
-argument-hint: "<spec.md> [--wt] [--main]"
+argument-hint: "<spec.md> [--wt]"
 metadata:
-  version: "1.8"
+  version: "1.9"
 ---
 
 Implement a specification file into code and tests. The arguments are the specification file and,
@@ -54,8 +54,32 @@ and `spec-develop-worker` writes the code.
 
   A sub-agent never does this itself: it reports the failure.
 
+- **Keep long command output out of your context.** Run tests, vet, lint and `make test` so they
+  print only what failed, then the command's exit code:
+
+  ```bash
+  <command> 2>&1 | grep -vE '^(ok |\? |PASS$|vet [a-z0-9]+/[a-z0-9]+$)' | tail -60; echo "exit ${PIPESTATUS[0]}"
+  ```
+
+  Passing packages print nothing. Failures, panics, and vet and lint findings still show. If the
+  output is cut off or doesn't show why a test failed, rerun only that test, with `-v` if needed.
+  Sub-agents carry the same rule.
+
 - **Code, comments, test names and file names must never cite spec numbers or spec IDs.** Describe
   the behaviour instead.
+
+- **Save points, not commits.** The change is committed once, in step 15. Until then, steps 8, 11
+  and 13 save the working tree before the next step rewrites code, with
+  `.claude/skills/spec-develop/scripts/save-point.sh <spec file> <label>`. The script stores the tree as
+  `refs/spec/<spec name>/<label>`, where `<spec name>` is the spec file's name without `.md`. It
+  leaves HEAD, the branch and the index alone, so the frozen tests stay staged. Run `git add -N .`
+  before you diff against one, so new files don't show as deleted. Use them to:
+  - see what a step changed: `git diff <ref>`;
+  - undo an edit: `git restore --source=<ref> --worktree -- <file>`. Restore a whole file only when
+    it holds no change you made since the save point and want to keep; otherwise revert that part
+    by hand.
+
+  Never use a save point to move HEAD or rewrite the index. Sub-agents never take them.
 
 # Steps
 
@@ -96,6 +120,11 @@ and `spec-develop-worker` writes the code.
    - Note the goldens it left open, and any behaviour it couldn't test. Each is yours to cover in
      step 7.
 
+   For a small spec, with five behaviours or fewer, write the tests yourself instead of spawning
+   an agent. Follow the rules in `.claude/agents/spec-test-writer.md`, but skip its report file:
+   record invented signatures, goldens left open and behaviours you couldn't test in `## Develop`.
+   Write no code beyond the stubs until step 6 has frozen the tests.
+
 6. **Watch them fail, then freeze them.** Run the new tests yourself and show the user that they
    fail on their assertions, not on a build error or a panic. The tests the agent said pin existing
    behaviour may pass. Then add the test files to the index with `git add` (never commit), so that
@@ -107,31 +136,41 @@ and `spec-develop-worker` writes the code.
    behaviours, its owned files (the stubs included) and its frozen tests. The agent already carries
    the standing rules and report format. Keep every git write to yourself, and check a worker's
    claims against the tree before you repeat them.
-   - **Frozen tests don't change.** Adding a test to a frozen file is fine; changing or deleting
-     one is not. If a frozen test looks wrong, stop. Show the user the test, the behaviour it pins
-     and why it looks wrong, and change it only with their agreement, recording that in
-     `## Develop`.
+   - **Frozen tests don't change unless they can't pass.** Adding a test to a frozen file is fine.
+     Change a frozen test only when no correct implementation could pass it: for example, it
+     asserts something its behaviour doesn't say, contradicts another frozen test, or depends on
+     something the code can't control, such as wall-clock time or map order. Fix it so it pins the
+     behaviour as worded, without stopping to ask, and record in `## Develop` the test, why it
+     couldn't pass and what you changed. Never loosen a test because the code is hard to write,
+     and never drop anything it checks that its behaviour asks for. If the test is right and the
+     behaviour itself can't be met, the spec is at fault: put it to the user as the first standing
+     rule says. When a worker reports a frozen test `blocked`, judge it the same way: fix the test
+     or settle the spec, then send the worker back to it.
    - **Goldens of new output** that the test writer left open: generate them, read every line
      against the behaviour, and show the user what they contain.
    - **Code the tests don't reach**, such as a helper you add, gets its own tests now. It is the
      first candidate for a mutation check in step 12.
    - **A commit of its own.** If `# Design` asks for part of the change to be committed separately,
      such as a refactor that lands first, commit that part once its tests pass, before you write
-     the rest. Use `git commit -- <its files>`, so the frozen tests stay in the index and out of it, with
-     the message the design gives or a conventional prefix.
+     the rest. Use `git commit -- <its files>`, so the frozen tests stay in the index and out of it,
+     with the message the design gives or a conventional prefix.
 
 8. **Confirm the tests pass and the frozen ones held.** Confirm all the tests pass. Then run
-   `git diff -- <frozen test files>`: it must show only added tests, plus any change the user
-   agreed to in step 7. Undo any other change by hand.
+   `git diff -- <frozen test files>`: it must show only added tests, plus the fixes to tests that
+   couldn't pass that you recorded in step 7. Undo any other change by hand. Then take the
+   `implemented` save point.
 
 9. **Update the specification file.** Under the base commit line, finish `# Implementation` using
    the skeleton's headings. Start from the `## Deviations and limitations` section that ends each
    sub-agent's report file: its headings map onto the ones below. Merge them, drop what step 7 or
-   8 has since resolved, and add what only you know, such as a frozen test changed with the user's
-   agreement or a deviation you made yourself.
-   - `## Develop`: a short, concise account of how the specification was implemented, how each
-     behaviour was tested, any deviations from the plan, and any external fact that turned out
-     different from `## External facts`.
+   8 has since resolved, and add what only you know, such as a frozen test you fixed or a deviation
+   you made yourself.
+   - `## Develop`: a short account of how the specification was implemented, any deviations from
+     the plan, and any external fact that turned out different from `## External facts`, in 30
+     lines or fewer. Under it, give one line per behaviour naming the tests that pin it, and one
+     line per mutation check, frozen test you fixed and test that also fails on the base. Keep the
+     base commit line and the list of frozen test files. Leave out what the code or `# Design`
+     already shows, such as which files changed and their signatures.
    - `## Known limitations`: any behaviour, or part of one, that isn't fully met, and edge cases
      that weren't addressed, each naming its behaviour. Never move these into `## Out of scope`;
      that section holds only what the user agreed to leave out.
@@ -142,17 +181,21 @@ and `spec-develop-worker` writes the code.
     their reports and handle the findings before continuing.
 
 11. **Confirm the tests still pass.** If a simplification broke a test, fix it before continuing.
+    Then take the `simplified` save point. `git diff refs/spec/<spec name>/implemented` shows what
+    `/spec-simplify` changed, if you need to check its summary.
 
 12. **Check the tests can fail.** Do this now, once the code has stopped moving, so each check runs
     once. For each behaviour `## Tests` marks for a mutation check, break the code that implements
     it by hand, for example by removing a guard or inverting a condition. Run the tests and confirm
-    at least one fails, then undo your edit by hand. Don't undo it with git, which would also
-    discard other uncommitted work. If no test fails, add one that does. Record the results in
-    `## Develop`.
+    at least one fails, then undo the break with
+    `git restore --source=refs/spec/<spec name>/simplified --worktree -- <file>`. If no test fails,
+    add one that does. When every check is done, `git diff refs/spec/<spec name>/simplified` must
+    show nothing but the tests you added and the spec file. Record the results in `## Develop`.
 
 13. **Verify the implementation.** Run `/spec-verify <spec file>` and show the user its summary of
     what was fixed and what was skipped. If it returns before its sub-agents have reported, wait
-    for their reports and handle the findings before continuing.
+    for their reports and handle the findings before continuing. It takes its own `before-review`
+    save point. Once it has returned, take the `verified` save point.
 
 14. **Settle the follow-ups.** `/spec-verify` sorts `# Follow-ups` into decisions, deferred work
     and manual steps.
@@ -176,7 +219,8 @@ and `spec-develop-worker` writes the code.
     apply the failing-test rule above, and don't commit while a failure is the change's own. Move
     the spec file to `docs/specs/done`. Commit the whole change to the current branch with a
     conventional-commit message. If a test also fails on the base, name it in the message body.
-    Never push.
+    Never push. Once the commit is made, delete the save points with
+    `.claude/skills/spec-develop/scripts/save-point.sh <spec file> --drop`.
 
 16. **Stop.** List the manual steps left in `# Follow-ups`. If `--wt` was passed, also tell the user
     the worktree path and branch, and leave the worktree in place. Then stop.
