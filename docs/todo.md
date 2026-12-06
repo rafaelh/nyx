@@ -6,10 +6,12 @@
 - Add the capability to define an internal scope of assets, IPs, domains, etc to identify automatically.
   If a domain has been reconned recently, should it resolve from those files?
 
-- Add a lookup of known bulletproof hosting providers - https://github.com/crimsonvector/BPH_Research and compare with the following free threat feeds:
-
   - ThreatFox, a project between abuse.ch and SpamHaus, provides threat reports for ASNs. See ThreatFox. To search for an ASN, enter the ASN number in the URL: https://threatfox.abuse.ch/asn/[ASN #].
 
+https://github.com/Bert-JanP/Open-Source-Threat-Intel-Feeds
+
+
+100.58.139.121	AS14618	AMAZON-AES - Amazon.com, Inc.	aws	EC2	false	false	ec2-100-58-139-121.compute-1.amazonaws.com					US	Ashburn	cloud	cpe:/a:f5:nginx;cpe:/a:getbootstrap:bootstrap
 
 # Refactoring opportunities
 
