@@ -287,3 +287,12 @@ func maskEcho(s, key string) string {
 	}
 	return b.String()
 }
+
+// Hosts lists the hostnames the key tests contact, in the order Sources lists them.
+func Hosts() []string {
+	out := make([]string, len(sources))
+	for i, s := range sources {
+		out[i] = s.host
+	}
+	return out
+}

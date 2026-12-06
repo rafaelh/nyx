@@ -116,6 +116,7 @@ func runRecon(ctx context.Context, inv *invocation, cmd *cobra.Command, position
 	probs := inv.problems()
 	settings, red := inv.loadSettings(cmd.Flags(), o.configPath, probs)
 	relay := effectiveRelay(cmd.Flags(), settings.Relay, probs)
+	sourceProblems(settings.Sources, declaredSources(d.Procedures), relay.Set(), probs)
 	timeout := optionalTimeout(probs, cmd, o.timeout, "--timeout 30m")
 
 	parsed, perr := input.Parse(input.Raw{
@@ -187,7 +188,7 @@ func runRecon(ctx context.Context, inv *invocation, cmd *cobra.Command, position
 	defer cancel(nil)
 	session := newRelay(relay, func(err error) { cancel(err) })
 	defer session.Close()
-	eopts := d.Egress.WithSettings(settings, red).WithDNS(settings.DNS)
+	eopts := d.Egress.WithSettings(settings, red).WithDNS(settings.DNS).WithSources(settings.Sources)
 	eopts.Relay = session
 	if eopts.Now == nil {
 		eopts.Now = d.Clock

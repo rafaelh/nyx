@@ -218,7 +218,7 @@ func parseFailure(path string) string {
 // including unknown keys, is ignored. The error is a clierr.Problems that quotes no credential.
 func LoadRelay(path string, explicit bool, env Env) (Relay, error) {
 	var probs clierr.Problems
-	v := readNetworkConfig(path, explicit, env, &probs)
+	v, _ := readNetworkConfig(path, explicit, env, &probs)
 	if v == nil {
 		return Relay{}, probs.Err()
 	}
@@ -229,19 +229,19 @@ func LoadRelay(path string, explicit bool, env Env) (Relay, error) {
 }
 
 // readNetworkConfig reads the config file at path (the default path when explicit is false)
-// for LoadRelay and LoadNetwork. It returns nil when there is no file to read, adding a problem
-// when one is required, unreadable or unparseable. It adds a problem for each relay setting of the
-// wrong shape too, but still returns the file.
-func readNetworkConfig(path string, explicit bool, env Env, probs *clierr.Problems) *viper.Viper {
+// for LoadRelay and LoadNetwork, returning it parsed and as bytes. It returns nil when there is
+// no file to read, adding a problem when one is required, unreadable or unparseable. It adds a
+// problem for each relay setting of the wrong shape too, but still returns the file.
+func readNetworkConfig(path string, explicit bool, env Env, probs *clierr.Problems) (*viper.Viper, []byte) {
 	if path == "" && !explicit {
 		path = DefaultConfigPath(env)
 	}
 	if path == "" {
-		return nil
+		return nil, nil
 	}
 	data, haveFile := readConfigAt(path, explicit, probs)
 	if len(*probs) > 0 || !haveFile {
-		return nil
+		return nil, nil
 	}
 	v := viper.New()
 	v.SetConfigType("yaml")
@@ -251,10 +251,10 @@ func readNetworkConfig(path string, explicit bool, env Env, probs *clierr.Proble
 			msg += " (" + m + ")"
 		}
 		probs.Add("config", path, msg, "")
-		return nil
+		return nil, nil
 	}
 	checkRelayShape(v, probs)
-	return v
+	return v, data
 }
 
 // checkRelayShape adds a problem for an egress that is not a section, and for each relay setting

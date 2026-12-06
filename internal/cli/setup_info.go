@@ -83,12 +83,13 @@ func setupProcedures(procedures []run.Procedure) []setup.Procedure {
 }
 
 // testKey limits credential checks to one authenticated source request, through the relay when
-// one is set, and to the configured resolvers for the source's hostname. The relay's password is
+// one is set, to the configured resolvers for the source's hostname, and to its broker when
+// sources.base_urls names one. The relay's password is
 // masked in the reason, as the key is.
 func testKey(ctx context.Context, opts egress.Options, source string, key config.Secret, network config.Network) setup.TestResult {
 	rl := newRelay(network.Relay, nil)
 	defer rl.Close()
-	opts = opts.WithDNS(network.DNS)
+	opts = opts.WithDNS(network.DNS).WithSources(network.Sources)
 	opts.Relay = rl
 	r := keycheck.Run(ctx, opts, source, key)
 	switch r.Status {
@@ -134,7 +135,7 @@ func (k threatKeeper) ThreatData() []setup.ThreatList {
 // UpdateThreatData shares command update logic and converts results into list rows. source
 // limits it to one source ("" updates both), and the result then holds only that source's lists.
 //
-// It uses the relay and dns settings as saved in the file now. While they can't be read or are
+// It uses the relay, dns and sources settings as saved in the file now. While they can't be read or are
 // invalid, it sends nothing and every list it would update says the update failed because of it.
 func (k threatKeeper) UpdateThreatData(ctx context.Context, source string) setup.ThreatResult {
 	network, err := k.loadNetwork()
@@ -152,7 +153,7 @@ func (k threatKeeper) UpdateThreatData(ctx context.Context, source string) setup
 	}
 	rl := newRelay(relay, nil)
 	defer rl.Close()
-	res := k.update(ctx, rl, network.DNS, relayRedactor(relay), source)
+	res := k.update(ctx, rl, network, relayRedactor(relay), source)
 	sources := sourcesByName(res)
 	byList := map[string]threatdata.ListResult{}
 	for _, l := range res.Lists {

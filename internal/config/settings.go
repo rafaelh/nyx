@@ -501,13 +501,13 @@ type fileKey struct {
 // fileKeys are the keys the config file may hold, in help order: the table's settings, the keys,
 // the relay's settings, and the dns and key_tests sections, which are checked elsewhere.
 func fileKeys() []fileKey {
-	out := make([]fileKey, 0, len(table)+6)
+	out := make([]fileKey, 0, len(table)+7)
 	for _, sp := range table {
 		out = append(out, fileKey{sp.key, sp.kind.shape()})
 	}
 	return append(out, fileKey{"keys", shapeKeys}, fileKey{relayAddrKey, shapeValue},
 		fileKey{relayUserKey, shapeValue}, fileKey{relayPassKey, shapeValue},
-		fileKey{dnsKey, shapeAny}, fileKey{"key_tests", shapeAny})
+		fileKey{dnsKey, shapeAny}, fileKey{sourcesKey, shapeAny}, fileKey{"key_tests", shapeAny})
 }
 
 // checkFile reports, as problems with the whole file, each entry of the config file that is not

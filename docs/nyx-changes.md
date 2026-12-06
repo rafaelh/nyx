@@ -76,8 +76,9 @@ the broker's internal certificate for those requests only.
 **Change.**
 
 - Expose the existing `Options.SourceBaseURLs`, applied in `rebase`
-  (`internal/egress/thirdparty.go:175`), as `sources.base_urls`: a map from source host or pattern
-  to base URL.
+  (`internal/egress/thirdparty.go:175`), as `sources.base_urls`: a map from a source hostname to a
+  base URL. A key is one hostname, a declared host or one a declared pattern matches, so a patterned
+  source is brokered one hostname at a time.
 - Add `sources.ca_file`, applied only to the shared third-party client
   (`internal/egress/egress.go:172`). It must never be added to the target clients' trust.
 - No change to key handling. `attachKey` (`thirdparty.go:193`) and `newRequest` (`:220`) put a key
@@ -89,7 +90,8 @@ the broker's internal certificate for those requests only.
 
 - With `sources.base_urls` set, every third-party request goes to its mapped base URL with the path
   and query unchanged.
-- `sources.ca_file` is trusted for third-party requests and rejected for target connections.
+- `sources.ca_file` is trusted for third-party requests, in addition to the system roots. Target
+  connections don't trust it: a target certificate gets the same verdict with or without it.
 - Redaction still hides the placeholder values in output.
 
 ### 4. TLS key logging for target connections

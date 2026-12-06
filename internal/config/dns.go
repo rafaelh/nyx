@@ -232,20 +232,22 @@ func checkLocalResolver(raw any, probs *clierr.Problems) netip.AddrPort {
 	return netip.AddrPort{}
 }
 
-// Network is the settings that decide where nyx's traffic goes: the relay and the dns settings.
+// Network is the settings that decide where nyx's traffic goes: the relay, the dns settings and
+// the sources settings.
 type Network struct {
-	Relay Relay
-	DNS   DNS
+	Relay   Relay
+	DNS     DNS
+	Sources Sources
 }
 
-// LoadNetwork reads only the relay settings and the dns settings from the config file at path
+// LoadNetwork reads only the relay, dns and sources settings from the config file at path
 // (the default path when explicit is false), checking them as Load does. A missing default file
 // is the defaults; an explicit missing file, or an unreadable or unparseable file, is an error.
 // Every other setting, including unknown keys, is ignored. The error is a clierr.Problems that
 // quotes no credential.
 func LoadNetwork(path string, explicit bool, env Env) (Network, error) {
 	var probs clierr.Problems
-	v := readNetworkConfig(path, explicit, env, &probs)
+	v, data := readNetworkConfig(path, explicit, env, &probs)
 	if v == nil {
 		return Network{}, probs.Err()
 	}
@@ -253,5 +255,6 @@ func LoadNetwork(path string, explicit bool, env Env) (Network, error) {
 	// the caller can redact them (see relaySettings.check).
 	n := Network{Relay: readRelaySettings(v).check(&probs)}
 	n.DNS = checkDNS(v, &probs)
+	n.Sources = checkSources(data, env.home(), &probs)
 	return n, probs.Err()
 }

@@ -125,10 +125,10 @@ downloaded copy: it uses the built-in data with no warning and no hint.
 ## Updating the threat data
 
 `nyx setup --update-threat-data` brings all five lists up to date and exits. It never opens the
-editor, and it reads the config file only for the SOCKS5 relay and the `dns` settings, so it runs
-with no terminal, with no config file and with a file whose other settings are invalid. `--config`
-names the file it reads the relay and the `dns` settings from, and not the `threat-data` directory,
-and an argument exits 2. With a relay set, the update goes through it. With `dns.resolvers` or `dns.tcp_only` set and no relay, it asks
+editor, and it reads the config file only for the SOCKS5 relay, the `dns` settings and the `sources`
+settings, so it runs with no terminal, with no config file and with a file whose other settings are
+invalid. `--config` names the file it reads those settings from, and not the `threat-data`
+directory, and an argument exits 2. With a relay set, the update goes through it. With `dns.resolvers` or `dns.tcp_only` set and no relay, it asks
 the configured resolvers for the two hosts' addresses, as every third-party request does. The Threat data tab of
 `nyx setup` runs the same update when you press `u`, and enter updates the selected list's source
 alone.

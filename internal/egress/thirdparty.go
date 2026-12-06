@@ -2,19 +2,26 @@ package egress
 
 import (
 	"bytes"
+	"cmp"
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/rafaelh/nyx/internal/config"
 	"github.com/rafaelh/nyx/internal/knowledge/dnsname"
+	"github.com/rafaelh/nyx/internal/knowledge/weburl"
 	"github.com/rafaelh/nyx/internal/scope"
 )
 
@@ -62,9 +69,10 @@ type thirdParty struct {
 	sources []string
 }
 
-// matchSource supports exact hosts, "*.x" subdomains and a single internal wildcard label such
-// as "s3.*.amazonaws.com". Internal wildcards match one [a-z0-9-]+ label.
-func matchSource(pattern, host string) bool {
+// MatchSource reports whether host matches a declared source pattern. It supports exact hosts,
+// "*.x" subdomains and a single internal wildcard label such as "s3.*.amazonaws.com". Internal
+// wildcards match one [a-z0-9-]+ label.
+func MatchSource(pattern, host string) bool {
 	if rest, ok := strings.CutPrefix(pattern, "*."); ok && !strings.Contains(rest, "*") {
 		return strings.HasSuffix(host, "."+rest)
 	}
@@ -90,7 +98,14 @@ func matchSource(pattern, host string) bool {
 func (t *thirdParty) Do(ctx context.Context, r ThirdPartyRequest) (res ThirdPartyResponse, err error) {
 	defer func() { noteRelay(ctx, err) }()
 	e := t.e
-	u, pattern, err := t.sourceURL(r)
+	u, pattern, via, err := t.sourceURL(r)
+	if via != nil {
+		defer func() {
+			if err != nil {
+				err = via.wrap(err, e.opts.Redactor)
+			}
+		}()
+	}
 	if err != nil {
 		return ThirdPartyResponse{}, err
 	}
@@ -127,33 +142,109 @@ func (t *thirdParty) Do(ctx context.Context, r ThirdPartyRequest) (res ThirdPart
 }
 
 // sourceURL validates method, declared source and policy, returning the matched source pattern
-// and any test-rebased URL.
-func (t *thirdParty) sourceURL(r ThirdPartyRequest) (*url.URL, string, error) {
+// and the URL, rebased to the host's broker or by the test hook. A request to a host with a
+// broker returns its brokerRoute even with an error, so that the error names the broker.
+func (t *thirdParty) sourceURL(r ThirdPartyRequest) (*url.URL, string, *brokerRoute, error) {
 	e := t.e
 	if r.Method != http.MethodGet && r.Method != http.MethodPost && r.Method != http.MethodHead {
-		return nil, "", fmt.Errorf("method %q is not permitted for third-party requests", r.Method)
+		return nil, "", nil, fmt.Errorf("method %q is not permitted for third-party requests", r.Method)
 	}
 	u, err := url.Parse(r.URL)
 	if err != nil || u.Host == "" {
-		return nil, "", fmt.Errorf("invalid third-party URL %q", e.opts.Redactor.Redact(r.URL))
+		return nil, "", nil, fmt.Errorf("invalid third-party URL %q", e.opts.Redactor.Redact(r.URL))
 	}
 	if u.Scheme != "https" || u.User != nil {
-		return nil, "", errors.New("third-party requests must be https without userinfo")
+		return nil, "", nil, errors.New("third-party requests must be https without userinfo")
 	}
 	host := dnsname.Normalise(u.Hostname())
-	i := slices.IndexFunc(t.sources, func(s string) bool { return matchSource(s, host) })
+	i := slices.IndexFunc(t.sources, func(s string) bool { return MatchSource(s, host) })
 	if i < 0 {
-		return nil, "", fmt.Errorf("host %s is not one of this procedure's sources", host)
+		return nil, "", nil, fmt.Errorf("host %s is not one of this procedure's sources", host)
 	}
 	pattern := t.sources[i]
+	broker, ok := e.opts.Brokers[host]
+	var via *brokerRoute
+	if ok {
+		via = &brokerRoute{source: host, broker: brokerHostPort(broker)}
+		if err := t.brokerRefusal(broker); err != nil {
+			return nil, "", via, err
+		}
+	}
 	if err := t.policyRefusal(host); err != nil {
-		return nil, "", err
+		return nil, "", via, err
 	}
-	if err := e.rebase(u, host, pattern); err != nil {
-		return nil, "", err
+	if !ok {
+		if err := e.rebase(u, host, pattern); err != nil {
+			return nil, "", nil, err
+		}
+		return u, pattern, nil, nil
 	}
-	return u, pattern, nil
+	u.Scheme, u.Host = broker.Scheme, broker.Host
+	return u, pattern, via, nil
 }
+
+// brokerRefusal rejects a broker whose host the scope classifies as in scope or excluded: a
+// hostname by its classification, and an address (localhost as 127.0.0.1) inside an in-scope
+// netblock or an excluded range. The addresses a broker hostname resolves to are not checked, as
+// for a source hostname.
+func (t *thirdParty) brokerRefusal(broker *url.URL) error {
+	host, ip := broker.Hostname(), broker.Hostname()
+	if isLocalhost(host) {
+		ip = "127.0.0.1"
+	}
+	a, err := netip.ParseAddr(ip)
+	if err != nil {
+		return t.policyRefusal(host)
+	}
+	p := t.e.policy()
+	if p == nil || p.Scope == nil {
+		return nil
+	}
+	a, class := a.Unmap(), scope.Candidate
+	if p.Scope.InScopeIP(a) {
+		class = scope.InScope
+	} else if excluded, _ := p.Scope.ExcludedFor(a, true); excluded {
+		class = scope.Excluded
+	}
+	if class == scope.InScope || class == scope.Excluded {
+		return fmt.Errorf("host %s is %s; third-party clients never contact it", host, class)
+	}
+	return nil
+}
+
+// brokerHostPort is the broker's host and port, the port given by its scheme when the base URL
+// has none.
+func brokerHostPort(broker *url.URL) string {
+	return net.JoinHostPort(broker.Hostname(), cmp.Or(broker.Port(), strconv.Itoa(weburl.DefaultPort(broker.Scheme))))
+}
+
+// brokerRoute is a request sent to a broker in place of its source.
+type brokerRoute struct {
+	source, broker string // the source's hostname and the broker's host:port
+}
+
+// wrap names the source and the broker in err, which stays err to errors.Is and errors.As, and
+// adds a hint at sources.ca_file to a certificate failure. The whole message is redacted.
+func (b *brokerRoute) wrap(err error, red *config.Redactor) error {
+	msg := fmt.Sprintf("host %s via broker %s: %s", b.source, b.broker, err)
+	if se, ok := errors.AsType[*scrubbedError](err); ok && se.cert != nil {
+		if _, unknown := errors.AsType[x509.UnknownAuthorityError](se.cert.Err); unknown {
+			msg += "; if the broker's certificate is from a private CA, add the CA to sources.ca_file"
+		} else {
+			msg += "; check the broker's certificate and sources.ca_file"
+		}
+	}
+	return &brokerError{msg: red.Redact(msg), err: err}
+}
+
+// brokerError is an error of a request sent to a broker, naming the source and the broker.
+type brokerError struct {
+	msg string
+	err error
+}
+
+func (e *brokerError) Error() string { return e.msg }
+func (e *brokerError) Unwrap() error { return e.err }
 
 // policyRefusal rejects source hosts classified in scope or excluded. Candidate status alone
 // does not reject a declared source: an in-scope redirect may have recorded an external storage
@@ -293,6 +384,7 @@ func (t *thirdParty) scrub(err error) error {
 		s.causes = append(s.causes, &cp)
 	}
 	s.timeout = s.timeout || errors.As(err, &to) && to.Timeout()
+	s.cert, _ = errors.AsType[*tls.CertificateVerificationError](err)
 	return s
 }
 
@@ -301,6 +393,9 @@ type scrubbedError struct {
 	msg     string
 	causes  []error // context.DeadlineExceeded, context.Canceled and the relay's *RelayError
 	timeout bool
+	// cert is the certificate failure, if any, for a broker's error to explain. It is not a
+	// cause: only its words, in msg, are passed on.
+	cert *tls.CertificateVerificationError
 }
 
 func (e *scrubbedError) Error() string   { return e.msg }

@@ -142,6 +142,8 @@ func runExport(ctx context.Context, inv *invocation, cmd *cobra.Command, o *expo
 		}
 	}
 	settings, red := inv.loadSettings(cmd.Flags(), o.configPath, probs)
+	// Export sends nothing, but an invalid sources setting fails it as any invalid setting does.
+	sourceProblems(settings.Sources, declaredSources(inv.d.Procedures), settings.Relay.Set(), probs)
 	var name string
 	if o.engagement != "" {
 		var err error

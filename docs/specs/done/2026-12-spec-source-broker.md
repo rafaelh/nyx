@@ -530,5 +530,244 @@ which the B12 test with a cancelled context covers.
 
 # Follow-ups
 
-- Change 3 in `docs/nyx-changes.md` still describes keys as "source host or pattern" and says the CA
-  is "rejected for target connections". Update it to match B2 and B5, or point it to this spec.
+- Change 3 in `docs/nyx-changes.md` now matches B2 and B5 (done during implementation).
+
+# Implementation
+
+## Develop
+
+Base commit: 6f635d7a5e9486ce2f8e1220c21a3155239432f6
+
+Frozen test files (staged before any implementation; all failed on assertions against compile-only
+stubs): `internal/config/sources_test.go`, `internal/egress/broker_test.go`,
+`internal/egress/broker_trust_test.go`, `internal/egress/broker_trust_internal_test.go`,
+`internal/egress/broker_errors_test.go`, `internal/egress/egresstest/broker_test.go`,
+`internal/cli/sources_internal_test.go`, `internal/cli/integration/lookup/broker_test.go`,
+`internal/cli/integration/recon/broker_test.go`, `broker_settings_test.go`, `broker_output_test.go`,
+`broker_resume_test.go`, and `internal/cli/integration/setup/broker_test.go`.
+
+Six `spec-test-writer` agents wrote the tests in parallel, one per file group: config, egress
+routing, egress trust and errors, cli checks with `nyx ip` and `nyx cve`, recon integration, and
+setup with the threat-data update. Before they started I wrote compile-only stubs (`config.Sources`,
+`checkSources`, `Options.Brokers`, `Options.SourceRoots`, `WithSources`, `MatchSource`,
+`declaredSources`, `sourceProblems`, `keycheck.Hosts`) and a shared broker fake,
+`internal/egress/egresstest/broker.go`. The fake is an HTTPS server on loopback, with a certificate
+from a generated CA naming `localhost`, that records each request's method, path, query, headers,
+body, Host and server name. Every new test failed on its assertions before any code was written.
+
+How each behaviour is pinned:
+- **B1, B2, B4, B9, B14** in `internal/egress/broker_test.go`:
+  - B1: the request reaches the broker unchanged, with the key in a header, a query or a body
+    field; Host and SNI are the broker's; the timeout and per-source pacing are kept; a 502 comes
+    back as a response.
+  - B2: a pattern-matched host is keyed exactly; a sibling goes direct.
+  - B4: a broker hostname or address in scope or excluded is refused, and a name-excluded host's
+    address isn't.
+  - B9: under the relay `Dests()` holds the broker's host:port or `127.0.0.1`; the resolver is
+    asked for the broker's hostname and never for `localhost`.
+  - B14: with no settings, the transport is as today.
+- **B5, B11, B12** in `broker_trust_test.go`, `broker_trust_internal_test.go` and
+  `broker_errors_test.go`:
+  - B5: the CA is trusted for an unmapped request, and the pool equals the system pool plus the
+    CA. A target response and a probe get the same verdict with or without the CA, and target
+    `RootCAs` is nil.
+  - B11: connection refused, timeout, refusal, relay failure and both kinds of certificate failure
+    are wrapped, and each certificate failure carries its hint. An unmapped request's error is as
+    `net/http` gives it.
+  - B12: a placeholder in the query is masked in a connection error and under cancellation.
+- **B6** in `internal/config/sources_test.go`, through `Load`, `Check` and `LoadNetwork`: every
+  invalid and accepted row, plus exact duplicates as `config` parse errors. Undeclared keys and
+  `http` under a relay are in `internal/cli/sources_internal_test.go`, with `declaredSources`,
+  `keycheck.Hosts` and the `networkProblem` wording.
+- **B3, B7, B10, B11 and B12 per command** in `internal/cli/integration/{lookup,recon,setup}/broker*_test.go`.
+- **B8, B13** in the setup and recon integration tests.
+- **B15** is reviewed by `/spec-verify`.
+
+Code:
+- `internal/config/sources.go` reads the section with yaml.v3 nodes (D5). It skips a file that
+  doesn't decode into a map, because decoding into a node keeps a key written twice that the
+  parse error already reports.
+- `checkSources` takes the home directory as an extra argument, for `~` expansion (D7).
+- `readNetworkConfig` returns the bytes too, and `fileKeys` gains `sources`.
+- `egress.WithSources` builds `Brokers` and `SourceRoots`.
+- `sourceURL` looks up the broker before both refusals and returns a `brokerRoute`. `Do` wraps
+  any error in a `brokerError` that unwraps to the original and forwards `Timeout()`.
+- `scrub` records a certificate hint on `scrubbedError`, which only the broker wrapper appends, so
+  an unmapped request's text is unchanged.
+- The `localhost` mapping is `localhostAsIP`, used by `dialSource`, `dialSourceResolved` and a
+  plain-mode `dialLocalhost`. The plain-mode dialler is installed only when a broker is `localhost`.
+- In the cli, `sources.go` holds the cross-field checks. They are called by recon, export, cve,
+  `lookupNetworkConfig` and `threatKeeper.loadNetwork`, which now carries the procedure list.
+- `networkProblem` names `sources` alone, or lists sources, relay and DNS (for example "the
+  sources and relay settings"). The design gave exact text only for sources alone and sources with
+  DNS.
+- `threatKeeper.update` and `ipConfig` take a `config.Network` in place of `config.DNS`, so one
+  call in the existing `relay_lookup_internal_test.go` changed.
+
+Beyond the design:
+- The help for `nyx ip --config`, `nyx setup` and `--update-threat-data` now names the sources
+  settings, and the plain help goldens were regenerated. The diff is only that wording.
+- `docs/abusive-networks.md` and the passive-boundary "Other effects" bullet say the same.
+- `docs/nyx-changes.md` change 3 was updated to match B2 and B5. That settles the follow-up the
+  design left.
+
+I added `localhost_dial_internal_test.go` for the `localhost` dial helper and plain-mode
+installation. The routing writer noted that reaching a `localhost` broker can't show the lookup
+was skipped, because Go's dialler tries every address.
+
+Changes to frozen tests:
+- `egresstest/broker_test.go`, the fake's own self-test: `"POST"` became `http.MethodPost` for
+  lint.
+- `TestUnmappedRequestErrorsAreUnchanged`, with the user's agreement: the connection-refused case
+  now tries up to three fresh closed ports. It failed about 1 in 12 full egress runs when a
+  parallel test's listener took the closed port, giving "connection reset" in place of "refused",
+  and passed 20 of 20 runs alone. After the change it passed 15 of 15 full runs.
+
+The writers raised two questions:
+- A setup parse error that showed `api.****.io`. It is the documented masking of a placeholder
+  that is a substring of a hostname: the harness's test key was a substring of the host.
+- `null` values. A `null` `ca_file` or `base_urls` is read as unset; a `null` base URL value is
+  invalid, like an empty one. Neither is pinned by a test.
+
+External facts were as `## External facts` says. One addition: decoding into a yaml.v3 `Node`
+doesn't reject a duplicate key, but decoding into a map does.
+
+Mutation checks. Each code change was made by hand, the tests run, and the change undone by hand.
+Every check made at least one test fail, except the two noted in the B12 row.
+
+| Behaviour | Code change | Tests that failed |
+| --- | --- | --- |
+| B4 | Disable the broker refusal | `TestBrokerHostInScopeOrExcludedIsRefused`, `TestRemappedPolicyRefusalNamesSourceAndBroker`, `TestReconBroker_BrokerAddressInScopeFailsItsJob` |
+| B4 | Skip the check of a broker hostname | `TestBrokerHostInScopeOrExcludedIsRefused`, `TestReconBroker_InScopeBrokerHostnameFailsItsJob` |
+| B5 | Don't install `SourceRoots` | 23 tests, including `TestSourceCAFileTrustsAnUnmappedSource` and `TestSourceCAFileAddsToTheSystemRoots` |
+| B5 | Give the target TLS config a root pool | `TestTargetTLSConfigHasNoRoots` |
+| B6 | Allow `http` to any host | `TestSourcesSetting_Rejects` and 2 more |
+| B6 | Allow `http` under a relay | `TestSourceProblems`, plus the recon, setup-update, ip and cve integration tests |
+| B9 | Drop the `localhost` mapping | `TestMapLocalhostDialsTheLoopbackAddress`, `TestLocalhostBrokerIsNotLookedUp`, `TestBrokerUnderRelaySendsTheBrokersHost` |
+| B9 | Don't rebase to the broker | 26 tests |
+| B12 | Remove the redaction in `scrub` or in the broker wrapper, one at a time | None, because the other layer still masks the placeholder |
+| B12 | Remove both redactions together | `TestPlaceholderKeyReachesBrokerAndIsMaskedInErrors` |
+
+The recon placeholder test still passes with both removed, because recon's report layer masks keys
+too.
+
+## Simplify
+
+Four reviewers looked at reuse, simplification, efficiency and altitude.
+
+Fixed:
+- The `localhost` mapping is now in one place. `New` wraps whichever dialler it chooses (relay,
+  resolver or, for a `localhost` broker in plain mode, a plain `net.Dialer`) in `mapLocalhost`.
+  This replaces the separate calls in `dialSource` and `dialSourceResolved`, and removes
+  `dialLocalhost`. It also fixes `dialSourceResolved`, which mapped `localhost` only to recognise
+  it as an address and then dialled `localhost` itself, so the system resolver looked it up (D11).
+  `isLocalhost` and `hasLocalhostBroker` replace the inline checks in `New` and `brokerRefusal`.
+- `brokerRefusal` hands a hostname broker to `policyRefusal` rather than repeating it.
+  `sourceURL` calls `policyRefusal` once for both routes.
+- `brokerHostPort` uses `weburl.DefaultPort`.
+- `brokerError.Timeout` is removed. `errors.As` already reaches `scrubbedError.Timeout` through
+  `Unwrap`.
+- `scrubbedError` keeps the certificate error, which isn't a cause, rather than a hint already
+  worded for brokers. `brokerRoute.wrap` writes the hint.
+- `WithSources` no longer normalises hosts that config has already normalised.
+- In `checkBaseURLs`, a duplicate key deletes the broker as it is found, so the `dup` map is
+  gone.
+- `configedit.Store.Check` clears `sources.ca_file` before it validates an edit, as it already
+  does for the list files, so entering a setting doesn't read and parse the CA file.
+
+Skipped:
+- `Options.WithNetwork`, or one shared network check in config. D9 places `WithSources` next to
+  `WithDNS`, and the frozen tests call `WithSources`.
+- Moving `declaredSources` into `sourceProblems`, or folding the check into `effectiveRelay`. The
+  frozen `sources_internal_test.go` pins the signature, and D8 places the check in each command.
+- Holding parsed URLs in `config.Sources.BaseURLs`. The frozen config tests compare strings.
+- Parsing the file once in `sourcesSection`. The map decode is what rejects a key written twice,
+  and `check` doesn't stop on a parse error.
+- Test-helper duplication, which is all in frozen tests. This covers:
+  - the closed-port helpers, which could use `127.0.0.1:1`
+  - `brokerErrEgress` and `brokerErrCanary` against `routingEgress` and `routingCanary`
+  - `caTrustServer` against `egresstest.NewBroker`
+  - the recon recording server against a plain `egresstest.Broker`
+  - the sources settings helpers in lookup and recon
+  - the config test helpers that copy the dns and relay ones
+  - `setupBrokerForward`, which could be `httputil.ReverseProxy`
+
+  Changing them needs the user's agreement.
+- Shortening `TestBrokerRequestKeepsItsTimeout`'s 500 ms delay. The test runs in parallel, so
+  the gain is small.
+
+## Known limitations
+
+- B9: plain mode's "never looked up" is shown only by the dial function being installed and
+  mapping `localhost` (unit tests), not by watching this machine's resolver.
+- B5: "target `RootCAs` is nil" is checked on `targetTLSConfig`. The transport built inside
+  `fetch` can't be reached from a test.
+- B5: the system-roots check skips on a machine with no system roots.
+- B1: the pacing tests use wall-clock bounds (about 400 ms to 1.2 s) and could fail on a heavily
+  loaded machine. They passed `-race -count=5`.
+- B4: a recon engagement's scope only grows. The test of "a re-run with the scope fixed" therefore
+  repoints the broker on the same engagement, or uses a new engagement for the netblock and
+  exclusion cases.
+- The wording for sources problems mixed with relay problems isn't given by the design. It is
+  pinned only as naming each setting.
+- The GitHub sign-in test reaching a broker isn't tested. Its refusal while the settings are
+  invalid is.
+
+# Verification
+
+## Result
+
+Checked against base `6f635d7`: 44 files differ. The affected packages (`internal/config`,
+`internal/egress/...`, `internal/cli/...`, `internal/setup/...`) build, vet and pass. The goal is
+met: with the settings set, mapped hostnames go to their broker and trust its CA, while target
+connections and results are unchanged. With the settings absent, no TLS config, dial function or
+broker map is installed.
+
+- **B1** met. `sourceURL` swaps only the scheme and host for the broker's. Path, query, method,
+  body, headers, key, User-Agent and timeout are untouched, and pacing still uses the source's
+  pattern.
+- **B2** met. Keys are normalised with `dnsname.Normalise`, `*` keys are rejected, and the lookup
+  is by exact host, so siblings go direct.
+- **B3** met. Every third-party request goes through `thirdParty.Do`. `WithSources` is applied
+  in recon, `nyx ip`, `nyx cve`, the key tests (including the GitHub sign-in test, through
+  `testKey`) and both threat-update paths.
+- **B4** met. `brokerRefusal` checks a hostname broker with `policyRefusal`, and an address
+  broker (`localhost` as `127.0.0.1`, unmapped) with `InScopeIP` and the CIDR-only
+  `ExcludedFor(a, true)`. The source's own check still runs.
+- **B5** met. `SourceRoots` (a copy of the system pool plus the CAs) is set only on the shared
+  third-party transport. Target TLS configs are unchanged.
+- **B6** met. I probed `parseBaseURL` with extra edge cases: an empty port, a zone, an unbracketed
+  IPv6 address, `+1`, a space, an encoded slash, userinfo, an empty host, a scheme-relative URL and
+  an opaque URL. Each was rejected with a fitting reason. `HTTP://LocalHost.`, `:0443` and an
+  IPv4-mapped loopback address were accepted and normalised. Undeclared keys and `http` under a
+  relay are rejected in `internal/cli/sources.go`.
+- **B7** met. Recon, export and cve add the cross-field problems to their own problems.
+  `lookupNetworkConfig` and `threatKeeper.loadNetwork` stop `nyx ip`, `--update-threat-data` and
+  setup's tests. Sources problems aren't fatal to `configedit`, and `networkProblem` names
+  sources.
+- **B8** met. No flag exists, setup edits only the keys it shows, and `Store.Check` doesn't read
+  the CA file.
+- **B9** met. `mapLocalhost` wraps whichever dialler `New` installs. The relay is sent the
+  broker's `host:port`. The resolvers are asked for the broker's hostname, and never for
+  `localhost`.
+- **B10** met. No response carries the rebased URL, and the output tests compare
+  byte for byte.
+- **B11** met. `brokerRoute.wrap` names the source and the broker on every error of a remapped
+  request, adds the `sources.ca_file` hint for a certificate failure, and keeps
+  `errors.Is`/`As` and `Timeout()` through `Unwrap`.
+- **B12** met. The whole wrapped message passes through the redactor.
+- **B13** met. Job keys are unchanged, and the resume tests pin it.
+- **B14** met. With both settings absent, `Brokers` and `SourceRoots` are nil, and the plain-mode
+  transport is as before.
+- **B15** met. `docs/sources.md` covers every bullet, and `docs/passive-boundary.md` covers both the
+  relay and the resolvers.
+
+External facts: I probed the `url.Parse`, `*tls.CertificateVerificationError`, `httptest`
+certificate and yaml.v3 duplicate-key facts against the pinned toolchain and modules. Each holds.
+The `httptest` certificate also names `*.example.com`, which doesn't matter here. The known
+limitations are gaps in the tests, not in behaviour. Plain mode's "never looked up" holds by
+construction, because the dial is to an IP literal.
+
+Changed during verification:
+- `docs/passive-boundary.md`: the setup paragraph said a key test goes "to that source alone". It
+  now adds that a mapped hostname's key test or update request goes to its broker instead.

@@ -437,3 +437,62 @@ found this way is resolved, probed and crawled like any other in-scope hostname.
   A name the web responses did not keep (one past the first 2,000, or under a top-level domain
   not on the public list, such as `.local`) still takes a refresh or `--redo` of the procedure that
   read it (`--redo crawl`, say), as nyx does not keep the responses themselves.
+
+## Sending source requests through a broker
+
+Two settings in the config file send third-party source requests somewhere other than the source,
+such as a broker that holds the real API keys and swaps them in for placeholders, a corporate API
+gateway or a TLS-inspecting proxy. No flag sets them, and `nyx setup` neither shows nor changes
+them.
+
+```yaml
+sources:
+  base_urls:
+    api.shodan.io: https://shodan.broker.internal
+    s3.eu-west-1.amazonaws.com: https://s3-eu-west-1.broker.internal:8443
+  ca_file: ~/broker-ca.pem
+keys:
+  shodan: NYX-PLACEHOLDER-SHODAN
+```
+
+- **`sources.base_urls`** maps a source's hostname to a base URL. Every request to that hostname,
+  in every command (`nyx recon`, `nyx ip`, `nyx cve`, the key tests in `nyx setup` and the
+  threat-data update), goes to the base URL's scheme, host and port instead. Its path, query,
+  method, body, headers, API key, User-Agent, timeout and rate limit stay as they were. The Host
+  header and the TLS server name are the broker's. A hostname that isn't mapped is contacted
+  directly.
+- **`sources.ca_file`** names a PEM file of one or more CA certificates. Every third-party request
+  trusts them as well as the system's roots, whether or not `base_urls` is set. Target
+  connections never trust them, so a target's certificate gets the same verdict with or without
+  the setting. When a broker's certificate fails, the error names `sources.ca_file`.
+
+**Keys.** A key is one hostname nyx contacts as a source: one a source declares (`api.shodan.io`),
+or one a source's pattern matches (`s3.eu-west-1.amazonaws.com` for `s3.*.amazonaws.com`). Case and
+a trailing dot don't matter. A pattern such as `*.blob.core.windows.net` isn't accepted, so a
+patterned source is brokered one hostname at a time, and its other hostnames are still contacted
+directly. A key no source declares is an error.
+
+**Base URLs.** A base URL is `https://host[:port]`, with at most a trailing `/`: no path, query,
+fragment, username or password. `http` is allowed only to a loopback host (`localhost`,
+`127.0.0.0/8` or `::1`), and not at all while a SOCKS5 relay is set. A broker named `localhost` is
+`127.0.0.1` and is never looked up. In `nyx recon`, a request is refused when its broker's hostname
+is in scope or excluded, or its broker's address is inside an in-scope netblock or an excluded
+range, just as a source with that classification is refused.
+
+**What the broker sees.** The broker receives the whole request, the API key included, and its
+answer is read as the source's. Results, evidence and exports name the source, never the broker.
+An error about a failed request names both the source and the broker.
+
+**Placeholders.** A placeholder in `keys.*` is sent where the real key would be, and masked
+everywhere a real key is. Make it distinctive: every occurrence of it in nyx's output is masked,
+even inside a hostname in an error message.
+
+**Links in answers.** A broker must pass the absolute URLs in its answers through unchanged, such as
+a pagination link or an RDAP referral. nyx follows a link only to a hostname a source declares, and
+the next request is matched by that link's own hostname, so a link rewritten to the broker's
+hostname is refused.
+
+An invalid value stops `nyx recon`, `nyx recon export` and `nyx cve` with `INVALID_INPUT`. `nyx ip`
+and `nyx setup --update-threat-data` stop before sending anything. `nyx setup` still opens the
+file, but its key tests and threat-data update send nothing until it is fixed. Changing either
+setting doesn't make `--resume` redo completed jobs.

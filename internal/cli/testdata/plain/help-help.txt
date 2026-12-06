@@ -74,7 +74,7 @@ nyx setup [flags]
   Example: nyx setup
 setup flags:
       --config string        Config file (default $XDG_CONFIG_HOME/nyx/config.yaml, else ~/.config/nyx/config.yaml)
-      --update-threat-data   Update the threat data (Spamhaus's DROP lists and ipapi.is's abuse lists) and exit, with no editor and no terminal; the config file is read only for the relay and the dns settings
+      --update-threat-data   Update the threat data (Spamhaus's DROP lists and ipapi.is's abuse lists) and exit, with no editor and no terminal; the config file is read only for the relay, the dns settings and the sources settings
 
 nyx view [directory] [flags]
   Read the files nyx recon wrote, as tables in a full-screen viewer

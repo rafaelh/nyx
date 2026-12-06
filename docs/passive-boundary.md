@@ -99,7 +99,9 @@ so it runs under `--passive`, and the target never receives it.
 
 With `dns.resolvers` set or `dns.tcp_only` true, and no relay, nyx also resolves the hostname of every
 third-party request through the configured resolvers instead of this machine's resolver. That sends
-nothing to a target: the only contact it adds is DNS to the configured resolvers.
+nothing to a target: the only contact it adds is DNS to the configured resolvers. For a request that
+`sources.base_urls` sends to a broker, the resolvers are asked for the broker's hostname, not the
+source's (see [Sending source requests through a broker](sources.md#sending-source-requests-through-a-broker)).
 
 nyx contacts Spamhaus and ipapi.is only when you ask it for a threat-data update with
 `nyx setup --update-threat-data` (or `u` or enter on the Threat data tab of `nyx setup`). The lists the
@@ -163,6 +165,10 @@ from the source's quota (VirusTotal and Censys do).
 The threat-data update is the one other thing `nyx setup` sends: the requests above to
 `www.spamhaus.org` and `ipapi.is`, which carry no key, and never to a target.
 
+When `sources.base_urls` maps one of these hostnames, a key test or update request for it goes to
+that broker instead, as every other third-party request does (see
+[Sending source requests through a broker](sources.md#sending-source-requests-through-a-broker)).
+
 nyx runs one local program, gh, only to read the token it holds for github.com, and only when
 `keys.github` is empty and no SOCKS5 relay is set. gh sends nothing for that, and it is not asked to sign in, refresh a token or
 contact GitHub. The `dns` settings do not apply to gh. Nothing else is run.
@@ -190,6 +196,9 @@ The relay's operator sees all of these:
 - the username and password, unencrypted, when you set them.
 
 nyx sends the relay a target's IP address, never its hostname, and a third-party source's hostname.
+For a request that `sources.base_urls` sends to a broker, the relay receives the broker's hostname
+instead (`127.0.0.1` for `localhost`), and an `http` broker isn't allowed while a relay is set, as
+the relay would carry the request unencrypted.
 The HTTP Host header and the TLS server name still carry the hostname, inside the connection. DNS
 goes to the configured resolvers (the public ones by default), over TCP through the relay. Run a relay you trust with
 all of this. nyx sends the username and password only to the relay the config file names.
@@ -254,9 +263,9 @@ sweep through it.
 
 ### Other effects
 
-- **`nyx ip` and the threat-data update read the relay and the `dns` settings from the config file**
-  and fail before sending anything when it cannot be read or its relay or a `dns` setting is
-  invalid.
+- **`nyx ip` and the threat-data update read the relay, the `dns` settings and the `sources`
+  settings from the config file** and fail before sending anything when it cannot be read or its
+  relay, a `dns` setting or a `sources` setting is invalid.
 - **`nyx ip` does not use this machine's resolver** while a relay is set. A single-label hostname is
   rejected, with a hint that says a relay is set, a public lookup that finds no address is not retried
   on this machine's resolver, and a private address's PTR shows what it shows without `--active`.

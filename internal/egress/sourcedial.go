@@ -5,16 +5,20 @@ import (
 	"fmt"
 	"net"
 	"net/netip"
+	"net/url"
 	"slices"
 	"sync"
 
 	"github.com/miekg/dns"
+
+	"github.com/rafaelh/nyx/internal/knowledge/dnsname"
 )
 
 // dialSourceResolved is the third-party transport's dial function when dns.resolvers or
-// dns.tcp_only is set and there is no relay: the source's hostname is resolved through nyx's
-// resolver (the DNS rate, the rotation, TCP-only and the refusal rule all apply) instead of this
-// machine's. Third-party addresses get no guard: there is no non-public check and no DialMap.
+// dns.tcp_only is set and there is no relay: the source's or broker's hostname is resolved
+// through nyx's resolver (the DNS rate, the rotation, TCP-only and the refusal rule all apply)
+// instead of this machine's. Third-party addresses get no guard: there is no non-public check
+// and no DialMap.
 func (e *Egress) dialSourceResolved(ctx context.Context, network, hostport string) (net.Conn, error) {
 	host, port, err := net.SplitHostPort(hostport)
 	if err != nil {
@@ -39,6 +43,39 @@ func (e *Egress) dialSourceResolved(ctx context.Context, network, hostport strin
 		lastErr = err
 	}
 	return nil, lastErr
+}
+
+// dialFunc is the signature of http.Transport.DialContext.
+type dialFunc func(ctx context.Context, network, hostport string) (net.Conn, error)
+
+// mapLocalhost is dial with a host of localhost dialled as 127.0.0.1, which a broker's localhost
+// stands for without a lookup.
+func mapLocalhost(dial dialFunc) dialFunc {
+	return func(ctx context.Context, network, hostport string) (net.Conn, error) {
+		return dial(ctx, network, localhostAsIP(hostport))
+	}
+}
+
+// localhostAsIP is hostport with a host of localhost replaced by 127.0.0.1.
+func localhostAsIP(hostport string) string {
+	host, port, err := net.SplitHostPort(hostport)
+	if err == nil && isLocalhost(host) {
+		return net.JoinHostPort("127.0.0.1", port)
+	}
+	return hostport
+}
+
+// isLocalhost reports whether host is localhost, in any case and with or without a trailing dot.
+func isLocalhost(host string) bool { return dnsname.Normalise(host) == "localhost" }
+
+// hasLocalhostBroker reports whether any broker's host is localhost.
+func hasLocalhostBroker(brokers map[string]*url.URL) bool {
+	for _, b := range brokers {
+		if isLocalhost(b.Hostname()) {
+			return true
+		}
+	}
+	return false
 }
 
 // lookupSource asks for host's A and AAAA records in parallel and returns its IPv4 addresses

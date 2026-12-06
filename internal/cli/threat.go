@@ -15,6 +15,7 @@ import (
 	"github.com/rafaelh/nyx/internal/config"
 	"github.com/rafaelh/nyx/internal/egress"
 	"github.com/rafaelh/nyx/internal/recon/report"
+	"github.com/rafaelh/nyx/internal/recon/run"
 	"github.com/rafaelh/nyx/internal/threatdata"
 )
 
@@ -32,16 +33,19 @@ type threatKeeper struct {
 	clock   func() time.Time
 	noFsync bool
 	egress  egress.Options
-	// env and configPath say where setup reads the relay and the dns settings from, and nothing
+	// env and configPath say where setup reads the relay, dns and sources settings from, and nothing
 	// else: the config file at configPath, or the default path when it is empty. A file the user
 	// named is required to exist when configNamed is set.
 	env         config.Env
 	configPath  string
 	configNamed bool
+	// procedures are every procedure, whose sources a sources.base_urls key may name.
+	procedures []run.Procedure
 }
 
 func newThreatKeeper(d Deps) threatKeeper {
-	return threatKeeper{dir: threatdata.Dir(d.Env), builtIn: d.ThreatBuiltIn, clock: d.Clock, noFsync: d.NoFsync, egress: d.Egress, env: d.Env}
+	return threatKeeper{dir: threatdata.Dir(d.Env), builtIn: d.ThreatBuiltIn, clock: d.Clock, noFsync: d.NoFsync, egress: d.Egress, env: d.Env,
+		procedures: d.Procedures}
 }
 
 // loadRelay reads the relay the update sends through from the config file as it is now.
@@ -49,17 +53,22 @@ func (k threatKeeper) loadRelay() (config.Relay, error) {
 	return config.LoadRelay(k.configPath, k.configNamed, k.env)
 }
 
-// loadNetwork reads the relay and the dns settings from the config file as it is now.
+// loadNetwork reads the relay, dns and sources settings from the config file as it is now,
+// checking the sources settings against every source nyx declares.
 func (k threatKeeper) loadNetwork() (config.Network, error) {
-	return config.LoadNetwork(k.configPath, k.configNamed, k.env)
+	n, err := config.LoadNetwork(k.configPath, k.configNamed, k.env)
+	var probs clierr.Problems
+	probs.Merge(err)
+	sourceProblems(n.Sources, declaredSources(k.procedures), n.Relay.Set(), &probs)
+	return n, probs.Err()
 }
 
 // update uses an unkeyed third-party client restricted to the two source hosts, without target
-// policy, through the relay session rl (nil for none). red masks the relay's password, in the
-// requests' errors and again in each source's reason. source limits it to one source; "" updates
-// both.
-func (k threatKeeper) update(ctx context.Context, rl *egress.Relay, dns config.DNS, red *config.Redactor, source string) threatdata.Result {
-	o := k.egress.WithDNS(dns)
+// policy, through the relay session rl (nil for none), with the dns and sources settings of
+// network. red masks the relay's password, in the requests' errors and again in each source's
+// reason. source limits it to one source; "" updates both.
+func (k threatKeeper) update(ctx context.Context, rl *egress.Relay, network config.Network, red *config.Redactor, source string) threatdata.Result {
+	o := k.egress.WithDNS(network.DNS).WithSources(network.Sources)
 	o.Keys, o.Redactor, o.Relay = nil, red, rl
 	e := egress.New(o)
 	defer e.Close()
@@ -78,8 +87,8 @@ func (k threatKeeper) update(ctx context.Context, rl *egress.Relay, dns config.D
 func (k threatKeeper) load() threatdata.Set { return k.builtIn.Load(k.dir, k.clock()) }
 
 // runThreatUpdate updates both sources and writes their combined result. Signals return without
-// output; atomic source writes leave each bundle complete. The config file is read for the relay
-// and the dns settings only: configPath is where it is read from, "" for the default path.
+// output; atomic source writes leave each bundle complete. The config file is read for the relay,
+// dns and sources settings only: configPath is where it is read from, "" for the default path.
 func runThreatUpdate(ctx context.Context, inv *invocation, configPath string) error {
 	k := newThreatKeeper(inv.d)
 	if k.dir == "" {
@@ -94,7 +103,7 @@ func runThreatUpdate(ctx context.Context, inv *invocation, configPath string) er
 	rl := newRelay(network.Relay, nil)
 	defer rl.Close()
 	inv.lookupRelay = rl
-	res := k.update(ctx, rl, network.DNS, red, "")
+	res := k.update(ctx, rl, network, red, "")
 	if ctx.Err() != nil {
 		return context.Cause(ctx)
 	}

@@ -41,8 +41,8 @@ const (
 )
 
 // ipConfigFlagUsage is the help text of --config on ip, which reads the config file only for the
-// relay and the dns settings.
-const ipConfigFlagUsage = "Config file to read the SOCKS5 relay and the dns settings from, and nothing else " + configDefaultText
+// relay, the dns settings and the sources settings.
+const ipConfigFlagUsage = "Config file to read the SOCKS5 relay, the dns settings and the sources settings from, and nothing else " + configDefaultText
 
 // ipFieldLines lists --fields choices and marks active-only keys.
 func ipFieldLines() string {
@@ -159,7 +159,7 @@ func runIP(ctx context.Context, inv *invocation, cmd *cobra.Command, args []stri
 	rl := inv.startLookupRelay(network.Relay, em)
 	defer rl.Close()
 	threat := inv.loadThreat(em, warnings, func(source string) bool { return ipReadsThreatSource(fields, source) })
-	cfg := ipConfig(d.Egress, fields, red, em, threat, rl, network.DNS, noLocal)
+	cfg := ipConfig(d.Egress, fields, red, em, threat, rl, network, noLocal)
 	if inv.sh.debug {
 		cfg.Debug = report.Say(em, "debug")
 	}
@@ -199,10 +199,11 @@ func ipReadsThreatSource(fields iplookup.Fields, source string) bool {
 // timeout/rate settings. It uses no target scope policy, which could incorrectly reject source
 // hosts beneath an input hostname.
 //
-// rl, when not nil, carries every connection. dns sends the lookups to the configured resolvers.
-// noLocal is noLocalHint's answer: when it is set the config has no local resolver.
-func ipConfig(base egress.Options, fields iplookup.Fields, red *config.Redactor, em report.Emitter, threat threatdata.Set, rl *egress.Relay, dns config.DNS, noLocal string) iplookup.Config {
-	o := ipEgressOptions(base, red).WithDNS(dns)
+// rl, when not nil, carries every connection. network's dns settings send the lookups to the
+// configured resolvers, and its sources settings send source requests to their brokers. noLocal
+// is noLocalHint's answer: when it is set the config has no local resolver.
+func ipConfig(base egress.Options, fields iplookup.Fields, red *config.Redactor, em report.Emitter, threat threatdata.Set, rl *egress.Relay, network config.Network, noLocal string) iplookup.Config {
+	o := ipEgressOptions(base, red).WithDNS(network.DNS).WithSources(network.Sources)
 	o.Relay = rl
 	e := egress.New(o)
 	clients := e.Clients(false, iplookup.SourceHosts())

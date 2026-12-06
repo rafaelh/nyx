@@ -7,15 +7,15 @@ setup opens a full-screen editor for the config file: your API keys (each can be
 saved), the output directory and the common settings, the procedures to skip, and a tab for the threat data nyx
 checks addresses against. Edits to the config file are held until you save. It needs a terminal and takes no
 arguments. The config file is where every setting and key nyx uses is kept. A key test reads the relay
-(egress.socks5 and its credentials) and the dns settings from the config file as saved.
+(egress.socks5 and its credentials), the dns settings and the sources settings from the config file as saved.
 
 setup --update-threat-data is its one use without the editor (u on the Threat data tab runs the same update): it
 downloads Spamhaus's DROP lists and ipapi.is's abuse lists, needs no terminal, reads the config file only for the
-relay (egress.socks5 and its credentials) and the dns settings, and exits. It writes the downloaded copy, and
-nothing else, to the threat-data directory beside the default config file: spamhaus.jsonl and ipapi.json, each
-with a state file and a lock file. Its exit codes are 0 when no source failed, 7 when one did, 1 when both did, 2
-when there is nowhere to keep the data or the config file can't be used for the relay or the dns settings, and
-130, 143 or 129 on a signal.
+relay (egress.socks5 and its credentials), the dns settings and the sources settings, and exits. It writes the
+downloaded copy, and nothing else, to the threat-data directory beside the default config file: spamhaus.jsonl and
+ipapi.json, each with a state file and a lock file. Its exit codes are 0 when no source failed, 7 when one did, 1
+when both did, 2 when there is nowhere to keep the data or the config file can't be used for the relay, the dns
+settings or the sources settings, and 130, 143 or 129 on a signal.
 
 For tab completion of nyx's commands, flags and their values, add source <(nyx completion zsh) to ~/.zshrc
 (after compinit) or source <(nyx completion bash) to ~/.bashrc (with the bash-completion package); see
@@ -26,7 +26,7 @@ Usage:
 
 Flags:
       --config string        Config file (default $XDG_CONFIG_HOME/nyx/config.yaml, else ~/.config/nyx/config.yaml)
-      --update-threat-data   Update the threat data (Spamhaus's DROP lists and ipapi.is's abuse lists) and exit, with no editor and no terminal; the config file is read only for the relay and the dns settings
+      --update-threat-data   Update the threat data (Spamhaus's DROP lists and ipapi.is's abuse lists) and exit, with no editor and no terminal; the config file is read only for the relay, the dns settings and the sources settings
   -h, --help                 Help for setup
 
 Shared flags:

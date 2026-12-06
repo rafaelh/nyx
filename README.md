@@ -47,7 +47,8 @@ selected line instead.
 
 - [Passive boundary](docs/passive-boundary.md): what targets and third parties receive, and
   `--passive`
-- [Third-party sources](docs/sources.md): RDAP, Shodan per address, reverse IP, GitHub code search
+- [Third-party sources](docs/sources.md): RDAP, Shodan per address, reverse IP, GitHub code search,
+  and sending source requests through a broker
 - [Abusive networks](docs/abusive-networks.md): Spamhaus DROP and ipapi.is data, and `nyx setup --update-threat-data`
 - [Ranked candidates](docs/candidates.md)
 - [Output files and export](docs/output.md): the CSV and TXT files, `changes.csv`,

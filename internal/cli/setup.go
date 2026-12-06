@@ -36,15 +36,15 @@ func newSetupCommand(inv *invocation) *cobra.Command {
 			"saved), the output directory and the common settings, the procedures to skip, and a tab for the threat data nyx\n" +
 			"checks addresses against. Edits to the config file are held until you save. It needs a terminal and takes no\n" +
 			"arguments. The config file is where every setting and key nyx uses is kept. A key test reads the relay\n" +
-			"(egress.socks5 and its credentials) and the dns settings from the config file as saved.\n" +
+			"(egress.socks5 and its credentials), the dns settings and the sources settings from the config file as saved.\n" +
 			"\n" +
 			"setup --update-threat-data is its one use without the editor (u on the Threat data tab runs the same update): it\n" +
 			"downloads Spamhaus's DROP lists and ipapi.is's abuse lists, needs no terminal, reads the config file only for the\n" +
-			"relay (egress.socks5 and its credentials) and the dns settings, and exits. It writes the downloaded copy, and\n" +
-			"nothing else, to the threat-data directory beside the default config file: spamhaus.jsonl and ipapi.json, each\n" +
-			"with a state file and a lock file. Its exit codes are 0 when no source failed, 7 when one did, 1 when both did, 2\n" +
-			"when there is nowhere to keep the data or the config file can't be used for the relay or the dns settings, and\n" +
-			"130, 143 or 129 on a signal.\n" +
+			"relay (egress.socks5 and its credentials), the dns settings and the sources settings, and exits. It writes the\n" +
+			"downloaded copy, and nothing else, to the threat-data directory beside the default config file: spamhaus.jsonl and\n" +
+			"ipapi.json, each with a state file and a lock file. Its exit codes are 0 when no source failed, 7 when one did, 1\n" +
+			"when both did, 2 when there is nowhere to keep the data or the config file can't be used for the relay, the dns\n" +
+			"settings or the sources settings, and 130, 143 or 129 on a signal.\n" +
 			"\n" +
 			"For tab completion of nyx's commands, flags and their values, add source <(nyx completion zsh) to ~/.zshrc\n" +
 			"(after compinit) or source <(nyx completion bash) to ~/.bashrc (with the bash-completion package); see\n" +
@@ -64,7 +64,7 @@ func newSetupCommand(inv *invocation) *cobra.Command {
 	f.SortFlags = false
 	f.StringVar(&o.configPath, "config", "", configFlagUsage)
 	f.BoolVar(&o.updateThreatData, updateThreatDataFlag, false,
-		"Update the threat data (Spamhaus's DROP lists and ipapi.is's abuse lists) and exit, with no editor and no terminal; the config file is read only for the relay and the dns settings")
+		"Update the threat data (Spamhaus's DROP lists and ipapi.is's abuse lists) and exit, with no editor and no terminal; the config file is read only for the relay, the dns settings and the sources settings")
 	f.BoolP("help", "h", false, "Help for setup")
 	return cmd
 }
@@ -159,7 +159,7 @@ func saveReason(err error) error {
 	return err
 }
 
-// Test uses the relay and dns settings as saved in the file now. While they can't be read or are
+// Test uses the relay, dns and sources settings as saved in the file now. While they can't be read or are
 // invalid, it sends nothing and says so.
 func (b setupBackend) Test(ctx context.Context, source string, key config.Secret) setup.TestResult {
 	network, err := b.loadNetwork()

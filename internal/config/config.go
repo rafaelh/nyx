@@ -200,6 +200,8 @@ type Settings struct {
 	InNetblock  InNetblock
 	// Relay is egress.socks5 with its credentials; the zero value means no relay.
 	Relay Relay
+	// Sources is the sources section: brokers for source hosts and extra CAs to trust.
+	Sources Sources
 }
 
 // Key returns the configured API key for a source, matched case-insensitively. ok is false when
@@ -367,6 +369,7 @@ func check(data []byte, haveFile bool, path string, fs *pflag.FlagSet, env Env, 
 	}
 	s.Relay = readRelaySettings(v).check(&probs)
 	s.DNS = checkDNS(v, &probs)
+	s.Sources = checkSources(data, env.home(), &probs)
 	return s, probs.Err()
 }
 

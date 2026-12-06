@@ -483,10 +483,10 @@ func (s *Store) Check(key, value string) (string, error) {
 	if err := doc.SetString(key, stored); err != nil {
 		return "", err
 	}
-	// Validate only the edited setting instead of loading unrelated list files.
-	for _, list := range []string{"wordlist", "sensitive_paths"} {
-		if list != key {
-			doc.Clear(list)
+	// Validate only the edited setting instead of loading unrelated list and CA files.
+	for _, file := range []string{"wordlist", "sensitive_paths", "sources.ca_file"} {
+		if file != key {
+			doc.Clear(file)
 		}
 	}
 	data, err := doc.Bytes()

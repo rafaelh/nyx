@@ -89,6 +89,7 @@ func runCVE(ctx context.Context, inv *invocation, cmd *cobra.Command, args []str
 	timeout := parseTimeout(probs, o.timeout, "--timeout 60s")
 	settings, red := inv.loadSettings(fs, o.configPath, probs)
 	relay := effectiveRelay(fs, settings.Relay, probs)
+	sourceProblems(settings.Sources, declaredSources(d.Procedures), relay.Set(), probs)
 	stdin := lookupArgs(probs, args, cveStdin)
 	key, authHint := cveKey(d.Env, settings, o.configPath)
 	if err := probs.Err(); err != nil {
@@ -232,9 +233,10 @@ func lookUpOne(ctx context.Context, r *cve.Result, fetch fetchFunc) {
 // nvdHTTP combines the base egress options, configured NVD key and invocation redactor. The NVD
 // sliding window handles pacing before egress's per-source limit can bind. rl, when not nil,
 // carries the calls, which carry http.user_agent_suffix from s. The dns settings and rate.dns
-// from s apply to the NVD's hostname lookup, which nyx makes itself only when a dns setting is on.
+// from s apply to the NVD's hostname lookup, which nyx makes itself only when a dns setting is on,
+// and the sources settings to where the calls go and what they trust.
 func nvdHTTP(base egress.Options, s config.Settings, key string, red *config.Redactor, rl *egress.Relay) egress.ThirdPartyHTTP {
-	o := base.WithDNS(s.DNS).WithUserAgentSuffix(s.HTTP.UserAgentSuffix)
+	o := base.WithDNS(s.DNS).WithSources(s.Sources).WithUserAgentSuffix(s.HTTP.UserAgentSuffix)
 	o.RateDNS = s.Rate.DNS
 	o.Relay = rl
 	o.Keys = nil

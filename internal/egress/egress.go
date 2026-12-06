@@ -6,10 +6,13 @@ package egress
 import (
 	"cmp"
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"fmt"
 	"net"
 	"net/http"
 	"net/netip"
+	"net/url"
 	"slices"
 	"sync"
 	"sync/atomic"
@@ -128,10 +131,18 @@ type Options struct {
 	// Relay, when set, carries every connection through a SOCKS5 relay (NewRelay). Copies of
 	// these Options share its session.
 	Relay *Relay
+
+	// Brokers maps a normalised source hostname to the broker its requests go to
+	// (sources.base_urls). Unlike SourceBaseURLs it matches exact hostnames only, and a remapped
+	// request's broker host is checked against scope and named in its errors.
+	Brokers map[string]*url.URL
+	// SourceRoots, when set, is the pool third-party requests verify certificates against: the
+	// system roots plus sources.ca_file. Target connections never use it.
+	SourceRoots *x509.CertPool
 }
 
 // dialSource is the third-party transport's dial function under a relay, and dials a resolver
-// through it: the relay is sent the source's hostname.
+// through it: the relay is sent the source's hostname, or the broker's.
 func (e *Egress) dialSource(ctx context.Context, _, hostport string) (net.Conn, error) {
 	d, err := hostPortDest(hostport)
 	if err != nil {
@@ -170,6 +181,32 @@ func (o Options) WithDNS(d config.DNS) Options {
 	}
 	if d.Local.IsValid() {
 		o.LocalResolverAddr, o.LocalResolverName = d.Local.String(), d.LocalName()
+	}
+	return o
+}
+
+// WithSources overlays the sources settings: the brokers of sources.base_urls and, when
+// sources.ca_file holds any CA, a pool of the system roots plus those CAs for third-party
+// requests. With neither set it leaves o as it is.
+func (o Options) WithSources(s config.Sources) Options {
+	if len(s.BaseURLs) > 0 {
+		o.Brokers = make(map[string]*url.URL, len(s.BaseURLs))
+		for host, base := range s.BaseURLs {
+			// config gives each host normalised and each base URL valid.
+			if u, err := url.Parse(base); err == nil {
+				o.Brokers[host] = u
+			}
+		}
+	}
+	if len(s.CAs) > 0 {
+		pool, err := x509.SystemCertPool()
+		if err != nil {
+			pool = x509.NewCertPool()
+		}
+		for _, c := range s.CAs {
+			pool.AddCert(c)
+		}
+		o.SourceRoots = pool
 	}
 	return o
 }
@@ -244,17 +281,28 @@ func New(o Options) *Egress {
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 		},
 	}
-	if o.Relay != nil {
-		// A transport with its own dial function doesn't try HTTP/2 unless told to.
-		tr.DialContext, tr.ForceAttemptHTTP2 = e.dialSource, true
-	} else {
-		if o.DNSTCPOnly {
-			e.dnsPool = newDNSPool()
-		}
-		if o.ConfiguredResolvers || o.DNSTCPOnly {
-			// The source's hostname goes to nyx's resolver, not this machine's.
-			tr.DialContext, tr.ForceAttemptHTTP2 = e.dialSourceResolved, true
-		}
+	if o.SourceRoots != nil {
+		// A transport with its own TLS config doesn't try HTTP/2 unless told to either.
+		tr.TLSClientConfig, tr.ForceAttemptHTTP2 = &tls.Config{RootCAs: o.SourceRoots}, true
+	}
+	var dial dialFunc
+	switch {
+	case o.Relay != nil:
+		dial = e.dialSource
+	case o.ConfiguredResolvers || o.DNSTCPOnly:
+		// The source's hostname goes to nyx's resolver, not this machine's.
+		dial = e.dialSourceResolved
+	case hasLocalhostBroker(o.Brokers):
+		var d net.Dialer
+		dial = d.DialContext
+	}
+	if dial != nil {
+		// A transport with its own dial function doesn't try HTTP/2 unless told to. A localhost
+		// broker is 127.0.0.1, never looked up.
+		tr.DialContext, tr.ForceAttemptHTTP2 = mapLocalhost(dial), true
+	}
+	if o.Relay == nil && o.DNSTCPOnly {
+		e.dnsPool = newDNSPool()
 	}
 	e.dnsLim = rate.NewLimiter(rate.Limit(o.RateDNS), max(1, int(o.RateDNS)))
 	return e
