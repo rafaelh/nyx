@@ -197,30 +197,12 @@ and `spec-develop-worker` writes the code.
     for their reports and handle the findings before continuing. It takes its own `before-review`
     save point. Once it has returned, take the `verified` save point.
 
-14. **Settle the follow-ups.** `/spec-verify` sorts `# Follow-ups` into decisions, deferred work
-    and manual steps.
-    - **Decisions.** Put them to the user with `AskUserQuestion`, up to four per call, the most
-      consequential first. Give the recommendation first when there is one, and always offer
-      leaving it open. For each answer:
-      - Act on it now only if the change is small and within the spec's goal. Have the test
-        written and frozen first, as in steps 5 and 6, then write the code and confirm the tests
-        pass, as in steps 7 and 8.
-      - Record it as the next `Dn` in `## Decisions`, marked as settled after verification. If it
-        changes what a behaviour says, amend that behaviour with `(amended by Dn)`.
-      - Treat anything larger, and every decision left open, as deferred work.
-    - **Deferred work.** Add each item to the project's list of known deferred work, if its
-      instructions name one, under the heading that fits. Read the list first: if an item is
-      already there, update that entry instead of adding a second one.
-    - **Rewrite `# Follow-ups`.** Replace each settled decision with a one-line note of its answer
-      and its `Dn`. Replace each deferred item with a one-line pointer to where it now lives. Leave
-      the manual steps as they are.
-
-15. **Commit.** Run the project's full test command (here `make test`) and lint. If anything fails,
+14. **Commit.** Run the project's full test command (here `make test`) and lint. If anything fails,
     apply the failing-test rule above, and don't commit while a failure is the change's own. Move
     the spec file to `docs/specs/done`. Commit the whole change to the current branch with a
     conventional-commit message. If a test also fails on the base, name it in the message body.
     Never push. Once the commit is made, delete the save points with
     `.claude/skills/spec-develop/scripts/save-point.sh <spec file> --drop`.
 
-16. **Stop.** List the manual steps left in `# Follow-ups`. If `--wt` was passed, also tell the user
+15. **Stop.** List the manual steps left in `# Follow-ups`. If `--wt` was passed, also tell the user
     the worktree path and branch, and leave the worktree in place. Then stop.
