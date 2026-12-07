@@ -90,8 +90,8 @@ func TestTree_HelpIsBareNyxAndTheHelpCommand(t *testing.T) { //nolint:parallelte
 		t.Fatalf("--help: exit %d, stderr %q", code, h.Stderr.String())
 	}
 	want := h.Stdout.String()
-	if !strings.HasPrefix(want, "Examples:\n") {
-		t.Fatalf("the root help does not open with examples:\n%s", want)
+	if strings.TrimSpace(want) == "" {
+		t.Fatal("--help printed nothing")
 	}
 	for _, args := range [][]string{{}, {"help"}, {"-h"}, {"--json"}, {"-q", "--help"}, {"help", "--json"}} {
 		if code := h.Run(args...); code != 0 || h.Stdout.String() != want || h.Stderr.Len() != 0 {
@@ -145,44 +145,92 @@ func TestTree_UnknownCommand(t *testing.T) { //nolint:paralleltest // it changes
 	}
 }
 
-// Root help includes command essentials and JSON examples; recon tuning remains in recon help.
-func TestTree_RootHelpIsTheWholeReference(t *testing.T) {
+// rootCommands are the commands the root help lists, and rootTopics its help topics.
+var (
+	rootCommands = []string{"recon", "cve", "ip", "setup", "view"}
+	rootTopics   = []string{"findings", "procedures", "agent", "files"}
+)
+
+// reconSubcommands are recon's subcommands.
+var reconSubcommands = []string{"export", "list", "scope", "asset", "findings"}
+
+// namesCommand reports whether a line of a command list is the one for the command called name:
+// it starts with the name, or with nyx and the name, and then has its summary rather than the
+// name of one of recon's subcommands.
+func namesCommand(line, name string) bool {
+	f := strings.Fields(line)
+	if len(f) > 0 && f[0] == "nyx" {
+		f = f[1:]
+	}
+	return len(f) > 1 && f[0] == name && !slices.Contains(reconSubcommands, f[1])
+}
+
+// The root help is a list of the commands and the help topics, one line each with its summary.
+// Usage lines, examples, flags and the lists of values they take are only in each command's own
+// help, and recon's tuning settings only in recon's.
+func TestTree_RootHelpListsCommandsAndTopics(t *testing.T) {
 	t.Parallel()
 	h := clitest.New(t, clitest.DefaultProcedureList()...)
 	if code := h.Run("--help"); code != 0 {
 		t.Fatalf("exit %d: %s", code, h.Stderr.String())
 	}
 	help := h.Stdout.String()
-	for _, l := range clitest.ExampleLines(t, help) {
-		if l := strings.TrimSpace(l); l == "nyx setup" || l == "nyx view" {
-			continue // an editor or viewer on a terminal: --json changes only its error, so its example has none
+	lines := strings.Split(help, "\n")
+	for _, name := range rootCommands {
+		var named []string
+		for _, l := range lines {
+			if namesCommand(l, name) {
+				named = append(named, l)
+			}
 		}
-		if !strings.HasPrefix(strings.TrimSpace(l), "nyx ") || !strings.Contains(l, "--json") {
-			t.Errorf("example %q is not a nyx call that passes --json", l)
+		if len(named) != 1 {
+			t.Errorf("the root help has %d lines for %s, want one with its summary: %q", len(named), name, named)
 		}
 	}
-	wants := []string{
-		// Every command of the tree, each with one example.
-		"nyx recon [domain...] [flags]", "nyx recon export -e <engagement> [flags]", "nyx help",
-		"Example: nyx recon ", "Example: nyx recon export ",
-		// recon's everyday flags.
-		"-d, --domains-file", "--org", "--asn", "--cidr", "-x, --exclude", "--exclude-file", "-e, --engagement",
-		"--passive", "--redo", "--skip", "--allow-large-netblocks", "--config", "--output-dir",
-		// The shared flags, and where they may go.
-		"-J, --json", "-q, --quiet", "--debug", "before the command",
-		// export's flags.
-		"--output ", "--current", "--kind",
-		"--version", "-h, --help",
-		// Where the rest of recon's flags are.
-		"nyx recon --help",
-		// The help topics.
-		"nyx help procedures", "The procedures, in run order, and what each one contacts and does", "nyx help findings",
+	for _, topic := range rootTopics {
+		call := "nyx help " + topic
+		var named []string
+		for _, l := range lines {
+			if strings.Contains(l, call) && strings.TrimSpace(strings.Replace(l, call, "", 1)) != "" {
+				named = append(named, l)
+			}
+		}
+		if len(named) != 1 {
+			t.Errorf("the root help has %d lines for %s with a summary, want one: %q", len(named), call, named)
+		}
+	}
+	for _, not := range []string{
+		// Usage lines and examples.
+		"[flags]", "Examples:", "Example:", "--json --timeout",
+		// Each command's own flags, recon's tuning settings and the lists of values flags take.
+		"-d, --domains-file", "--org", "--cidr", "--passive", "--skip", "--engagement", "--output-dir", "--config",
+		"--fields", "--active", "--kind", "--current", "--update-threat-data", "--rate-per-host", "--crawl-depth",
+		"Fields accepted by", "Kinds accepted by", "Procedures accepted by", "Procedures --skip refuses",
+	} {
+		if strings.Contains(help, not) {
+			t.Errorf("the root help has %q, which belongs in a command's own help", not)
+		}
 	}
 	if strings.Contains(help, "nyx help stages") {
 		t.Error("the root help still lists the old topic name")
 	}
-	for _, s := range h.Procedures {
-		wants = append(wants, s.Name())
+	if strings.Contains(help, "palette") {
+		t.Error("the root help lists the hidden --palette")
+	}
+}
+
+// What the root help no longer carries is in each command's own help: recon's flags, export's
+// flags and the kinds --kind takes, cve's and ip's fields, and in the procedures topic every
+// procedure, with those --skip refuses marked. recon's help lists its subcommands.
+func TestTree_CommandHelpHasItsFlagsAndValues(t *testing.T) {
+	t.Parallel()
+	h := clitest.New(t, clitest.DefaultProcedureList()...)
+	own := func(args ...string) string {
+		t.Helper()
+		if code := h.Run(args...); code != 0 {
+			t.Fatalf("nyx %v: exit %d, stderr %q", args, code, h.Stderr.String())
+		}
+		return h.Stdout.String()
 	}
 	// A kind that supersedes another is exported under the older kind's name, so the help does not
 	// list it.
@@ -192,64 +240,100 @@ func TestTree_RootHelpIsTheWholeReference(t *testing.T) {
 			superseding[k.SupersededBy] = true
 		}
 	}
+	kindNames := []string{"input", "exclusion"}
 	for _, k := range kinds.All() {
 		if !superseding[k.Name] {
-			wants = append(wants, k.Name)
+			kindNames = append(kindNames, k.Name)
 		}
 	}
-	for _, want := range append(wants, "input", "exclusion") {
-		if !strings.Contains(help, want) {
-			t.Errorf("the root help lacks %q", want)
+	var procedures []string
+	for _, s := range h.Procedures {
+		procedures = append(procedures, s.Name())
+	}
+	for _, c := range []struct {
+		args  []string
+		wants []string
+	}{
+		{[]string{"recon", "--help"}, []string{
+			"-d, --domains-file", "--org", "--asn", "--cidr", "-x, --exclude", "--exclude-file", "-e, --engagement",
+			"--passive", "--redo", "--skip", "--allow-large-netblocks", "--config", "--output-dir",
+			"-J, --json", "-q, --quiet", "--debug", "nyx help procedures",
+			"--rate-per-host", "--concurrency", "--crawl-depth", "--ports",
+		}},
+		{[]string{"recon", "export", "--help"}, append([]string{"--output ", "--current", "--kind", "Kinds accepted by --kind:"}, kindNames...)},
+		{[]string{"cve", "--help"}, []string{"Fields accepted by --fields:", "--timeout duration"}},
+		{[]string{"ip", "--help"}, []string{"Fields accepted by --fields:", "--active"}},
+		{[]string{"setup", "--help"}, []string{"--update-threat-data"}},
+		{[]string{"help", "procedures"}, procedures},
+	} {
+		help := own(c.args...)
+		for _, want := range c.wants {
+			if !strings.Contains(help, want) {
+				t.Errorf("nyx %v lacks %q", c.args, want)
+			}
 		}
-	}
-	// Help identifies procedures that cannot be skipped.
-	if !strings.Contains(help, "providerranges, resolve, wildcard, ipowner") {
-		t.Error("the root help does not name the procedures --skip refuses")
-	}
-	if got := clitest.LastLine(help); got != clitest.ExitCodesLine {
-		t.Errorf("the root help ends with %q, want the exit codes", got)
-	}
-	if strings.Contains(help, "palette") {
-		t.Error("the root help lists the hidden --palette")
 	}
 
-	// A tuning setting is in recon's help and not in the root's.
-	if code := h.Recon("--help"); code != 0 {
-		t.Fatalf("recon --help: exit %d", code)
-	}
-	recon := h.Stdout.String()
-	for _, tuning := range []string{"--rate-per-host", "--concurrency", "--crawl-depth", "--ports"} {
-		if strings.Contains(help, tuning) || !strings.Contains(recon, tuning) {
-			t.Errorf("%s: in the root help %v, in recon's help %v; want false and true",
-				tuning, strings.Contains(help, tuning), strings.Contains(recon, tuning))
+	// recon's help lists every subcommand, each with its summary.
+	recon := own("recon", "--help")
+	_, commands, _ := strings.Cut(recon, "\nCommands:\n")
+	commands, _, _ = strings.Cut(commands, "\n\n")
+	for _, sub := range reconSubcommands {
+		if !slices.ContainsFunc(strings.Split(commands, "\n"), func(l string) bool { return namesCommand(l, sub) }) {
+			t.Errorf("recon --help's commands lack %s:\n%s", sub, commands)
 		}
 	}
 }
 
-// Each command's own help opens with examples and ends with the exit codes.
+// Each command's own help opens with examples, each a call of the command, the first of which
+// passes --json (but for setup and view, editors and viewers on a terminal, where --json changes
+// only the error); it ends with the exit codes.
 func TestTree_CommandHelpOpensWithExamplesAndEndsWithExitCodes(t *testing.T) {
 	t.Parallel()
 	h := clitest.New(t, testkit.Noop())
-	for _, args := range [][]string{{"recon", "--help"}, {"recon", "export", "--help"}, {"recon", "-h"}} {
-		if code := h.Run(args...); code != 0 || h.Stderr.Len() != 0 {
-			t.Fatalf("nyx %v: exit %d, stderr %q", args, code, h.Stderr.String())
+	for _, path := range [][]string{
+		{"recon"}, {"recon", "export"}, {"recon", "list"}, {"recon", "scope"}, {"recon", "asset"}, {"recon", "findings"},
+		{"cve"}, {"ip"}, {"setup"}, {"view"},
+	} {
+		for _, flag := range []string{"--help", "-h"} {
+			checkCommandHelp(t, h, path, flag)
 		}
-		help := h.Stdout.String()
-		for _, l := range clitest.ExampleLines(t, help) {
-			if !strings.HasPrefix(strings.TrimSpace(l), "nyx recon") {
-				t.Errorf("nyx %v: example %q is not a call of the command", args, l)
-			}
+	}
+}
+
+// checkCommandHelp checks the help that nyx <path> <flag> prints against the rules of
+// TestTree_CommandHelpOpensWithExamplesAndEndsWithExitCodes.
+func checkCommandHelp(t *testing.T, h *clitest.Harness, path []string, flag string) {
+	t.Helper()
+	call := "nyx " + strings.Join(path, " ")
+	args := append(slices.Clone(path), flag)
+	if code := h.Run(args...); code != 0 || h.Stderr.Len() != 0 {
+		t.Errorf("nyx %v: exit %d, stderr %q", args, code, h.Stderr.String())
+		return
+	}
+	help := h.Stdout.String()
+	if !strings.HasPrefix(help, "Examples:\n") {
+		t.Errorf("nyx %v does not open with examples:\n%s", args, help)
+		return
+	}
+	examples := clitest.ExampleLines(t, help)
+	for _, l := range examples {
+		if !strings.HasPrefix(strings.TrimSpace(l), call) {
+			t.Errorf("nyx %v: example %q is not a call of the command", args, l)
 		}
-		if strings.Count(help, "Examples:") != 1 {
-			t.Errorf("nyx %v: the examples are printed %d times", args, strings.Count(help, "Examples:"))
-		}
-		if got := clitest.LastLine(help); got != clitest.ExitCodesLine {
-			t.Errorf("nyx %v ends with %q, want the exit codes", args, got)
-		}
-		for _, want := range []string{"Usage:", "Flags:", "--json", "--quiet", "--debug"} {
-			if !strings.Contains(help, want) {
-				t.Errorf("nyx %v lacks %q", args, want)
-			}
+	}
+	if path[0] != "setup" && path[0] != "view" && !strings.Contains(examples[0], "--json") {
+		t.Errorf("nyx %v: the first example %q does not pass --json", args, examples[0])
+	}
+	if strings.Count(help, "Examples:") != 1 {
+		t.Errorf("nyx %v: the examples are printed %d times", args, strings.Count(help, "Examples:"))
+	}
+	if got := clitest.LastLine(help); got != clitest.ExitCodesLine {
+		t.Errorf("nyx %v ends with %q, want the exit codes", args, got)
+	}
+	for _, want := range []string{"Usage:", "Flags:", "--json", "--quiet", "--debug"} {
+		if !strings.Contains(help, want) {
+			t.Errorf("nyx %v lacks %q", args, want)
 		}
 	}
 }

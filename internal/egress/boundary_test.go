@@ -85,8 +85,11 @@ func importViolations(importPath string, imports []string) []string {
 const unixPkg = "golang.org/x/sys/unix"
 
 var unixAllowed = map[string]map[string]bool{
-	"/internal/cli":   {"SIGTERM": true, "SIGHUP": true},
-	"/internal/flock": {"Flock": true, "LOCK_EX": true, "LOCK_NB": true, "EWOULDBLOCK": true},
+	"/internal/cli": {"SIGTERM": true, "SIGHUP": true},
+	"/internal/flock": {"Flock": true, "LOCK_EX": true, "LOCK_NB": true, "LOCK_UN": true, "EWOULDBLOCK": true,
+		// Record locks on the run file: take one, and test one without taking it.
+		"FcntlFlock": true, "Flock_t": true, "F_SETLK": true, "F_GETLK": true, "F_WRLCK": true,
+		"F_UNLCK": true, "EAGAIN": true, "EACCES": true},
 }
 
 func checkBoundary(t *testing.T, root, goos, goarch string) {

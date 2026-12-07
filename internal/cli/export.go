@@ -21,7 +21,6 @@ import (
 	"github.com/rafaelh/nyx/internal/recon/kinds"
 	"github.com/rafaelh/nyx/internal/recon/run"
 	"github.com/rafaelh/nyx/internal/recon/store"
-	"github.com/rafaelh/nyx/internal/term/sanitize"
 )
 
 // The kinds of the lines that are not records: the engagement's inputs and exclusions.
@@ -256,23 +255,23 @@ func (x *exporter) records(r store.Reader, rows []store.Input) error {
 	if len(wanted) == 0 {
 		return nil // only inputs and exclusions: no scope to build
 	}
-	src := &snapshotSource{r: r, order: x.names, all: map[string][]store.Record{}}
+	src := run.NewSnapshotSource(r, x.names)
 	built, err := run.BuildScope(engagement.ParseInputs(rows), x.procedures, src)
 	if err != nil {
 		return err
 	}
 	for _, k := range wanted {
-		recs, err := src.records(k.Name)
+		recs, err := src.Records(k.Name)
 		if err != nil {
 			return err
 		}
-		delete(src.all, k.Name) // the scope is built, so nothing reads them again
+		src.Forget(k.Name) // the scope is built, so nothing reads them again
 		if k.SupersededBy != "" {
-			replacement, err := src.records(k.SupersededBy)
+			replacement, err := src.Records(k.SupersededBy)
 			if err != nil {
 				return err
 			}
-			delete(src.all, k.SupersededBy)
+			src.Forget(k.SupersededBy)
 			recs = kinds.MergeSuperseded(recs, replacement)
 		}
 		if err := x.kind(k, recs, built.Vis); err != nil {
@@ -329,48 +328,6 @@ func lineEncoder(w io.Writer) *json.Encoder {
 	enc := json.NewEncoder(w)
 	enc.SetEscapeHTML(false) // a URL's & stays readable
 	return enc
-}
-
-// snapshotSource supplies snapshot records merged in registry order to BuildScope.
-type snapshotSource struct {
-	r     store.Reader
-	order []string
-	all   map[string][]store.Record // every record of the kinds read so far
-}
-
-func (s *snapshotSource) records(kind string) ([]store.Record, error) {
-	if recs, ok := s.all[kind]; ok {
-		return recs, nil
-	}
-	recs, err := s.r.Records(kind, s.order)
-	if err != nil {
-		return nil, err
-	}
-	s.all[kind] = recs
-	return recs, nil
-}
-
-func (s *snapshotSource) CurrentRecords(k kinds.Named) ([]store.Record, error) {
-	recs, err := s.records(k.Name())
-	if err != nil {
-		return nil, err
-	}
-	return slices.DeleteFunc(slices.Clone(recs), func(r store.Record) bool { return !r.Current }), nil
-}
-
-func (s *snapshotSource) Observations(k kinds.Named, procedure string) ([]store.ObsRow, error) {
-	return s.r.Observations(k.Name(), procedure)
-}
-
-func (s *snapshotSource) Meta(key string) (string, bool, error) { return s.r.Meta(key) }
-
-// cleanText sanitises display text and masks API keys.
-func cleanText(s string, red *config.Redactor) string { return red.Redact(sanitize.Text(s)) }
-
-// cleanAttrs sanitises and redacts attribute strings, keys included. Non-current records have
-// no attributes and encode as {}: MapStrings returns an empty map for a nil one.
-func cleanAttrs(attrs map[string]any, red *config.Redactor) map[string]any {
-	return config.MapStrings(attrs, func(s string) string { return cleanText(s, red) }).(map[string]any)
 }
 
 // writeExport writes stdout or atomically replaces a file through a neighbouring temporary

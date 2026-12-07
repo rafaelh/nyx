@@ -20,7 +20,6 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"net/netip"
 	"path/filepath"
 	"runtime/debug"
 	"slices"
@@ -183,7 +182,7 @@ func New(cfg Config) *Runner {
 		recs: map[string]recordsCache{}, observing: map[string]observersCache{},
 	}
 	r.evidencers = map[string]Evidencer{}
-	r.historical = map[string]bool{}
+	r.historical = historicalNames(cfg.Procedures)
 	if r.cfg.Abusive == nil {
 		r.cfg.Abusive = abusive.Default()
 	}
@@ -194,9 +193,6 @@ func New(cfg Config) *Runner {
 		r.order = append(r.order, s.Name())
 		if e, ok := s.(Evidencer); ok {
 			r.evidencers[s.Name()] = e
-		}
-		if _, ok := s.(Historical); ok {
-			r.historical[s.Name()] = true
 		}
 	}
 	r.families = CandidateFamilies(cfg.Procedures)
@@ -230,7 +226,7 @@ func (r *Runner) today() string { return r.cfg.Clock().UTC().Format(time.DateOnl
 // attempting to render, and flush or render failures take precedence over them. An error in the
 // setup before the first pass (redo, sweep, inputs, scope settings or baseline) returns a zero
 // Result without rendering.
-func (r *Runner) Run(ctx context.Context) (Result, error) {
+func (r *Runner) Run(ctx context.Context) (_ Result, runErr error) {
 	eng := r.cfg.Engagement
 	if r.cfg.Redo != "" {
 		if err := r.st.Redo(r.cfg.Redo); err != nil {
@@ -240,6 +236,15 @@ func (r *Runner) Run(ctx context.Context) (Result, error) {
 	if err := r.startRun(); err != nil {
 		return Result{}, err
 	}
+	// Record the end on every return path (completion, interrupt, deadline and error), so a
+	// run's end is unset only when the process died. A failure to record it is a warning, so it
+	// never replaces the run's own result or error. A store that has already failed fails the
+	// same way here, and the run returns that error, so it is not repeated as a warning.
+	defer func() {
+		if err := r.st.EndRun(); err != nil && !errors.Is(runErr, err) {
+			r.warn("could not record the end of the run: %v", err)
+		}
+	}()
 	if err := output.Sweep(eng.Dir()); err != nil {
 		return Result{}, err
 	}
@@ -451,19 +456,7 @@ func (r *Runner) installPolicy() {
 	if r.policyBuilt == built {
 		return
 	}
-	sc, inv := built.Scope, built.Inv
-	var sensitivePaths []string // egress refers to exclusions by index
-	for _, e := range r.cfg.Settings.SensitivePathEntries {
-		sensitivePaths = append(sensitivePaths, e.Path)
-	}
-	p := &egress.Policy{
-		Scope: sc, Passive: r.cfg.Passive,
-		Ports: r.cfg.Settings.Ports, SensitivePaths: sensitivePaths,
-		Shared:               inv.Shared,
-		SharedInfrastructure: inv.SharedInfrastructure,
-		OwnerUnknown:         func(a netip.Addr) bool { return !inv.OwnerKnown(a, sc) },
-		Excluded:             r.guard,
-	}
+	p := egress.NewPolicy(built.Scope, built.Inv, r.cfg.Settings, r.cfg.Passive, r.guard)
 	r.cfg.Egress.SetPolicy(p)
 	r.policyBuilt = built
 }

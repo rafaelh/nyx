@@ -58,9 +58,6 @@ func newSetupCommand(inv *invocation) *cobra.Command {
 			"  nyx setup --config ./nyx.yaml\n" +
 			"  nyx setup --update-threat-data",
 		Args: cobra.ArbitraryArgs,
-		Annotations: map[string]string{
-			annotationEveryday: "config," + updateThreatDataFlag,
-		},
 		RunE: func(c *cobra.Command, positional []string) error {
 			return inv.start(c, runSetup(c.Context(), inv, positional, o))
 		},

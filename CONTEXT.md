@@ -24,3 +24,14 @@ The following terms are used in this repository:
 - **Page** is a URL without its query, on its host whatever the scheme. A URL with a query, or
   another scheme, is a **variant** of its page. `archived-pages` requests each archived page once,
   and `nyx view` lists a page's variants in the detail of the page's row.
+
+- **Contact verdict** is the answer to which kinds of contact (DNS, HTTP requests, port checks) a
+  run without `--passive` would make with a hostname, address or URL under the engagement's last
+  recorded run settings, and the rule that refuses any other. It is the egress policy's own
+  decision, named by a stable rule code, and leaves out per-procedure budgets. `nyx recon scope`
+  reports it, and `nyx recon asset` and `nyx recon findings` label every asset with it.
+
+- **Role** is one way an item is placed in scope. An item can hold several roles, and each has its
+  own class: a name can be in scope as a hostname (it resolves into an in-scope netblock) but a
+  candidate as a root (it is not under an input root). The roles are `hostname` and `root`, and
+  `nyx recon scope` reports each role of a hostname.

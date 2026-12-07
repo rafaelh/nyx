@@ -194,19 +194,8 @@ func rankOf(a kinds.CandidateRankAttrs) candidates.Rank {
 // addresses may no longer belong to the engagement. It returns nil if no procedures provide
 // historical data.
 func (r *Runner) historyOnly(records func(kinds.Named) []store.Record) func(netip.Addr) bool {
-	if len(r.historical) == 0 {
+	if len(r.historical) == 0 { // leave the records unread
 		return nil
 	}
-	only := map[netip.Addr]bool{}
-	for _, rec := range records(kinds.IP) {
-		a, err := netip.ParseAddr(rec.Key)
-		if err != nil || !rec.Current || len(rec.Producers) == 0 {
-			continue
-		}
-		if slices.ContainsFunc(rec.Producers, func(s string) bool { return !r.historical[s] }) {
-			continue
-		}
-		only[a.Unmap()] = true
-	}
-	return func(a netip.Addr) bool { return only[a.Unmap()] }
+	return historyOnly(r.historical, records(kinds.IP))
 }

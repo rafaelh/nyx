@@ -163,7 +163,7 @@ func (s *Scope) promote(lookups map[string][]netip.Addr, max int) {
 		}) {
 			continue
 		}
-		block, _ := s.holder(best)
+		block, _ := s.Holder(best)
 		s.byAddr[h] = byAddress{best, block.Masked()}
 	}
 }
@@ -279,8 +279,8 @@ func (s *Scope) InScopeIP(a netip.Addr) bool {
 	return false
 }
 
-// holder returns the narrowest in-scope netblock holding the address.
-func (s *Scope) holder(a netip.Addr) (holder netip.Prefix, ok bool) {
+// Holder returns the narrowest in-scope netblock holding the address.
+func (s *Scope) Holder(a netip.Addr) (holder netip.Prefix, ok bool) {
 	for _, p := range s.netblocks {
 		if p.Contains(a) && (!ok || p.Bits() > holder.Bits()) {
 			holder, ok = p, true
@@ -350,58 +350,30 @@ type Owner func(netip.Addr) Ownership
 // by an in-scope non-wildcard-only hostname. owner is called only when needed. excluded
 // distinguishes an exclusion from other refusals.
 func (s *Scope) PortEligible(a netip.Addr, owner Owner) (ok bool, why string, excluded bool) {
+	r := s.PortCheck(a, owner, nil)
+	return r == PortOK, s.PortRefusal(a, r), r == PortExcluded
+}
+
+// PortRefusal is the reason PortEligible gives when PortCheck answers r for a; "" for PortOK.
+func (s *Scope) PortRefusal(a netip.Addr, r PortResult) string {
 	a = a.Unmap()
-	switch s.portVerdict(a, owner) {
-	case portEligible:
-		return true, "", false
-	case portExcluded:
+	switch r {
+	case PortOK:
+		return ""
+	case PortExcluded:
 		why, _, _ := s.exclusion(a)
-		return false, why, true
-	case portShared:
-		return false, "address " + a.String() + " is shared provider infrastructure or its owner is unknown", false
-	case portOutside: // refused below
+		return why
+	case PortSharedInfrastructure, PortCloudNotDedicated, PortUnknownOwner:
+		return "address " + a.String() + " is shared provider infrastructure or its owner is unknown"
+	case PortOutsideScope: // refused below
 	}
-	return false, "address " + a.String() + " is not in scope", false
+	return "address " + a.String() + " is not in scope"
 }
 
 // PortAllowed is PortEligible's verdict alone, for callers that discard the reason it would
 // build.
 func (s *Scope) PortAllowed(a netip.Addr, owner Owner) bool {
-	return s.portVerdict(a.Unmap(), owner) == portEligible
-}
-
-// portVerdict is PortEligible's decision for an unmapped address.
-type portVerdict uint8
-
-const (
-	portEligible portVerdict = iota
-	portExcluded             // an exclusion applies
-	portShared               // shared provider infrastructure, or an unknown owner
-	portOutside              // not in scope
-)
-
-func (s *Scope) portVerdict(a netip.Addr, owner Owner) portVerdict {
-	var o Ownership
-	asked := false
-	ownerOf := func() Ownership { // owner is asked at most once
-		if !asked {
-			o, asked = owner(a), true
-		}
-		return o
-	}
-	if cidr, ex := s.excluded(a); ex && (cidr || !ownerOf().Infrastructure) {
-		return portExcluded
-	}
-	if s.InScopeIP(a) {
-		return portEligible
-	}
-	if o := ownerOf(); o.Shared || o.Infrastructure || !o.Known {
-		return portShared
-	}
-	if s.hostAddrs[a] {
-		return portEligible
-	}
-	return portOutside
+	return s.PortCheck(a, owner, nil) == PortOK
 }
 
 // ByAddress reports whether host is in scope by an address of its candidate lookup, with the
@@ -520,7 +492,7 @@ func (s *Scope) IPv4Addrs() iter.Seq[netip.Addr] {
 // outside all in-scope netblocks return ok=false.
 func (s *Scope) OwnerUnit(a netip.Addr) (unit netip.Prefix, ok bool) {
 	a = a.Unmap()
-	holder, ok := s.holder(a)
+	holder, ok := s.Holder(a)
 	if !ok {
 		return netip.Prefix{}, false
 	}

@@ -57,12 +57,16 @@ type Column struct {
 	Sep string
 	// DetailOnly keeps the column out of nyx view's table: it is shown only in a row's detail.
 	DetailOnly bool
+	// Doc is a one-line description of what the column holds, which nyx help files shows.
+	Doc string
 }
 
 // File is one output file.
 type File struct {
 	Name   string
 	Format Format
+	// Doc is a one-line description of what the file holds, which nyx help files shows.
+	Doc string
 	// Tab is the nyx view tab that shows the file.
 	Tab string
 	// Columns are a CSV's columns, before the RunColumns nyx ends every CSV with. A TXT file has
@@ -156,6 +160,23 @@ func (k Key) Of(value func(name string) string) string {
 		v = strings.TrimSuffix(v, value(k.Less))
 	}
 	return strings.ToLower(v)
+}
+
+// Join is a group of file columns whose values name the same asset once each is made into the
+// group's key.
+type Join struct {
+	// Key is the asset key: hostname, address, address:port, origin or url.
+	Key     string
+	Members []JoinMember
+}
+
+// JoinMember is one file's columns in a Join, and how their values become the key.
+type JoinMember struct {
+	File string
+	// Columns are the columns the key is made from, the one that names the asset first.
+	Columns []string
+	// How says in one line how a value becomes the key.
+	How string
 }
 
 // Names are the file's column names, in order, without the RunColumns.

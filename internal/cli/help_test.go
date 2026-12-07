@@ -20,11 +20,18 @@ func TestHelp_Colour(t *testing.T) {
 	heading := func(s string) string { return d.BoldText(palette.Semantic, "info", s) }
 	muted := func(s string) string { return d.Text(palette.Semantic, "muted", s) }
 
-	// The root help is coloured by the same rules.
-	rootPlain, rootColoured := clitest.HelpOff(t, "--help"), helpOn(t, d, 300, "--help")
-	if strings.Contains(rootPlain, "\x1b") || !strings.Contains(rootColoured, heading("Examples:")+"\n") ||
-		!strings.Contains(rootColoured, d.Text(palette.Semantic, "info", "--passive")) {
+	// The root help is coloured by the same rules, and differs from the plain help only in colour
+	// and layout.
+	plainRoot := clitest.New(t, clitest.DefaultProcedureList()...) // the procedures helpOn's harness has
+	if code := plainRoot.Run("--help"); code != 0 {
+		t.Fatalf("--help: exit %d, stderr %q", code, plainRoot.Stderr.String())
+	}
+	rootPlain, rootColoured := plainRoot.Stdout.String(), helpOn(t, d, 300, "--help")
+	if strings.Contains(rootPlain, "\x1b") || !strings.Contains(rootColoured, "\x1b") {
 		t.Errorf("root help colour:\n%s", rootColoured)
+	}
+	if !slices.Equal(strings.Fields(fixture.StripSGR(rootColoured)), strings.Fields(rootPlain)) {
+		t.Error("the coloured root help differs from the plain root help in more than colour and layout")
 	}
 
 	plain, coloured := clitest.HelpOff(t, "recon", "--help"), helpOn(t, d, 300, "recon", "--help")
@@ -44,9 +51,6 @@ func TestHelp_Colour(t *testing.T) {
 		if !strings.Contains(coloured, want) {
 			t.Errorf("recon --help lacks the coloured example %q", want)
 		}
-	}
-	if want := "\n  Example: " + example("nyx cve CVE-2021-44228 CVE-2024-3094 --json") + "\n"; !strings.Contains(rootColoured, want) {
-		t.Errorf("root help lacks the coloured example %q", want)
 	}
 	// Removing styles preserves help content apart from width-dependent paragraph reflow.
 	words := func(s string) []string { return strings.Fields(fixture.StripSGR(s)) }

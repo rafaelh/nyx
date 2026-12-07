@@ -1,88 +1,19 @@
-Examples:
-  nyx cve CVE-2021-44228 CVE-2024-3094 --json
-  nyx ip 1.1.1.1 --json
-  nyx recon example.com --json --timeout 30m
-  nyx recon export -e example.com --json
-  nyx setup
-  nyx view
+nyx is passive-first reconnaissance for authorised engagements. Run a command with --help for
+its usage, examples and flags. Every command also takes the shared flags --json, --quiet and
+--debug.
 
-nyx is passive-first reconnaissance for authorised engagements. Every command takes the shared
-flags, and each command's own flags follow its name.
-
-Shared flags (every command takes them; they alone may also come before the command):
-  -J, --json    Print the result as one JSON object on stdout, and any error as one JSON line on stderr
-  -q, --quiet   Write only warnings and errors to stderr; recon's summary is still printed
-      --debug   Also write diagnostics to stderr: each failed job (recon), each request to the NVD (cve), each address probed (ip --active), and the stack of an unexpected failure
-
-nyx cve <CVE-ID>... [flags]
-  Look up CVEs in the NVD by CVE ID
-  Example: nyx cve CVE-2021-44228 CVE-2024-3094 --json
-cve flags:
-      --fields string      Return only these fields, separated by commas, plus id; all returns every field (without it, all but affected_products and references, which are counted instead)
-      --limit int          Show at most this many entries of each of affected_products and references that --fields shows
-      --match string       Keep only the entries of affected_products and references that contain this text, ignoring case
-      --timeout duration   Deadline for the whole call, e.g. 30s or 2m (default 60s)
-      --config string      Config file (default $XDG_CONFIG_HOME/nyx/config.yaml, else ~/.config/nyx/config.yaml)
-Fields accepted by --fields: id, status, published, last_modified, description, cvss_version, cvss_score, cvss_severity, cvss_vector, cvss_source, weaknesses, affected_products_count, affected_products, references_count, references, all
-
-nyx ip <input>... [flags]
-  Look up IP addresses, hostnames and CIDRs
-  Example: nyx ip 1.1.1.1 --json
-ip flags:
-      --active             Also connect to each address that is not shared infrastructure, non-public ones included; passing it is the confirmation
-      --fields string      Return only these fields, separated by commas, plus the address, hostnames, kind and failures; all returns every field the mode allows
-      --timeout duration   Deadline for the whole call, e.g. 30s or 2m (default grows with the number of addresses)
-Fields accepted by --fields: asn, as_name, as_prefix, rdap_netblock, rdap_org, rdap_registry, ptr, provider, provider_class, geo_country, geo_city, internetdb_ports, internetdb_hostnames, internetdb_tags, internetdb_cpes, internetdb_vulns, reverse_ip, reverse_ip_count, abusive_networks, abusive_asn, drop_networks, drop_asn, not_contacted, ports, tls, web (these four only with --active), all
-
-nyx recon [domain...] [flags]
-  Passive-first reconnaissance of a target's domains, organisations and netblocks
-  Example: nyx recon example.com --json --timeout 30m
-recon flags:
-  -d, --domains-file string     File of root domains, one per line (# comments allowed)
-      --org stringArray         Organisation name (repeatable)
-      --asn stringArray         ASN, AS123 or 123; its announced netblocks become in scope (repeatable)
-      --cidr stringArray        Netblock in CIDR notation (repeatable)
-  -x, --exclude stringArray     Excluded hostname, *.wildcard or CIDR (repeatable)
-      --exclude-file string     File of exclusions, one per line (# comments allowed)
-  -e, --engagement string       Engagement name (default: derived from the first input)
-      --passive                 Use third-party sources only; never contact target-owned systems
-      --redo string             Re-perform every job of one procedure (see nyx help procedures)
-      --resume                  Do only new or unfinished work; keep earlier results instead of refreshing them
-      --skip stringArray        Procedure to turn off for this run (repeatable; replaces the skip setting, and none clears it; see nyx help procedures)
-      --allow-large-netblocks   Proceed even if in-scope IPv4 netblocks exceed --netblock-limit
-      --timeout duration        Stop by this deadline, e.g. 30m or 2h, and exit 7; run again to carry on (default: none)
-      --config string           Config file (default $XDG_CONFIG_HOME/nyx/config.yaml, else ~/.config/nyx/config.yaml)
-      --output-dir string       Directory in which engagement directories are created (default ".")
-Procedures accepted by --redo, --skip and --no-refresh: crtsh, shodan, providerranges, resolve, wildcard, httpprobe, ports, banner-names
-Procedures --skip refuses: providerranges, resolve, wildcard
-Tuning settings (rates, limits, ports, lists and the rest) are listed by nyx recon --help.
-
-nyx recon export -e <engagement> [flags]
-  Write everything recorded about an engagement as JSON lines
-  Example: nyx recon export -e example.com --json
-recon export flags:
-  -e, --engagement string   Engagement name (required)
-      --output string       Write to this file, replacing it atomically, instead of stdout
-      --current             Export only records that are current
-      --kind stringArray    Export only this kind (repeatable); the kinds are listed below
-      --output-dir string   Directory in which engagement directories are created (default ".")
-      --config string       Config file (default $XDG_CONFIG_HOME/nyx/config.yaml, else ~/.config/nyx/config.yaml)
-Kinds accepted by --kind: asn, candidate_lookup, candidate_rank, code_mention, dns_claim, email_posture, excluded, finding, historical_address, hostname, http_port, ip, ip_geo, ip_hostname, ip_internetdb, ip_owner, netblock, netblock_owner, open_port, organisation, origin_check, port_check, provider_range, registration, reported_port, resolution, root, script, script_parsed, sensitive_hit, server_address, shodan_netblock, storage, storage_account, storage_object, storage_ref, takeover_http, text_hostname, text_names, third_party, unresolved, url, web_identifier, web_posture, web_service, wildcard, input, exclusion
-
-nyx setup [flags]
-  Store API keys and common settings in the config file, and test the keys
-  Example: nyx setup
-setup flags:
-      --config string        Config file (default $XDG_CONFIG_HOME/nyx/config.yaml, else ~/.config/nyx/config.yaml)
-      --update-threat-data   Update the threat data (Spamhaus's DROP lists and ipapi.is's abuse lists) and exit, with no editor and no terminal; the config file is read only for the relay, the dns settings and the sources settings
-
-nyx view [directory] [flags]
-  Read the files nyx recon wrote, as tables in a full-screen viewer
-  Example: nyx view
+Commands:
+  nyx cve     Look up CVEs in the NVD by CVE ID
+  nyx ip      Look up IP addresses, hostnames and CIDRs
+  nyx recon   Passive-first reconnaissance of a target's domains, organisations and netblocks
+  nyx setup   Store API keys and common settings in the config file, and test the keys
+  nyx view    Read the files nyx recon wrote, as tables in a full-screen viewer
 
 Help:
-  nyx help findings     Finding types and their default severities
   nyx help [command]    The help of nyx, or of one command or topic: the same as --help
+  nyx help agent        A guide for an AI agent: scope, what it may contact, and the commands to use
+  nyx help files        The files a recon run writes: each column, and which columns name the same asset
+  nyx help findings     Finding types and their default severities
   nyx help procedures   The procedures, in run order, and what each one contacts and does
 
 Flags:

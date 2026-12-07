@@ -170,27 +170,21 @@ func TestThreatUpdate_AnArgumentExitsTwo(t *testing.T) {
 	}
 }
 
-// nyx setup --help lists the flag and says what it does, and so does the root help's setup entry.
+// nyx setup --help lists the flag and says what it does.
 func TestThreatUpdate_HelpListsTheFlag(t *testing.T) {
 	t.Parallel()
 	h := clitest.New(t)
 	flagLine := regexp.MustCompile(`(?m)^\s+--update-threat-data\b(.*)$`)
-	for _, args := range [][]string{{"setup", "--help"}, {"--help"}} {
-		if code := h.Run(args...); code != 0 {
-			t.Fatalf("nyx %v: exit %d", args, code)
-		}
-		out := h.Stdout.String()
-		if i := strings.Index(out, "setup flags:"); len(args) == 1 && i >= 0 {
-			out = out[i:]
-		}
-		m := flagLine.FindStringSubmatch(out)
-		if m == nil {
-			t.Errorf("nyx %v does not list --update-threat-data:\n%s", args, out)
-			continue
-		}
-		if !strings.Contains(strings.ToLower(m[1]), "threat data") {
-			t.Errorf("nyx %v: the flag's line %q does not say it updates the threat data", args, m[0])
-		}
+	if code := h.Run("setup", "--help"); code != 0 {
+		t.Fatalf("nyx setup --help: exit %d", code)
+	}
+	out := h.Stdout.String()
+	m := flagLine.FindStringSubmatch(out)
+	if m == nil {
+		t.Fatalf("nyx setup --help does not list --update-threat-data:\n%s", out)
+	}
+	if !strings.Contains(strings.ToLower(m[1]), "threat data") {
+		t.Errorf("nyx setup --help: the flag's line %q does not say it updates the threat data", m[0])
 	}
 }
 

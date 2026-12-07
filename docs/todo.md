@@ -111,8 +111,6 @@ Each of these changes stored keys, so a resumed engagement redoes the work or or
 - **Plurals.** Procedure log lines say "(1 jobs, 0 failed)" (`report/report.go:243`, and similar
   in `cli/partial.go`); golden files pin it.
 - **`nyx --json --version`** prints plain text (`cli/cli.go:433`).
-- **Everyday flags.** A mistyped name in a `nyx.everyday` annotation silently drops the flag from
-  the root help (`cli/help.go:470`). Fail loudly, or test that every name resolves.
 
 ## Matching and classification
 
@@ -167,3 +165,13 @@ Each of these changes stored keys, so a resumed engagement redoes the work or or
   (`cli/setup.go:112`); the fix belongs in `setup.GHState`.
 - **Changes without a baseline.** `recon/run/changes.go:196` rebuilds starting rows from merged
   inputs for engagements with no saved baseline, so new rows from changed inputs aren't reported.
+- **Dedicated cloud addresses.** An engagement's own Azure virtual machines, and AWS addresses
+  known only by ASN, are not port-checked without `--cidr`, because Microsoft publishes its ranges
+  at a changing URL (`recon/procedures/providerranges`). `nyx recon scope` reports them as
+  `cloud-not-dedicated`. A spec must settle the source first.
+- **Egress test on macOS.** `TestRemappedUnknownAuthorityPointsToCAFile` (`egress/broker_errors_test.go`)
+  fails on macOS: its certificate error ends with different words.
+- **Query output cap.** No test checks that `nyx recon list|scope|asset|findings` leave their
+  output uncapped.
+- **Setup screen test.** `TestSetup_FailedSaveKeepsTheEdits` (`cli/integration/setup`) failed once
+  under full `make test` load and passed on rerun. Its screen check is timing-sensitive.

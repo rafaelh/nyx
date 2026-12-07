@@ -8,20 +8,23 @@ import (
 )
 
 // helpScreens are every help screen: the root help, each command's own help, help's own and the
-// two topics.
+// topics. A JSON topic prints JSON under --json rather than its text.
 var helpScreens = []struct {
-	name string
-	args []string
+	name      string
+	args      []string
+	jsonTopic bool
 }{
-	{"root", []string{"--help"}},
-	{"recon", []string{"recon", "--help"}},
-	{"export", []string{"recon", "export", "--help"}},
-	{"cve", []string{"cve", "--help"}},
-	{"setup", []string{"setup", "--help"}},
-	{"completion", []string{"completion", "--help"}},
-	{"help", []string{"help", "--help"}},
-	{"findings", []string{"help", "findings"}},
-	{"procedures", []string{"help", "procedures"}},
+	{"root", []string{"--help"}, false},
+	{"recon", []string{"recon", "--help"}, false},
+	{"export", []string{"recon", "export", "--help"}, false},
+	{"cve", []string{"cve", "--help"}, false},
+	{"setup", []string{"setup", "--help"}, false},
+	{"completion", []string{"completion", "--help"}, false},
+	{"help", []string{"help", "--help"}, false},
+	{"findings", []string{"help", "findings"}, false},
+	{"procedures", []string{"help", "procedures"}, false},
+	{"agent", []string{"help", "agent"}, true},
+	{"files", []string{"help", "files"}, true},
 }
 
 // Plain help goldens preserve non-terminal text independently of colour environment variables.
@@ -43,9 +46,13 @@ func TestHelp_PlainJoin(t *testing.T) {
 }
 
 // Under --json help is not laid out, even on a terminal: it is the text of a stream that is not.
+// Only the JSON topics print JSON instead.
 func TestHelp_JSONOnTerminalIsPlain(t *testing.T) {
 	t.Parallel()
 	for _, s := range helpScreens {
+		if s.jsonTopic {
+			continue
+		}
 		t.Run(s.name, func(t *testing.T) {
 			t.Parallel()
 			plain := clitest.New(t, clitest.HelpProcedures()...)

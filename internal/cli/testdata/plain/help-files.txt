@@ -1,0 +1,401 @@
+The files nyx recon writes to an engagement's directory, in the order nyx view
+shows them. A file is there only when it has rows. A column that is a list joins
+its values with the separator shown beside it.
+
+scope.csv:
+  What is in scope: the inputs, the netblocks they bring in and the names in
+  scope by address
+  type                   The kind of item: root, org, asn or cidr (an input), netblock, or hostname (in scope by address)
+  value                  The item: a root domain, organisation, AS number, netblock or hostname
+  source                 Where it came from: input, the AS input that brought a netblock in, or the address and netblock that brought a hostname in
+
+candidates.csv:
+  Related items found outside scope, the best supported first; give one as an
+  input to promote it
+  type                   The kind of candidate: root, hostname, netblock, asn or organisation
+  value                  The candidate
+  sources                The procedures or mechanisms that found it (a list, separated by ";")
+  evidence_count         How many distinct pairs of a source and the item that linked it support the candidate
+  confidence             How well supported it is, from how many families of source agree: high, medium or low
+
+excluded.csv:
+  Items left out of scope by an exclusion, and why
+  value                  The excluded hostname, domain, address or netblock
+  reason                 Why it is excluded: the exclusion that names it, or the excluded address it resolves to
+
+subdomains.txt:
+  The in-scope hostnames, one per line
+
+unresolved.txt:
+  The in-scope names that did not resolve, one per line
+
+wildcard-excluded.txt:
+  Names dropped because their domain answers queries for arbitrary names
+  (wildcard DNS), one per line
+
+resolutions.csv:
+  The DNS records of in-scope names, with who reported each, and earlier
+  addresses from DNS history
+  name                   The name the record belongs to
+  type                   The record type (A, AAAA, CNAME, NS, MX, TXT, SOA, CAA or SRV), or A-historical or AAAA-historical for DNS history
+  value                  The record's value: an address, a name or text
+  source                 Who reported it: resolve (nyx's own lookup), shodan or dnshistory (a list, separated by ";")
+  self_hosted            On a root's NS record from nyx's lookup, yes or no for whether the server is the organisation's own; blank otherwise
+  historical_first_seen  For a DNS history address, when that history first saw it
+  historical_last_seen   For a DNS history address, when that history last saw it
+
+ips.csv:
+  Every address the names resolve to, with its owner, hosting provider, scope
+  and port eligibility
+  ip                     The address
+  asn                    The AS number that announces it, as AS<number>
+  owner                  The AS holder, or the netblock or provider that stands in when the AS is unknown
+  provider               The hosting provider that a published address range names (a list, separated by ";")
+  service                The provider's service for the address, or its region when the range names no service (a list, separated by ";")
+  in_scope               true when the address is inside an in-scope netblock
+  port_eligible          true when nyx may port-check the address; false for shared infrastructure and addresses it must not contact
+  hostnames              The non-excluded names that resolve to the address, and its PTR names (a list, separated by ";")
+  registrant             Who the registry says holds the allocation (RDAP)
+  registrant_netblock    The registry allocation that contains the address
+  registry               The registry that answered
+  srv_ports              Ports that SRV records advertise for its in-scope names; nyx does not connect to them on that basis (a list, separated by ";")
+  geo_country            The country the address is geolocated to
+  geo_city               The city the address is geolocated to
+  internetdb_tags        Shodan InternetDB's tags for the address (a list, separated by ";")
+  internetdb_cpes        Shodan InternetDB's CPEs for the address (a list, separated by ";")
+  internetdb_vulns       CVE IDs that Shodan InternetDB lists for the address (a list, separated by ";")
+
+provider-hosts.csv:
+  Names that a shared cloud or SaaS provider serves, with the evidence for each
+  match
+  hostname               The name the provider serves
+  provider               The provider (a list, separated by ";")
+  service                The provider's service; blank when the provider is not recognised (a list, separated by ";")
+  evidence               What matched: cname, range (a published address range) or asn
+  cname                  For cname evidence, the alias target that matched
+  resolves               true when the name resolves to an address
+
+web-services.csv:
+  The HTTP and HTTPS services nyx probed: the response, TLS details and web
+  posture of each
+  url                    The service's origin: scheme, host and port, with no path and without a default port
+  host                   The host name or address the service was probed on
+  port                   The service's port
+  scheme                 http or https
+  status                 The HTTP status of the first response
+  title                  The page title of the final page
+  challenge              The provider whose bot challenge answered in place of the page; blank when none did
+  server                 The Server header of the final response
+  technologies           The technologies the responses showed, with versions where read (a list, separated by ";")
+  redirect               Where the first response redirected to (its Location header)
+  final_url              The URL of the final page after in-scope redirects
+  tls_subject            The certificate's subject
+  tls_sans               The names on the certificate (a list, separated by ";")
+  tls_issuer             The certificate's issuer
+  tls_expiry             When the certificate expires, as YYYY-MM-DD
+  tls_version            The TLS version the service negotiated
+  tls_cipher             The cipher suite the service negotiated
+  tls_trust              How the certificate fared: trusted, expired, hostname-mismatch, self-signed or untrusted-chain; blank without TLS
+  hsts                   yes or no for whether an HTTPS service sent Strict-Transport-Security; blank when not assessed
+  insecure_cookies       Cookies set without a flag, each as name(secure), name(httponly) or name(secure)(httponly) for the flags it lacks (a list, separated by ";")
+  directory_listing      yes when the page is an automatic directory listing
+  version_disclosure     The Server or X-Powered-By values of the first response that carry a version (a list, separated by ";")
+  analytics_ids          Google Analytics and Tag Manager IDs the service's pages carry (a list, separated by ";")
+  pixel_ids              Facebook pixel IDs the service's pages carry (a list, separated by ";")
+  favicon_hash           The Shodan hash of the service's favicon, as a decimal integer (a list, separated by ";")
+  copyright              The copyright line of the root page (a list, separated by ";")
+
+urls.csv:
+  The URLs nyx fetched and got a response from, found by crawling, in scripts or
+  in web archives
+  url                    The URL
+  host                   The URL's host
+  status                 The HTTP status of the response
+  title                  The first title of an HTML page
+  challenge              The provider whose bot challenge answered in place of the page; blank when none did
+  found_by               The procedures that found the URL (a list, separated by ",")
+  technologies           The technologies the response showed (a list, separated by ";")
+
+technologies.csv:
+  Each technology seen on each host and port, with its version, categories and
+  CPE
+  technology             The technology's name
+  version                The version nyx read; blank when none showed
+  categories             The technology's categories, from Wappalyzer's data (a list, separated by ";")
+  cpe                    The technology's CPE, with the version when one was read
+  host                   The host name or address where it was seen
+  port                   The port where it was seen
+  url                    The service's URL when the probe saw it, else a page that showed it; blank for a Shodan report
+  found_by               What saw it: httpprobe, crawl, shodan or shodan-host (a list, separated by ";")
+
+unfetched-urls.csv:
+  URLs nyx has no response from: mostly archived variants of pages, and links
+  the crawl did not fetch
+  url                    The URL
+  host                   The URL's host
+  found_by               The procedures that found the URL (a list, separated by ",")
+
+open-ports.csv:
+  Open TCP ports that nyx observed or Shodan reports, with banner, source and
+  confirmation
+  ip                     The address
+  port                   The TCP port
+  banner                 The first line of the service's banner, escaped; nyx's own when both sources have one
+  hostnames              The in-scope or candidate names that resolve to the address (a list, separated by ";")
+  source                 Who reported the port: nyx, shodan, or both as nyx;shodan (a list, separated by ";")
+  confirmed              yes when nyx completed a TCP handshake; no when only Shodan reports the port
+  shodan_last_seen       When Shodan last saw the port; blank when only nyx observed it
+  product                The product a recognised SSH, FTP or SMTP banner names
+  version                The version a recognised SSH, FTP or SMTP banner names
+  technologies           The technologies Shodan's recorded HTTP response showed (a list, separated by ";")
+
+email-posture.csv:
+  Email authentication results for each input root: MX, SPF, DMARC, DKIM and
+  MTA-STS
+  root                   The input root
+  mx                     The root's mail hosts (a list, separated by ";")
+  spf                    The root's SPF record
+  spf_lookups            How many DNS lookups the SPF record needs, counting its includes
+  dmarc                  The DMARC record that applies to the root
+  dmarc_policy           The policy the DMARC record sets: none, quarantine or reject
+  dkim_selectors         The DKIM selectors nyx found (a list, separated by ";")
+  mta_sts                present or absent for a root with a mail host; blank otherwise
+  mx_self_hosted         The mail hosts that the organisation runs itself (a list, separated by ";")
+
+third-parties.csv:
+  The third parties each input root depends on, and by what mechanism
+  root                   The input root that depends on the third party, even when a subdomain gave the evidence
+  mechanism              How it depends on it: ns, mx, srv, txt-verification, spf, dmarc or cname
+  domain                 The third party's domain, which the mechanism says how to read
+  provider               The platform's name when nyx recognises it
+  depth                  How many SPF includes or redirects lie between the root and the domain; 0 for other mechanisms
+
+code-mentions.csv:
+  Public GitHub files that mention an in-scope root
+  repository             The repository that holds the file
+  path                   The file's path in the repository
+  url                    The link to the file on GitHub
+  hostnames              The hostnames in the file that matched (a list, separated by ";")
+  root                   The in-scope root that was searched for
+  archived               true or false for whether the repository is archived; blank when GitHub did not say
+  snippet                The matching line with up to three lines either side, separated by line breaks
+
+risk-takeover.csv:
+  Subdomain takeover findings: names with a target that may be claimable, or a
+  stale alias
+  severity               How serious the finding is: high, medium or low
+  target                 The hostname at risk
+  type                   What was found: dns-nxdomain, http-fingerprint, storage-missing, storage-missing-link or dangling-alias (a list, separated by ";")
+  service                The provider's service the name points to
+  cname                  The alias target
+  detail                 A sentence saying what was found
+
+risk-storage.csv:
+  Cloud-storage buckets that exist, are public or are listable, and that
+  something in scope references
+  severity               How serious the finding is: high, medium or low
+  provider               The storage provider
+  name                   The bucket's name, which is not a host name
+  url                    The host or URL that serves the bucket
+  exists                 true: the bucket exists
+  public                 yes or no for whether an object in the bucket can be fetched without credentials; unknown when not checked
+  listable               Whether anyone can list the bucket's contents; blank when not known
+  object_count           How many objects the first listing held
+  first_keys             The first object keys the listing showed (a list, separated by ";")
+  referenced_by          Up to five in-scope assets that reference the bucket (a list, separated by ";")
+
+risk-sensitive-paths.csv:
+  Sensitive paths whose response matched the expected signature
+  severity               How serious the finding is: high, medium or low
+  url                    The full URL that answered, with its path
+  path                   The sensitive path that was requested
+  status                 The HTTP status of the response
+  size                   The size of the response in bytes
+  signature              The content signature that matched
+
+risk-email.csv:
+  SPF, DMARC and MTA-STS weaknesses of each input root
+  severity               How serious the finding is: high, medium or low
+  root                   The input root
+  type                   What was found, such as spf-missing, dmarc-none or mta-sts-missing
+  detail                 A sentence saying what was found
+
+risk-ports.csv:
+  Open ports on the risky-port list
+  severity               How serious the finding is: high, medium or low
+  ip                     The address
+  port                   The TCP port
+  banner                 The first line of the service's banner, escaped
+  hostnames              The in-scope or candidate names that resolve to the address (a list, separated by ";")
+  confirmed              yes when nyx itself observed it; no when only a third party such as Shodan reports it
+
+risk-certificates.csv:
+  Expired, expiring or self-signed certificates, hostname mismatches and old TLS
+  versions
+  severity               How serious the finding is: high, medium or low
+  url                    The web service's origin
+  type                   What was found: expired, expiring, hostname-mismatch, legacy-tls or self-signed (a list, separated by ";")
+  tls_subject            The certificate's subject
+  tls_issuer             The certificate's issuer
+  tls_expiry             When the certificate expires, as YYYY-MM-DD
+
+risk-web-posture.csv:
+  Low-severity web posture findings: missing HSTS, insecure cookies, directory
+  listings, version disclosure
+  severity               How serious the finding is: high, medium or low
+  url                    The web service's origin
+  type                   What was found: missing-hsts, insecure-cookie, directory-listing or version-disclosure
+  detail                 A sentence saying what was found
+
+risk-eol-software.csv:
+  Software past, or close to, the end of security support
+  severity               How serious the finding is: high, medium or low
+  target                 The web service's URL, or the ip:port of a banner
+  hostnames              For a banner, the names that resolve to its address (a list, separated by ";")
+  type                   eol (support has ended) or eol-approaching
+  product                The product
+  version                The version seen
+  end_date               When security support for the release cycle ends
+  seen                   Where the version was seen: web or banner
+  confirmed              yes when nyx itself observed it; no when only a third party such as Shodan reports it
+
+risk-origin-exposure.csv:
+  Possible origin addresses for names behind a CDN or WAF, one row per name and
+  address
+  severity               How serious the finding is: high, medium or low
+  hostname               The name that sits behind the CDN or WAF
+  provider               The CDN or WAF provider
+  address                The address that may be the name's origin
+  found_by               The evidence: historical, sibling-certificate or sibling-title (a list, separated by ";")
+  confirmed_by           For a confirmed origin, how: title or status-body-certificate
+  confirmed              yes when the address answers for the name; no when it is only possible
+
+risk-abusive-network.csv:
+  Addresses in networks or AS numbers that Spamhaus or ipapi.is list as abusive
+  severity               How serious the finding is: high, medium or low
+  ip                     The address
+  hostnames              The in-scope or candidate names that resolve to the address (a list, separated by ";")
+  type                   The strongest match: drop-network, drop-asn, network or asn
+  drop_networks          The Spamhaus DROP networks that hold the address (a list, separated by ";")
+  drop_asn               The Spamhaus ASN-DROP entries for the AS that announces it (a list, separated by ";")
+  networks               The ipapi.is abusive networks that hold the address (a list, separated by ";")
+  asn                    The ipapi.is abusive AS entries for the AS that announces it (a list, separated by ";")
+  drop_networks_updated  The date of the Spamhaus DROP list used
+  drop_asn_updated       The date of the Spamhaus ASN-DROP list used
+  networks_updated       The date of the ipapi.is network list used
+  asns_updated           The date of the ipapi.is AS list used
+
+storage-unattributed.csv:
+  Guessed cloud-storage buckets that nothing in scope references
+  provider               The storage provider
+  name                   The bucket's name, which is not a host name
+  url                    The host or URL that serves the bucket
+  exists                 true: the bucket exists
+  public                 yes or no for whether an object in the bucket can be fetched without credentials; unknown when not checked
+  listable               Whether anyone can list the bucket's contents; blank when not known
+  object_count           How many objects the first listing held
+  first_keys             The first object keys the listing showed (a list, separated by ";")
+  generated_from         The inputs the bucket's name was guessed from (a list, separated by ";")
+  severity               low for a public or listable bucket; blank for a private one, which is no finding
+
+changes.csv:
+  What is new, returned or gone since the run began
+  change                 new, returned or gone
+  kind                   What changed, such as hostname, address, web service, open port or finding
+  key                    The item's identifier in the output files
+  scope                  in-scope, candidate or excluded where scope applies; blank otherwise
+  severity               For a finding, how serious it is
+
+Columns every CSV ends with:
+  Every CSV ends with these columns. Rows from earlier runs stay in the file, so
+  read current to tell what nyx observes now from history.
+  current                true while nyx still observes or derives the record; false for a record from an earlier run that it no longer finds
+  first_seen             When nyx first recorded the item
+  last_seen              When nyx last recorded the item
+
+Columns that describe the same asset:
+  Columns of different files that describe the same asset. Each group is one
+  key: hostname, address, address:port, origin (scheme, host and port) or url.
+  Make a value into the key as its member says, then match keys exactly.
+
+Key hostname:
+  The value in a row whose type says it is a host name, compared ignoring case:
+    scope.csv.value
+    candidates.csv.value
+  The value when it is a host name and not an address, compared ignoring case:
+    excluded.csv.value
+    technologies.csv.host
+  A host name, compared ignoring case:
+    resolutions.csv.name
+    provider-hosts.csv.hostname
+    web-services.csv.host
+    urls.csv.host
+    unfetched-urls.csv.host
+    risk-takeover.csv.target
+    risk-email.csv.root
+    risk-origin-exposure.csv.hostname
+  The value in a row whose type says it is a host name, compared ignoring case;
+  an MX record's host is the value after its preference, and an SRV record's the
+  value after its priority, weight and port:
+    resolutions.csv.value
+  Each of the values in the list, separated by ";": a host name, compared
+  ignoring case:
+    ips.csv.hostnames
+    open-ports.csv.hostnames
+    code-mentions.csv.hostnames
+    risk-ports.csv.hostnames
+    risk-eol-software.csv.hostnames
+    risk-abusive-network.csv.hostnames
+  A domain name, compared ignoring case:
+    email-posture.csv.root
+    third-parties.csv.root
+    code-mentions.csv.root
+  The value in a row whose kind says it is a host name, compared ignoring case:
+    changes.csv.key
+
+Key address:
+  The value in a row whose type says it is an address, compared ignoring case:
+    scope.csv.value
+    candidates.csv.value
+    resolutions.csv.value
+  The value when it is an address and not a host name, compared ignoring case:
+    excluded.csv.value
+    technologies.csv.host
+  An IP address, compared ignoring case:
+    ips.csv.ip
+    open-ports.csv.ip
+    risk-ports.csv.ip
+    risk-origin-exposure.csv.address
+    risk-abusive-network.csv.ip
+  The value in a row whose kind says it is an address, compared ignoring case:
+    changes.csv.key
+
+Key address:port:
+  The ip, then : and the port; an IPv6 address goes in brackets, as in
+  [2001:db8::1]:443; compared ignoring case:
+    open-ports.csv.ip+port
+    risk-ports.csv.ip+port
+  Already ip:port, as a banner finding writes its target, an IPv6 address in
+  brackets; compared ignoring case:
+    risk-eol-software.csv.target
+
+Key origin:
+  Already the origin alone: scheme, host and port, with no path; compared
+  ignoring case:
+    web-services.csv.url
+  The url with the value of path cut from its end, which leaves the origin;
+  compared ignoring case:
+    risk-sensitive-paths.csv.url+path
+
+Key url:
+  The whole URL, compared ignoring case:
+    web-services.csv.url
+    urls.csv.url
+    technologies.csv.url
+    unfetched-urls.csv.url
+    risk-storage.csv.url
+    risk-sensitive-paths.csv.url
+    risk-certificates.csv.url
+    risk-web-posture.csv.url
+    risk-eol-software.csv.target
+    storage-unattributed.csv.url

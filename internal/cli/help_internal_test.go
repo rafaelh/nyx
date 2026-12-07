@@ -2,6 +2,7 @@ package cli
 
 import (
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -34,27 +35,40 @@ func rootWith(t *testing.T) *cobra.Command {
 }
 
 // Command-tree additions automatically appear in help and pre-scan classification without a
-// parallel registry.
+// parallel registry. The root help gives a new command one line, with its summary; its usage,
+// examples and flags are in its own help only.
 func TestRootHelp_CommandAddedLater(t *testing.T) {
 	t.Parallel()
 	root := rootWith(t)
 	help := rootHelp(root, layout.Stream{})
-	for _, want := range []string{
-		"nyx kev <id>... [flags]", "Look up known exploited vulnerabilities", "Example: nyx kev CVE-2021-44228 --json",
-		"--all", "Walk every page", "--fields", "Fields accepted by --fields: id, score, summary",
-		"nyx recon [domain...] [flags]",
-	} {
-		if !strings.Contains(help, want) {
-			t.Errorf("the root help lacks %q:\n%s", want, help)
+	var lines []string
+	for l := range strings.SplitSeq(help, "\n") {
+		if strings.Contains(l, "kev") {
+			lines = append(lines, l)
 		}
 	}
-	// Its first example is among the examples the help opens with.
-	examples, _, _ := strings.Cut(help, "\n\n")
-	if !strings.Contains(examples, "nyx kev CVE-2021-44228 --json") {
-		t.Errorf("the opening examples lack the new command's:\n%s", examples)
+	if len(lines) != 1 || !strings.Contains(lines[0], "Look up known exploited vulnerabilities") {
+		t.Errorf("the root help's lines for kev are %q, want one with its summary:\n%s", lines, help)
 	}
-	if strings.Contains(help, "CVE-2014-0160") {
-		t.Error("the root help shows more than one example of the command")
+	for _, not := range []string{"[flags]", "Example:", "Examples:", "CVE-2021-44228", "--all", "Walk every page", "--fields", "Fields accepted by"} {
+		if strings.Contains(help, not) {
+			t.Errorf("the root help has %q, which belongs in the command's own help:\n%s", not, help)
+		}
+	}
+	var kev *cobra.Command
+	for _, c := range root.Commands() {
+		if c.Name() == "kev" {
+			kev = c
+		}
+	}
+	own := commandHelp(kev, layout.Stream{})
+	for _, want := range []string{
+		"nyx kev <id>... [flags]", "  nyx kev CVE-2021-44228 --json\n", "  nyx kev CVE-2021-44228 CVE-2014-0160 --json\n",
+		"--all", "Walk every page", "--fields",
+	} {
+		if !strings.Contains(own, want) {
+			t.Errorf("kev's own help lacks %q:\n%s", want, own)
+		}
 	}
 
 	// The pre-scan knows it as a command, and its flag as no recon flag.
@@ -79,6 +93,39 @@ func TestRootHelp_CommandAddedLater(t *testing.T) {
 	}
 	if sc := classify([]string{"--both", "CVE-1"}, root); sc.err == nil || sc.err.Message != "no command given" || sc.err.Hint != "nyx --help" {
 		t.Errorf("--both CVE-1: %+v", sc.err)
+	}
+}
+
+// The root help gives every command and help topic of the tree one line, with its summary: each
+// summary is on exactly one line, which names the command. Only completion, which setup's help
+// points to, is left out.
+func TestRootHelp_OneLinePerCommandAndTopic(t *testing.T) {
+	t.Parallel()
+	inv := newInvocation(withDefaults(DefaultDeps()), nil)
+	root := newRoot(inv)
+	lines := strings.Split(rootHelp(root, layout.Stream{}), "\n")
+	listed := 0
+	for _, c := range root.Commands() {
+		if c.Hidden || c.Annotations[annotationNotInRoot] != "" {
+			continue
+		}
+		listed++
+		if strings.TrimSpace(c.Short) == "" {
+			t.Errorf("%s has no summary for the root help", c.Name())
+			continue
+		}
+		var with []string
+		for _, l := range lines {
+			if strings.Contains(l, c.Short) {
+				with = append(with, l)
+			}
+		}
+		if len(with) != 1 || !slices.Contains(strings.Fields(strings.Replace(with[0], c.Short, "", 1)), c.Name()) {
+			t.Errorf("%s: the lines with its summary are %q, want one that names it", c.Name(), with)
+		}
+	}
+	if listed < 9 {
+		t.Errorf("only %d commands and topics are listed", listed)
 	}
 }
 
@@ -120,7 +167,7 @@ func TestHelp_EveryScreenFitsEighty(t *testing.T) {
 						t.Errorf("%s: a %d block was laid out as %q, want %q", name, b.kind, got, want)
 					}
 					continue
-				case blockHeading, blockSummary, blockFlags, blockCommands, blockValues, blockParagraph, blockTable, blockBlank:
+				case blockHeading, blockFlags, blockCommands, blockValues, blockParagraph, blockTable, blockBlank:
 				}
 				for l := range strings.SplitSeq(strings.TrimSuffix(got, "\n"), "\n") {
 					if w := layout.Measure(l); w > 80 {
@@ -198,4 +245,15 @@ func TestCompletionHint_FollowsTheShell(t *testing.T) {
 			t.Errorf("SHELL=%s: %q, want one with %q", shell, got, want)
 		}
 	}
+}
+
+// runnable walks work-performing commands parent-first, omitting help/topics.
+func runnable(root *cobra.Command) []*cobra.Command {
+	var out []*cobra.Command
+	for _, c := range descendants(root) {
+		if c.Runnable() && !c.Hidden && c.Name() != "help" {
+			out = append(out, c)
+		}
+	}
+	return out
 }

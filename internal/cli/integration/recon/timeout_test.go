@@ -189,18 +189,10 @@ func (s *enumProcedure) Jobs(ctx context.Context, _ run.View) iter.Seq2[run.Job,
 	}
 }
 
-// The recon example in both helps passes --timeout and --json, and the root help lists --timeout
-// among recon's everyday flags.
+// The recon example in its help passes --timeout and --json.
 func TestTimeout_InHelp(t *testing.T) {
 	t.Parallel()
 	h := clitest.New(t, testkit.Noop())
-	if code := h.Run("--help"); code != 0 {
-		t.Fatalf("exit %d", code)
-	}
-	root := h.Stdout.String()
-	if !strings.Contains(root, "--timeout") || !strings.Contains(root, "nyx recon example.com --json --timeout 30m") {
-		t.Errorf("root help lacks --timeout:\n%s", root)
-	}
 	if code := h.Run("recon", "--help"); code != 0 {
 		t.Fatalf("exit %d", code)
 	}

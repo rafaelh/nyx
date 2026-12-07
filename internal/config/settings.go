@@ -72,7 +72,7 @@ var table = []spec{
 		intKind{def: 4096, min: 1, field: func(s *Settings) *int { return &s.NetblockLimit }}},
 	{"skip", "skip", "Procedure to turn off for this run (repeatable; replaces the skip setting, and none clears it; see nyx help procedures)",
 		procedureListKind{field: func(s *Settings) *[]string { return &s.Skip }}},
-	{"no_refresh", "no-refresh", "Procedure whose earlier results a plain re-run keeps, doing only its new work (repeatable; replaces the no_refresh setting, and none clears it; --redo still redoes it)",
+	{"no_refresh", "no-refresh", "Procedure whose earlier results a plain re-run keeps, doing only its new work (repeatable; replaces the no_refresh setting, and none clears it; --redo still redoes it; see nyx help procedures)",
 		procedureListKind{def: DefaultNoRefresh, field: func(s *Settings) *[]string { return &s.NoRefresh }}},
 	{"certspotter.max_pages", "certspotter-max-pages", "Result pages followed per root from Cert Spotter",
 		intKind{def: 10, min: 1, field: func(s *Settings) *int { return &s.Certspotter.MaxPages }}},

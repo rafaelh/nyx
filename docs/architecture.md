@@ -69,6 +69,44 @@ flowchart TD
   `report` handles events and summaries for the console and machine-readable output.
   [Render sequence](../internal/recon/run/runner.go) · [File writer](../internal/recon/output/output.go) · [Event reporting](../internal/recon/report/report.go)
 
+## Read-only queries
+
+```mermaid
+flowchart TD
+    cli["cli"] --> query["recon/query"]
+    query --> contact["recon/contact"]
+    query --> run["recon/run"]
+    query --> engagement["recon/engagement"]
+    query --> store["recon/store"]
+    query --> output["recon/output"]
+    query --> results["viewer/results"]
+    contact --> egress["egress"]
+    contact --> run
+    contact --> scope["scope"]
+    run --> egress
+    engagement --> flock["flock"]
+```
+
+`nyx recon list`, `scope`, `asset` and `findings` read an engagement the way `nyx recon export`
+does: probe the directory, open the state database read-only, and rebuild everything inside one
+`store.ReadOnly.View`, so every part of an answer agrees. `recon/query` rebuilds the scope with
+`run.BuildScope`, renders the rows of every output file as the runner does, and indexes them with
+the viewer's reader so that the files an item appears in, and the findings it has, match
+`nyx view`. It takes no lock, creates nothing and makes no network request.
+
+`recon/contact` gives the contact verdict. It asks the egress policy for its own decision, built by
+the same constructor the runner uses with `--passive` off, through pure decision methods that never
+dial, and names a refusal with a stable rule code. The verdict therefore cannot drift from what a
+run does, and it adds nothing the policy refuses. [Query model](../internal/recon/query/model.go) · [Contact verdict](../internal/recon/contact/contact.go) · [Policy decisions](../internal/egress/policydecision.go) · [Passive boundary](passive-boundary.md)
+
+**The run lock.** `.nyx/lock` is the `flock` that keeps a second run off an engagement, and is
+unchanged. `engagement.Open` also takes a POSIX record lock (`fcntl` `F_SETLK`) on `.nyx/running`
+and keeps that descriptor open until `Close`, the only place the file is opened for writing. A
+query calls `engagement.Running`, which uses `internal/flock` to open the file read-only without
+creating it and ask `F_GETLK`, so a lock is tested and never taken. A held lock is a run in
+progress and a missing file is none. Because a query never holds a lock, it cannot delay a run or
+make it exit `LOCKED`. [Engagement](../internal/recon/engagement/engagement.go) · [Run lock](../internal/flock/runlock.go)
+
 ## Viewer and setup
 
 ```mermaid

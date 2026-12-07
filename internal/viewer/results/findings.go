@@ -3,6 +3,7 @@ package results
 import (
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/rafaelh/nyx/internal/knowledge/dnsname"
 	"github.com/rafaelh/nyx/internal/knowledge/weburl"
@@ -114,8 +115,9 @@ func (f Findings) add(sec Section, keys []schema.Key) {
 	}
 }
 
-// findingKeys are, by category, the distinct keys the schema's links make of its findings.
-func findingKeys() map[string][]schema.Key {
+// findingKeys are, by category, the distinct keys the schema's links make of its findings. The
+// schema is fixed, so they are worked out once; the caller may not change them.
+var findingKeys = sync.OnceValue(func() map[string][]schema.Key {
 	out := map[string][]schema.Key{}
 	for _, f := range schema.Files() {
 		for _, ln := range f.Findings {
@@ -125,12 +127,16 @@ func findingKeys() map[string][]schema.Key {
 		}
 	}
 	return out
-}
+})
 
 // categoryOf is the category of the risk file called file.
 func categoryOf(file string) string {
 	return strings.TrimSuffix(strings.TrimPrefix(file, schema.RiskPrefix), schema.RiskSuffix)
 }
+
+// FindingOfRow is row of the risk file sec as a finding, as FindingsOf lists it. It reads the row
+// whether or not it is current.
+func FindingOfRow(sec Section, row []Cell) Finding { return findingOf(sec, row) }
 
 // findingOf is row of the risk file sec as a finding.
 func findingOf(sec Section, row []Cell) Finding {

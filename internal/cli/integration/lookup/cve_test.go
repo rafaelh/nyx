@@ -1193,34 +1193,28 @@ func TestCVE_TouchesNothing(t *testing.T) { //nolint:paralleltest // it changes 
 	cwd()
 }
 
-// Root and command help expose CVE fields, flags and JSON examples consistently.
+// The help of nyx cve exposes CVE fields, flags and JSON examples consistently.
 func TestCVE_Help(t *testing.T) {
 	t.Parallel()
 	h := clitest.New(t)
-	if code := h.Run("--help"); code != 0 {
-		t.Fatal(code)
-	}
-	root := h.Stdout.String()
-	fieldsLine := "Fields accepted by --fields: " + strings.Join(cve.FieldNames(), ", ") + ", all"
-	for _, want := range []string{
-		"  nyx cve CVE-2021-44228 CVE-2024-3094 --json\n", "nyx cve <CVE-ID>... [flags]", "Example: nyx cve CVE-2021-44228 CVE-2024-3094 --json",
-		"cve flags:", "--fields", "--timeout duration", "--config", fieldsLine,
-	} {
-		if !strings.Contains(root, want) {
-			t.Errorf("the root help lacks %q", want)
-		}
-	}
-	_, cveRef, _ := strings.Cut(root, "nyx cve <CVE-ID>")
-	cveRef, _, _ = strings.Cut(cveRef, "\n\n")
-	for _, tuning := range []string{"--output-dir", "--rate-per-host", "--engagement"} {
-		if strings.Contains(cveRef, tuning) {
-			t.Errorf("cve's entry lists %s", tuning)
-		}
-	}
 	if code := h.Run("cve", "--help"); code != 0 {
 		t.Fatal(code)
 	}
 	own := h.Stdout.String()
+	fieldsLine := "Fields accepted by --fields: " + strings.Join(cve.FieldNames(), ", ") + ", all"
+	for _, want := range []string{
+		"  nyx cve CVE-2021-44228 CVE-2024-3094 --json\n", "nyx cve <CVE-ID>... [flags]",
+		"Flags:", "--fields", "--timeout duration", "--config", fieldsLine,
+	} {
+		if !strings.Contains(own, want) {
+			t.Errorf("the help of nyx cve lacks %q", want)
+		}
+	}
+	for _, tuning := range []string{"--output-dir", "--rate-per-host", "--engagement"} {
+		if strings.Contains(own, tuning) {
+			t.Errorf("cve's help lists %s", tuning)
+		}
+	}
 	for _, l := range clitest.ExampleLines(t, own) {
 		if !strings.HasPrefix(strings.TrimSpace(l), "nyx cve") || !strings.Contains(l, "--json") {
 			t.Errorf("example %q is not a call of nyx cve that passes --json", l)

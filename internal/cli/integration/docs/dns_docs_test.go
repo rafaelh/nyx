@@ -245,10 +245,8 @@ func TestDNSDocs_HelpSaysIPAndTheUpdateReadTheDNSSettings(t *testing.T) {
 	if !slices.ContainsFunc(ghUnits(setup), func(u string) bool { return unitHas(u, "config file", "relay", "dns") }) {
 		t.Errorf("setup --help does not say the update reads the relay and the dns settings from the config file:\n%s", setup)
 	}
-	for _, args := range [][]string{{"setup", "--help"}, {"--help"}} {
-		if line := dnsDocsFlagLine(clitest.HelpOff(t, args...), "--update-threat-data"); line == "" || !unitHas(line, "relay", "dns") {
-			t.Errorf("nyx %v: --update-threat-data = %q, want the relay and the dns settings", args, line)
-		}
+	if line := dnsDocsFlagLine(setup, "--update-threat-data"); line == "" || !unitHas(line, "relay", "dns") {
+		t.Errorf("nyx setup --help: --update-threat-data = %q, want the relay and the dns settings", line)
 	}
 	for _, args := range [][]string{{"--help"}, {"ip", "--help"}, {"setup", "--help"}, {"help", "setup"}} {
 		for _, u := range dnsDocsRelayOnlyUnits(dnsDocsHelpUnits(clitest.HelpOff(t, args...))) {

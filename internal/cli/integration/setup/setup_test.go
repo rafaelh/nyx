@@ -26,9 +26,11 @@ func loaded(t *testing.T, path string) config.Settings {
 func TestSetup_HelpListsTheCommand(t *testing.T) {
 	t.Parallel()
 	h := clitest.New(t)
-	if code := h.Run("--help"); code != 0 || !strings.Contains(h.Stdout.String(), "nyx setup") ||
-		!strings.Contains(h.Stdout.String(), "  Example: nyx setup") && !strings.Contains(h.Stdout.String(), "nyx setup --config") {
-		t.Errorf("root help (exit %d) does not list nyx setup with an example:\n%s", code, h.Stdout.String())
+	if code := h.Run("--help"); code != 0 || !strings.Contains(h.Stdout.String(), "nyx setup") {
+		t.Errorf("root help (exit %d) does not list nyx setup:\n%s", code, h.Stdout.String())
+	}
+	if code := h.Run("setup", "--help"); code != 0 || !strings.Contains(h.Stdout.String(), "Examples:\n  nyx setup\n") {
+		t.Errorf("nyx setup --help (exit %d) does not open with its example:\n%s", code, h.Stdout.String())
 	}
 	if code := h.Run("setup", "--help"); code != 0 || !strings.Contains(h.Stdout.String(), "nyx setup") {
 		t.Errorf("nyx setup --help piped: exit %d\n%s", code, h.Stdout.String())

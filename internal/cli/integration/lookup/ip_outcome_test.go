@@ -1129,27 +1129,22 @@ func ipoFieldNames() []string {
 	return append(slices.Clone(all[3:len(all)-1]), "all")
 }
 
-// Root help exposes IP examples, flags and fields without recon-only settings.
+// The help of nyx ip exposes its examples, flags and fields without recon-only settings.
 func TestIPHelp_RootListsIP(t *testing.T) {
 	t.Parallel()
 	h := clitest.New(t)
-	if code := h.Run("--help"); code != 0 {
+	if code := h.Run("ip", "--help"); code != 0 {
 		t.Fatalf("exit %d: %s", code, h.Stderr.String())
 	}
-	root := h.Stdout.String()
-	if got := strings.Count(root, "\nnyx ip "); got != 1 {
-		t.Fatalf("the root help has %d entries for ip:\n%s", got, root)
-	}
-	_, entry, _ := strings.Cut(root, "\nnyx ip ")
-	entry, _, _ = strings.Cut(entry, "\n\n")
-	for _, want := range []string{"Example: nyx ip ", "ip flags:", "--active", "--fields", "--timeout duration"} {
+	entry := h.Stdout.String()
+	for _, want := range []string{"Examples:\n  nyx ip ", "Flags:", "--active", "--fields", "--timeout duration"} {
 		if !strings.Contains(entry, want) {
-			t.Errorf("ip's entry lacks %q:\n%s", want, entry)
+			t.Errorf("ip's help lacks %q:\n%s", want, entry)
 		}
 	}
-	for _, not := range []string{"--config", "--output-dir", "--rate-per-host", "--engagement", "--limit", "--match"} {
+	for _, not := range []string{"--output-dir", "--rate-per-host", "--engagement", "--limit", "--match"} {
 		if strings.Contains(entry, not) {
-			t.Errorf("ip's entry lists %s", not)
+			t.Errorf("ip's help lists %s", not)
 		}
 	}
 	fields := ipoFieldsLine(t, entry)
@@ -1159,13 +1154,13 @@ func TestIPHelp_RootListsIP(t *testing.T) {
 		}
 	}
 	exampleLine := ""
-	for l := range strings.SplitSeq(root, "\n") {
+	for l := range strings.SplitSeq(entry, "\n") {
 		if strings.HasPrefix(strings.TrimSpace(l), "nyx ip ") && strings.Contains(l, "--json") {
 			exampleLine = l
 		}
 	}
 	if exampleLine == "" {
-		t.Errorf("the root help's examples have no call of nyx ip that passes --json:\n%s", root)
+		t.Errorf("ip's examples have no call of nyx ip that passes --json:\n%s", entry)
 	}
 }
 

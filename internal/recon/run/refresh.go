@@ -1,6 +1,10 @@
 package run
 
-import "slices"
+import (
+	"slices"
+
+	"github.com/rafaelh/nyx/internal/recon/store"
+)
 
 // A plain run of an engagement refreshes its earlier results: each procedure performs its jobs
 // again when the run first reaches it, and the redo sweep then drops what they no longer find.
@@ -18,7 +22,8 @@ import "slices"
 // refreshing reports whether this run carries out refreshes.
 func (r *Runner) refreshing() bool { return r.cfg.Redo == "" && !r.cfg.Resume }
 
-// startRun marks the run unfinished. Unless the last run did not finish or this run does not
+// startRun marks the run unfinished and records its start time and the ports and skip list it
+// runs with, replacing the last run's info. Unless the last run did not finish or this run does not
 // refresh, it also marks each procedure without a backlog as due a refresh.
 func (r *Runner) startRun() error {
 	unfinished, err := r.st.RunUnfinished()
@@ -37,7 +42,7 @@ func (r *Runner) startRun() error {
 			}
 		}
 	}
-	return r.st.StartRun(due)
+	return r.st.StartRunWith(due, store.RunSettings{Ports: r.cfg.Settings.Ports, Skip: r.cfg.Settings.Skip})
 }
 
 // refresh resets s's completed jobs if s is due a refresh. A procedure whose source limits or

@@ -4,6 +4,8 @@
 To browse them in a terminal, open that directory with [`nyx view`](#viewing-the-results).
 To review a repeat run, start with [`changes.csv`](#what-changed-since-the-last-run).
 For scripts, use the [JSON Lines export](#exporting-an-engagement).
+To ask what an engagement may contact, what it records about an asset or what it found, use the
+[query commands](#querying-an-engagement).
 
 ## Output files
 
@@ -19,7 +21,7 @@ A file that exists can contain older results. The last three columns of every CS
 
 Rows have a consistent order in each file. For example, `candidates.csv` lists the
 highest-confidence candidates first. The hidden `.nyx/` directory holds the state database
-and run lock. Leave it intact.
+and the run locks. Leave it intact.
 
 ### Scope and hosts
 
@@ -71,6 +73,43 @@ Use `nyx help findings` to look up finding types and severities.
 | `risk-origin-exposure.csv` | Possible origin addresses for hosts behind a CDN or WAF, one row per hostname and address. `found_by` lists the evidence (`historical`, `sibling-certificate`, `sibling-title`), separated by `;`. Possible origins are low severity. Confirmed origins are medium, with `confirmed=yes` and `confirmed_by` set to `title` or `status-body-certificate`. |
 | `risk-abusive-network.csv` | One row per address matched by Spamhaus (`drop_networks`, `drop_asn`) or ipapi.is (`networks`, `asn`). The row includes in-scope hostnames and list update dates. The strongest match sets the type and severity, from `drop-network` (high) through `drop-asn` and `network` (medium) to `asn` (low). [List entries and column formats](abusive-networks.md#findings) |
 | `changes.csv` | One row per new, returned or gone result in the latest run. [What changed since the last run](#what-changed-since-the-last-run) |
+
+### Describing the files
+
+`nyx help files` prints this file map from the program itself: every file a run can write, in
+the order `nyx view` shows them, with each column on one line and the separator of each list
+column. It also lists the columns of different files that describe the same asset, as join
+groups. It needs no config file, engagement or network. It describes the files this version of
+nyx writes, so an engagement from an older version can lack a column. `nyx help agent` is the
+guide for an AI agent that reads these results.
+
+With `--json`, each of the two topics prints one object, `{"data": ..., "meta": {"version": ...}}`,
+where `version` is the nyx that wrote it. The field names stay stable across releases.
+
+`nyx help files --json` has these fields in `data`:
+
+| Field | Meaning |
+| --- | --- |
+| `files` | Every file, in order. |
+| `files[].name`, `.format`, `.doc` | The file name, `csv` or `txt`, and a one-line description. |
+| `files[].columns[]` | A CSV's columns in order, ending with `current`, `first_seen` and `last_seen`; empty for a text file. |
+| `files[].columns[].name`, `.doc` | The column and a one-line description. |
+| `files[].columns[].separator` | The separator that joins the values of a list column, and `null` for a column that is not a list. |
+| `joins` | The join groups. |
+| `joins[].key` | The asset key: `hostname`, `address`, `address:port`, `origin` or `url`. |
+| `joins[].members[]` | The columns of each file that make that key. |
+| `joins[].members[].file`, `.columns` | The file, and the columns its key is made from, the one that names the asset first. |
+| `joins[].members[].how` | How a value becomes the key. |
+
+To join two files, make each value into the key as its member says, then compare the keys
+exactly. A key is compared ignoring case. For `address:port` the address and the port are joined
+with `:`, and an IPv6 address goes in brackets, as in `[2001:db8::1]:443`. The `origin` is the
+scheme, host and port of a web service, and `risk-sensitive-paths.csv` makes it by cutting its
+`path` from its `url`.
+
+`nyx help agent --json` has `data.sections`, a list of `{"id", "title", "text"}` in the order of
+the text guide. The ids are `overview`, `engagements`, `scope`, `contact`, `changing-scope`,
+`recorded-data` and `commands`.
 
 ### Reading DNS and address evidence
 
@@ -531,3 +570,241 @@ and replaces configured API key values with `****`.
 | 1 | Writing the export failed. |
 | 2 | Invalid arguments or destination, such as a missing `-e`, an unknown kind or a missing parent directory for `--output`. Argument errors are reported together. An existing directory that is not a nyx engagement also exits 2. |
 | 3 (`NOT_FOUND`) | The engagement does not exist. The error lists up to ten engagements in the output directory as a hint. |
+
+## Querying an engagement
+
+Four `nyx recon` subcommands answer questions about an engagement from its stored results, for a
+person or an agent. They sit beside `nyx recon export` and read the engagement the same way: one
+consistent snapshot of its state database, during a run as well as after one. They take no lock,
+write nothing, create nothing (no `.nyx/running`, `-wal` or `-shm` file), make no network requests,
+take no `--timeout` and do not cap their output. Because they read the state database, a shared
+copy of the CSV files alone is not enough. Target-supplied text such as titles and banners is
+cleaned and configured API key values are replaced with `****`, as in the export. `nyx help agent`
+explains how an agent should use them, and `nyx help files` says which files describe the same
+asset (see [Describing the files](#describing-the-files)).
+
+| Command | Answers |
+| --- | --- |
+| `nyx recon list` | Which engagements exist, their inputs, when they last ran and what they found. |
+| `nyx recon scope -e <name> <item>...` | Whether items are in scope, and how nyx may [contact](#the-contact-verdict) a hostname, address or URL. |
+| `nyx recon asset -e <name> <item>` | What the engagement records about one hostname, address or URL, and the assets one link away. |
+| `nyx recon findings -e <name>` | The current findings, resolved to the assets they concern. |
+
+```sh
+nyx recon list --output-dir ~/engagements
+nyx recon scope -e acme www.acme.com 203.0.113.7 https://acme.com:8443/ AS64500 --org "Acme Pty Ltd"
+nyx recon asset -e acme www.acme.com --json
+nyx recon findings -e acme --min-severity medium --contactable --json
+```
+
+| Option | Effect |
+| --- | --- |
+| `-e, --engagement <name>` | The engagement to read. Required by `scope`, `asset` and `findings`; `list` takes none. |
+| `--output-dir`, `--config` | Locate the engagement using the same settings as a recon run. |
+| `--org <name>` | `scope` only. An organisation to check. Repeat it for several. Organisations come only from this flag, because free text is ambiguous. |
+| `--min-severity <severity>` | `findings` only. Only findings at or above `high`, `medium` or `low`. |
+| `--asset <item>` | `findings` only. Only the findings that `asset` shows for that hostname, address or URL. |
+| `--contactable` | `findings` only. Only findings on a hostname, address or URL for which the verdict allows at least one HTTP request or port check. A finding with no such asset is left out. |
+| `--json` | Print one `{"data", "meta"}` object on stdout, and an error as one JSON line on stderr. |
+
+Without `--json`, each command prints text. A query over one engagement starts with its name, the
+last run and its status, a line saying whether a run is in progress or the last run did not
+finish, when the data was recorded, and where the contact settings came from. Errors go to stderr
+and stdout stays empty.
+
+| Exit | Cause |
+| --- | --- |
+| 0 | The query was answered. An empty or missing output directory gives an empty `list`. |
+| 1 | The state could not be read. |
+| 2 | Invalid arguments, such as a missing `-e`, no item to check, an unknown `--min-severity`, an asset that is not a hostname, address or URL, or every item of `scope` unparseable. Argument errors are reported together. An existing directory that is not a nyx engagement also exits 2, as for the export. |
+| 3 (`NOT_FOUND`) | The engagement does not exist, or a `.nyx` directory has no state database. The error gives export's hint, listing up to ten engagements in the output directory. |
+| 7 (`PARTIAL`) | `scope` answered some items and could not parse others, or `list` could not read some engagements' state. The answers are still printed. |
+
+### Query envelopes
+
+Every query prints `{"data": ..., "meta": {...}}`. The field names are stable, and a field
+that has no value is `null` or an empty list, never absent. The exceptions are `roles`,
+`setting`, `note`, `dns_history_only` and `never_contacted`, which are omitted unless they apply.
+
+`meta` of `scope`, `asset` and `findings`:
+
+| Field | Meaning |
+| --- | --- |
+| `engagement` | The engagement's name. |
+| `run` | The last run: `started` and `ended` (RFC 3339, UTC, or `null`) and `status`. See [Run information](#run-information). |
+| `recorded_through` | The latest `last_seen` among the current records, or `null` when there are none. It says how recent the data is, including for an engagement that never recorded its run times. |
+| `settings` | `recorded` when the verdict answers from the settings the last run recorded, or `current` when the engagement recorded none and nyx used the config file and `--config` instead. |
+| `count` | The entries in `data`: the items answered for `scope`, the entries and findings for `asset`, and every finding in both groups for `findings`. |
+| `errors` | The items that failed, each `{"error", "code", "hint", "input", "transient"}`. Empty unless some items of `scope` could not be parsed. |
+
+`nyx recon list` has no single engagement, so its `meta` holds only `count` and `errors`. Each
+engagement's run is in its own entry.
+
+#### nyx recon list
+
+`data` is a list ordered by name:
+
+| Field | Meaning |
+| --- | --- |
+| `name` | The engagement's directory name. |
+| `inputs` | `[{"type", "value"}]`, where `type` is `root`, `org`, `asn` or `cidr`. |
+| `exclusions` | The excluded values. |
+| `run` | The last run, as in `meta.run` above. |
+| `findings` | The current findings by severity: `{"high", "medium", "low"}`, each present even at zero. The counts include guessed storage buckets, so they sum to the unfiltered total of `nyx recon findings`. |
+| `error` | Why the state could not be read, or `""`. An unreadable engagement has only `name` and `error` (its other fields are `null`), appears in `meta.errors` and makes the call exit 7. |
+
+Text shows one block for each engagement: inputs, exclusions, the last run and the finding counts.
+
+#### nyx recon scope
+
+`data` has one entry for each item that parsed, in the order given and then the `--org` values. An
+item is read as a URL if it has a scheme, then as a netblock if it has a prefix length, then as an
+address, then as an ASN (`AS` and digits), and otherwise as a hostname. An item that cannot be
+parsed does not fail the others: it is reported in `meta.errors` and the call exits 7, or 2 when
+none parses.
+
+Every entry has these fields:
+
+| Field | Meaning |
+| --- | --- |
+| `item` | The item as given. |
+| `type` | `hostname`, `address`, `url`, `netblock`, `asn` or `organisation`. |
+| `recorded` | Whether the engagement holds a record of the item. When it does not, the answer rests on the inputs alone. |
+| `class` | See the table below. |
+| `reason` | Why, in one sentence: the root it is under, the in-scope address and netblock (and the ASN it came from) that brought it in, the exclusion, or the candidate row. |
+
+| Type | `class` values |
+| --- | --- |
+| `hostname` | `in-scope`, `candidate`, `excluded` or `outside-scope`. A name nyx has no record of, and that is not under an input root, is `outside-scope`, not a candidate. The host of a recorded cloud-storage reference counts as recorded, so it is a `candidate`. |
+| `address` | `in-scope` (inside an in-scope netblock), `excluded` or `outside-scope`. |
+| `url` | The class of its host, as for a hostname or an address. |
+| `netblock` | `in-scope` (wholly), `partly-in-scope`, `excluded` (wholly) or `outside-scope`. |
+| `asn`, `organisation` | `input`, `candidate` or `neither`. An organisation matches the way nyx matches an `--org` input when it builds scope. |
+
+A hostname, address or URL entry also has a `verdict` (see [the contact verdict](#the-contact-verdict)).
+A hostname entry has `roles`, a list of `{"role", "class", "reason"}` with one entry for each way
+nyx places it, because a name can be in scope as a hostname but a candidate as a root. `role` is
+`hostname` or `root`, and the entry's own `class` is the hostname's. Other types have no `roles`. A netblock entry has `parts`,
+`{"in_scope", "excluded", "outside"}`, each a list of CIDR prefixes that together make up the
+netblock, and `candidate`, the narrowest candidate netblock that is it or contains it, or `null`.
+The parts follow the excluded netblocks and addresses only. An exclusion by hostname follows DNS, so the
+addresses of an excluded name are not carved out of `parts`, although the scope check of such an address
+gives `excluded`.
+
+An item nyx has no record of is answered from the inputs alone. An unrecorded hostname under an
+input root that is not excluded is `in-scope` and resolved by DNS only, until a run resolves it;
+any other unrecorded hostname is reported by its class and is not contacted. Where an engagement
+recorded no run settings, `meta.settings` is `current`.
+
+Text prints each item with its type and whether it is recorded, then its class and reason, roles
+where there is more than one, and the verdict or parts.
+
+#### nyx recon asset
+
+`data` describes one hostname, address or URL, and the records one link away from it:
+
+| Field | Meaning |
+| --- | --- |
+| `item`, `type`, `recorded` | As for `scope`. An asset the engagement has no record of, and no row names, is `recorded: false` and has empty lists. |
+| `resolutions` | The addresses or names it resolves to, from `resolutions.csv` and `ips.csv`. |
+| `open_ports` | `open-ports.csv`. |
+| `web_services` | `web-services.csv` and `urls.csv`. |
+| `technologies` | `technologies.csv`. |
+| `providers` | The provider that hosts an address, or the vendor that serves a name, from `ips.csv` and `provider-hosts.csv`. |
+| `findings` | The findings `nyx view` shows for it, as in [`nyx recon findings`](#nyx-recon-findings). |
+| `assets` | The class and verdict of the item and of every hostname, address and URL the view names, keyed by value. |
+
+Each entry of a list is `{"file", "row", "assets"}`: the output file the row is in, the row's
+non-empty columns as an object in the file's column order (without `current`, `first_seen` and
+`last_seen`), and the other hostnames, addresses and URLs the row names. Only current rows appear,
+and a record that no output file shows is not shown. Each value of `assets` has `type`,
+`recorded`, `class`, `reason` and `verdict`, as `scope` gives them, so the two commands never
+disagree. An address also has `dns_history_only`, true when every procedure that observed it
+looks only at DNS history, and `never_contacted`, true when, besides, the engagement holds no
+port check, open port or HTTP response for it. An address inside an in-scope netblock is
+port-checked, so its record usually shows contact.
+
+#### nyx recon findings
+
+`data` has two groups and the assets they name:
+
+| Field | Meaning |
+| --- | --- |
+| `findings` | The current findings of every `risk-*.csv`, sorted by severity (high first), then category, then asset. A finding's asset is its first known hostname, else its address, else its URL; hostnames sort before addresses and addresses before URLs, then by value. |
+| `storage_unattributed` | Guessed storage buckets that no in-scope asset references, reported as findings but not known to be the organisation's. `--min-severity` applies to the group; `--asset` and `--contactable` leave it out. |
+| `assets` | The class and verdict of every hostname, address and URL the findings name, as for `asset`. |
+
+Each finding has these fields:
+
+| Field | Meaning |
+| --- | --- |
+| `severity`, `category`, `type` | The severity (`high`, `medium` or `low`), the `risk-<category>.csv` it is a row of, and the finding type that `nyx help findings` lists. |
+| `file` | The output file the finding is a row of. |
+| `hostname`, `hostnames` | The first hostname the finding names, or `null`, and every one. A URL's host is a hostname. |
+| `address`, `port`, `url` | The address, port and URL it concerns, each `null` where unknown. |
+| `unconfirmed` | True when only a third party reports it (its `confirmed` column is `no`). |
+| `detail` | The finding's detail text. |
+
+Text lists the findings one a line, marks an unconfirmed one, lists the storage group apart, and
+ends with the class and contact of the assets named.
+
+### The contact verdict
+
+For each hostname, address and URL, `scope`, `asset` and `findings` give the same `verdict`: what
+a run **without `--passive`**, under the engagement's last recorded run settings, would contact.
+It is the decision the egress policy itself would make, so it does not differ from what a run
+does. It says what nyx would do, not whether doing it is authorised. The verdict leaves out
+budgets such as crawl depth, per-origin caps and the one name probed per wildcard zone.
+
+| Field | Meaning |
+| --- | --- |
+| `dns` | For a hostname, whether nyx resolves it through the configured resolvers, which is not contact with the target. In-scope and excluded names are resolved (an excluded name's addresses are needed to apply address exclusions); a candidate is resolved only while promotion by address is on with a netblock in scope. `null` for an address or URL. |
+| `http` | The decision for HTTP requests. A hostname's is the decision by name, with the addresses nyx would dial. An address's is the decision for that address as an IP literal, which needs an in-scope netblock. A URL's is the decision for its own scheme, host and port. |
+| `ports` | One port-check decision for each address: a hostname lists each of its current addresses, an address lists itself, and a URL lists the addresses of its host. |
+| `third_party` | The service, when nyx contacts the item only as a third party, apart from the target. In practice this is a candidate cloud-storage host that a recorded storage reference names, and the value is its provider. Otherwise `null`. |
+
+A decision is `{"allowed", "rule", "reason", "addresses"}`. When it is allowed, `rule` and `reason`
+are `null`, and `addresses` lists the addresses an HTTP request would dial. When it is refused,
+`rule` is one of the codes below and `reason` is the egress policy's wording. A decision also has
+`setting`, present and true only when a run setting refuses it, and `note`, present only when an
+allowed decision needs qualifying: HTTP to a name matched only by a wildcard is allowed, but
+`httpprobe` probes one name per wildcard zone. A port decision adds `address`.
+
+| Rule | Refused because |
+| --- | --- |
+| `excluded` | The name or address is excluded. |
+| `outside-scope` | It is outside scope, or nyx holds no record of it and it has no address to contact. |
+| `candidate` | It is a candidate: found, but not in scope. |
+| `shared-infrastructure` | CNAME evidence shows a shared provider (a CDN, load balancer or app frontend), or the address belongs to a shared class other than a hyperscaler's. |
+| `cloud-not-dedicated` | A hyperscaler address with no CNAME evidence and nothing showing it to be dedicated, such as any Azure address or an AWS address outside the EC2 ranges. To check one that is the organisation's, add it with `--cidr`. |
+| `unknown-owner` | The address's owner is not known. |
+| `non-public` | The name's addresses are not public and not inside an in-scope netblock. |
+| `dns-history-only` | The address is known only from DNS history. |
+| `wildcard-only` | The name using the address is matched only by a wildcard. |
+| `outside-netblock` | The name is in scope by address, but this address lies outside its netblock. |
+| `skipped-by-settings` | The recorded `--skip` list holds every procedure that makes that kind of contact: `ports` for port checks, the HTTP-sending procedures for HTTP. A setting refuses it, not a scope rule, and `setting` is true. |
+| `scheme-not-requested` | A URL's scheme is not `http` or `https`. |
+| `port-not-requested` | A URL's port is not 80, 443 or in the configured port list, or, for a port check, the port list is empty. An empty port list is a setting, and `setting` is true. |
+
+`unknown-owner`, `shared-infrastructure` and `cloud-not-dedicated` are the three ways a port check
+is refused for an address outside an in-scope netblock that `nyx recon` logs as one. What a run
+contacts is unchanged.
+
+### Run information
+
+Each run records when it started, when it ended and the settings that change what it contacts
+(the `ports` list and the `--skip` list), in the engagement's state database. The queries report
+these as `run`, and `list` as `run` in each entry. A start rewrites the times and settings, and
+clears the end time, so a re-run and `--resume` report their own run.
+
+| `status` | Meaning |
+| --- | --- |
+| `in-progress` | A run holds the engagement now. |
+| `did-not-finish` | No run holds it, and the last run was interrupted, stopped at its `--timeout`, failed or crashed. An interrupt, deadline or failure records `ended`; a crash leaves it `null`. |
+| `completed` | No run holds it, the last run finished and recorded its start. |
+| `unknown` | The engagement recorded no run, as when it was made by an earlier nyx. `started` and `ended` are `null`, and `recorded_through` still says how recent the data is. |
+
+A run is in progress while it holds a POSIX record lock on `.nyx/running`. A query tests that lock
+read-only, without taking it, so a query never delays or stops a run, and a missing file means no
+run. The `.nyx/lock` file still keeps a second run off the engagement, and exit `LOCKED` is
+unchanged.

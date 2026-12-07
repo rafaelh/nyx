@@ -14,6 +14,7 @@ import (
 	"github.com/rafaelh/nyx/internal/config"
 	"github.com/rafaelh/nyx/internal/lookup/cve"
 	"github.com/rafaelh/nyx/internal/lookup/iplookup"
+	"github.com/rafaelh/nyx/internal/recon/query"
 )
 
 // completionShells are the shells nyx completion writes a script for. Windows is not supported,
@@ -119,6 +120,14 @@ func registerCompletions(root *cobra.Command, inv *invocation) {
 		case "nyx recon export":
 			flagValues(c, "kind", exportKinds())
 			dirValues(c, "output-dir")
+		case "nyx recon list", "nyx recon scope", "nyx recon asset":
+			c.ValidArgsFunction = noFiles // hostnames, addresses, URLs and the like
+			dirValues(c, "output-dir")
+		case "nyx recon findings":
+			c.ValidArgsFunction = noFiles
+			dirValues(c, "output-dir")
+			flagValues(c, "min-severity", query.FindingSeverities)
+			flagValues(c, "asset", nil) // a hostname, address or URL, not a file
 		case "nyx cve":
 			c.ValidArgsFunction = noFiles // CVE IDs
 			listValues(c, "fields", func(*cobra.Command) []string { return append(cve.FieldNames(), "all") })

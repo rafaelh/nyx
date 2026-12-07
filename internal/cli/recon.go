@@ -35,17 +35,12 @@ const configFlagUsage = "Config file " + configDefaultText
 // configDefaultText says where the config file is when --config isn't given.
 const configDefaultText = "(default $XDG_CONFIG_HOME/nyx/config.yaml, else ~/.config/nyx/config.yaml)"
 
-// reconEveryday limits root help to common flags; command help includes tuning settings.
-var reconEveryday = []string{"domains-file", "org", "asn", "cidr", "exclude", "exclude-file", "engagement",
-	"passive", "redo", "resume", "skip", "allow-large-netblocks", "timeout", "config", "output-dir"}
-
 // interruptedRecon handles cleanup after a signal ends recon.
 const interruptedRecon = "completed work is saved; run the same command again to continue"
 
 // newReconCommand builds engagement discovery and its controls.
 func newReconCommand(inv *invocation) *cobra.Command {
 	o := &reconOptions{}
-	names := procedureNames(inv.d.Procedures)
 	cmd := &cobra.Command{
 		Use:   "recon [domain...] [flags]",
 		Short: "Passive-first reconnaissance of a target's domains, organisations and netblocks",
@@ -59,13 +54,8 @@ func newReconCommand(inv *invocation) *cobra.Command {
 			"  nyx recon -e example.com --resume --json --timeout 30m\n" +
 			"  nyx recon -e example.com --redo crtsh --json --timeout 30m",
 		Args: cobra.ArbitraryArgs,
-		Annotations: map[string]string{
-			annotationEveryday: strings.Join(reconEveryday, ","),
-			annotationValues: "Procedures accepted by --redo, --skip and --no-refresh: " + strings.Join(names, ", ") + "\n" +
-				"Procedures --skip refuses: " + strings.Join(requiredProcedures(inv.d.Procedures), ", "),
-			annotationNote:   "Tuning settings (rates, limits, ports, lists and the rest) are listed by nyx recon --help.",
-			annotationFooter: reconFooter,
-		},
+		// The procedures --redo, --skip and --no-refresh take are in nyx help procedures.
+		Annotations: map[string]string{annotationFooter: reconFooter},
 		RunE: func(c *cobra.Command, positional []string) error {
 			return inv.start(c, runRecon(c.Context(), inv, c, positional, o))
 		},

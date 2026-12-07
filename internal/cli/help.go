@@ -3,7 +3,6 @@ package cli
 import (
 	"fmt"
 	"regexp"
-	"slices"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -17,12 +16,9 @@ import (
 // Command annotations supply help content so adding a command does not require a second command
 // list.
 const (
-	// annotationEveryday lists root-help flags in order; absent means all command flags.
-	annotationEveryday = "nyx.everyday"
-	// annotationValues supplies fixed-choice value lines for root help.
+	// annotationValues names the lines of a command's footer that list fixed-choice values, so
+	// its help lays them out as value lists. Only the footer's text is shown.
 	annotationValues = "nyx.values"
-	// annotationNote is a line the root help adds after them.
-	annotationNote = "nyx.note"
 	// annotationFooter supplies text after command flags.
 	annotationFooter = "nyx.footer"
 	// annotationNotInRoot keeps a command out of the root help; nyx help <command> still shows
@@ -39,8 +35,9 @@ func newRoot(inv *invocation) *cobra.Command {
 	root := &cobra.Command{
 		Use:   "nyx",
 		Short: "Passive-first reconnaissance for authorised engagements",
-		Long: "nyx is passive-first reconnaissance for authorised engagements. Every command takes the shared\n" +
-			"flags, and each command's own flags follow its name.",
+		Long: "nyx is passive-first reconnaissance for authorised engagements. Run a command with --help for\n" +
+			"its usage, examples and flags. Every command also takes the shared flags --json, --quiet and\n" +
+			"--debug.",
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		// nyx completion replaces cobra's own, which offers shells nyx does not support.
@@ -58,11 +55,14 @@ func newRoot(inv *invocation) *cobra.Command {
 
 	recon := newReconCommand(inv)
 	recon.AddCommand(newExportCommand(inv))
+	recon.AddCommand(newQueryCommands(inv)...)
 	help := newHelpCommand(inv, root)
 	root.AddCommand(recon, newCVECommand(inv), newIPCommand(inv), newSetupCommand(inv), newViewCommand(inv), newCompletionCommand(inv, root), help,
 		newTopic(inv, "findings", "Finding types and their default severities", findingsHelp),
 		newTopic(inv, "procedures", "The procedures, in run order, and what each one contacts and does",
-			func(s layout.Stream) string { return proceduresHelp(s, inv.d.Procedures) }))
+			func(s layout.Stream) string { return proceduresHelp(s, inv.d.Procedures) }),
+		newJSONTopic(inv, "agent", agentShort, agentHelp, agentData),
+		newJSONTopic(inv, "files", filesShort, filesHelp, filesData))
 	root.SetHelpCommand(help)
 	root.SetHelpFunc(func(c *cobra.Command, _ []string) { inv.printHelp(root, c) })
 	return root
@@ -96,7 +96,13 @@ func newHelpCommand(inv *invocation, root *cobra.Command) *cobra.Command {
 			if target == c {
 				target = root
 			}
-			return inv.start(c, target.Help())
+			// Record the help command first: a topic's help records its own failure, such as a
+			// failed --json write, which must not be replaced by Help's nil.
+			_ = inv.start(c, nil)
+			if err := target.Help(); err != nil {
+				return inv.start(c, err)
+			}
+			return nil
 		},
 	}
 }
@@ -129,27 +135,6 @@ func (inv *invocation) showHelp(c *cobra.Command, text func() string) {
 	fmt.Fprint(inv.d.Stdout, text())
 }
 
-// runnable walks work-performing commands parent-first, omitting help/topics.
-func runnable(root *cobra.Command) []*cobra.Command {
-	var out []*cobra.Command
-	for _, c := range descendants(root) {
-		if c.Runnable() && !c.Hidden && c.Name() != "help" {
-			out = append(out, c)
-		}
-	}
-	return out
-}
-
-// firstExample is the first line of a command's examples.
-func firstExample(c *cobra.Command) string {
-	for l := range strings.SplitSeq(c.Example, "\n") {
-		if l = strings.TrimSpace(l); l != "" {
-			return l
-		}
-	}
-	return ""
-}
-
 // Help uses typed blocks so plain output can preserve its text while terminal output lays each
 // block out to the available width.
 type blockKind int
@@ -158,7 +143,6 @@ const (
 	blockHeading   blockKind = iota // an unindented line ending in a colon
 	blockUsage                      // a usage line: never wraps
 	blockExample                    // an example line: never wraps, its nyx call in the example colour
-	blockSummary                    // a command's indented one-line summary
 	blockFlags                      // pflag's flag list, a row to a line
 	blockCommands                   // the rows of a command list: a name and its summary
 	blockValues                     // a labelled list of values, such as "Exit codes: 0 success, ..."
@@ -228,7 +212,7 @@ func layoutBlock(b helpBlock, s layout.Stream) string {
 		for _, l := range b.lines {
 			lines = append(lines, exampleLine(l, s.Depth))
 		}
-	case blockSummary, blockParagraph:
+	case blockParagraph:
 		lines = reflow(b.lines, cols)
 	case blockFlags:
 		for _, l := range b.lines {
@@ -345,7 +329,6 @@ func (h *helpBuilder) blank()              { h.add(blockBlank, "") }
 func (h *helpBuilder) heading(text string) { h.add(blockHeading, text) }
 func (h *helpBuilder) usage(line string)   { h.add(blockUsage, line) }
 func (h *helpBuilder) example(line string) { h.add(blockExample, line) }
-func (h *helpBuilder) summary(line string) { h.add(blockSummary, line) }
 func (h *helpBuilder) values(line string)  { h.add(blockValues, line) }
 
 // flags adds the flag list text of flagUsages, a row to a line.
@@ -407,31 +390,30 @@ func freeBlocks(text string, values map[string]bool) []helpBlock {
 	return out
 }
 
-// rootHelp builds the reference from the command tree: JSON examples, shared flags, commands
-// and their common flags, help topics, then exit codes.
+// rootHelp lists the commands and the help topics, one line each. A command's usage, examples and
+// flags are in its own help.
 func rootHelp(root *cobra.Command, s layout.Stream) string {
 	return renderHelp(rootHelpBlocks(root), s)
 }
 
-// rootHelpBlocks are the blocks of rootHelp.
+// rootHelpBlocks are the blocks of rootHelp: the description, the commands, the help command and
+// the topics, nyx's own flags, then exit codes.
 func rootHelpBlocks(root *cobra.Command) []helpBlock {
-	cmds := slices.DeleteFunc(runnable(root), func(c *cobra.Command) bool { return c.Annotations[annotationNotInRoot] != "" })
 	var b helpBuilder
-	b.heading("Examples:")
-	for _, c := range cmds {
-		if ex := firstExample(c); ex != "" {
-			b.example("  " + ex)
-		}
-	}
-	b.blank()
 	b.free(root.Long, nil)
 	b.blank()
-	b.heading("Shared flags (every command takes them; they alone may also come before the command):")
-	b.flags(flagUsages(root.PersistentFlags()))
-	for _, c := range cmds {
-		b.commandReference(root, c)
-	}
-	b.helpCommands(root)
+	b.heading("Commands:")
+	b.commands(commandRows(root, func(c *cobra.Command) (string, bool) {
+		return "nyx " + c.Name(), c.Runnable() && c.Name() != "help"
+	}))
+	b.blank()
+	b.heading("Help:")
+	b.commands(commandRows(root, func(c *cobra.Command) (string, bool) {
+		if c.Name() == "help" {
+			return "nyx help [command]", true
+		}
+		return "nyx help " + c.Name(), !c.Runnable()
+	}))
 	own := pflag.NewFlagSet("nyx", pflag.ContinueOnError)
 	own.SortFlags = false
 	own.AddFlag(root.Flags().Lookup("version"))
@@ -444,67 +426,29 @@ func rootHelpBlocks(root *cobra.Command) []helpBlock {
 	return b.blocks
 }
 
-// commandReference assembles usage, summary, example, common flags and notes.
-func (h *helpBuilder) commandReference(root, c *cobra.Command) {
-	h.blank()
-	h.usage(c.UseLine())
-	h.summary("  " + c.Short)
-	if ex := firstExample(c); ex != "" {
-		h.example("  Example: " + ex)
-	}
-	if fs := everydayFlags(c, root.PersistentFlags()); fs.HasAvailableFlags() {
-		h.heading(strings.TrimPrefix(c.CommandPath(), root.Name()+" ") + " flags:")
-		h.flags(flagUsages(fs))
-	}
-	if v := c.Annotations[annotationValues]; v != "" {
-		h.free(v, valueLines(v))
-	}
-	if v := c.Annotations[annotationNote]; v != "" {
-		h.free(v, nil)
-	}
-}
-
-// everydayFlags uses a command's annotated flag order, or all flags by default. It omits help,
-// hidden and shared flags.
-func everydayFlags(c *cobra.Command, shared *pflag.FlagSet) *pflag.FlagSet {
-	fs := pflag.NewFlagSet(c.Name(), pflag.ContinueOnError)
-	fs.SortFlags = false
-	add := func(f *pflag.Flag) {
-		if f != nil && f.Name != "help" && !f.Hidden && shared.Lookup(f.Name) == nil {
-			fs.AddFlag(f)
-		}
-	}
-	if names, ok := c.Annotations[annotationEveryday]; ok {
-		for n := range strings.SplitSeq(names, ",") {
-			add(c.Flags().Lookup(n))
-		}
-	} else {
-		c.Flags().VisitAll(add)
-	}
-	return fs
-}
-
-// helpCommands aligns help-command and topic summaries in the root reference.
-func (h *helpBuilder) helpCommands(root *cobra.Command) {
-	h.blank()
-	h.heading("Help:")
+// commandRows are the rows of the root's commands that name picks, each as the name it gives and
+// its summary, aligned. A hidden command, and one kept out of the root help, has none. The help
+// command comes first, then the others in the order Cobra lists them.
+func commandRows(root *cobra.Command, name func(*cobra.Command) (string, bool)) []commandRow {
 	var rows []commandRow
 	width := 0
 	for _, c := range root.Commands() {
-		if c.Hidden || c.Runnable() && c.Name() != "help" {
+		use, ok := name(c)
+		if !ok || c.Hidden || c.Annotations[annotationNotInRoot] != "" {
 			continue
 		}
-		use := "nyx help " + c.Name()
+		row := commandRow{lead: "  ", name: use, summary: c.Short}
 		if c.Name() == "help" {
-			use = "nyx help [command]"
+			rows = append([]commandRow{row}, rows...)
+		} else {
+			rows = append(rows, row)
 		}
-		rows = append(rows, commandRow{lead: "  ", name: use, summary: c.Short})
 		width = max(width, len(use))
 	}
 	for i := range rows {
 		rows[i].gap = strings.Repeat(" ", width-len(rows[i].name)+3)
 	}
-	h.commands(rows)
+	return rows
 }
 
 // commands adds a list of command rows.
@@ -616,12 +560,41 @@ func findingsTable(s layout.Stream) layout.Table {
 // newTopic creates a help-only command available through nyx help <name>, nyx <name> and
 // --help. render receives the stream selected when building the tree.
 func newTopic(inv *invocation, name, short string, render func(layout.Stream) string) *cobra.Command {
+	return newJSONTopic(inv, name, short, render, nil)
+}
+
+// newJSONTopic is newTopic for a topic that --json prints as one envelope, {"data": ..., "meta":
+// {"version": ...}}, in place of its text. data builds the topic's data; nil means the topic has
+// no JSON form and always prints its text.
+func newJSONTopic(inv *invocation, name, short string, render func(layout.Stream) string, data func() any) *cobra.Command {
 	cmd := &cobra.Command{Use: name, Short: short}
 	s := inv.helpStream()
 	cmd.SetHelpFunc(func(c *cobra.Command, _ []string) {
-		inv.showHelp(c, func() string { return render(s) })
+		if data == nil || !inv.raw.json && !inv.sh.json {
+			inv.showHelp(c, func() string { return render(s) })
+			return
+		}
+		if err := inv.problems().Err(); err != nil {
+			_ = inv.start(c, err)
+			return
+		}
+		env := topicEnvelope{Data: data(), Meta: topicMeta{Version: inv.d.Version}}
+		if err := lineEncoder(inv.d.Stdout).Encode(env); err != nil {
+			_ = inv.start(c, err)
+		}
 	})
 	return cmd
+}
+
+// topicEnvelope is the --json output of a help topic that has one.
+type topicEnvelope struct {
+	Data any       `json:"data"`
+	Meta topicMeta `json:"meta"`
+}
+
+// topicMeta is a help topic's meta: the version of nyx that wrote it.
+type topicMeta struct {
+	Version string `json:"version"`
 }
 
 // findingsHelp is the findings topic for s.

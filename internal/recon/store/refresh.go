@@ -5,9 +5,9 @@ import (
 	"strings"
 )
 
-// Metadata keys for refresh bookkeeping. A run is unfinished from StartRun until FinishRun, so
+// Metadata keys for refresh bookkeeping. A run is unfinished from StartRunWith until FinishRun, so
 // the next run continues it rather than starting a new refresh. A procedure is due a refresh
-// from StartRun until its first job pass of a run calls Refresh. A procedure has a backlog when
+// from StartRunWith until its first job pass of a run calls Refresh. A procedure has a backlog when
 // the last finished run deferred or abandoned some of its jobs.
 const (
 	metaRunUnfinished = "run_unfinished"
@@ -19,21 +19,6 @@ const (
 func (s *Store) RunUnfinished() (bool, error) {
 	_, found, err := s.Meta(metaRunUnfinished)
 	return found, err
-}
-
-// StartRun marks a run as unfinished and each procedure in refresh as due a refresh.
-func (s *Store) StartRun(refresh []string) error {
-	return s.update(func(tx *sql.Tx) (map[string]bool, error) {
-		if _, err := tx.Exec(setMetaSQL, metaRunUnfinished, s.today()); err != nil {
-			return nil, err
-		}
-		for _, p := range refresh {
-			if _, err := tx.Exec(setMetaSQL, metaRefresh+p, s.today()); err != nil {
-				return nil, err
-			}
-		}
-		return nil, nil
-	})
 }
 
 // RefreshDue reports whether procedure is due a refresh.
@@ -90,6 +75,10 @@ func (s *Store) FinishRun(backlog []string) error {
 		_, err := tx.Exec("DELETE FROM meta WHERE key=? OR key LIKE ? OR key LIKE ?",
 			metaRunUnfinished, metaRefresh+"%", metaBacklog+"%")
 		if err != nil {
+			return nil, err
+		}
+		// A run that completed has ended, even if the process stops before the run records its end.
+		if _, err := tx.Exec(setMetaSQL, metaRunEndedAt, s.runTime()); err != nil {
 			return nil, err
 		}
 		for _, p := range backlog {

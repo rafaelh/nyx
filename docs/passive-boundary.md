@@ -41,6 +41,10 @@ or an `origincheck` request: otherwise a hostile target could aim requests at yo
 cloud's metadata service or your internal network. An address inside a netblock that is in scope
 (given with `--cidr`, or one of an `--asn`'s netblocks) is contacted whatever its kind.
 
+`nyx recon scope` reports these rules for an engagement's items and never widens them: it asks the
+same policy a run would, makes no network request, and its verdict is what a run without `--passive`
+may contact, not permission to contact anything else (see [the contact verdict](output.md#the-contact-verdict)).
+
 Every HTTP request, to a target or a third party, carries the User-Agent `nyx/<version>`, followed
 after a space by `http.user_agent_suffix` (or `--user-agent-suffix`) when it is set. Use the suffix to
 give a run ID or contact that the target can allowlist or find in its logs. `nyx recon` and `nyx cve`

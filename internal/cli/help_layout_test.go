@@ -102,12 +102,10 @@ func TestHelp_FlagDescriptionsWrap(t *testing.T) {
 	if want := "Procedure to turn off for this run (repeatable; replaces the skip setting, and none clears it; see nyx help procedures)"; !strings.HasSuffix(joinedWords(flags), want) || len(flags) < 2 {
 		t.Errorf("the --skip row, wrapped, is %q", flags)
 	}
-	// The shared flags wrap too, on a command's own help and in the root's.
-	for _, args := range [][]string{{"cve", "--help"}, {"--help"}} {
-		got := helpOn(t, palette.None, 80, args...)
-		if w := clitest.Widest(hangFrom(t, textLines(got), "      --debug", 16)); w > 80 {
-			t.Errorf("%v: the --debug row is %d cells wide", args, w)
-		}
+	// The shared flags wrap too, on a command's own help.
+	got := helpOn(t, palette.None, 80, "cve", "--help")
+	if w := clitest.Widest(hangFrom(t, textLines(got), "      --debug", 16)); w > 80 {
+		t.Errorf("cve --help: the --debug row is %d cells wide", w)
 	}
 }
 
@@ -115,15 +113,6 @@ func TestHelp_FlagDescriptionsWrap(t *testing.T) {
 // line breaks they are written with.
 func TestHelp_ParagraphsReflow(t *testing.T) {
 	t.Parallel()
-	const rootLong = "nyx is passive-first reconnaissance for authorised engagements. Every command takes the shared flags, and each command's own flags follow its name."
-	root := blockFrom(t, textLines(helpOn(t, palette.None, 80, "--help")), "nyx is passive-first")
-	if joinedWords(root) != rootLong || len(root) < 2 || clitest.Widest(root) > 80 {
-		t.Errorf("root description: %q", root)
-	}
-	if slices.Contains(root, "flags, and each command's own flags follow its name.") {
-		t.Errorf("the root description keeps its hard line break:\n%s", strings.Join(root, "\n"))
-	}
-
 	const configuration = "Settings come from a YAML config file or flags; flags override the file. " +
 		"The default config file is $XDG_CONFIG_HOME/nyx/config.yaml (default ~/.config/nyx/config.yaml). " +
 		"No setting is read from the environment. API keys are never flags: set keys.<source> in the config file. " +
@@ -157,10 +146,6 @@ func TestHelp_ParagraphsReflow(t *testing.T) {
 // its label.
 func TestHelp_ValueListsWrapAfterCommas(t *testing.T) {
 	t.Parallel()
-	var names []string
-	for _, s := range clitest.DefaultProcedureList() {
-		names = append(names, s.Name())
-	}
 	check := func(screen []string, label, items string) {
 		t.Helper()
 		block := hangFrom(t, screen, label, 1)
@@ -179,12 +164,6 @@ func TestHelp_ValueListsWrapAfterCommas(t *testing.T) {
 				t.Errorf("%s: line %q does not break after a comma", label, block[i])
 			}
 		}
-	}
-	root := textLines(helpOn(t, palette.None, 80, "--help"))
-	check(root, "Procedures accepted by --redo, --skip and --no-refresh:", strings.Join(names, ", "))
-	check(root, "Exit codes:", "0 success, 1 system error, 2 usage error, 3 not found, 7 partial result, 130/143/129 interrupted (SIGINT/SIGTERM/SIGHUP)")
-	if got := hangFrom(t, root, "Procedures --skip refuses:", 1); len(got) != 1 || got[0] != "Procedures --skip refuses: providerranges, resolve, wildcard, ipowner" {
-		t.Errorf("Procedures --skip refuses: %q", got)
 	}
 	export := textLines(helpOn(t, palette.None, 80, "recon", "export", "--help"))
 	wide := hangFrom(t, textLines(helpOn(t, palette.None, 1000, "recon", "export", "--help")), "Kinds accepted by --kind:", 1)
@@ -211,12 +190,6 @@ func TestHelp_UsageAndExamplesNeverWrap(t *testing.T) {
 			t.Errorf("recon --help lacks the unbroken line %q", want)
 		}
 	}
-	root := textLines(helpOn(t, palette.None, 80, "--help"))
-	for _, want := range []string{"nyx recon [domain...] [flags]", "  Example: nyx recon example.com --json --timeout 30m", "  nyx cve CVE-2021-44228 CVE-2024-3094 --json"} {
-		if !slices.Contains(root, want) {
-			t.Errorf("root help lacks the unbroken line %q", want)
-		}
-	}
 	// A line of a table or paragraph is held to the width, which only these lines may pass.
 	d := palette.TrueColor
 	if got := helpOn(t, d, width, "recon", "--help"); !strings.Contains(got, "  "+d.Text(palette.Semantic, "example", strings.TrimPrefix(longExample, "  "))+"\n") {
@@ -224,38 +197,28 @@ func TestHelp_UsageAndExamplesNeverWrap(t *testing.T) {
 	}
 }
 
-// Wrapped command lists align summaries while preserving info-coloured names.
+// Command lists fit the width with their summaries whole, and a command's name is in the info
+// colour.
 func TestHelp_CommandRowsWrap(t *testing.T) {
 	t.Parallel()
 	root := textLines(helpOn(t, palette.None, 80, "--help"))
-	rows := blockFrom(t, root, "  nyx help findings")
-	if len(rows) < 4 || clitest.Widest(rows) > 80 {
-		t.Fatalf("the help commands do not fit:\n%s", strings.Join(rows, "\n"))
+	if w := clitest.Widest(root); w > 80 {
+		t.Errorf("the root help is %d cells wide:\n%s", w, strings.Join(root, "\n"))
 	}
-	col := strings.Index(rows[0], "Finding types")
-	if col != len("  nyx help procedures   ") { // the widest command name sets the column
-		t.Errorf("the summary column is %d: %q", col, rows[0])
-	}
-	for _, l := range rows {
-		if !strings.HasPrefix(l, "  nyx help ") && leadingSpaces(l) != col {
-			t.Errorf("continuation %q is not under the summary column %d", l, col)
+	joined := joinedWords(root)
+	for _, summary := range []string{
+		"The help of nyx, or of one command or topic: the same as --help",
+		"Passive-first reconnaissance of a target's domains, organisations and netblocks",
+		"The procedures, in run order, and what each one contacts and does",
+	} {
+		if !strings.Contains(joined, summary) {
+			t.Errorf("the root help's summary %q was cut: %q", summary, joined)
 		}
-	}
-	if joined := joinedWords(rows); !strings.Contains(joined, "The help of nyx, or of one command or topic: the same as --help") {
-		t.Errorf("the help summary was cut: %q", joined)
-	}
-	at := slices.IndexFunc(root, func(l string) bool { return strings.HasPrefix(l, "  Passive-first reconnaissance") })
-	if at < 0 || root[at+1] != "  netblocks" || clitest.Widest(root[at:at+2]) > 80 {
-		t.Errorf("recon's summary does not wrap under its indent:\n%s", strings.Join(root, "\n"))
 	}
 
 	d := palette.TrueColor
-	for _, args := range [][]string{{"--help"}, {"recon", "--help"}} {
-		got := helpOn(t, d, 80, args...)
-		want := d.Text(palette.Semantic, "info", map[bool]string{true: "nyx help findings", false: "export"}[len(args) == 1])
-		if !strings.Contains(got, want) {
-			t.Errorf("%v: no command name in the info colour %q", args, want)
-		}
+	if got := helpOn(t, d, 80, "recon", "--help"); !strings.Contains(got, d.Text(palette.Semantic, "info", "export")) {
+		t.Error("recon --help: no command name in the info colour")
 	}
 }
 
@@ -268,7 +231,6 @@ func TestHelp_HeadingsStyled(t *testing.T) {
 		args     []string
 		headings []string
 	}{
-		{[]string{"--help"}, []string{"Examples:", "Flags:", "Help:", "cve flags:", "recon flags:", "recon export flags:"}},
 		{[]string{"recon", "--help"}, []string{"Examples:", "Usage:", "Commands:", "Flags:", "Shared flags:", "Configuration:"}},
 		{[]string{"cve", "--help"}, []string{"Examples:", "Usage:", "Flags:", "Shared flags:"}},
 		{[]string{"help", "procedures"}, []string{"Procedures, in the order each pass runs them:"}},
@@ -282,14 +244,14 @@ func TestHelp_HeadingsStyled(t *testing.T) {
 		}
 	}
 
-	// A heading of 85 cells wraps at spaces, each line in the heading style from column 0.
-	const long = "Shared flags (every command takes them; they alone may also come before the command):"
-	lines := textLines(helpOn(t, d, 80, "--help"))
+	// A heading of 103 cells wraps at spaces, each line in the heading style from column 0.
+	const long = "Findings and their default severities (fixed in code, not configurable; the summary lists high and medium):"
+	lines := textLines(helpOn(t, d, 80, "help", "findings"))
 	i := slices.IndexFunc(lines, func(l string) bool {
-		return strings.HasPrefix(l, head("Shared flags (every")[:len(head(""))-4]+"Shared flags (every")
+		return strings.HasPrefix(l, head("Findings and")[:len(head(""))-4]+"Findings and")
 	})
 	if i < 0 || i+1 >= len(lines) {
-		t.Fatalf("no wrapped shared-flags heading in:\n%s", strings.Join(lines, "\n"))
+		t.Fatalf("no wrapped findings heading in:\n%s", strings.Join(lines, "\n"))
 	}
 	open := strings.TrimSuffix(head(""), "\x1b[0m")
 	var words []string

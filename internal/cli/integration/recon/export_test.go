@@ -450,14 +450,14 @@ func TestExport_HelpListsKinds(t *testing.T) {
 	if want := "Kinds accepted by --kind: " + strings.Join(append(names, "input", "exclusion"), ", "); !strings.Contains(e.Stdout, want) {
 		t.Errorf("help does not list the kinds as %q:\n%s", want, e.Stdout)
 	}
-	// The root lists export, and adding a subcommand does not bring in Cobra's own
+	// recon's help lists export, and adding a subcommand does not bring in Cobra's own
 	// completion command, which offers shells nyx does not support.
-	var root bytes.Buffer
+	var recon bytes.Buffer
 	d := h.Deps()
-	d.Stdout = &root
-	if code := cli.Execute(context.Background(), []string{"--help"}, d); code != 0 || !strings.Contains(root.String(), "export") ||
-		strings.Contains(root.String(), "powershell") || strings.Contains(root.String(), "fish") {
-		t.Errorf("root help (exit %d):\n%s", code, root.String())
+	d.Stdout = &recon
+	if code := cli.Execute(context.Background(), []string{"recon", "--help"}, d); code != 0 || !strings.Contains(recon.String(), "export") ||
+		strings.Contains(recon.String(), "powershell") || strings.Contains(recon.String(), "fish") {
+		t.Errorf("recon help (exit %d):\n%s", code, recon.String())
 	}
 }
 

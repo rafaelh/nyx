@@ -48,9 +48,8 @@ func newCVECommand(inv *invocation) *cobra.Command {
 			"  nyx cve CVE-2021-44228 --fields affected_products --match log4j --limit 10 --json",
 		Args: cobra.ArbitraryArgs,
 		Annotations: map[string]string{
-			annotationEveryday: "fields,limit,match,timeout,config",
-			annotationValues:   fieldsLine,
-			annotationFooter:   fieldsLine,
+			annotationValues: fieldsLine,
+			annotationFooter: fieldsLine,
 		},
 		RunE: func(c *cobra.Command, args []string) error {
 			return inv.start(c, runCVE(c.Context(), inv, c, args, o))

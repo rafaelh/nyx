@@ -41,6 +41,10 @@ type Policy struct {
 	// OwnerUnknown prevents port checks when ownership is missing. It cannot relax HTTP
 	// rules the way known shared hosting can.
 	OwnerUnknown func(netip.Addr) bool
+	// CNAMEShared reports CNAME evidence that an address is a shared provider's, which tells a
+	// refusal as shared infrastructure from one as a cloud address not shown to be dedicated. It
+	// changes no decision; only Policy.PortDecision reads it.
+	CNAMEShared func(netip.Addr) bool
 	// Excluded receives dial-time exclusion matches for recording.
 	Excluded func(value, reason string)
 }
@@ -49,13 +53,15 @@ func (p *Policy) isShared(a netip.Addr) bool { return p.Shared != nil && p.Share
 
 func (p *Policy) ownerUnknown(a netip.Addr) bool { return p.OwnerUnknown != nil && p.OwnerUnknown(a) }
 
-func (p *Policy) isSharedInfra(a netip.Addr) bool {
-	return p.SharedInfrastructure != nil && p.SharedInfrastructure(a)
+// IsSharedInfra reports whether the policy's inventory holds a as shared provider infrastructure.
+// A nil Policy holds nothing, as its decision methods treat it.
+func (p *Policy) IsSharedInfra(a netip.Addr) bool {
+	return p != nil && p.SharedInfrastructure != nil && p.SharedInfrastructure(a)
 }
 
 // owner is the Policy's scope.Owner.
 func (p *Policy) owner(a netip.Addr) scope.Ownership {
-	return scope.Ownership{Known: !p.ownerUnknown(a), Shared: p.isShared(a), Infrastructure: p.isSharedInfra(a)}
+	return scope.Ownership{Known: !p.ownerUnknown(a), Shared: p.isShared(a), Infrastructure: p.IsSharedInfra(a)}
 }
 
 func (p *Policy) reportExcluded(value, reason string) {
@@ -314,12 +320,16 @@ func (e *Egress) SetPolicy(p *Policy) { e.pol.Store(p) }
 func (e *Egress) policy() *Policy { return e.pol.Load() }
 
 // public reports whether addrkind classifies a as public, or Options.PublicRanges holds it.
-func (e *Egress) public(a netip.Addr) bool {
+func (e *Egress) public(a netip.Addr) bool { return Public(a, e.opts.PublicRanges) }
+
+// Public reports whether addrkind classifies a as public, or extra, a test's added public
+// ranges, holds it.
+func Public(a netip.Addr, extra []netip.Prefix) bool {
 	a = a.Unmap()
 	if addrkind.Of(a) == addrkind.Public {
 		return true
 	}
-	return slices.ContainsFunc(e.opts.PublicRanges, func(p netip.Prefix) bool { return p.Contains(a) })
+	return slices.ContainsFunc(extra, func(p netip.Prefix) bool { return p.Contains(a) })
 }
 
 // nonPublic is why a DNS or origin-check address is not dialled, or "" when it may be: a target

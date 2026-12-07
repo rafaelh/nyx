@@ -42,7 +42,7 @@ func TestHelp_UnknownSubcommandListsTheCommandsSubcommands(t *testing.T) {
 	t.Parallel()
 	h := clitest.New(t, clitest.HelpProcedures()...)
 	f := h.Failed(h.Run("--json", "help", "recon", "foo"), 2, true)
-	if f.Code != "INVALID_INPUT" || f.Message != `unknown command "foo": the commands are export` || f.Hint != "nyx recon --help" {
+	if f.Code != "INVALID_INPUT" || f.Message != `unknown command "foo": the commands are asset, export, findings, list, scope` || f.Hint != "nyx recon --help" {
 		t.Errorf("failure = %+v, want recon's subcommands and recon's help", f)
 	}
 	h.Untouched()

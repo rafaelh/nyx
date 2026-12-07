@@ -141,8 +141,9 @@ var tabs = []Tab{
 	}},
 }
 
-// files and byName index tabs, and fill in each file's tab.
+// files and byName index tabs, and fill in each file's tab and the descriptions of docs.go.
 var files, byName = func() ([]File, map[string]File) {
+	applyDocs()
 	var all []File
 	m := map[string]File{}
 	for ti := range tabs {

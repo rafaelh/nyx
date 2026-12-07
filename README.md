@@ -30,13 +30,35 @@ nyx recon example.com                  # all procedures, including contact with 
 nyx recon -e example-com               # refresh an existing engagement by name
 nyx recon -e example-com --resume      # only do new or unfinished work in it
 nyx recon -e example-com --redo archived-pages  # perform one procedure again, even one not refreshed
+nyx recon list                         # the engagements in the output directory, their last run and findings
+nyx recon scope -e example-com www.example.com 203.0.113.7  # in scope? how may each be contacted?
+nyx recon asset -e example-com www.example.com              # what the engagement records about one asset
+nyx recon findings -e example-com --contactable --json      # findings on assets nyx may contact
 nyx cve CVE-2021-44228                 # look a CVE up in the NVD
 nyx ip 1.1.1.1                         # who runs an address, and what is known about it
 ```
 
-Results are written to `./<engagement>/` (this is configurable). `nyx --help` prints all the
-sub-commands and flags to modify them. `nyx` is agent friendly, but you probably don't want your
-agent running full recon passes that take 35 mins or more.
+Results are written to `./<engagement>/` (this is configurable). `nyx --help` lists the
+commands and help topics, and `nyx <command> --help` prints a command's usage, examples and flags.
+`nyx` is agent friendly, but you probably don't want your agent running full recon passes that
+take 35 mins or more.
+
+`nyx recon list|scope|asset|findings` read an engagement's stored results without a network, a lock or
+any write, so they work during a run. `scope` and `asset` name the rule that refuses a kind of contact, and
+`--json` gives each a `{"data", "meta"}` envelope (see
+[Querying an engagement](docs/output.md#querying-an-engagement)).
+
+Four help topics print without a config file, an engagement or a network:
+
+```sh
+nyx help agent       # a guide for an AI agent: scope, what it may contact, the commands to use
+nyx help files       # every file a run writes, its columns, and which columns name the same asset
+nyx help findings    # finding types and their default severities
+nyx help procedures  # the procedures, in run order, and what each one contacts and does
+```
+
+`nyx help agent --json` and `nyx help files --json` print the same content as one JSON object
+(see [Describing the files](docs/output.md#describing-the-files)); the other two print text only.
 
 In `nyx setup` and `nyx view`, click a tab to switch to it and use the mouse wheel over the
 body to scroll. In setup, click a row to select it or click a Skip checkbox to toggle it. The
@@ -58,7 +80,8 @@ selected line instead.
 - [Abusive networks](docs/abusive-networks.md): Spamhaus DROP and ipapi.is data, and `nyx setup --update-threat-data`
 - [Ranked candidates](docs/candidates.md)
 - [Output files and export](docs/output.md): the CSV and TXT files, `changes.csv`,
-  `nyx recon export`, and [reading the results in a viewer](docs/output.md#viewing-the-results)
+  `nyx recon export`, the [query commands](docs/output.md#querying-an-engagement) and
+  [reading the results in a viewer](docs/output.md#viewing-the-results)
 
 # Credits
 

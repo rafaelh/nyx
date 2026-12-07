@@ -71,9 +71,8 @@ func newIPCommand(inv *invocation) *cobra.Command {
 			"  nyx ip 192.0.2.10 --active",
 		Args: cobra.ArbitraryArgs,
 		Annotations: map[string]string{
-			annotationEveryday: "active,fields,timeout",
-			annotationValues:   fieldsLines,
-			annotationFooter:   fieldsLines,
+			annotationValues: fieldsLines,
+			annotationFooter: fieldsLines,
 		},
 		RunE: func(c *cobra.Command, args []string) error {
 			return inv.start(c, runIP(c.Context(), inv, c, args, o))

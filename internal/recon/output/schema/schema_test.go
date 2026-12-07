@@ -119,7 +119,9 @@ func TestColumnOf_DeclaredElseByName(t *testing.T) {
 		{"ips.csv", "old_column", schema.Column{Name: "old_column"}},
 		{"notes.csv", "confidence", schema.Column{Name: "confidence", Type: schema.Confidence}},
 	} {
-		if got := schema.ColumnOf(c.file, c.column); got != c.want {
+		got := schema.ColumnOf(c.file, c.column)
+		got.Doc = "" // the descriptions are pinned by TestFiles_EveryFileAndColumnIsDescribed
+		if got != c.want {
 			t.Errorf("ColumnOf(%s, %s) = %+v, want %+v", c.file, c.column, got, c.want)
 		}
 	}

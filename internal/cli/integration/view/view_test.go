@@ -742,8 +742,7 @@ func TestView_QuitExitsZeroAndGivesBackTheTerminal(t *testing.T) {
 	}
 }
 
-// The root help lists nyx view with its directory argument and its first example; its own help
-// works without a terminal, gives both examples, describes the argument and names the ? key.
+// The root help lists nyx view with its summary; its own help works without a terminal, gives both examples, describes the argument and names the ? key.
 func TestView_HelpDescribesTheCommand(t *testing.T) {
 	t.Parallel()
 	h := clitest.New(t)
@@ -751,7 +750,7 @@ func TestView_HelpDescribesTheCommand(t *testing.T) {
 		t.Fatalf("nyx --help: exit %d, stderr %q", code, h.Stderr.String())
 	}
 	root := h.Stdout.String()
-	for _, want := range []string{"nyx view [directory]", "Example: nyx view"} {
+	for _, want := range []string{"nyx view ", "Read the files nyx recon wrote"} {
 		if !strings.Contains(root, want) {
 			t.Errorf("the root help does not hold %q", want)
 		}

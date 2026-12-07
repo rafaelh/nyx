@@ -54,3 +54,30 @@ func TestTry_OpenFails(t *testing.T) {
 		t.Fatalf("got %v, want an open error", err)
 	}
 }
+
+// A process that holds a run lock reads it as free without reopening the file, which would release
+// it, and a second TryRun on the same path is refused until the first is released.
+func TestRunLock_HeldByThisProcess(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "running")
+	lock, err := flock.TryRun(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if held, err := flock.RunHeld(path); err != nil || held {
+		t.Errorf("RunHeld on this process's lock = %v, %v; want false without error", held, err)
+	}
+	if _, err := flock.TryRun(filepath.Join(filepath.Dir(path), ".", "running")); !errors.Is(err, flock.ErrLocked) {
+		t.Errorf("a second TryRun = %v, want ErrLocked", err)
+	}
+	if err := lock.Release(); err != nil {
+		t.Fatal(err)
+	}
+	again, err := flock.TryRun(path)
+	if err != nil {
+		t.Fatalf("TryRun after Release = %v", err)
+	}
+	if err := again.Release(); err != nil {
+		t.Fatal(err)
+	}
+}

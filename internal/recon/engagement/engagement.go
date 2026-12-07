@@ -40,13 +40,16 @@ type Options struct {
 
 // Engagement is an open, locked engagement directory.
 type Engagement struct {
-	dir   string
-	lock  *flock.Lock
-	st    *store.Store
-	clock func() time.Time
+	dir     string
+	lock    *flock.Lock
+	running *flock.Lock
+	st      *store.Store
+	clock   func() time.Time
 }
 
-// Open creates or opens the engagement in dir and takes its lock.
+// Open creates or opens the engagement in dir and takes its lock. It then holds the run lock on
+// .nyx/running until Close, which is how a query sees that a run is in progress; this is the only
+// place that file is opened for writing.
 func Open(dir string, o Options) (*Engagement, error) {
 	// Probe before creating anything, so a regular file at dir is refused as foreign.
 	if state, err := Probe(dir); err != nil {
@@ -64,8 +67,17 @@ func Open(dir string, o Options) (*Engagement, error) {
 	} else if err != nil {
 		return nil, err
 	}
+	running, err := flock.TryRun(runningPath(dir))
+	if errors.Is(err, flock.ErrLocked) {
+		_ = lock.Release()
+		return nil, &LockedError{Dir: dir}
+	} else if err != nil {
+		_ = lock.Release()
+		return nil, err
+	}
 	st, err := store.Open(statePath(dir), store.Options{Clock: o.Clock, Redactor: o.Redactor})
 	if err != nil {
+		_ = running.Release()
 		_ = lock.Release()
 		return nil, err
 	}
@@ -73,7 +85,7 @@ func Open(dir string, o Options) (*Engagement, error) {
 	if clock == nil {
 		clock = time.Now
 	}
-	return &Engagement{dir: dir, lock: lock, st: st, clock: clock}, nil
+	return &Engagement{dir: dir, lock: lock, running: running, st: st, clock: clock}, nil
 }
 
 // OpenReadOnly opens existing engagement state without creating files or taking a lock,
@@ -192,11 +204,13 @@ func (e *Engagement) Dir() string { return e.dir }
 // Store is the engagement's state store.
 func (e *Engagement) Store() *store.Store { return e.st }
 
-// Close closes the store and releases the lock.
+// Close closes the store and releases the locks.
 func (e *Engagement) Close() error {
 	err := e.st.Close()
-	if cerr := e.lock.Release(); err == nil {
-		err = cerr
+	for _, l := range []*flock.Lock{e.running, e.lock} {
+		if cerr := l.Release(); err == nil {
+			err = cerr
+		}
 	}
 	return err
 }
