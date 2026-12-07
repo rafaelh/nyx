@@ -6,6 +6,7 @@ import (
 
 	"github.com/rafaelh/nyx/internal/term/layout"
 	"github.com/rafaelh/nyx/internal/term/screen"
+	"github.com/rafaelh/nyx/internal/viewer/notes"
 	"github.com/rafaelh/nyx/internal/viewer/results"
 )
 
@@ -32,10 +33,12 @@ type detailPart struct {
 }
 
 // detailItem is one related record: its heading, wrapped as one text with each run in its role,
-// and an optional paragraph under it, unstyled.
+// and optional paragraphs under it, unstyled, one to a line break.
 type detailItem struct {
 	runs   []codeRun
 	detail string
+	// offers are the values a note can be written about on the item's lines, when it names its own.
+	offers []notes.Value
 }
 
 // findingIndex is the current findings, as a tab shows them. In the Hosts tab (hosts), those that
@@ -114,9 +117,19 @@ func technologiesRelated(ts results.Technologies) relatedOf {
 func technologyPart(ts []results.Technology) detailPart {
 	p := detailPart{label: technologiesName}
 	for _, tc := range ts {
-		p.items = append(p.items, detailItem{runs: technologyRuns(tc)})
+		it := detailItem{runs: technologyRuns(tc)}
+		if v := tc.Value(); hasKey(v) {
+			it.offers = []notes.Value{v} // a technology with no name offers the row's values
+		}
+		p.items = append(p.items, it)
 	}
 	return p
+}
+
+// hasKey reports whether v can be noted: whether it has a key as a value of its kind.
+func hasKey(v notes.Value) bool {
+	_, ok := v.Key()
+	return ok
 }
 
 // relatedBullet marks the start of each item of a part that has bullets.
@@ -125,7 +138,8 @@ const relatedBullet = "• "
 // partLines are the detail lines of parts, in order, each item a column numbered from col on, so
 // that a selection on one is found again. They start at the column at, in a body width columns
 // wide. A part's first line is named by its label, and the rest hang under it. An item's heading
-// wraps with its runs kept, and its detail hangs under the heading, past any bullet.
+// wraps with its runs kept, and its detail hangs under the heading, past any bullet, each of its
+// paragraphs wrapped on its own.
 func partLines(parts []detailPart, col, at, width int) []detailLine {
 	var out []detailLine
 	for _, p := range parts {
@@ -153,7 +167,7 @@ func itemLines(it detailItem, col, prefix, bw, avail int) []detailLine {
 	var out []detailLine
 	text, pos := runsText(it.runs), 0
 	for _, line := range wrapValue(text, avail) {
-		dl := detailLine{col: col, sub: len(out), indent: prefix, text: line}
+		dl := detailLine{col: col, sub: len(out), indent: prefix, text: line, offers: it.offers}
 		if i := strings.Index(text[pos:], line); i >= 0 {
 			dl.runs = sliceRuns(it.runs, pos+i, pos+i+len(line))
 			pos += i + len(line)
@@ -168,8 +182,10 @@ func itemLines(it detailItem, col, prefix, bw, avail int) []detailLine {
 	if it.detail == "" {
 		return out
 	}
-	for _, line := range wrapValue(it.detail, avail) {
-		out = append(out, detailLine{col: col, sub: len(out), indent: prefix + bw, text: line})
+	for para := range strings.SplitSeq(it.detail, "\n") {
+		for _, line := range wrapValue(para, avail) {
+			out = append(out, detailLine{col: col, sub: len(out), indent: prefix + bw, text: line, offers: it.offers})
+		}
 	}
 	return out
 }

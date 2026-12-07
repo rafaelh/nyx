@@ -117,6 +117,15 @@ func (sh secShape) layout(w int) secLayout {
 	return l
 }
 
+// bodyWidth is how many columns the results are laid out to: the whole window, or what the note
+// sidebar leaves at its left while it is open.
+func (m *model) bodyWidth() int {
+	if m.bar == nil {
+		return m.width
+	}
+	return max(m.width-m.sideWidth(), 1)
+}
+
 // pad is n spaces, or none when n is not positive.
 func pad(n int) string {
 	if n <= 0 {

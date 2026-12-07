@@ -20,22 +20,26 @@ func newViewCommand(inv *invocation) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "view [directory]",
 		Short: "Read the files nyx recon wrote, as tables in a full-screen viewer",
-		Long: "view opens a full-screen, read-only viewer on the output files of a nyx recon run: one tab each for the scope,\n" +
+		Long: "view opens a full-screen viewer on the output files of a nyx recon run: one tab each for the scope,\n" +
 			"hosts, web services, services, third parties, findings and changes, and one for any other CSV or text file in\n" +
 			"the directory. Each file is a table of aligned, coloured columns; enter on a heading folds the file, and enter\n" +
 			"on a row shows all of its non-empty columns, and y copies the selected line through the terminal's clipboard\n" +
-			"sequence (OSC 52). Press ? for every key.\n" +
+			"sequence (OSC 52). + starts a note on the value the selection names. Press ? for every key.\n" +
+			"\n" +
+			"The viewer writes only one file, notes.md in the engagement folder, which holds the notes you write with +,\n" +
+			"kept beside the results as plain Markdown that you can also edit by hand. The first save creates it, and\n" +
+			"nyx recon never changes it.\n" +
 			"\n" +
 			"The directory is the one argument, and is the current directory when you give none. It is opened when it\n" +
 			"holds .nyx/state.db or any of the output files; otherwise its immediate subdirectories (one level) are looked\n" +
 			"at, and the viewer opens on the one that holds results, or first shows a list to choose from when several do.\n" +
-			"It reads only the .csv and .txt files directly in that directory: when it opens, when you press r, and when\n" +
-			"their sizes or times change, which it checks every two seconds while the terminal has focus. It changes\n" +
-			"nothing, takes no lock, contacts no network, and does not read the config file, so it can be left open while\n" +
-			"nyx recon is running. S, or Setup at the right of the tabs, switches to nyx setup in the same window, which\n" +
-			"reads the config file then; V there switches back. It needs a terminal on stdin and stdout; without one, use\n" +
-			"nyx recon export for JSON lines. With --json an error is written as the JSON error, and that is the only\n" +
-			"effect. The files are described in docs/output.md in nyx's repository.",
+			"It reads the .csv and .txt files directly in that directory, and notes.md: when it opens, when you press r,\n" +
+			"and when their sizes or times change, which it checks every two seconds while the terminal has focus. It\n" +
+			"contacts no network, opens no state database and does not read the config file, so it can be left open while\n" +
+			"nyx recon is running, and notes can be saved then too. S, or Setup at the right of the tabs, switches to nyx\n" +
+			"setup in the same window, which reads the config file then; V there switches back. It needs a terminal on\n" +
+			"stdin and stdout; without one, use nyx recon export for JSON lines. With --json an error is written as the\n" +
+			"JSON error, and that is the only effect. The files are described in docs/output.md in nyx's repository.",
 		Example: "  nyx view\n" +
 			"  nyx view ./output/acme",
 		Args: cobra.ArbitraryArgs,

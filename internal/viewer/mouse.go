@@ -10,7 +10,8 @@ import (
 
 // onMouse handles a mouse event: a left click on a tab shows it, and the wheel and a left click
 // on the body do what the mode in force says. Any event, a move included, dismisses what the
-// last action said.
+// last action said. While the note sidebar is open every click does nothing, and the wheel scrolls
+// the side it is over.
 func (m *model) onMouse(msg tea.MouseMsg) tea.Cmd {
 	m.said = ""
 	p := msg.Mouse()
@@ -35,7 +36,9 @@ func (m *model) onMouse(msg tea.MouseMsg) tea.Cmd {
 	}
 	spec := modes[md]
 	if delta := screen.WheelDelta(msg); delta != 0 {
-		if spec.wheel != nil {
+		if md == modeNote {
+			m.barWheel(p.X, delta)
+		} else if spec.wheel != nil {
 			spec.wheel(m, delta)
 		}
 	} else if click && spec.click != nil {

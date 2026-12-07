@@ -28,7 +28,7 @@ func TestStamp_ChangesWithTheFilesReadReads(t *testing.T) {
 		t.Fatalf("the stamp of unchanged files changed: %s, then %s", first, again)
 	}
 
-	write(t, dir, "notes.md", "not read\n")
+	write(t, dir, "readme.md", "not read\n")
 	mkdir(t, dir, "sub")
 	write(t, dir, ".hidden.csv", "a\n")
 	if got := mustStamp(t, dir); got != first {

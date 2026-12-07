@@ -108,12 +108,12 @@ func TestFooter_FollowsTheSelectedLine(t *testing.T) {
 		{nil, "enter Fold", true},
 		{[]string{"enter"}, "enter Unfold", true},
 		{[]string{"enter"}, "enter Fold", true},
-		{[]string{"down"}, "enter Details  y Copy", false},
-		{[]string{"enter"}, "enter Hide details  y Copy", false},
-		{[]string{"down"}, "enter Hide details  y Copy", false}, // a detail line
+		{[]string{"down"}, "enter Details  y Copy  + Note", false},
+		{[]string{"enter"}, "enter Hide details  y Copy  + Note", false},
+		{[]string{"down"}, "enter Hide details  y Copy  + Note", false}, // a detail line
 		{[]string{"right"}, "enter Fold", true},
-		{[]string{"down"}, "y Copy", false}, // a TXT line
-		{[]string{"right"}, "", false},      // an empty tab
+		{[]string{"down"}, "y Copy  + Note", false}, // a TXT line
+		{[]string{"right"}, "", false},              // an empty tab
 	} {
 		h.press(step.keys...)
 		l1, l2 := h.footer()

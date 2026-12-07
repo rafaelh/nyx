@@ -6,6 +6,7 @@ import (
 
 	"github.com/rafaelh/nyx/internal/recon/output/schema"
 	"github.com/rafaelh/nyx/internal/term/screen"
+	"github.com/rafaelh/nyx/internal/viewer/notes"
 	"github.com/rafaelh/nyx/internal/viewer/results"
 )
 
@@ -91,6 +92,14 @@ type tabView struct {
 	open        map[rowKey]bool
 	details     map[rowKey][]detailLine // the detail of each row opened at this width
 	hasParts    map[rowKey]bool         // whether each row asked so far has parts, which hold while the tab does
+	// notes are the notes shown on the lines that offer their values, techs the technologies a
+	// row's host shows, and noteCache the notes found so far for each row, TXT line and group
+	// heading. A change to the notes clears it, with hasParts, and sets renote so that the tab
+	// is laid out again, and its details made again, before it is next drawn.
+	notes     *noteIndex
+	techs     results.Technologies
+	noteCache map[ref][]notes.Entry
+	renote    bool
 
 	// What the filter, current-only and the sorts leave shown, per section, and the narrowing
 	// the rows were arranged for.
@@ -212,7 +221,7 @@ func (t *tabView) rebuild(width int) {
 // relayout lays every CSV section's columns out for a body of width columns, and drops the
 // details made for the width before.
 func (t *tabView) relayout(width int) {
-	t.width = width
+	t.width, t.renote = width, false
 	clear(t.details)
 	t.layouts = make([]secLayout, len(t.sections))
 	for si, sec := range t.sections {
@@ -324,13 +333,17 @@ func (t *tabView) addDetail(add func(ref), si, gi, ri int) {
 	}
 }
 
-// parts are the parts with items that the tab's related give row ri, in group gi of section si.
+// parts are the parts with items that the tab's related give row ri, in group gi of section si,
+// then the notes on its values.
 func (t *tabView) parts(si, gi, ri int) []detailPart {
 	var out []detailPart
 	for _, rel := range t.related {
 		if p := rel(detailRow{sec: t.sections[si], group: gi, row: ri}); len(p.items) > 0 {
 			out = append(out, p)
 		}
+	}
+	if p := t.notePart(si, gi, ri); len(p.items) > 0 {
+		out = append(out, p)
 	}
 	return out
 }

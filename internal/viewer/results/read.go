@@ -16,6 +16,7 @@ import (
 
 	"github.com/rafaelh/nyx/internal/recon/output/schema"
 	"github.com/rafaelh/nyx/internal/term/sanitize"
+	"github.com/rafaelh/nyx/internal/viewer/notes"
 )
 
 // Reader reads results directories as Read does, and keeps what it read: reading the same
@@ -120,7 +121,36 @@ func (r *Reader) read(ctx context.Context, dir string, afterList func()) (Result
 		res.Tabs = append(res.Tabs, k.tab)
 	}
 	r.files, r.tabs = files, tabs
+	res.Notes, res.NotesProblem = readNotes(dir)
 	return res, nil
+}
+
+// readNotes reads notes.md in dir, every time and without keeping it. It gives the notes it could
+// read and why the file can't be saved over: the error that stopped it being read when it exists
+// but can't be, else the first problem in its text. A folder with no notes.md has no notes and
+// no problem. A notes.md that is not a regular file is not opened, as opening a named pipe waits
+// for a writer.
+func readNotes(dir string) (notes.File, error) {
+	path := filepath.Join(dir, notes.FileName)
+	info, err := os.Stat(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return notes.File{}, nil
+	}
+	if err == nil && !info.Mode().IsRegular() {
+		return notes.File{}, errors.New("cannot read " + notes.FileName + ": not a regular file")
+	}
+	data, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return notes.File{}, nil
+	}
+	if err != nil {
+		return notes.File{}, errors.New("cannot read " + notes.FileName + ": " + sanitize.Line(reason(err).Error()))
+	}
+	f := notes.Parse(data)
+	if len(f.Problems) > 0 {
+		return f, f.Problems[0]
+	}
+	return f, nil
 }
 
 // prepareTab is the tab called name of the files parsed as secs, their variants folded and each

@@ -310,8 +310,9 @@ contact. For example, a certificate can expire between runs, or a change to
 
 ## Viewing the results
 
-Open an engagement directory to browse its CSV and text files in a read-only terminal viewer.
-You can also open the parent directory to choose an engagement.
+Open an engagement directory to browse its CSV and text files in a terminal viewer. The viewer
+writes only the notes file, `notes.md`, which holds the notes you write with `+`
+(see [Notes](#notes)). You can also open the parent directory to choose an engagement.
 
 ```sh
 nyx view ./output/acme
@@ -354,7 +355,8 @@ files again.
 The viewer reads the files again by itself when their sizes or modification times change, so
 you can leave it open while `nyx recon` runs. It checks every two seconds while the terminal
 has focus. In terminals that don't report focus, it keeps checking. Your folds, selection,
-filter and sort stay in place. It waits while the sort list is open, because a read closes it.
+filter and sort stay in place. It waits while the sort list or the list of values to note is
+open, because a read closes it.
 
 ### Keys and mouse controls
 
@@ -369,6 +371,7 @@ filter and sort stay in place. It waits while the sort list is open, because a r
 | Unfold all files and groups | `Z` |
 | Filter all tabs, toggle current rows only, or sort the selected file | `/` to filter, `c` for current rows, `s` to sort |
 | Read the files again now | `r` |
+| Write a note about the selection | `+` offers the values the selected row, heading, text-file line or detail line names, and opens a sidebar for the note. See [Notes](#notes). |
 | Copy the selection | `y` copies a file heading's path, a group heading's value, a row's values separated by tabs (without `current`, `first_seen` and `last_seen`), a detail line's whole value or a text-file line. It uses the terminal's clipboard sequence (OSC 52), which some terminals turn off. In tmux, set `set-clipboard on`. |
 | Copy visible text | Press `F2`, drag to select and use your terminal's Copy shortcut. Press `F2` again to resume mouse controls. |
 | Show all keys | `?` opens the list. Press `?` or `esc` to close it. |
@@ -481,15 +484,100 @@ addresses sort by value when every non-empty cell has that type. Severity and co
 by level, with high first in ascending order. Other values sort as case-insensitive text.
 Empty cells come last in either direction, and ties retain their file order.
 
-**Refresh.** The viewer reads local output files when it opens and when you press `r`. You can
-leave it open during a recon run. It takes no lock, opens no database or config file, and makes
-no network requests. It strips terminal control sequences before displaying file contents.
+**Refresh.** The viewer reads local output files and `notes.md` when it opens and when you
+press `r`. You can leave it open during a recon run, and save notes while the run goes on. It
+opens no state database or config file, and makes no network requests. Its only write is
+`notes.md`. It strips terminal control sequences before displaying file contents.
 
 During a refresh, `Working…` appears while the previous results remain usable. The viewer
 preserves your tab, filters, sorts, folds and selected row where possible. If that row
 disappears, the selection stays at the same position. If **Other** disappears, the viewer
 opens **Changes**. The notice shows the local time of the last read. If a refresh fails, the
 previous results stay on screen and the notice gives the error until the next keypress.
+
+## Notes
+
+Press `+` in the viewer to write a note about a value. The selected row, group heading,
+text-file line or detail line offers the values it names, each with its kind: `hostname`, `IP`,
+`IP:port`, `URL`, `finding`, `technology`, `ASN` or `netblock`. With more than one value, you
+pick one from a list. The note opens in a sidebar on the right. `ctrl+s` saves it and closes the
+sidebar, and saving an empty note deletes it. `esc` closes it, first asking whether to save any
+changes. If the note changed in `notes.md` since you opened it, a save shows the note on disk
+and asks whether to overwrite it. Anything with a note shows a marker, and the details of a row
+list its notes.
+
+nyx keeps every note in one plain Markdown file, `notes.md`, in the engagement directory. The
+first save creates it, with the same permissions as the results files, and a later save keeps
+the permissions of the file it replaces. You can read and edit
+it in any editor without nyx, and the viewer shows your edits when it reads the files again.
+It is not a results file: no tab lists it, and a directory with
+only a `notes.md` isn't opened as results. A recon run never changes or removes it, and a copy
+of the engagement directory carries its notes with it. During a save, nyx writes a hidden
+temporary file, `.notes.md.*.tmp`, in the same directory and then replaces `notes.md` with it. A
+save changes only the note being saved, and keeps every other note as it is on disk.
+
+### The format of `notes.md`
+
+```markdown
+# Notes
+
+`nyx view` writes this file. You can edit it by hand.
+
+## hostname www.example.com
+changed: 2026-12-07T10:15:00+11:00
+
+Owned by the web team. Ask before testing.
+
+## technology nginx:1.18.0
+changed: 2026-12-07T10:20:31+11:00
+
+Past end of support.
+```
+
+- **Preamble.** Any text before the first entry is kept as it is. A new file starts with
+  `# Notes` and a line saying that `nyx view` writes the file and that you can edit it by hand.
+- **Entries.** An entry starts at a line `## <kind> <value>` and runs to the next such line or
+  the end of the file. The kind is read ignoring case, and nyx writes it as the viewer shows it.
+- **Values.** The value depends on the kind:
+
+  | Kind | Value |
+  | --- | --- |
+  | `hostname` | A hostname or domain. |
+  | `IP` | An IPv4 or IPv6 address. |
+  | `IP:port` | An address and port, with an IPv6 address in brackets: `[2001:db8::1]:443`. |
+  | `URL` | A URL. Its path and query keep their case. |
+  | `finding` | `<category> <asset>`, such as `takeover www.example.com`. For `origin-exposure`, the asset is `<hostname> <address>`. |
+  | `technology` | `<name>` or `<name>:<version>`, the form the CSV files use. |
+  | `ASN` | An autonomous system number, such as `AS64496`. |
+  | `netblock` | A CIDR range, such as `203.0.113.0/24`. |
+
+  A finding note covers every finding of that category on that asset, so it stays attached when
+  the finding's type or severity changes. A technology note with no version applies only where
+  no version is known.
+- **Changed.** An optional `changed: <time>` line may follow the heading, with the time in
+  RFC 3339 with its UTC offset, such as `2026-12-07T10:15:00+11:00`. nyx writes the time of the
+  last save. A note you write by hand may leave it out.
+- **Text.** The text is the rest of the entry, without its leading blank lines and trailing white
+  space. A text line that starts with `##` is written with a leading backslash
+  (`\## not a heading`), so it isn't read as a new entry. A line that already starts with
+  backslashes before the `##` gets one more. nyx removes one when it reads the text, so any text
+  survives a save. nyx reads CRLF line endings as LF.
+- **Unknown kinds.** An entry whose kind this version of nyx doesn't know is kept exactly as it
+  is by every save, and so is a `finding` whose category it doesn't know. Notes written by a
+  newer nyx never block saving.
+
+**Errors.** The viewer refuses every save until `notes.md` is fixed when:
+
+- a known kind's value isn't valid for that kind;
+- a `changed:` line isn't RFC 3339;
+- the heading, `changed:` line or text of an entry of a known kind isn't valid UTF-8;
+- two entries are for the same value, compared as the viewer matches notes to rows. The second
+  is the one reported;
+- the file exists but can't be opened.
+
+The message names the line of a problem in the file. The viewer still shows every note it could
+read, and carries on reading at the next heading after a problem. Edit the file to fix it, or
+remove the file, and save again.
 
 ## Exporting an engagement
 

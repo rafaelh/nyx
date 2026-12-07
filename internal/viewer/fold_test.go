@@ -449,8 +449,8 @@ func TestDetail_EnterOnADetailLineFoldsItAndSelectsTheRow(t *testing.T) {
 	if _, l := h.selected(); !strings.Contains(l, hostN(1)) {
 		t.Errorf("selected %q, want the row", l)
 	}
-	if _, l2 := h.footer(); strings.TrimSpace(l2) != "enter Details  y Copy" {
-		t.Errorf("footer line 2 = %q, want enter Details and y Copy", l2)
+	if _, l2 := h.footer(); strings.TrimSpace(l2) != "enter Details  y Copy  + Note" {
+		t.Errorf("footer line 2 = %q, want enter Details, y Copy and + Note", l2)
 	}
 }
 

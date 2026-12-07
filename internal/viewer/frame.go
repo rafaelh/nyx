@@ -11,18 +11,24 @@ import (
 	"github.com/rafaelh/nyx/internal/viewer/results"
 )
 
-// View is the full frame, with the terminal cursor in the filter field while it is open.
+// View is the full frame, with the terminal cursor in the filter field or the note while it is open.
 func (m *model) View() (string, *tea.Cursor) {
 	if m.width < minWidth || m.height < minHeight {
 		return screen.TooSmallFor(minWidth, minHeight, m.width), nil
 	}
 	room := m.room()
 	pos := ""
-	if md := m.mode(); md == modeTabs || md == modeFilter {
+	if md := m.mode(); md == modeTabs || md == modeFilter || md == modeNote {
 		pos = m.position()
 	}
 	lines := []string{m.headerLine(), m.tabRow(), screen.Rule(m.o.Depth, m.width, pos)}
-	body := m.bodyLines(room)
+	var body []string
+	var barCur *tea.Cursor
+	if m.mode() == modeNote {
+		body, barCur = m.barFrame(room) // its cursor comes from the same layout of the note
+	} else {
+		body = m.bodyLines(room)
+	}
 	for len(body) < room {
 		body = append(body, "")
 	}
@@ -31,6 +37,8 @@ func (m *model) View() (string, *tea.Cursor) {
 	var cur *tea.Cursor
 	if cursor >= 0 {
 		cur = tea.NewCursor(cursor, len(lines))
+	} else {
+		cur = barCur
 	}
 	lines = append(lines, notice)
 	lines = append(lines, m.footerLines()...)
@@ -161,7 +169,7 @@ func (m *model) line(t *tabView, i int) string {
 	case kindBlank:
 		return ""
 	case kindEmpty:
-		return screen.Fit(screen.Line{screen.Plain(pad(headingCol)), m.chrome(screen.RoleHelp, "No files were written for "+t.name+".")}, m.width)
+		return screen.Fit(screen.Line{screen.Plain(pad(headingCol)), m.chrome(screen.RoleHelp, "No files were written for "+t.name+".")}, m.bodyWidth())
 	case kindHeading:
 		marker := screen.Pick(t.isFolded(r), "▸", "▾")
 		l := screen.Line{pointer, screen.Plain(" "), m.bold("heading", marker+" "+sec.File)}
@@ -180,17 +188,17 @@ func (m *model) line(t *tabView, i int) string {
 				l = append(l, screen.Plain("  "), m.paint(screen.RoleFaint, by+sortArrow(sb.desc)))
 			}
 		}
-		return screen.Fit(l, m.width)
+		return screen.Fit(l, m.bodyWidth())
 	case kindGroup:
 		return m.groupHeading(t, sec, r, pointer)
 	case kindProblem:
-		return screen.Fit(screen.Line{screen.Plain(pad(rowCol)), m.chrome(screen.RoleBad, sec.Problem)}, m.width)
+		return screen.Fit(screen.Line{screen.Plain(pad(rowCol)), m.chrome(screen.RoleBad, sec.Problem)}, m.bodyWidth())
 	case kindHeader:
-		return screen.Fit(m.headerRow(sec, t.layouts[r.section]), m.width)
+		return screen.Fit(m.headerRow(sec, t.layouts[r.section]), m.bodyWidth())
 	case kindText:
 		return m.textLine(t, sec, r, pointer)
 	case kindDetail:
-		return screen.Fit(m.detailRow(t, r, pointer), m.width)
+		return screen.Fit(m.detailRow(t, r, pointer), m.bodyWidth())
 	case kindRow:
 		return m.rowLine(t, sec, r, pointer)
 	}
@@ -207,11 +215,10 @@ func (m *model) textLine(t *tabView, sec results.Section, r ref, pointer layout.
 		marker = m.paint(screen.RoleFaint, screen.Pick(t.open[r.rowKey()], "▾", "▸"))
 	}
 	tag, tagW := m.findingTag(fs)
-	shown, _ := screen.Cut(text.Text, text.Width, max(m.width-textCol-tagW, 1))
-	l := screen.Line{
-		pointer, screen.Plain(pad(rowCol - 1)), marker, screen.Plain(pad(markerWidth - 1)), screen.Plain(shown),
-	}
-	return screen.Fit(append(l, tag...), m.width)
+	shown, _ := screen.Cut(text.Text, text.Width, max(m.bodyWidth()-textCol-tagW, 1))
+	l := append(m.noteGutter(screen.Line{pointer}, rowCol-1, len(t.noted(r)) > 0),
+		marker, screen.Plain(pad(markerWidth-1)), screen.Plain(shown))
+	return screen.Fit(append(l, tag...), m.bodyWidth())
 }
 
 // groupHeading draws a group's heading: its fold marker and value in the grouping column's
@@ -231,7 +238,8 @@ func (m *model) groupHeading(t *tabView, sec results.Section, r ref, pointer lay
 		label = m.paint(role, marker+" "+g.Value.Text)
 	}
 	tag, _ := m.findingTag(t.findings.ofGroup(sec, int(r.group)))
-	l := append(screen.Line{pointer, screen.Plain(pad(groupHeadingCol - 1)), label}, tag...)
+	l := append(m.noteGutter(screen.Line{pointer}, groupHeadingCol-1, len(t.noted(r)) > 0), label)
+	l = append(l, tag...)
 	if g.Tag != "" {
 		l = append(l, screen.Plain(" "), m.chrome(screen.RoleCaution, "("+g.Tag+")"))
 	}
@@ -240,7 +248,7 @@ func (m *model) groupHeading(t *tabView, sec results.Section, r ref, pointer lay
 	}
 	return screen.Fit(append(l,
 		screen.Plain("  "), m.paint(screen.RoleFaint, t.count(int(r.section), len(t.arranged[r.section].Groups[r.group]), len(g.Rows), "row", "rows")),
-	), m.width)
+	), m.bodyWidth())
 }
 
 // findingTag is " (finding)", or " (N findings)", in the colour of the worst of fs's severities,
@@ -279,10 +287,8 @@ func (m *model) rowLine(t *tabView, sec results.Section, r ref, pointer layout.S
 	if t.hasDetail(r) {
 		marker = screen.Pick(t.open[r.rowKey()], "▾", "▸")
 	}
-	l := screen.Line{
-		pointer, mark, screen.Plain(pad(ly.indent - markerWidth - gutterWidth)),
-		m.paint(screen.RoleFaint, marker), screen.Plain(pad(markerWidth - 1)),
-	}
+	l := append(m.noteGutter(screen.Line{pointer, mark}, ly.indent-markerWidth-gutterWidth, len(t.noted(r)) > 0),
+		m.paint(screen.RoleFaint, marker), screen.Plain(pad(markerWidth-1)))
 	for j, ci := range ly.cols {
 		c, w := results.CellAt(row, ci), ly.widths[j]
 		text, tw := screen.Cut(c.Text, c.Width, w)
@@ -297,7 +303,7 @@ func (m *model) rowLine(t *tabView, sec results.Section, r ref, pointer layout.S
 			l = append(l, screen.Plain(pad(w-tw+columnGap)))
 		}
 	}
-	return screen.Fit(l, m.width)
+	return screen.Fit(l, m.bodyWidth())
 }
 
 // headerRow is a CSV's column header row, with how many columns are hidden at its right end. The
@@ -317,7 +323,7 @@ func (m *model) headerRow(sec results.Section, ly secLayout) screen.Line {
 		}
 	}
 	l := screen.Line{screen.Plain(pad(gutterWidth)), m.bold("header", names.String())}
-	return screen.RightAlign(l, m.paint(screen.RoleFaint, ly.label), m.width)
+	return screen.RightAlign(l, m.paint(screen.RoleFaint, ly.label), m.bodyWidth())
 }
 
 // detailRow is a line of a row's detail: name: value, the value in its column's colour.

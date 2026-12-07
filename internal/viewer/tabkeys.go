@@ -106,6 +106,7 @@ var tabKeys = []binding{
 		}),
 	},
 	copyBinding,
+	noteBinding,
 	{
 		keys: []string{"?"}, label: "?", hint: say("Keys"),
 		group: "Other", help: []string{"Open or close this list"}, act: do((*model).toggleKeyList),

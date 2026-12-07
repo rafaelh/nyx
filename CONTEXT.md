@@ -35,3 +35,7 @@ The following terms are used in this repository:
   own class: a name can be in scope as a hostname (it resolves into an in-scope netblock) but a
   candidate as a root (it is not under an input root). The roles are `hostname` and `root`, and
   `nyx recon scope` reports each role of a hostname.
+
+- **Note** is text you write in `nyx view` about one value: a hostname, IP, IP:port, URL, finding,
+  technology, ASN or netblock. nyx keeps every note in `notes.md` beside the results, in plain
+  Markdown you can edit by hand. A recon run never changes it, and it isn't a results file.

@@ -796,8 +796,8 @@ func TestGroup_TheFooterOnAHeading(t *testing.T) {
 		{[]string{"enter"}, unfold}, // folded
 		{[]string{"g"}, "enter Unfold  [/] Heading  z Fold files  g Unfold groups  Z Unfold all  y Copy"},
 		{[]string{"up"}, "enter Fold  [/] Heading  z Fold files  g Unfold groups  Z Unfold all  y Copy"},
-		{[]string{"g", "down", "down"}, "enter Details  y Copy"},  // a row
-		{[]string{"enter", "down"}, "enter Hide details  y Copy"}, // a detail line
+		{[]string{"g", "down", "down"}, "enter Details  y Copy  + Note"},  // a row
+		{[]string{"enter", "down"}, "enter Hide details  y Copy  + Note"}, // a detail line
 	} {
 		h.press(step.keys...)
 		_, l2 := h.footer()
@@ -810,7 +810,7 @@ func TestGroup_TheFooterOnAHeading(t *testing.T) {
 	}
 	h.toTab("Hosts")
 	_, l2 := h.footer()
-	if got := strings.TrimSpace(l2); got != "enter Fold  [/] Heading  z Fold files  Z Unfold all  y Copy" {
+	if got := strings.TrimSpace(l2); got != "enter Fold  [/] Heading  z Fold files  Z Unfold all  y Copy  + Note" {
 		t.Errorf("footer line 2 on a heading in a tab with no groups = %q, want it without g", got)
 	}
 }

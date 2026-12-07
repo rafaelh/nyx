@@ -1,6 +1,7 @@
 // Package flock takes the exclusive advisory file locks that keep two nyx processes off the same
-// files: an engagement's single-run lock and a threat-data source's update lock, with flock(2),
-// and the run lock a query tests to see a run in progress, with a POSIX record lock (fcntl(2)).
+// files: an engagement's single-run lock, a threat-data source's update lock and the engagement
+// directory's notes lock, with flock(2), and the run lock a query tests to see a run in progress,
+// with a POSIX record lock (fcntl(2)).
 // It is the one package that locks files; closing the lock's file, or the process ending,
 // releases a lock. A POSIX record lock is also released when its process closes any other
 // descriptor for the file.
@@ -62,6 +63,11 @@ func Wait(ctx context.Context, path string, poll time.Duration) (*Lock, error) {
 	if err != nil {
 		return nil, err
 	}
+	return wait(ctx, f, poll)
+}
+
+// wait takes the lock on the open file f as Wait does, closing f when it doesn't.
+func wait(ctx context.Context, f *os.File, poll time.Duration) (*Lock, error) {
 	for {
 		err := try(f)
 		if err == nil {
@@ -71,15 +77,26 @@ func Wait(ctx context.Context, path string, poll time.Duration) (*Lock, error) {
 			f.Close()
 			return nil, err
 		}
-		wait := time.NewTimer(poll)
+		timer := time.NewTimer(poll)
 		select {
 		case <-ctx.Done():
-			wait.Stop()
+			timer.Stop()
 			f.Close()
 			return nil, ctx.Err()
-		case <-wait.C:
+		case <-timer.C:
 		}
 	}
+}
+
+// WaitDir takes an exclusive flock lock on the directory dir, opened read-only, so it creates
+// nothing inside it. It tries again every poll while another holder has the lock, and returns
+// ctx's error when ctx ends first. It never contends with a lock on a file inside dir.
+func WaitDir(ctx context.Context, dir string, poll time.Duration) (*Lock, error) {
+	f, err := os.Open(dir)
+	if err != nil {
+		return nil, err
+	}
+	return wait(ctx, f, poll)
 }
 
 func open(path string) (*os.File, error) {

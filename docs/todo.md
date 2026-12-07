@@ -134,6 +134,20 @@ Each of these changes stored keys, so a resumed engagement redoes the work or or
 
 ## Behaviour and design
 
+### Notes in the viewer
+
+- **Detail lines match items by text.** `results.DetailOffers` matches a wrapped detail line to
+  items by its text, so a short hard-split fragment of a long word can offer several items. Detail
+  lines should carry their item's index from `itemLines` (`viewer/detail.go`, `related.go`).
+- **Saving a note opens any `notes.md`.** `notes.Save` reads the file without checking that it is a
+  regular file, so a named pipe there holds the directory lock until the process ends. Stat it
+  first, as the reader does.
+- **Format questions for the Notes tab.** A symlinked `notes.md` is replaced by a regular file on
+  save, and `changed:` is matched case-sensitively while the kind word isn't.
+- **A save re-reads everything.** Saving changes the results stamp, so about two seconds later the
+  viewer re-reads every file. Stamping `notes.md` apart from the results files would avoid it, but
+  changes how watching works and `TestStamp_ChangesWithTheNotesFile`.
+
 - **shodan-host coverage.** `shodan/host.go:75` looks up an in-scope address only when its
   netblock has a truncated `shodan_netblock` record, so it never runs if the netblock search failed
   or was skipped. Documented in `docs/sources.md`.
@@ -175,3 +189,7 @@ Each of these changes stored keys, so a resumed engagement redoes the work or or
   output uncapped.
 - **Setup screen test.** `TestSetup_FailedSaveKeepsTheEdits` (`cli/integration/setup`) failed once
   under full `make test` load and passed on rerun. Its screen check is timing-sensitive.
+- **Other flaky or failing tests.** `TestTimeout_CutJobsAreNeitherDoneNorFailed`
+  (`internal/cli/integration/recon`) fails on the base commit too. `TestUpdate_TwoAtOnce`
+  (`internal/threatdata`) failed once under full `make test` load and then passed 13 of 13 runs on
+  its own, so it depends on timing.

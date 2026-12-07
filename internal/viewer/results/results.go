@@ -1,14 +1,16 @@
 // Package results finds a directory of nyx recon results and reads its output files into the
 // sections nyx view shows, and arranges a section's rows as shown: sorted by a column (Order),
-// then filtered by text and current-only (Arrange). It does file I/O and no terminal work: it lists directories,
-// stats files and reads the .csv and .txt files directly in a results directory, and never opens
-// the state database, takes a lock or writes anything.
+// then filtered by text and current-only (Arrange). It does file I/O and no terminal work: it
+// lists directories, stats files and reads the .csv and .txt files directly in a results
+// directory, and the notes file notes.md beside them (parsed by package notes, and in no tab),
+// and never opens the state database, takes a lock or writes anything.
 package results
 
 import (
 	"fmt"
 
 	"github.com/rafaelh/nyx/internal/term/sanitize"
+	"github.com/rafaelh/nyx/internal/viewer/notes"
 )
 
 // Found is what Find found.
@@ -121,4 +123,11 @@ type Tab struct {
 // Results are the tabs to show: the first seven always, Other only when it has files.
 type Results struct {
 	Tabs []Tab
+	// Notes are the notes in the directory's notes.md, as read with its results: those it could
+	// read when it has problems, and none when there is no notes.md.
+	Notes notes.File
+	// NotesProblem is why notes.md can't be saved over, to show after a read: the error that
+	// stopped it being read when it exists but can't be, or else the first of Notes.Problems, a
+	// notes.Problem that names its line. It is nil when there is none.
+	NotesProblem error
 }

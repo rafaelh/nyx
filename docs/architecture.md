@@ -119,7 +119,10 @@ flowchart TD
     edit --> config["config"]
     check --> egress["egress"]
     viewer --> results["viewer/results"]
+    viewer --> notes["viewer/notes"]
     viewer --> screen["term/screen"]
+    results --> notes
+    notes --> flock["flock"]
     setup --> screen
     results --> schema["recon/output/schema"]
     output["recon/output"] --> schema
@@ -129,10 +132,14 @@ flowchart TD
 
 `nyx view` reads the engagement's CSV and TXT files. Writer and reader share the schema for
 file names, columns, grouping and list separators. This lets the viewer open results without
-loading the runner or opening a SQLite transaction. In `nyx setup`, the editor defines
+loading the runner or opening a SQLite transaction. The viewer also reads and writes `notes.md`,
+the one file it writes, through `viewer/notes`, which owns the file's format and saves a note by
+replacing the file atomically under a short-lived `flock` on the engagement directory. A save
+needs neither the run lock nor a database, so notes can be saved during a run, and no recon run
+touches the file. In `nyx setup`, the editor defines
 `setup.Backend`, and the CLI wires configuration edits and credential checks into it.
 Both terminal models use `term/screen` for the Bubble Tea program lifecycle.
-[Results reader](../internal/viewer/results/read.go) · [Setup backend](../internal/setup/backend.go) · [Screen lifecycle](../internal/term/screen/root.go)
+[Results reader](../internal/viewer/results/read.go) · [Notes file](../internal/viewer/notes/save.go) · [Setup backend](../internal/setup/backend.go) · [Screen lifecycle](../internal/term/screen/root.go)
 
 ## Checking a dependency
 

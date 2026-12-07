@@ -8,6 +8,7 @@ import (
 	"github.com/rafaelh/nyx/internal/recon/output/schema"
 	"github.com/rafaelh/nyx/internal/term/layout"
 	"github.com/rafaelh/nyx/internal/term/screen"
+	"github.com/rafaelh/nyx/internal/viewer/notes"
 	"github.com/rafaelh/nyx/internal/viewer/results"
 )
 
@@ -25,6 +26,9 @@ type detailLine struct {
 	role     string
 	// runs, when set, draw a Code column's line in place of text and role.
 	runs []codeRun
+	// offers, when set, are the values a note can be written about on the line, which an item of
+	// a part names itself: a technology, or a note.
+	offers []notes.Value
 }
 
 // detailLines gives every non-empty column of row that its line does not already show

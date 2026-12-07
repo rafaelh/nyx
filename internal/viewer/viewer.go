@@ -16,6 +16,7 @@ import (
 	"github.com/rafaelh/nyx/internal/term/palette"
 	"github.com/rafaelh/nyx/internal/term/sanitize"
 	"github.com/rafaelh/nyx/internal/term/screen"
+	"github.com/rafaelh/nyx/internal/viewer/notes"
 	"github.com/rafaelh/nyx/internal/viewer/results"
 )
 
@@ -45,6 +46,10 @@ type Options struct {
 	// Now is the local time, shown as when the files were last read; nil means time.Now.
 	Now func() time.Time
 
+	// Save writes one note to the results directory's notes.md and returns the file as parsed
+	// after the write; nil means notes.Save.
+	Save func(ctx context.Context, r notes.Request) (notes.File, error)
+
 	// Switch is whether the viewer runs beside nyx setup under a screen.Switcher: S, or the
 	// button at the right of the tab row, shows setup, and quitting asks it about unsaved changes.
 	Switch bool
@@ -66,13 +71,14 @@ const (
 	minHeight = 16
 )
 
-// readDone is a read's result. gen says which open it was for, and stamp is the directory's
-// stamp from just before the read.
+// readDone is a read's result. gen says which open it was for, stamp is the directory's stamp
+// from just before the read, and saves how many notes had been saved when it started.
 type readDone struct {
 	gen   int
 	res   results.Results
 	err   error
 	stamp string
+	saves int
 }
 
 // model is the viewer's state: a chooser over several results directories, or one results
@@ -122,9 +128,16 @@ type model struct {
 
 	field *screen.Field // the filter field, while it is open
 	list  *sortList     // the sort list, while it is open
+	pick  *notePick     // the list of values a note can start on, while it is open
+	bar   *noteBar      // the note sidebar, while it is open
 
 	keyList bool
 	keyTop  int
+
+	// noteIdx is the notes shown on the lines that offer their values (setNotes), and saves how
+	// many saves have set them, so that a read begun before a save doesn't undo it.
+	noteIdx noteIndex
+	saves   int
 }
 
 func newModel(ctx context.Context, f results.Found, o Options) *model {
@@ -165,7 +178,7 @@ func (m *model) begin(dir string) {
 	m.restart()
 	m.inViewer, m.dir = true, dir
 	m.readAt, m.notice, m.said, m.stamp, m.tab = time.Time{}, "", "", "", 0
-	m.filter, m.currentOnly, m.sorts, m.field, m.list = "", false, map[string]sortBy{}, nil, nil
+	m.filter, m.currentOnly, m.sorts, m.field, m.list, m.pick, m.bar = "", false, map[string]sortBy{}, nil, nil, nil, nil
 	m.tabs = m.tabs[:0]
 	for _, name := range results.FixedTabs() {
 		m.tabs = append(m.tabs, newTabView(results.Tab{Name: name}, false, m.narrowing()))
@@ -185,7 +198,7 @@ func (m *model) restart() {
 func (m *model) back() {
 	m.stop()
 	m.gen++
-	m.inViewer, m.reading, m.tabs, m.notice, m.said = false, false, nil, "", ""
+	m.inViewer, m.reading, m.tabs, m.notice, m.said, m.pick, m.bar = false, false, nil, "", "", nil, nil
 	m.scrollChooser() // the window may have been resized since the chooser was last drawn
 }
 
@@ -203,9 +216,9 @@ func (m *model) now() time.Time {
 // readCmd reads the open directory. Its result carries the open's generation, and the stamp
 // from before the read when watching.
 func (m *model) readCmd() tea.Cmd {
-	gen, ctx, dir, read, stamp := m.gen, m.readCtx, m.dir, m.read, m.o.Stamp
+	gen, ctx, dir, read, stamp, saves := m.gen, m.readCtx, m.dir, m.read, m.o.Stamp, m.saves
 	return func() tea.Msg {
-		d := readDone{gen: gen}
+		d := readDone{gen: gen, saves: saves}
 		if stamp != nil {
 			d.stamp = stampOf(stamp(ctx, dir))
 		}
@@ -234,10 +247,15 @@ func (m *model) Update(msg tea.Msg) tea.Cmd {
 	case tea.MouseMsg:
 		return m.onMouse(msg)
 	case tea.PasteMsg:
-		if m.field != nil {
+		switch {
+		case m.field != nil:
 			m.field.Insert(sanitize.Line(msg.Content))
 			m.setFilter()
+		case m.bar != nil:
+			m.barPaste(msg.Content)
 		}
+	case noteSaved:
+		return m.onNoteSaved(msg)
 	case readDone:
 		m.onRead(msg)
 	case watchTick:
@@ -265,6 +283,9 @@ func (m *model) fit() {
 		if m.list != nil {
 			m.scrollSortList()
 		}
+		if m.pick != nil {
+			m.scrollPick()
+		}
 	} else {
 		m.scrollChooser()
 	}
@@ -283,7 +304,10 @@ func (m *model) onRead(msg readDone) {
 		m.notice = "Could not read the results: " + sanitize.Line(msg.err.Error())
 		return
 	}
-	m.notice, m.readAt, m.list = "", m.now(), nil
+	m.notice, m.readAt, m.list, m.pick = "", m.now(), nil, nil
+	if msg.res.NotesProblem != nil {
+		m.notice = sanitize.Line(msg.res.NotesProblem.Error())
+	}
 	old := map[string]*tabView{}
 	for _, t := range m.tabs {
 		old[t.name] = t
@@ -291,7 +315,14 @@ func (m *model) onRead(msg readDone) {
 	n := m.narrowing()
 	// The indexes of related records are made once a read; each tab's row details ask them in
 	// this order.
-	found, techs := results.FindingsOf(msg.res.Tabs), technologiesRelated(results.TechnologiesOf(msg.res.Tabs))
+	ts := results.TechnologiesOf(msg.res.Tabs)
+	found, techs := results.FindingsOf(msg.res.Tabs), technologiesRelated(ts)
+	// The old tabs are replaced below, so need no setNotes. A read begun before a save may hold
+	// the notes from before it, so the saved notes stay until the next read; the stamp from before
+	// that read makes watching read again.
+	if msg.saves == m.saves {
+		m.noteIdx.set(msg.res.Notes)
+	}
 	tabs := make([]*tabView, 0, len(msg.res.Tabs))
 	for _, t := range msg.res.Tabs {
 		o := old[t.Name]
@@ -302,6 +333,7 @@ func (m *model) onRead(msg readDone) {
 		tv := tabViewOf(t, true, n, same)
 		tv.findings = findingIndex{all: found, hosts: t.Name == schema.TabHosts}
 		tv.related = []relatedOf{tv.findings.related, techs}
+		tv.useNotes(&m.noteIdx, ts)
 		if o != nil {
 			tv.carry(o)
 		}
@@ -324,8 +356,8 @@ func (m *model) cur() *tabView {
 		t.stale = false
 		t.reflow()
 	}
-	if t.width != m.width {
-		t.rebuild(m.width)
+	if t.width != m.bodyWidth() || t.renote {
+		t.rebuild(m.bodyWidth())
 	}
 	if t.carried != nil && t.width != 0 {
 		t.takeCarried()

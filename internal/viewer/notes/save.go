@@ -1,0 +1,196 @@
+package notes
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/rafaelh/nyx/internal/atomicfile"
+	"github.com/rafaelh/nyx/internal/flock"
+)
+
+const (
+	// FileName is the name of the notes file in the engagement directory.
+	FileName = "notes.md"
+
+	// lockWait is how long a save waits for another viewer's save, and lockPoll how often it
+	// looks.
+	lockWait = 5 * time.Second
+	lockPoll = 50 * time.Millisecond
+
+	// tempPattern names the temporary file a save writes before it replaces notes.md.
+	tempPattern = "." + FileName + ".*.tmp"
+
+	// preamble starts a new notes.md.
+	preamble = "# Notes\n\n`nyx view` writes this file. You can edit it by hand.\n\n"
+)
+
+// Snapshot is a note's entry as a save expects to find it on disk: whether it exists, and its
+// text and last-changed time when it does.
+type Snapshot struct {
+	Exists  bool
+	Text    string
+	Changed time.Time
+}
+
+// Request is one note to save.
+type Request struct {
+	// Dir is the engagement directory that holds notes.md.
+	Dir   string
+	Value Value
+	// Text is the note's new text. Empty or only whitespace deletes the note.
+	Text string
+	// Snapshot is the note's entry when editing began. A save whose entry on disk differs from
+	// it is a conflict.
+	Snapshot Snapshot
+	// Overwrite saves over the entry on disk without checking for a conflict.
+	Overwrite bool
+	// Now is the note's last-changed time.
+	Now time.Time
+	// Rename replaces os.Rename for the final replacement of notes.md, so tests can make it fail.
+	Rename func(oldpath, newpath string) error
+}
+
+// ConflictError means the note's entry on disk changed since editing began, so nothing was
+// written. Disk is the entry as it is on disk.
+type ConflictError struct {
+	Disk Snapshot
+}
+
+func (e *ConflictError) Error() string {
+	return "the note changed in " + FileName + " since you started editing it"
+}
+
+// Save writes one note to notes.md in r.Dir, leaving every other byte of the file as it is on
+// disk, and returns the file as parsed after the write. It refuses a file with a problem, and
+// returns a *ConflictError when the note changed on disk since r.Snapshot. Text that is already
+// the note on disk writes nothing.
+func Save(ctx context.Context, r Request) (File, error) {
+	key, ok := r.Value.Key()
+	// A heading that isn't valid UTF-8 would be a problem that refuses every later save.
+	if !ok || strings.ContainsAny(r.Value.Text, "\r\n") || !utf8.ValidString(r.Value.Text) {
+		return File{}, fmt.Errorf("%q isn't a valid %s", r.Value.Text, r.Value.Kind)
+	}
+	lock, err := lockDir(ctx, r.Dir)
+	if err != nil {
+		return File{}, err
+	}
+	defer func() { _ = lock.Release() }()
+
+	removeStale(r.Dir)
+	path := filepath.Join(r.Dir, FileName)
+	data, err := os.ReadFile(path)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return File{}, err
+	}
+	disk, spans := parse(data)
+	if len(disk.Problems) > 0 {
+		return File{}, disk.Problems[0]
+	}
+
+	cur, exists := disk.Lookup(r.Value)
+	if !r.Overwrite && !r.Snapshot.matches(cur, exists) {
+		return File{}, &ConflictError{Disk: SnapshotOf(cur, exists)}
+	}
+
+	text := normaliseText(r.Text)
+	if (text == "" && !exists) || (text != "" && exists && cur.Text == text) {
+		return disk, nil
+	}
+	var out []byte
+	switch {
+	case exists:
+		sp := spanOf(spans, key)
+		out = append(out, data[:sp.start]...)
+		if text != "" {
+			out = append(out, render(r.Value, r.Now, text)...)
+		}
+		out = append(out, data[sp.end:]...)
+	default:
+		out = appendEntry(data, render(r.Value, r.Now, text))
+	}
+	if err := atomicfile.Write(path, out, atomicfile.Options{Perm: 0o666, KeepPerm: true, Pattern: tempPattern, Rename: r.Rename}); err != nil {
+		return File{}, err
+	}
+	return Parse(out), nil
+}
+
+// matches reports whether the entry on disk is the snapshot's.
+func (s Snapshot) matches(cur Entry, exists bool) bool {
+	if s.Exists != exists {
+		return false
+	}
+	return !exists || (s.Text == cur.Text && s.Changed.Equal(cur.Changed))
+}
+
+// SnapshotOf is the snapshot of entry e, or of no entry when exists is false.
+func SnapshotOf(e Entry, exists bool) Snapshot {
+	if !exists {
+		return Snapshot{}
+	}
+	return Snapshot{Exists: true, Text: e.Text, Changed: e.Changed}
+}
+
+// spanOf is the span of the entry with key. The entry was found in the file, so it has one, and
+// key, a valid value's, is never the empty key of a span with none.
+func spanOf(spans []span, key Key) span {
+	for _, sp := range spans {
+		if sp.key == key {
+			return sp
+		}
+	}
+	return span{}
+}
+
+// appendEntry adds an entry to the end of the file's data, after a line ending and a blank line
+// if there isn't one, or after the preamble of a new file.
+func appendEntry(data []byte, entry string) []byte {
+	if len(data) == 0 {
+		return []byte(preamble + entry)
+	}
+	out := bytes.Clone(data)
+	if out[len(out)-1] != '\n' {
+		out = append(out, '\n')
+	}
+	if lines := splitLines(out); strings.TrimSpace(lines[len(lines)-1].content) != "" {
+		out = append(out, '\n')
+	}
+	return append(out, entry...)
+}
+
+// lockDir takes the directory's lock, waiting a few seconds for another save to finish.
+func lockDir(ctx context.Context, dir string) (*flock.Lock, error) {
+	wait, cancel := context.WithTimeout(ctx, lockWait)
+	defer cancel()
+	lock, err := flock.WaitDir(wait, dir, lockPoll)
+	switch {
+	case err == nil:
+		return lock, nil
+	case ctx.Err() == nil && errors.Is(err, context.DeadlineExceeded):
+		return nil, errors.New("another viewer is saving notes")
+	default:
+		return nil, err
+	}
+}
+
+// removeStale removes the temporary files that a save which crashed left. Only a holder of the
+// directory's lock creates one, so any found is stale. Failing to remove one is not an error: a
+// save that can't write fails at the write.
+func removeStale(dir string) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return
+	}
+	for _, e := range entries {
+		if stale, _ := filepath.Match(tempPattern, e.Name()); stale {
+			_ = os.Remove(filepath.Join(dir, e.Name()))
+		}
+	}
+}

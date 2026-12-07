@@ -41,9 +41,9 @@ func (m *model) nextWatch() tea.Cmd {
 }
 
 // canReread reports whether a change found by watching may read the files again: a directory is
-// open and none of its reads is under way. The sort list closes when the files are read, so they
-// are not read under it.
-func (m *model) canReread() bool { return m.inViewer && !m.reading && m.list == nil }
+// open and none of its reads is under way. The sort list and the note list close when the files
+// are read, so they are not read under them.
+func (m *model) canReread() bool { return m.inViewer && !m.reading && m.list == nil && m.pick == nil }
 
 // onWatchTick asks for the open directory's stamp, or waits for the next tick while a read
 // could not start. The stamp is asked under the open's read context, so that leaving the
