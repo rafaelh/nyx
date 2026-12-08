@@ -678,6 +678,61 @@ func TestDetailOffers(t *testing.T) {
 	}
 }
 
+// A detail line names only the values of the items it shows; a line that names no value names
+// none, rather than its row's values as DetailOffers offers.
+func TestLineNames(t *testing.T) {
+	t.Parallel()
+	r, _ := readOffersFixture(t)
+	for _, c := range []struct {
+		file, col, value string // the row of file whose col holds value
+		column, line     string // the column the detail line shows, and its text
+		want             []notes.Value
+	}{
+		{"ips.csv", "ip", "192.0.2.10", "hostnames", "mail.example.com", []notes.Value{hostname("mail.example.com")}},
+		{"urls.csv", "url", longURL, "url", longURLParts[1], []notes.Value{webURL(longURL)}},
+		{"ips.csv", "ip", "192.0.2.10", "asn", "AS64500", nil},
+		{"web-services.csv", "url", "https://app.example.com", "title", "Home", nil},
+	} {
+		sec := section(t, r, c.file)
+		what := fmt.Sprintf("the %s detail line %q of the %s row whose %s is %s", c.column, c.line, c.file, c.col, c.value)
+		checkOffers(t, what, LineNames(sec, rowWhere(t, sec, c.col, c.value), ColumnIndex(sec.Header, c.column), c.line), c.want, nil)
+	}
+}
+
+// A cell names the values of its items, and in technologies.csv the row's technology is named by
+// its version, or by its technology when it has no version. A column that names no value, and a
+// column out of range, name none.
+func TestCellOffers(t *testing.T) {
+	t.Parallel()
+	r, _ := readOffersFixture(t)
+	for _, c := range []struct {
+		file, col, value string // the row of file whose col holds value
+		column           string // the cell's column
+		want             []notes.Value
+	}{
+		{"ips.csv", "ip", "192.0.2.10", "ip", []notes.Value{ip("192.0.2.10")}},
+		{"ips.csv", "ip", "192.0.2.10", "hostnames", []notes.Value{hostname("www.example.com"), hostname("mail.example.com")}},
+		{"ips.csv", "ip", "192.0.2.10", "asn", nil},
+		{"technologies.csv", "technology", "nginx", "version", []notes.Value{tech("nginx:1.18.0")}},
+		{"technologies.csv", "technology", "nginx", "technology", nil},
+		{"technologies.csv", "technology", "React", "technology", []notes.Value{tech("React")}},
+		{"technologies.csv", "technology", "React", "version", nil},
+		{"web-services.csv", "url", "https://app.example.com", "technologies", []notes.Value{tech("nginx:1.18.0"), tech("Bootstrap:5.0")}},
+	} {
+		sec := section(t, r, c.file)
+		col := ColumnIndex(sec.Header, c.column)
+		if col < 0 {
+			t.Fatalf("%s has no column %s: %q", c.file, c.column, texts(sec.Header))
+		}
+		what := fmt.Sprintf("the %s cell of the %s row whose %s is %s", c.column, c.file, c.col, c.value)
+		checkOffers(t, what, CellOffers(sec, rowWhere(t, sec, c.col, c.value), col), c.want, nil)
+	}
+	sec := section(t, r, "ips.csv")
+	if got := CellOffers(sec, rowWhere(t, sec, "ip", "192.0.2.10"), len(sec.Header)); got != nil {
+		t.Errorf("a column past the header names %s, want none", labels(got))
+	}
+}
+
 // A line of a row's technologies part offers its technology: its name and version, or its name
 // alone when it has no version.
 func TestTechnology_Value(t *testing.T) {

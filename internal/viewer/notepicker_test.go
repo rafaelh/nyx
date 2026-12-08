@@ -8,6 +8,7 @@ import (
 
 	"github.com/rafaelh/nyx/internal/term/layout"
 	"github.com/rafaelh/nyx/internal/term/screen/screentest"
+	"github.com/rafaelh/nyx/internal/viewer/notes"
 	"github.com/rafaelh/nyx/internal/viewer/results"
 )
 
@@ -148,20 +149,54 @@ func TestNotePicker_ALongListScrolls(t *testing.T) {
 	}
 }
 
-// A value that already has a note is marked in the list, and one without isn't.
-func TestNotePicker_MarksValuesThatHaveANote(t *testing.T) {
+// + on a line that shows a note opens that note at once, though the line offers several values.
+func TestNotePicker_PlusOpensTheNoteTheLineShows(t *testing.T) {
 	t.Parallel()
-	ips := nbSchemaCSV(t, "ips.csv", map[string]string{"ip": "192.0.2.10", "hostnames": "www.example.com;mail.example.com"})
-	plain := build(tabs{"Hosts": {ips}})
-	noted := nbWith(build(tabs{"Hosts": {ips}}), nbEntry(nbHost("mail.example.com"), "the mail relay", nbChanged))
-	without := nbPicker(t, plain, "Hosts", "192.0.2.10", "IP 192.0.2.10", 80, 16)
-	with := nbPicker(t, noted, "Hosts", "192.0.2.10", "IP 192.0.2.10", 80, 16)
-	if a, b := nbPickerLine(t, without, "hostname mail.example.com"), nbPickerLine(t, with, "hostname mail.example.com"); a == b {
-		t.Errorf("mail.example.com has a note, and its line is %q as without one", b)
+	h := open(t, nmTwoHosts(t), atSize(80, 16))
+	h.toTab("Hosts")
+	nbSelect(t, h, "192.0.2.10")
+	nbStart(t, h, "hostname mail.example.com")
+	screentest.MustHave(t, nbSide(h), "The mail relay.")
+}
+
+// + on a line that shows several notes lists only the values of those notes, to open one.
+func TestNotePicker_SeveralNotesListOnlyTheirValues(t *testing.T) {
+	t.Parallel()
+	res := nbWith(nmTwoHosts(t), nmNote(notes.Hostname, "mail.example.com", "The mail relay."),
+		nmNote(notes.Hostname, "www.example.com", "The public site."))
+	h := nbPicker(t, res, "Hosts", "192.0.2.10", "hostname www.example.com", 80, 16)
+	screentest.MustHave(t, h.bodyText(), "Open the note on", "hostname mail.example.com")
+	screentest.MustNotHave(t, h.bodyText(), "IP 192.0.2.10", "Write a note about", "has a note")
+	h.press("home", "enter")
+	if nbSideLine(h, "hostname www.example.com") == "" {
+		t.Fatalf("enter on www.example.com opened no note on it:\n%s", nbFrame(h))
 	}
-	if a, b := nbPickerLine(t, without, "hostname www.example.com"), nbPickerLine(t, with, "hostname www.example.com"); a != b {
-		t.Errorf("www.example.com has no note, and its line is %q, not %q as without notes", b, a)
+	screentest.MustHave(t, nbSide(h), "The public site.")
+}
+
+// A value with no note can still be noted from the detail line that names it, on a row whose +
+// opens the note on another of its values.
+func TestNotePicker_ADetailLineNotesItsOwnValue(t *testing.T) {
+	t.Parallel()
+	h := open(t, nmTwoHosts(t), atSize(80, 30))
+	r := openDetail(t, h, "Hosts", "192.0.2.10", detailAt)
+	if r < 0 {
+		return
 	}
+	nbSelect(t, h, "hostnames: www.example.com")
+	nbStart(t, h, "hostname www.example.com")
+	screentest.MustNotHave(t, nbSide(h), "The mail relay.")
+}
+
+// + on a line whose offered values have no note, but that shows a note on a value one of them
+// implies, opens that note: a web service change's host.
+func TestNotePicker_ANoteOnAnImpliedValueOpens(t *testing.T) {
+	t.Parallel()
+	h := open(t, nmNoted(nmChanges(t), nmNote(notes.Hostname, nmChangedApp, "Hosted by the vendor.")), atSize(nmWidth, nmHeight))
+	h.toTab("Changes")
+	nbSelect(t, h, " "+nmChangedService+" ")
+	nbStart(t, h, "hostname "+nmChangedApp)
+	screentest.MustHave(t, nbSide(h), "Hosted by the vendor.")
 }
 
 // A technology with no version says in the list that its note applies only where no version is

@@ -114,14 +114,48 @@ func LineOffers(sec Section, ri int) []notes.Value {
 // appears on the line, an item wrapped across several lines on each of them. A line that names
 // no value offers the row's values (RowOffers).
 func DetailOffers(sec Section, row []Cell, col int, line string, ts Technologies) []notes.Value {
-	if sec.Problem == "" && sec.Format == CSV && col >= 0 && col < len(sec.Header) && offersFrom(sec.File) {
-		var set offerSet
-		set.add(itemsOnLine(sec, row, col, line)...)
-		if len(set.out) > 0 {
-			return set.out
-		}
+	if vs := LineNames(sec, row, col, line); len(vs) > 0 {
+		return vs
 	}
 	return RowOffers(sec, row, ts)
+}
+
+// LineNames are the values a line of row's detail names itself, where line is the text of one of
+// the wrapped lines that show column col of sec (DetailOffers): none when it names no value.
+func LineNames(sec Section, row []Cell, col int, line string) []notes.Value {
+	if !namesByColumn(sec, col) {
+		return nil
+	}
+	var set offerSet
+	set.add(itemsOnLine(sec, row, col, line)...)
+	return set.out
+}
+
+// CellOffers are the values column col of row of sec names, of those RowOffers offers: the
+// values of its items, and in the technologies file the row's technology, which its version
+// column names, or its technology column when it has no version. A column of a TXT file, of
+// changes.csv or of a file the schema doesn't know names none.
+func CellOffers(sec Section, row []Cell, col int) []notes.Value {
+	if !namesByColumn(sec, col) {
+		return nil
+	}
+	var set offerSet
+	for _, it := range columnItems(sec, row, col) {
+		set.add(it.values...)
+	}
+	if sec.File == TechnologiesFile {
+		version := sec.Value(row, "version")
+		if name := sec.Header[col].Text; name == "version" && version != "" || name == "technology" && version == "" {
+			set.add(technologyOf(sec.Value(row, "technology"), version))
+		}
+	}
+	return set.out
+}
+
+// namesByColumn reports whether column col of sec's rows can name values: it is a column of a CSV
+// file with no problem that offersFrom accepts.
+func namesByColumn(sec Section, col int) bool {
+	return sec.Problem == "" && sec.Format == CSV && col >= 0 && col < len(sec.Header) && offersFrom(sec.File)
 }
 
 // Value is the technology a line of a row's technologies part offers: its name and version, or

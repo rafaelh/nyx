@@ -6,7 +6,6 @@ import (
 
 	"github.com/rafaelh/nyx/internal/recon/output/schema"
 	"github.com/rafaelh/nyx/internal/term/screen"
-	"github.com/rafaelh/nyx/internal/viewer/notes"
 	"github.com/rafaelh/nyx/internal/viewer/results"
 )
 
@@ -98,7 +97,7 @@ type tabView struct {
 	// is laid out again, and its details made again, before it is next drawn.
 	notes     *noteIndex
 	techs     results.Technologies
-	noteCache map[ref][]notes.Entry
+	noteCache map[ref]lineNotes
 	renote    bool
 
 	// What the filter, current-only and the sorts leave shown, per section, and the narrowing

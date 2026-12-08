@@ -139,21 +139,21 @@ func TestNoteLinks_AnIPNoteShowsWhereverTheIPDoes(t *testing.T) {
 		places []nmPlace
 	}{
 		{"Hosts", []nmPlace{
-			{"the resolutions.csv row of " + nlIP, nmHas(nlIP), nmGroupedGutter, nmGroupedText},
+			{"the resolutions.csv row of " + nlIP, nmHas(nlIP), nmGroupedGutter, nmGroupedText, nlIP},
 		}},
 		{"Services", []nmPlace{
-			{"the open-ports.csv group of " + nlIP, nmGroupOf(nlIP), nmHeadingGutter, nmHeadingText},
-			{"the open-ports.csv row of port 22", nmHas("SSH-2.0-OpenSSH_9.6"), nmGroupedGutter, nmGroupedText},
-			{"the open-ports.csv row of port 443", nmHas("HTTP/1.1 301 Moved"), nmGroupedGutter, nmGroupedText},
+			{"the open-ports.csv group of " + nlIP, nmGroupOf(nlIP), nmHeadingGutter, nmHeadingText, ""},
+			{"the open-ports.csv row of port 22", nmHas("SSH-2.0-OpenSSH_9.6"), nmGroupedGutter, nmGroupedText, ""},
+			{"the open-ports.csv row of port 443", nmHas("HTTP/1.1 301 Moved"), nmGroupedGutter, nmGroupedText, ""},
 		}},
 		{"Web", []nmPlace{
-			{"the urls.csv group of " + nlIP, nmGroupOf(nlIP), nmHeadingGutter, nmHeadingText},
-			{"the urls.csv row of a URL on " + nlIP, nmHas("https://" + nlIP + "/login"), nmGroupedGutter, nmGroupedText},
+			{"the urls.csv group of " + nlIP, nmGroupOf(nlIP), nmHeadingGutter, nmHeadingText, ""},
+			{"the urls.csv row of a URL on " + nlIP, nmHas("https://" + nlIP + "/login"), nmGroupedGutter, nmGroupedText, ""},
 		}},
 		{"Findings", []nmPlace{
-			{"the risk-web-posture.csv row of a URL on " + nlIP, nmHas("missing-hsts"), nmGroupedGutter, nmGroupedText},
-			{"the risk-ports.csv row of port 3389", nmHas("rdp-banner-one"), nmGroupedGutter, nmGroupedText},
-			{"the risk-ports.csv row of port 22", nmHas("ssh-banner-two"), nmGroupedGutter, nmGroupedText},
+			{"the risk-web-posture.csv row of a URL on " + nlIP, nmHas("missing-hsts"), nmGroupedGutter, nmGroupedText, ""},
+			{"the risk-ports.csv row of port 3389", nmHas("rdp-banner-one"), nmGroupedGutter, nmGroupedText, nlIP},
+			{"the risk-ports.csv row of port 22", nmHas("ssh-banner-two"), nmGroupedGutter, nmGroupedText, nlIP},
 		}},
 	} {
 		h.toTab(c.tab)
@@ -217,13 +217,14 @@ const (
 
 // A note on a finding shows in the detail of an open-ports.csv row that lists the finding: under
 // the first of the two findings of its category and asset, after a note label, and nowhere else in
-// the detail, not under the second and not in a notes part. The row is marked. + on the listed
-// finding offers that finding, and the row's own + offers the findings its detail lists.
+// the detail, not under the second and not in a notes part. The row is marked, and so is each
+// listed finding of that category and asset. + on the listed finding offers that finding, and the
+// row's own + offers the findings its detail lists, or opens the note on the one that has a note.
 func TestNoteLinks_AFindingNoteShowsUnderTheFindingInARowsDetail(t *testing.T) {
 	t.Parallel()
 	noted := nmNoted(nlPorts(t), nmNote(notes.Finding, nlEOL, nlEOLText))
 	nmCompare(t, "Services", nmBody(t, nlPorts(t), "Services"), nmBody(t, noted, "Services"), []nmPlace{
-		{"the open-ports.csv row of port 22", nmHas("SSH-2.0-OpenSSH_7.4"), nmGroupedGutter, nmGroupedText},
+		{"the open-ports.csv row of port 22", nmHas("SSH-2.0-OpenSSH_7.4"), nmGroupedGutter, nmGroupedText, ""},
 	})
 
 	h := open(t, noted, atSize(nmWidth, nmHeight))
@@ -264,9 +265,15 @@ func TestNoteLinks_AFindingNoteShowsUnderTheFindingInARowsDetail(t *testing.T) {
 		}
 	}
 
-	// The row's own + offers the findings its detail lists, with its own values.
-	h = nbPicker(t, noted, "Services", "SSH-2.0-OpenSSH_7.4", "IP "+nlIP, nmWidth, nmHeight)
+	// The row's own + offers the findings its detail lists, with its own values, and once one has
+	// a note, opens it.
+	h = nbPicker(t, nlPorts(t), "Services", "SSH-2.0-OpenSSH_7.4", "IP "+nlIP, nmWidth, nmHeight)
 	screentest.MustHave(t, h.bodyText(), "IP:port "+nlIP+":22", nlEOLLabel, "finding ports "+nlIP+":22")
+	h = open(t, noted, atSize(nmWidth, nmHeight))
+	h.toTab("Services")
+	nbSelect(t, h, "SSH-2.0-OpenSSH_7.4")
+	nbStart(t, h, nlEOLLabel)
+	screentest.MustHave(t, nbSide(h), nlEOLText)
 }
 
 // nlURL is a URL on nlIP.
@@ -337,12 +344,11 @@ func TestNoteLinks_ASaveChangesWhatTheFilterMatches(t *testing.T) {
 	h.toTab("Web")
 	nlShows(t, h, "Web filtered by zebra", nil, []string{nlURL})
 
-	// A new note on the address, from the open port that the filter shows through its finding,
-	// shows the URL on that address.
+	// A new note on the address, from the heading of the open port that the filter shows through
+	// its finding, shows the URL on that address.
 	h.toTab("Services")
-	nbSelect(t, h, "SSH-2.0-OpenSSH_7.4")
-	h.press("+")
-	nlPick(t, h, "IP "+nlIP)
+	nbSelect(t, h, "▾ "+nlIP)
+	nbStart(t, h, "IP "+nlIP)
 	h.typeText("A zebra crossing.")
 	nbDrive(h, h.press("ctrl+s"))
 	if r := d.last(t); r.Text != "A zebra crossing." {

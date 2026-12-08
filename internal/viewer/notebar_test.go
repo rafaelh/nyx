@@ -592,14 +592,15 @@ func TestNoteBar_OnlyTheFooterTakesClicks(t *testing.T) {
 	}
 }
 
-// A note holding terminal controls is drawn without them in the picker and the sidebar, its
-// visible text still shown; saving it unchanged writes nothing.
+// A note holding terminal controls is drawn without them in the picker of the noted values and
+// the sidebar, its visible text still shown; saving it unchanged writes nothing.
 func TestNoteBar_ControlsInANoteAreDrawnHarmlessly(t *testing.T) {
 	t.Parallel()
-	ips := nbSchemaCSV(t, "ips.csv", map[string]string{"ip": "192.0.2.10", "hostnames": "www.example.com"})
+	ips := nbSchemaCSV(t, "ips.csv", map[string]string{"ip": "192.0.2.10", "hostnames": "www.example.com;mail.example.com"})
 	evil := "red\x1b[31m alert\x1b]0;pwned\x07 bell\x08\r over\u009b2J \u202eright"
 	res := nbWith(build(tabs{"Hosts": {ips}}),
 		nbEntry(nbHost("www.example.com"), evil, nbChanged),
+		nbEntry(nbHost("mail.example.com"), evil, nbChanged),
 		nbEntry(notes.Value{Kind: notes.Technology, Text: "ng\x1b[2Jinx"}, evil, nbChanged))
 	d := nbDiskOf(res.Notes.Entries...)
 	h := open(t, res, atSize(300, 30), nbSaving(d))
@@ -610,7 +611,7 @@ func TestNoteBar_ControlsInANoteAreDrawnHarmlessly(t *testing.T) {
 		t.Fatalf("+ on the ips.csv row lists no hostname www.example.com:\n%s", h.bodyText())
 	}
 	screentest.MustNotHave(t, h.raw(), nbControls...)
-	h.press("end", "enter")
+	h.press("home", "enter")
 	if nbSideLine(h, "hostname www.example.com") == "" {
 		t.Fatalf("choosing www.example.com opened no note on it:\n%s", nbFrame(h))
 	}

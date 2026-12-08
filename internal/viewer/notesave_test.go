@@ -317,26 +317,20 @@ func TestNoteSave_SavingAgainBeforeAReadIsNoConflict(t *testing.T) {
 	}
 }
 
-// After a save, the list marks the value as having a note before any read.
-func TestNoteSave_TheListMarksASavedNoteAtOnce(t *testing.T) {
+// After a save, + on the line opens the saved note at once, before any read.
+func TestNoteSave_PlusOpensASavedNoteAtOnce(t *testing.T) {
 	t.Parallel()
 	ips := nbSchemaCSV(t, "ips.csv", map[string]string{"ip": "192.0.2.10", "hostnames": "www.example.com;mail.example.com"})
 	d := nbDiskOf()
 	h := nbPicker(t, build(tabs{"Hosts": {ips}}), "Hosts", "192.0.2.10", "IP 192.0.2.10", 80, 16, nbSaving(d))
-	mail, www := nbPickerLine(t, h, "hostname mail.example.com"), nbPickerLine(t, h, "hostname www.example.com")
 	h.press("end", "enter")
 	h.typeText("the mail relay")
 	nbDrive(h, h.press("ctrl+s"))
 	if !nbClosed(h, "hostname mail.example.com") {
 		t.Fatalf("the sidebar is still open after the save:\n%s", nbFrame(h))
 	}
-	h.press("+")
-	if got := nbPickerLine(t, h, "hostname mail.example.com"); got == mail {
-		t.Errorf("after its note was saved mail.example.com is listed as before, %q", got)
-	}
-	if got := nbPickerLine(t, h, "hostname www.example.com"); got != www {
-		t.Errorf("www.example.com, which has no note, is listed as %q, was %q", got, www)
-	}
+	nbStart(t, h, "hostname mail.example.com")
+	screentest.MustHave(t, nbSide(h), "the mail relay")
 	if n := len(h.readDirs()); n != 1 {
 		t.Errorf("the save read the files: %d reads in all, want 1", n)
 	}

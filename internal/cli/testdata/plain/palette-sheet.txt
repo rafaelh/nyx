@@ -88,6 +88,14 @@ viewer
   technology
   technology-version
   technology-category
+  md-heading
+  md-strong
+  md-emph
+  md-deleted
+  md-code
+  md-marker
+  md-link
+  md-url
   faint
 log lines
 09:00:00 | DEBUG | a sample DEBUG message

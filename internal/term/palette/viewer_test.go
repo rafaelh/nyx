@@ -49,6 +49,14 @@ var viewerRoles = []struct {
 	{"technology", "92"},
 	{"technology-version", "36"},
 	{"technology-category", "32"},
+	{"md-heading", "95"},
+	{"md-strong", "33"},
+	{"md-emph", "93"},
+	{"md-deleted", "91"},
+	{"md-code", "32"},
+	{"md-marker", "36"},
+	{"md-link", "96"},
+	{"md-url", "35"},
 	{"faint", "90"},
 }
 
@@ -108,6 +116,25 @@ func TestViewer_SeverityIsDraculaRedOrangeAndCyan(t *testing.T) {
 		"severity-high":   "\x1b[38;2;255;85;85mx\x1b[0m",   // #FF5555
 		"severity-medium": "\x1b[38;2;255;184;108mx\x1b[0m", // #FFB86C
 		"severity-low":    "\x1b[38;2;139;233;253mx\x1b[0m", // #8BE9FD
+	} {
+		if got := palette.TrueColor.Text(palette.Viewer, name, "x"); got != want {
+			t.Errorf("%s at 24 bits = %q, want %q", name, got, want)
+		}
+	}
+}
+
+// A note's Markdown takes Dracula's Markdown colours.
+func TestViewer_MarkdownIsDracula(t *testing.T) {
+	t.Parallel()
+	for name, want := range map[string]string{
+		"md-heading": "\x1b[38;2;189;147;249mx\x1b[0m", // purple #BD93F9
+		"md-strong":  "\x1b[38;2;255;184;108mx\x1b[0m", // orange #FFB86C
+		"md-emph":    "\x1b[38;2;241;250;140mx\x1b[0m", // yellow #F1FA8C
+		"md-deleted": "\x1b[38;2;255;85;85mx\x1b[0m",   // red #FF5555
+		"md-code":    "\x1b[38;2;80;250;123mx\x1b[0m",  // green #50FA7B
+		"md-marker":  "\x1b[38;2;139;233;253mx\x1b[0m", // cyan #8BE9FD
+		"md-link":    "\x1b[38;2;139;233;253mx\x1b[0m", // cyan #8BE9FD
+		"md-url":     "\x1b[38;2;255;121;198mx\x1b[0m", // pink #FF79C6
 	} {
 		if got := palette.TrueColor.Text(palette.Viewer, name, "x"); got != want {
 			t.Errorf("%s at 24 bits = %q, want %q", name, got, want)

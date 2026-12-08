@@ -404,3 +404,59 @@ func TestArea_PasteTurnsUnicodeSeparatorsIntoLineBreaksAndDropsBidiControls(t *t
 	a.Paste("a\u2028b\u2029c\u202ed\u2066e")
 	wantText(t, a, "a\nb\ncde")
 }
+
+// tag is a style that wraps text in name's brackets, so a test sees which span drew it.
+func tag(name string) func(string) string {
+	return func(s string) string { return "<" + name + ">" + s + "</" + name + ">" }
+}
+
+// styledRows is each row DrawStyled draws, its spans in their styles.
+func styledRows(a *screen.Area, spans []layout.Span) []string {
+	var out []string
+	for _, l := range a.DrawStyled(spans) {
+		var b strings.Builder
+		for _, s := range l {
+			if s.Style == nil {
+				b.WriteString(s.Text)
+			} else {
+				b.WriteString(s.Style(s.Text))
+			}
+		}
+		out = append(out, b.String())
+	}
+	return out
+}
+
+// Each row is drawn in the styles of the spans its clusters start in, across wrapped rows and
+// line breaks, with a wide rune and a cluster of runes counted by the runes they hold, and the
+// text past the spans plain.
+func TestArea_DrawStyledDrawsEachClusterInTheStyleOfItsSpan(t *testing.T) {
+	t.Parallel()
+	text := "# 日本\nab e\u0301 cdef" // é as e and a combining accent
+	a := screen.NewArea(text, 4, 5)
+	spans := []layout.Span{
+		{Text: "# 日本", Style: tag("h")},
+		{Text: "\nab"},
+		{Text: ""}, // an empty span takes no cluster
+		{Text: " e\u0301 c", Style: tag("i")},
+		{Text: "d", Style: tag("u")},
+	}
+	got := styledRows(a, spans)
+	want := []string{"<h># 日</h>", "<h>本</h>", "ab<i> e\u0301</i>", "<i> c</i><u>d</u>e", "f"}
+	if strings.Join(got, "|") != strings.Join(want, "|") {
+		t.Errorf("rows = %q\nwant %q", got, want)
+	}
+	plain := drawnRows(t, a, 4, 5)
+	for i, l := range a.DrawStyled(nil) {
+		var b strings.Builder
+		for _, s := range l {
+			if s.Style != nil {
+				t.Errorf("row %d: span %q styled with no spans given", i, s.Text)
+			}
+			b.WriteString(s.Text)
+		}
+		if i < len(plain) && b.String() != plain[i] {
+			t.Errorf("row %d = %q, want Draw's %q", i, b.String(), plain[i])
+		}
+	}
+}

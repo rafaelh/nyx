@@ -1,8 +1,10 @@
 package screen
 
 import (
+	"slices"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -119,6 +121,46 @@ func (a *Area) Draw() []string {
 	for i := range out {
 		if a.top+i < len(rows) {
 			out[i] = rows[a.top+i].text
+		}
+	}
+	return out
+}
+
+// DrawStyled is Draw with the text in the styles of spans, which hold the text in order: each
+// cluster takes the style of the span its first rune is in, and the text past the spans is plain.
+// A row with nothing drawn is nil.
+func (a *Area) DrawStyled(spans []layout.Span) []Line {
+	ends := make([]int, len(spans)) // the rune of the text just past each span
+	n := 0
+	for i, s := range spans {
+		n += utf8.RuneCountInString(s.Text)
+		ends[i] = n
+	}
+	rows, _, _ := a.settle()
+	out := make([]Line, a.height)
+	for i := range out {
+		if a.top+i >= len(rows) {
+			break
+		}
+		r := rows[a.top+i]
+		last := -1 // the span of the last cluster
+		for j, at := range r.ats {
+			end := len(r.text)
+			if j+1 < len(r.offs) {
+				end = r.offs[j+1]
+			}
+			s := r.text[r.offs[j]:end]
+			k, _ := slices.BinarySearch(ends, at+1)
+			if k == last {
+				out[i][len(out[i])-1].Text += s
+				continue
+			}
+			last = k
+			span := Plain(s)
+			if k < len(spans) {
+				span.Style = spans[k].Style
+			}
+			out[i] = append(out[i], span)
 		}
 	}
 	return out
@@ -253,6 +295,7 @@ func (a *Area) clusters(start, end int) []cluster {
 type row struct {
 	text  string
 	ats   []int // where each cluster starts in buf
+	offs  []int // where each cluster starts in text
 	xs    []int // the cell each cluster starts at
 	end   int   // where the row ends in buf
 	used  int   // the cells drawn
@@ -301,6 +344,7 @@ func (a *Area) rows() []row {
 				cur.end = c.at
 				flush(false)
 			}
+			cur.offs = append(cur.offs, len(cur.text))
 			cur.text += c.s
 			cur.ats = append(cur.ats, c.at)
 			cur.xs = append(cur.xs, cur.used)

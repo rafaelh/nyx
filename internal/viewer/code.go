@@ -67,39 +67,62 @@ func splitLines(runs []codeRun) [][]codeRun {
 // lex is code in the roles of its tokens, or one plain run when no lexer is known for path or
 // the tokens do not make up code.
 func lex(code, path string) []codeRun {
-	plain := []codeRun{{text: code}}
 	if code == "" || path == "" {
-		return plain
+		return []codeRun{{text: code}}
 	}
 	l := lexers.Match(path)
 	if l == nil {
-		return plain
+		return []codeRun{{text: code}}
 	}
-	it, err := chroma.Coalesce(l).Tokenise(nil, code)
+	return tokenRuns(chroma.Coalesce(l), code, func(tok chroma.Token) (string, bool) {
+		return codeRole(tok.Type), false
+	})
+}
+
+// tokenRuns is code as l lexes it, each token in the role, and bold or not, that style gives it,
+// with neighbouring tokens drawn alike joined in one run. It is one plain run when lexing fails
+// or the tokens do not make up code. A lexer may end the last line it was given.
+func tokenRuns(l chroma.Lexer, code string, style func(chroma.Token) (role string, bold bool)) (runs []codeRun) {
+	plain := []codeRun{{text: code}}
+	defer func() {
+		if recover() != nil { // a lexer for a fenced block within Markdown panics on its errors
+			runs = plain
+		}
+	}()
+	it, err := l.Tokenise(nil, code)
 	if err != nil {
 		return plain
 	}
-	var runs []codeRun
 	var got strings.Builder
 	for _, tok := range it.Tokens() {
 		if tok.Value == "" {
 			continue
 		}
 		got.WriteString(tok.Value)
-		role := codeRole(tok.Type)
-		if n := len(runs); n > 0 && runs[n-1].role == role {
+		role, bold := style(tok)
+		if n := len(runs); n > 0 && runs[n-1].role == role && runs[n-1].bold == bold {
 			runs[n-1].text += tok.Value
 			continue
 		}
-		runs = append(runs, codeRun{text: tok.Value, role: role})
+		runs = append(runs, codeRun{text: tok.Value, role: role, bold: bold})
 	}
-	if got.String() == code+"\n" { // a lexer may end the last line it was given
-		last := &runs[len(runs)-1]
-		if last.text = strings.TrimSuffix(last.text, "\n"); last.text == "" {
-			runs = runs[:len(runs)-1]
-		}
-	} else if got.String() != code {
-		return plain
+	switch got.String() {
+	case code:
+		return runs
+	case code + "\n":
+		return trimNewline(runs)
+	}
+	return plain
+}
+
+// trimNewline is runs without the line break that ends the last of them.
+func trimNewline(runs []codeRun) []codeRun {
+	if len(runs) == 0 {
+		return runs
+	}
+	last := &runs[len(runs)-1]
+	if last.text = strings.TrimSuffix(last.text, "\n"); last.text == "" {
+		runs = runs[:len(runs)-1]
 	}
 	return runs
 }

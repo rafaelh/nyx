@@ -373,7 +373,7 @@ open, because a read closes it.
 | Unfold all files and groups | `Z` |
 | Filter all tabs, toggle current rows only, or sort the selected file | `/` to filter, `c` for current rows, `s` to sort |
 | Read the files again now | `r` |
-| Write a note about the selection | `+` offers the values the selected row, heading, text-file line or detail line names, and opens a sidebar for the note. See [Notes](#notes). |
+| Write a note about the selection | `+` offers the values the selected row, heading, text-file line or detail line names, and opens a sidebar for the note. It opens the note the selection shows, if there is one. See [Notes](#notes). |
 | Copy the selection | `y` copies a file heading's path, a group heading's value, a row's values separated by tabs (without `current`, `first_seen` and `last_seen`), a detail line's whole value or a text-file line. It uses the terminal's clipboard sequence (OSC 52), which some terminals turn off. In tmux, set `set-clipboard on`. |
 | Copy visible text | Press `F2`, drag to select and use your terminal's Copy shortcut. Press `F2` again to resume mouse controls. |
 | Show all keys | `?` opens the list. Press `?` or `esc` to close it. |
@@ -504,11 +504,23 @@ previous results stay on screen and the notice gives the error until the next ke
 Press `+` in the viewer to write a note about a value. The selected row, group heading,
 text-file line or detail line offers the values it names, each with its kind: `hostname`, `IP`,
 `IP:port`, `URL`, `finding`, `technology`, `ASN` or `netblock`. With more than one value, you
-pick one from a list. The note opens in a sidebar on the right. `ctrl+s` saves it and closes the
-sidebar, and saving an empty note deletes it. `esc` closes it, first asking whether to save any
-changes. If the note changed in `notes.md` since you opened it, a save shows the note on disk
-and asks whether to overwrite it. Anything with a note shows a marker, and the details of a row
-list its notes.
+pick one from a list. If the selection already shows a note, `+` opens that note instead, or
+lists the noted values when there are several. You can still write a note about another of its
+values from a detail line that names it, or from another line that offers it. The note opens in
+a sidebar on the right.
+`ctrl+s` saves it and closes the sidebar, and saving an empty note deletes it. `esc` closes it,
+first asking whether to save any changes. If the note changed in `notes.md` since you opened it, a
+save shows the note on disk and asks whether to overwrite it.
+
+Anything with a note shows a `✎` marker in its gutter, and the details of a row list its notes.
+When a row or text-file line names more than one value, a second `✎` follows the value the note
+is on: the cell on the row's line, or the line of its details that names it, such as a column,
+a technology or a finding. A note on a value the row only implies, such as the host of its URL,
+has no second marker.
+
+A note is Markdown. The sidebar and a row's details highlight it in Dracula colours as you type,
+but show it as written, markers included. A fenced block that names its language, such as
+` ```bash `, is coloured as that language.
 
 A note shows wherever its value appears:
 

@@ -301,6 +301,9 @@ var fgGroups = []fgGroup{
 	// code mention's snippet in Dracula's syntax colours; code-match, drawn bold, is the root it
 	// matched, in host's blue. The technology roles colour a technology in a row's detail: its
 	// name in Dracula's green, its version in a mint teal and its categories in a quieter sage.
+	// The md- roles highlight a note's Markdown in Dracula's Markdown colours: headings purple
+	// and strong text orange, both drawn bold, emphasis and quotes yellow, struck-out text red,
+	// code green, list and quote markers and a link's text cyan, and a link's target pink.
 	{Viewer, []fgEntry{
 		{"heading", fgOnly([3]uint8{128, 255, 234}, 96)},
 		{"header", fgOnly([3]uint8{248, 248, 242}, 37)},
@@ -335,6 +338,14 @@ var fgGroups = []fgGroup{
 		{"technology", fgOnly([3]uint8{80, 250, 123}, 92)},
 		{"technology-version", fgOnly([3]uint8{94, 234, 190}, 36)},
 		{"technology-category", fgOnly([3]uint8{130, 178, 148}, 32)},
+		{"md-heading", fgOnly([3]uint8{189, 147, 249}, 95)},
+		{"md-strong", fgOnly([3]uint8{255, 184, 108}, 33)},
+		{"md-emph", fgOnly([3]uint8{241, 250, 140}, 93)},
+		{"md-deleted", fgOnly([3]uint8{255, 85, 85}, 91)},
+		{"md-code", fgOnly([3]uint8{80, 250, 123}, 32)},
+		{"md-marker", fgOnly([3]uint8{139, 233, 253}, 36)},
+		{"md-link", fgOnly([3]uint8{139, 233, 253}, 96)},
+		{"md-url", fgOnly([3]uint8{255, 121, 198}, 35)},
 		{"faint", faint},
 	}},
 }

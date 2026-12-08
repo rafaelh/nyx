@@ -130,11 +130,31 @@ func nmCheckMarked(t *testing.T, what, without, with string, gutter, text int) {
 }
 
 // nmPlace is a line of a tab that a note's value is offered on, found by match in the body drawn
-// without notes, and its gutter and text columns (nmCheckMarked).
+// without notes, and its gutter and text columns (nmCheckMarked). beside, when set, is the noted
+// value a mark follows on the line, as on a line that offers several values (nmTakeMark).
 type nmPlace struct {
 	what         string
 	match        func(string) bool
 	gutter, text int
+	beside       string
+}
+
+// nmTakeMark is l, a line drawn with notes, with the mark that follows value on it, after a blank
+// or none, replaced by a blank, as the line is drawn without notes. The test fails when no mark
+// follows value.
+func nmTakeMark(t *testing.T, what, l, value string) string {
+	t.Helper()
+	_, after, ok := strings.Cut(l, value)
+	if !ok {
+		t.Errorf("%s: the line has no %q: %q", what, value, l)
+		return l
+	}
+	rest := strings.TrimPrefix(after, " ")
+	if !strings.HasPrefix(rest, noteMark) {
+		t.Errorf("%s: no mark follows the noted %q: %q", what, value, l)
+		return l
+	}
+	return l[:len(l)-len(rest)] + " " + rest[len(noteMark):]
 }
 
 // nmCompare checks that with, a tab's body drawn with notes, marks each of places in without,
@@ -153,7 +173,11 @@ func nmCompare(t *testing.T, tab string, without, with []string, places []nmPlac
 			continue
 		}
 		marked[i] = true
-		nmCheckMarked(t, tab+": "+p.what, without[i], with[i], p.gutter, p.text)
+		w := with[i]
+		if p.beside != "" {
+			w = nmTakeMark(t, tab+": "+p.what, w, p.beside)
+		}
+		nmCheckMarked(t, tab+": "+p.what, without[i], w, p.gutter, p.text)
 	}
 	for i := range without {
 		if !marked[i] && from(with[i], 1) != from(without[i], 1) {
@@ -212,13 +236,13 @@ func TestNoteMarks_AHostnameNoteMarksEveryLineThatOffersIt(t *testing.T) {
 		places []nmPlace
 	}{
 		{"Scope", []nmPlace{
-			{"the current candidates.csv row", nmHas(nmHost, "2026-10-01"), nmRowGutter, nmRowText},
-			{"the candidates.csv row no longer current", nmHas(nmHost, "2026-09-01"), nmRowGutter, nmRowText},
+			{"the current candidates.csv row", nmHas(nmHost, "2026-10-01"), nmRowGutter, nmRowText, ""},
+			{"the candidates.csv row no longer current", nmHas(nmHost, "2026-09-01"), nmRowGutter, nmRowText, ""},
 		}},
 		{"Hosts", []nmPlace{
-			{"the subdomains.txt line", nmIsText(nmHost), nmTextGutter, nmTextText},
-			{"the resolutions.csv group heading", nmGroupOf(nmHost), nmHeadingGutter, nmHeadingText},
-			{"the resolutions.csv row", nmHas("192.0.2.10"), nmGroupedGutter, nmGroupedText},
+			{"the subdomains.txt line", nmIsText(nmHost), nmTextGutter, nmTextText, ""},
+			{"the resolutions.csv group heading", nmGroupOf(nmHost), nmHeadingGutter, nmHeadingText, ""},
+			{"the resolutions.csv row", nmHas("192.0.2.10"), nmGroupedGutter, nmGroupedText, ""},
 		}},
 	} {
 		// The marker is a symbol, so it shows whether the frame is drawn in colour or not.
@@ -254,9 +278,10 @@ func TestNoteMarks_AURLNoteShowsOnlyOnTheSameURL(t *testing.T) {
 		}
 	}
 	nmCompare(t, "Web", nmBody(t, plain, "Web"), nmBody(t, noted, "Web"), []nmPlace{
-		{"the row of the same URL", isURL("https://www.example.com/admin"), nmGroupedGutter, nmGroupedText},
+		{"the row of the same URL", isURL("https://www.example.com/admin"), nmGroupedGutter, nmGroupedText,
+			"https://www.example.com/admin"},
 		{"the row of the same URL with its scheme and host in capitals and a default port",
-			isURL("HTTP://WWW.EXAMPLE.COM:80/status"), nmGroupedGutter, nmGroupedText},
+			isURL("HTTP://WWW.EXAMPLE.COM:80/status"), nmGroupedGutter, nmGroupedText, "HTTP://WWW.EXAMPLE.COM:80/status"},
 	})
 }
 
@@ -303,14 +328,15 @@ func nmChangesNoted(t *testing.T) results.Results {
 // describes: a hostname change its hostname's, a web service change its URL's and its host's, a
 // finding change its finding's. Each such row is marked and opens to list its notes. A code
 // mention, whose key names no value, and a change of a kind nyx doesn't know show none, and the
-// change group headings show none. + on a Changes row offers the values its key names: not the
-// host a web service's URL implies.
+// change group headings show none. + on a noted Changes row opens the note on a value its key
+// names, not the note on the host a web service's URL implies; with no notes, it offers the values
+// its key names.
 func TestNoteMarks_ChangesRowsShowTheNotesOfTheirKey(t *testing.T) {
 	t.Parallel()
 	nmCompare(t, "Changes", nmBody(t, nmChanges(t), "Changes"), nmBody(t, nmChangesNoted(t), "Changes"), []nmPlace{
-		{"the hostname change", nmHas("hostname", nmChangedHost), nmGroupedGutter, nmGroupedText},
-		{"the web service change", nmHas("web service", nmChangedService), nmGroupedGutter, nmGroupedText},
-		{"the finding change", nmHas("finding", nmTakeoverKey), nmGroupedGutter, nmGroupedText},
+		{"the hostname change", nmHas("hostname", nmChangedHost), nmGroupedGutter, nmGroupedText, ""},
+		{"the web service change", nmHas("web service", nmChangedService), nmGroupedGutter, nmGroupedText, ""},
+		{"the finding change", nmHas("finding", nmTakeoverKey), nmGroupedGutter, nmGroupedText, ""},
 	})
 
 	h := open(t, nmChangesNoted(t), atSize(nmWidth, nmHeight))
@@ -342,10 +368,11 @@ func TestNoteMarks_ChangesRowsShowTheNotesOfTheirKey(t *testing.T) {
 		t.Errorf("the change of a kind nyx doesn't know has a detail to open:\n%s", h.bodyText())
 	}
 
-	// + offers what the key names.
+	// + opens the note on what the key names, and with none offers what it names.
 	for _, c := range []struct{ what, sub, label string }{
 		{"the hostname change", " " + nmChangedHost + " ", "hostname " + nmChangedHost},
 		{"the web service change", " " + nmChangedService + " ", "URL " + nmChangedService},
+		{"the finding change", " " + nmTakeoverKey + " ", "finding takeover old.example.com"},
 	} {
 		h := open(t, nmChangesNoted(t), atSize(nmWidth, nmHeight))
 		h.toTab("Changes")
@@ -355,7 +382,7 @@ func TestNoteMarks_ChangesRowsShowTheNotesOfTheirKey(t *testing.T) {
 			t.Errorf("+ on %s did not open a note on %s at once:\n%s", c.what, c.label, nbFrame(h))
 		}
 	}
-	h = nbPicker(t, nmChangesNoted(t), "Changes", " "+nmTakeoverKey+" ", "finding takeover old.example.com", nmWidth, nmHeight)
+	h = nbPicker(t, nmChanges(t), "Changes", " "+nmTakeoverKey+" ", "finding takeover old.example.com", nmWidth, nmHeight)
 	screentest.MustHave(t, h.bodyText(), "finding takeover old.example.com", "hostname old.example.com")
 
 	h = open(t, nmChangesNoted(t), atSize(nmWidth, nmHeight))
@@ -456,5 +483,58 @@ func TestNoteMarks_AReReadShowsNotesChangedOnDisk(t *testing.T) {
 	if got := h.body(); !slices.Equal(got, before) {
 		t.Errorf("with the note gone from disk, the body isn't as it was:\nwas:\n%s\nis:\n%s",
 			strings.Join(before, "\n"), strings.Join(got, "\n"))
+	}
+}
+
+// nmTwoHosts are an ips.csv row of 192.0.2.10 that names www.example.com and mail.example.com,
+// with a note on mail.example.com.
+func nmTwoHosts(t *testing.T) results.Results {
+	t.Helper()
+	ips := nbSchemaCSV(t, "ips.csv", map[string]string{"ip": "192.0.2.10", "hostnames": nmHost + ";mail.example.com"})
+	return nmNoted(build(tabs{"Hosts": {ips}}), nmNote(notes.Hostname, "mail.example.com", "The mail relay."))
+}
+
+// On a row that offers several values, a mark follows the value a note is on: after the cell on
+// the row's line that names it, and after the line of the row's detail that names it when the
+// column is only in the detail. Another item of the same column, the row's other cells and the
+// notes part's own heading of the note have none.
+func TestNoteMarks_AMarkFollowsTheNotedValue(t *testing.T) {
+	t.Parallel()
+	// Wide enough to draw the hostnames column on the row's line.
+	h := open(t, nmTwoHosts(t), atSize(200, 30))
+	h.toTab("Hosts")
+	i := h.find("192.0.2.10")
+	if i < 0 {
+		t.Fatalf("no row of 192.0.2.10:\n%s", h.bodyText())
+	}
+	row := h.body()[i]
+	if n := strings.Count(from(row, nmRowText), noteMark); n != 1 {
+		t.Errorf("the row's cells hold %d marks, want one after the hostnames cell: %q", n, row)
+	}
+	nmTakeMark(t, "the row", row, nmHost+";mail.example.com")
+
+	// Too narrow for the hostnames column, which only the detail shows.
+	h = open(t, nmTwoHosts(t), atSize(80, 30))
+	r := openDetail(t, h, "Hosts", "192.0.2.10", detailAt)
+	if strings.Contains(from(h.body()[r], nmRowText), noteMark) {
+		t.Errorf("the row's line holds a mark though its cells name no noted value: %q", h.body()[r])
+	}
+	lines := detail(h, r, detailAt)
+	for _, c := range []struct {
+		sub    string
+		marked bool
+	}{
+		{"mail.example.com", true},
+		{nmHost, false},
+		{"notes: hostname mail.example.com", false},
+	} {
+		i := slices.IndexFunc(lines, func(l string) bool { return strings.Contains(l, c.sub) })
+		if i < 0 {
+			t.Errorf("the detail has no line holding %q:\n%s", c.sub, strings.Join(lines, "\n"))
+			continue
+		}
+		if got := strings.HasSuffix(strings.TrimRight(lines[i], " "), " "+noteMark); got != c.marked {
+			t.Errorf("the detail line %q ends with a mark: %t, want %t", lines[i], got, c.marked)
+		}
 	}
 }

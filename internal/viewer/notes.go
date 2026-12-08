@@ -23,7 +23,7 @@ const noVersionRemark = "applies only where no version is known"
 // first when line 2 has no room for it.
 var noteBinding = binding{
 	keys: []string{"+"}, label: "+", hint: noteHint, line2: true, spare: true,
-	group: "Other", help: []string{"Write a note about a value the selection names"},
+	group: "Other", help: []string{"Write or open a note on a value the selection names"},
 	act: onTab(startNote),
 }
 
@@ -36,13 +36,18 @@ func noteHint(m *model) string {
 }
 
 // startNote starts a note on the value the selected line names: it opens the sidebar at once for
-// one value, lists several to choose from, and for none says why there is nothing to note.
+// one value, lists several to choose from, and for none says why there is nothing to note. A line
+// that shows notes opens the note it shows instead, or lists the values of the notes it shows.
 func startNote(m *model, t *tabView, _ string) tea.Cmd {
 	r, ok := t.selected()
 	if !ok {
 		return nil
 	}
 	values := t.offersOf(r)
+	noted := t.notedValues(r, values)
+	if len(noted) > 0 {
+		values = noted
+	}
 	if len(values) == 0 {
 		if t.isNotes() && r.kind == kindRow {
 			m.refused = editOnlyInNotesMD
@@ -55,10 +60,29 @@ func startNote(m *model, t *tabView, _ string) tea.Cmd {
 	if len(values) == 1 {
 		m.openNote(values[0], file, lead)
 	} else {
-		m.pick = &notePick{values: values, file: file, lead: lead}
+		m.pick = &notePick{values: values, file: file, lead: lead, noted: len(noted) > 0}
 		m.scrollPick()
 	}
 	return nil
+}
+
+// notedValues are the values of line r of the tab that have a note, which + opens in place of a
+// new note: those of offers, the values it offers, or failing those, the values of the notes a
+// row, TXT line or group heading shows (noted) on the values it implies.
+func (t *tabView) notedValues(r ref, offers []notes.Value) []notes.Value {
+	var out []notes.Value
+	for _, v := range offers {
+		if _, ok := t.notes.get(v); ok {
+			out = append(out, v)
+		}
+	}
+	if len(out) > 0 {
+		return out
+	}
+	for _, e := range t.noted(r) {
+		out = append(out, e.Value)
+	}
+	return out
 }
 
 // nothingToNote is why the selected line of kind k can't start a note.
@@ -103,10 +127,12 @@ func noteLabel(v notes.Value) string {
 	return sanitize.Line(v.String())
 }
 
-// notePick is the list + opens when the selected line names several values.
+// notePick is the list + opens when the selected line names several values, or shows several
+// notes, when it lists only the values of those (noted).
 type notePick struct {
 	values     []notes.Value
 	file, lead string
+	noted      bool
 	at, top    int
 }
 
@@ -151,25 +177,24 @@ func (m *model) choosePick() {
 	m.openNote(p.values[p.at], p.file, p.lead)
 }
 
-// pickLabel is how the list names v: its kind and value, what a technology with no version
-// applies to, and that it has a note.
-func (m *model) pickLabel(v notes.Value) string {
+// pickLabel is how the list names v: its kind and value, and what a technology with no version
+// applies to.
+func pickLabel(v notes.Value) string {
 	s := noteLabel(v)
 	if v.Unversioned() {
 		s += " (" + noVersionRemark + ")"
 	}
-	if _, ok := m.noteIdx.get(v); ok {
-		s += " (has a note)"
-	}
 	return s
 }
 
-// pickLines are the list's title and the values in view, the selected one with the pointer.
+// pickLines are the list's title, which says whether it lists notes to open, and the values in
+// view, the selected one with the pointer.
 func (m *model) pickLines() []string {
 	p := m.pick
-	out := []string{screen.Fit(screen.Line{screen.Plain("  "), m.chromeBold(screen.RoleName, "Write a note about")}, m.width)}
+	title := screen.Pick(p.noted, "Open the note on", "Write a note about")
+	out := []string{screen.Fit(screen.Line{screen.Plain("  "), m.chromeBold(screen.RoleName, title)}, m.width)}
 	for i := p.top; i < len(p.values) && len(out) <= m.listRoom(); i++ {
-		pointer, name := m.listItem(m.pickLabel(p.values[i]), i == p.at)
+		pointer, name := m.listItem(pickLabel(p.values[i]), i == p.at)
 		out = append(out, screen.Fit(screen.Line{pointer, screen.Plain("   "), name}, m.width))
 	}
 	return out
@@ -212,6 +237,20 @@ type noteBar struct {
 	onDisk notes.Snapshot
 	// err is why the last save failed, sanitised.
 	err string
+	// lexed is the text last drawn, and runs its Markdown, so that the text is lexed again only
+	// once it changes.
+	lexed string
+	runs  []codeRun
+}
+
+// noteRows are the rows of area, which shows the note being written or the note on disk, with its
+// Markdown highlighted.
+func (m *model) noteRows(area *screen.Area) []screen.Line {
+	b := m.bar
+	if t := area.Text(); t != b.lexed {
+		b.lexed, b.runs = t, markdownRuns(t)
+	}
+	return area.DrawStyled(m.codeSpans(b.runs))
 }
 
 // unsaved reports whether the text differs from what was loaded.
@@ -447,9 +486,7 @@ func (m *model) barLines(room int) (rows []string, x, y int, ok bool) {
 	h := max(room-len(head)-len(above)-len(below), 1)
 	area.SetSize(cw, h)
 	lines := append(append([]screen.Line{}, head...), above...)
-	for _, r := range area.Draw() {
-		lines = append(lines, screen.Line{screen.Plain(r)})
-	}
+	lines = append(lines, m.noteRows(area)...)
 	lines = append(lines, below...)
 	rows = make([]string, room)
 	for i := range rows {

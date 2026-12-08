@@ -36,14 +36,19 @@ type detailPart struct {
 }
 
 // detailItem is one related record: its heading, wrapped as one text with each run in its role,
-// and optional paragraphs under it, unstyled, one to a line break.
+// and optional paragraphs under it, one to a line break: unstyled, or highlighted as Markdown.
 type detailItem struct {
 	runs   []codeRun
 	detail string
-	// note is the text of the note on the item's value, shown under it after a note label, or "".
+	// markdown is whether detail is a note's text, highlighted as Markdown.
+	markdown bool
+	// note is the text of the note on the item's value, shown under it after a note label and
+	// highlighted as Markdown, or "".
 	note string
 	// offers are the values a note can be written about on the item's lines, when it names its own.
 	offers []notes.Value
+	// isNote is whether the item is itself a note, whose heading no mark follows.
+	isNote bool
 }
 
 // findingIndex is the current findings, as a tab shows them. In the Hosts tab (hosts), those that
@@ -179,28 +184,52 @@ func partLines(parts []detailPart, col, at, width int) []detailLine {
 	return out
 }
 
+// wrapWords breaks runs, which make up one line, where wrapValue breaks their text, into lines
+// of at most w cells, each in the parts of runs it holds.
+func wrapWords(runs []codeRun, w int) [][]codeRun {
+	text, pos := runsText(runs), 0
+	var out [][]codeRun
+	for _, line := range wrapValue(text, w) {
+		part := []codeRun{{text: line}}
+		if i := strings.Index(text[pos:], line); i >= 0 {
+			part = sliceRuns(runs, pos+i, pos+i+len(line))
+			pos += i + len(line)
+		}
+		out = append(out, part)
+	}
+	return out
+}
+
 // itemLines are the lines of it, the column col, after prefix cells and a bullet bw cells wide
 // (none when 0), in lines avail cells wide.
 func itemLines(it detailItem, col, prefix, bw, avail int) []detailLine {
 	var out []detailLine
-	text, pos := runsText(it.runs), 0
-	for _, line := range wrapValue(text, avail) {
-		dl := detailLine{col: col, sub: len(out), indent: prefix, text: line, offers: it.offers}
-		if i := strings.Index(text[pos:], line); i >= 0 {
-			dl.runs = sliceRuns(it.runs, pos+i, pos+i+len(line))
-			pos += i + len(line)
-		}
+	heading := wrapWords(it.runs, avail)
+	for _, runs := range heading {
+		line := runsText(runs)
+		dl := detailLine{col: col, sub: len(out), indent: prefix, text: line, runs: runs, offers: it.offers}
 		if bw > 0 {
 			lead := screen.Pick(len(out) == 0, relatedBullet, pad(bw))
 			dl.text = lead + line
 			dl.runs = append([]codeRun{{text: lead, role: screen.RoleFaint}}, dl.runs...)
 		}
+		dl.ends = len(out) == len(heading)-1 && !it.isNote
 		out = append(out, dl)
 	}
 	if it.detail != "" {
-		for para := range strings.SplitSeq(it.detail, "\n") {
-			for _, line := range wrapValue(para, avail) {
-				out = append(out, detailLine{col: col, sub: len(out), indent: prefix + bw, text: line, offers: it.offers})
+		var paras [][]codeRun
+		if it.markdown {
+			paras = markdown(it.detail)
+		} else {
+			for para := range strings.SplitSeq(it.detail, "\n") {
+				paras = append(paras, []codeRun{{text: para}})
+			}
+		}
+		for _, para := range paras {
+			for _, runs := range wrapWords(para, avail) {
+				out = append(out, detailLine{
+					col: col, sub: len(out), indent: prefix + bw, text: runsText(runs), runs: runs, offers: it.offers,
+				})
 			}
 		}
 	}
@@ -220,9 +249,9 @@ func noteLines(it detailItem, col, indent, avail, sub int) []detailLine {
 	}
 	lead := layout.Measure(itemNoteLabel)
 	var out []detailLine
-	for para := range strings.SplitSeq(it.note, "\n") {
-		for _, line := range wrapValue(para, max(avail-lead, 1)) {
-			runs := []codeRun{{text: pad(lead)}, {text: line}}
+	for _, para := range markdown(it.note) {
+		for _, line := range wrapWords(para, max(avail-lead, 1)) {
+			runs := append([]codeRun{{text: pad(lead)}}, line...)
 			if len(out) == 0 {
 				runs[0] = codeRun{text: itemNoteLabel, role: screen.RoleFaint}
 			}

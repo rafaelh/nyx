@@ -24,7 +24,7 @@ func newViewCommand(inv *invocation) *cobra.Command {
 			"hosts, web services, services, third parties, findings and changes, and one for any other CSV or text file in\n" +
 			"the directory. Each file is a table of aligned, coloured columns; enter on a heading folds the file, and enter\n" +
 			"on a row shows all of its non-empty columns, and y copies the selected line through the terminal's clipboard\n" +
-			"sequence (OSC 52). + starts a note on the value the selection names. Press ? for every key.\n" +
+			"sequence (OSC 52). + starts a note on the value the selection names, or opens its note. Press ? for every key.\n" +
 			"\n" +
 			"The viewer writes only one file, notes.md in the engagement folder, which holds the notes you write with +,\n" +
 			"kept beside the results as plain Markdown that you can also edit by hand. The first save creates it, and\n" +

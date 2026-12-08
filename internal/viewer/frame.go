@@ -218,9 +218,14 @@ func (m *model) textLine(t *tabView, sec results.Section, r ref, pointer layout.
 		marker = m.paint(screen.RoleFaint, screen.Pick(t.open[r.rowKey()], "▾", "▸"))
 	}
 	tag, tagW := m.findingTag(fs)
-	shown, _ := screen.Cut(text.Text, text.Width, max(m.bodyWidth()-textCol-tagW, 1))
+	var mark screen.Line
+	if t.marksValues(r) && t.notes.anyNoted(results.LineOffers(sec, int(r.row))) {
+		mark = m.valueMark(true)
+	}
+	shown, _ := screen.Cut(text.Text, text.Width, max(m.bodyWidth()-textCol-tagW-mark.Width(), 1))
 	l := append(m.noteGutter(screen.Line{pointer}, rowCol-1, len(t.noted(r)) > 0),
 		marker, screen.Plain(pad(markerWidth-1)), screen.Plain(shown))
+	l = append(l, mark...)
 	return screen.Fit(append(l, tag...), m.bodyWidth())
 }
 
@@ -302,8 +307,13 @@ func (m *model) rowLine(t *tabView, sec results.Section, r ref, pointer layout.S
 			role = ly.styles[ci].role(c.Text, row)
 		}
 		l = append(l, m.valueSpan(role, text))
+		if c.Text != "" && t.cellNoted(r, ci) {
+			// In the column, or in the gap after it when the value fills it, leaving a blank.
+			mark := m.valueMark(tw < w)
+			l, tw = append(l, mark...), tw+mark.Width()
+		}
 		if j < len(ly.cols)-1 {
-			l = append(l, screen.Plain(pad(w-tw+columnGap)))
+			l = append(l, screen.Plain(pad(max(w-tw+columnGap, 1))))
 		}
 	}
 	return screen.Fit(l, m.bodyWidth())
@@ -338,8 +348,31 @@ func (m *model) detailRow(t *tabView, r ref, pointer layout.Span) screen.Line {
 	} else {
 		l = append(l, screen.Plain(pad(dl.indent)))
 	}
-	if dl.runs != nil {
-		return append(l, m.codeSpans(dl.runs)...)
+	runs, text := dl.runs, dl.text
+	var mark screen.Line
+	if t.detailNoted(r, dl) {
+		// The mark follows the item, which gives up its last cells to it when the line is full.
+		mark = m.valueMark(true)
+		room := m.bodyWidth() - l.Width() - mark.Width()
+		text, _ = screen.Cut(text, layout.Measure(text), room)
+		if runs != nil {
+			runs = cutRuns(runs, room)
+		}
 	}
-	return append(l, m.valueSpan(dl.role, dl.text))
+	if runs != nil {
+		l = append(l, m.codeSpans(runs)...)
+	} else {
+		l = append(l, m.valueSpan(dl.role, text))
+	}
+	return append(l, mark...)
+}
+
+// cutRuns are runs cut to w cells, ending a cut with "…".
+func cutRuns(runs []codeRun, w int) []codeRun {
+	text := runsText(runs)
+	if layout.Measure(text) <= w {
+		return runs
+	}
+	head, _ := screen.Take(text, max(w-1, 0))
+	return append(sliceRuns(runs, 0, len(head)), codeRun{text: "…"})
 }

@@ -161,11 +161,29 @@ func (t *tabView) showsOf(r ref) []notes.Value {
 	return results.RowShows(sec, sec.Rows[r.row], t.techs, t.listed(r))
 }
 
+// lineNotes are the notes a row, TXT line or group heading shows, and whether it offers more than
+// one value, so that a mark beside each noted value says which of them a note is on.
+type lineNotes struct {
+	entries []notes.Entry
+	several bool
+}
+
 // noted are the notes on the values the group heading, row or TXT line r shows, in the order the
 // values are shown; none for any other line, and none in the Notes tab.
-func (t *tabView) noted(r ref) []notes.Entry {
+func (t *tabView) noted(r ref) []notes.Entry { return t.lineNotes(r).entries }
+
+// marksValues reports whether the group heading, row or TXT line r, or a line of its detail when
+// r is a row, marks each value it names that has a note: whether it has notes and offers more
+// than one value.
+func (t *tabView) marksValues(r ref) bool {
+	ln := t.lineNotes(r)
+	return ln.several && len(ln.entries) > 0
+}
+
+// lineNotes are the notes the group heading, row or TXT line r shows (noted), worked out once.
+func (t *tabView) lineNotes(r ref) lineNotes {
 	if t.notes == nil || len(t.notes.byKey) == 0 || t.isNotes() {
-		return nil
+		return lineNotes{}
 	}
 	var key ref
 	switch r.kind {
@@ -174,23 +192,65 @@ func (t *tabView) noted(r ref) []notes.Entry {
 	case kindRow, kindText:
 		key = ref{kind: kindRow, section: r.section, row: r.row}
 	default:
-		return nil
+		return lineNotes{}
 	}
-	if es, ok := t.noteCache[key]; ok {
-		return es
+	if ln, ok := t.noteCache[key]; ok {
+		return ln
 	}
-	es := t.notes.of(t.showsOf(r))
+	ln := lineNotes{entries: t.notes.of(t.showsOf(r))}
+	if len(ln.entries) > 0 {
+		ln.several = len(t.offersOf(key)) > 1
+	}
 	if t.noteCache == nil {
-		t.noteCache = map[ref][]notes.Entry{}
+		t.noteCache = map[ref]lineNotes{}
 	}
-	t.noteCache[key] = es
-	return es
+	t.noteCache[key] = ln
+	return ln
+}
+
+// anyNoted reports whether one of vs has a note.
+func (x *noteIndex) anyNoted(vs []notes.Value) bool {
+	return slices.ContainsFunc(vs, func(v notes.Value) bool {
+		_, ok := x.get(v)
+		return ok
+	})
+}
+
+// cellNoted reports whether column ci of row r of the tab names a value with a note, which the
+// row marks beside it (marksValues).
+func (t *tabView) cellNoted(r ref, ci int) bool {
+	sec := t.sections[r.section]
+	return t.marksValues(r) && t.notes.anyNoted(results.CellOffers(sec, sec.Rows[r.row], ci))
+}
+
+// detailNoted reports whether detail line r ends an item that names a value with a note, which
+// the line marks after it: an item of one of its row's columns, or of a part that names its own
+// values, such as a technology or a finding. The notes part's items are the notes themselves.
+func (t *tabView) detailNoted(r ref, dl detailLine) bool {
+	row := ref{kind: kindRow, section: r.section, group: r.group, row: r.row}
+	if !dl.ends || !t.marksValues(row) {
+		return false
+	}
+	sec := t.sections[r.section]
+	if dl.col < len(sec.Header) {
+		return t.notes.anyNoted(results.LineNames(sec, sec.Rows[r.row], dl.col, dl.item))
+	}
+	return t.notes.anyNoted(dl.offers)
+}
+
+// valueMark is the mark that follows a noted value, after a blank when space is true.
+func (m *model) valueMark(space bool) screen.Line {
+	mark := m.chrome(screen.RoleKey, noteMark)
+	if space {
+		return screen.Line{screen.Plain(" "), mark}
+	}
+	return screen.Line{mark}
 }
 
 // notePart is the part of a detail that lists the notes on the values row ri, in group gi of
-// section si, shows: each item its kind and value, then the note's text under it. A note on a
-// finding the detail lists is left out, as the findings part shows it under the finding. Every
-// field is sanitised.
+// section si, shows: each item its kind and value, then the note's text under it, highlighted as
+// Markdown. A note on a finding the detail lists is left out, as the findings part shows it under
+// the finding. Every field is sanitised.
 func (t *tabView) notePart(si, gi, ri int) detailPart {
 	p := detailPart{label: notesName}
 	// A TXT line is shown as a row: RowShows takes either.
@@ -210,8 +270,10 @@ func (t *tabView) notePart(si, gi, ri int) detailPart {
 				{text: sanitize.Line(e.Value.Kind.String()), role: screen.RoleFaint},
 				{text: " " + sanitize.Line(e.Value.Text)},
 			},
-			detail: strings.TrimRight(sanitize.Lines(e.Text), "\n "),
-			offers: []notes.Value{e.Value},
+			detail:   strings.TrimRight(sanitize.Lines(e.Text), "\n "),
+			markdown: true,
+			offers:   []notes.Value{e.Value},
+			isNote:   true,
 		})
 	}
 	return p

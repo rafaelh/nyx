@@ -29,6 +29,11 @@ type detailLine struct {
 	// offers, when set, are the values a note can be written about on the line, which an item of
 	// a part names itself: a technology, or a note.
 	offers []notes.Value
+	// ends is whether the line is the last of an item a mark follows when a value it names has a
+	// note (tabView.detailNoted): one of a column's items, or a part item's heading. item is the
+	// column's item it ends, whole.
+	ends bool
+	item string
 }
 
 // detailLines gives every non-empty column of row that its line does not already show
@@ -53,10 +58,14 @@ func detailLines(sec results.Section, ly secLayout, row []results.Cell, width in
 		sub := 0
 		for _, it := range items {
 			role := ly.styles[i].role(it, row)
-			for _, text := range wrapValue(it, avail) {
+			wrapped := wrapValue(it, avail)
+			for k, text := range wrapped {
 				dl := detailLine{col: i, sub: sub, indent: prefix, text: text, role: role}
 				if sub == 0 {
 					dl.name = h.Text
+				}
+				if k == len(wrapped)-1 {
+					dl.ends, dl.item = true, it
 				}
 				out = append(out, dl)
 				sub++
