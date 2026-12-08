@@ -112,8 +112,9 @@ type wordlistKey struct{}
 
 func wordlistOf(ctx context.Context, s config.Settings) *wordlist {
 	return run.PerRun(ctx, wordlistKey{}, func() *wordlist {
-		wl := &wordlist{hash: config.ListHash(s.WordlistWords), lower: make([]string, len(s.WordlistWords))}
-		for i, w := range s.WordlistWords {
+		words := s.Words()
+		wl := &wordlist{hash: config.ListHash(words), lower: make([]string, len(words))}
+		for i, w := range words {
 			wl.lower[i] = strings.ToLower(w)
 		}
 		wl.valid = rootWords(wl.lower)

@@ -108,7 +108,7 @@ func newPolicyMatrix(t *testing.T) policyMatrix {
 // match.
 func (m policyMatrix) runnerPolicy(passive bool, excluded func(value, reason string)) *egress.Policy {
 	var sensitivePaths []string
-	for _, e := range m.settings.SensitivePathEntries {
+	for _, e := range m.settings.SensitivePathList() {
 		sensitivePaths = append(sensitivePaths, e.Path)
 	}
 	inv, sc := m.inv, m.sc

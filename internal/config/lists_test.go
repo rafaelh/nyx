@@ -21,7 +21,7 @@ func TestBuiltinWordlist(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	words := s.WordlistWords
+	words := s.Words()
 	if len(words) < 100000 || len(words) > 110000 {
 		t.Fatalf("built-in wordlist has %d entries, want 100000 to 110000", len(words))
 	}
@@ -96,7 +96,7 @@ func TestBuiltinSensitivePathsSamples(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	entries := s.SensitivePathEntries
+	entries := s.SensitivePathList()
 	if len(entries) < 150 {
 		t.Fatalf("built-in sensitive paths: %d entries, want at least 150", len(entries))
 	}
@@ -157,7 +157,7 @@ func TestSensitiveSamplesHaveEntries(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := map[string]bool{"_generic-200.html": true, "_soft-404.html": true}
-	for _, e := range s.SensitivePathEntries {
+	for _, e := range s.SensitivePathList() {
 		want[sampleName(e.Path)] = true
 	}
 	files, err := os.ReadDir(filepath.Join("testdata", "sensitive"))
@@ -206,7 +206,7 @@ func TestBuiltinSensitivePathsKeepExistingEntries(t *testing.T) {
 		t.Fatal(err)
 	}
 	have := map[string]bool{}
-	for _, e := range s.SensitivePathEntries {
+	for _, e := range s.SensitivePathList() {
 		have[e.Path+"|"+e.Hash()] = true
 	}
 	for _, g := range goldenEntries {
@@ -241,7 +241,35 @@ func TestCustomListsReplaceBuiltin(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(s.WordlistWords) != 2 || len(s.SensitivePathEntries) != 1 {
-		t.Errorf("%d words, %d entries", len(s.WordlistWords), len(s.SensitivePathEntries))
+	if len(s.Words()) != 2 || len(s.SensitivePathList()) != 1 {
+		t.Errorf("%d words, %d entries", len(s.Words()), len(s.SensitivePathList()))
+	}
+}
+
+// An empty custom wordlist is still the list in use: it doesn't fall back to the built-in one.
+func TestEmptyCustomWordlistStaysEmpty(t *testing.T) {
+	t.Parallel()
+	s, err := load(t, nil, "", "--wordlist", writeFile(t, "# nothing\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := len(s.Words()); n != 0 {
+		t.Errorf("%d words, want 0", n)
+	}
+}
+
+// Loading settings leaves the built-in lists unparsed, so commands that don't use them don't
+// pay for the 100,000-word wordlist; the accessors give them.
+func TestBuiltinListsAreReadOnUse(t *testing.T) {
+	t.Parallel()
+	s, err := load(t, nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.WordlistWords != nil || s.SensitivePathEntries != nil {
+		t.Errorf("loaded %d words and %d entries before use", len(s.WordlistWords), len(s.SensitivePathEntries))
+	}
+	if len(s.Words()) == 0 || len(s.SensitivePathList()) == 0 {
+		t.Errorf("accessors gave %d words and %d entries", len(s.Words()), len(s.SensitivePathList()))
 	}
 }

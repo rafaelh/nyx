@@ -164,10 +164,13 @@ type Settings struct {
 	KeysFromGH           []string
 	Ports                []int
 	RiskyPorts           []int
-	SensitivePaths       string // file path; empty means the built-in list
+	SensitivePaths string // file path; empty means the built-in list
+	// SensitivePathEntries holds the sensitive_paths file's entries. With no file it is nil, and
+	// SensitivePathList gives the built-in list, which is parsed only once a command needs it.
 	SensitivePathEntries []SensitivePath
 	Wordlist             string // file path; empty means the built-in list
-	// WordlistWords holds parsed custom or embedded names.
+	// WordlistWords holds the wordlist file's names. With no file it is nil, and Words gives the
+	// built-in list, which is parsed only once a command needs it.
 	WordlistWords []string
 	Permutations  Permutations
 	LearnedNames  LearnedNames
@@ -257,7 +260,7 @@ func (s Settings) KeyValues() []string {
 	return out
 }
 
-// Parse embedded lists once for repeated help/load calls, then copy them for callers.
+// Parse each embedded list once, on first use, and share it.
 var (
 	builtinWordlist = sync.OnceValue(func() []string {
 		b, _ := builtin.ReadFile("builtin/wordlist.txt")
@@ -273,6 +276,25 @@ var (
 		return list
 	})
 )
+
+// Words is the wordlist: the file's names, or the built-in list's when no file is set and no
+// names were given. The built-in list is shared, so treat the result as read-only.
+func (s Settings) Words() []string {
+	if s.Wordlist == "" && s.WordlistWords == nil {
+		return builtinWordlist()
+	}
+	return s.WordlistWords
+}
+
+// SensitivePathList is the sensitive-path entries: the file's, or the built-in list's when no
+// file is set and no entries were given. The built-in list is shared, so treat the result as
+// read-only.
+func (s Settings) SensitivePathList() []SensitivePath {
+	if s.SensitivePaths == "" && s.SensitivePathEntries == nil {
+		return builtinSensitivePaths()
+	}
+	return s.SensitivePathEntries
+}
 
 // The built-in lists' entry counts, for the help and setup labels. They are constants so that
 // building the command tree (every invocation, each Tab completion) doesn't parse the 1.2 MB

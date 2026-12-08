@@ -205,7 +205,7 @@ func isTrue(b *bool) bool { return b != nil && *b }
 func (d *calc) sensitivePaths() []Finding {
 	svcs := d.services()
 	severity := map[string]string{} // path|hash -> the entry's severity
-	for _, e := range d.in.Settings.SensitivePathEntries {
+	for _, e := range d.in.Settings.SensitivePathList() {
 		if k := e.Path + "|" + e.Hash(); severity[k] == "" {
 			severity[k] = e.Severity
 		}

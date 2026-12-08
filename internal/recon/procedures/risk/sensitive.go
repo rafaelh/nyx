@@ -58,7 +58,7 @@ func (*SensitivePaths) Jobs(ctx context.Context, v run.View) iter.Seq2[run.Job, 
 				svcs = append(svcs, pathInput{service: ws.Key, svc: ws.Svc})
 			}
 		}
-		entries := v.Settings().SensitivePathEntries
+		entries := v.Settings().SensitivePathList()
 		order := make([]int, len(entries))
 		for i := range order {
 			order[i] = i

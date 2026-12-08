@@ -271,10 +271,11 @@ func (k pathKind) parse(c settingChecker, sp spec, s *Settings) {
 	}
 }
 
-// loadWordlist reads the wordlist file, or the built-in list when none is set.
+// loadWordlist reads the wordlist file. With none set it leaves the built-in list for Words to
+// parse when a command needs it.
 func loadWordlist(c settingChecker, key string, s *Settings) {
 	if s.Wordlist == "" {
-		s.WordlistWords = slices.Clone(builtinWordlist())
+		s.WordlistWords = nil
 	} else if b, err := os.ReadFile(s.Wordlist); err != nil {
 		c.bad(key, s.Wordlist, "cannot read file: "+ErrorText(err))
 	} else if s.WordlistWords, err = input.ParseList(bytes.NewReader(b)); err != nil {
@@ -282,10 +283,11 @@ func loadWordlist(c settingChecker, key string, s *Settings) {
 	}
 }
 
-// loadSensitivePaths reads the sensitive-paths file, or the built-in list when none is set.
+// loadSensitivePaths reads the sensitive-paths file. With none set it leaves the built-in list
+// for SensitivePathList to parse when a command needs it.
 func loadSensitivePaths(c settingChecker, key string, s *Settings) {
 	if s.SensitivePaths == "" {
-		s.SensitivePathEntries = slices.Clone(builtinSensitivePaths())
+		s.SensitivePathEntries = nil
 	} else if b, err := os.ReadFile(s.SensitivePaths); err != nil {
 		c.bad(key, s.SensitivePaths, "cannot read file: "+ErrorText(err))
 	} else if s.SensitivePathEntries, err = parseSensitivePaths(b); err != nil {

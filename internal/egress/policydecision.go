@@ -20,7 +20,7 @@ type Owners interface {
 // dial-time exclusion matches for recording.
 func NewPolicy(sc *scope.Scope, owners Owners, s config.Settings, passive bool, excluded func(value, reason string)) *Policy {
 	var sensitivePaths []string // egress refers to exclusions by index
-	for _, e := range s.SensitivePathEntries {
+	for _, e := range s.SensitivePathList() {
 		sensitivePaths = append(sensitivePaths, e.Path)
 	}
 	return &Policy{
