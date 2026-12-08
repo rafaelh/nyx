@@ -123,14 +123,25 @@ type tabView struct {
 // newTabView is the tab t with its rows arranged for n, and the files the schema marks Folded
 // folded. read reports whether t was read, rather than being a fixed tab before the first read.
 func newTabView(t results.Tab, read bool, n narrowing) *tabView {
-	return tabViewOf(t, read, n, nil)
+	return tabViewOf(t, read, n, nil, tabEnv{})
 }
 
-// tabViewOf is newTabView, taking the shapes and sorts already worked out by same, when it is not
-// nil: a tab whose sections are t's (results.Tab.Version).
-func tabViewOf(t results.Tab, read bool, n narrowing, same *tabView) *tabView {
+// tabEnv is what a tab is shown with, besides its sections: the indexes of the records that its
+// rows' details list, and the notes shown on its lines. The rows are arranged with them, as the
+// filter matches a row by the notes it shows.
+type tabEnv struct {
+	findings findingIndex
+	related  []relatedOf
+	notes    *noteIndex
+	techs    results.Technologies
+}
+
+// tabViewOf is newTabView with env, taking the shapes and sorts already worked out by same, when
+// it is not nil: a tab whose sections are t's (results.Tab.Version).
+func tabViewOf(t results.Tab, read bool, n narrowing, same *tabView, env tabEnv) *tabView {
 	tv := &tabView{
 		name: t.Name, sections: t.Sections, version: t.Version, empty: read && len(t.Sections) == 0, at: -1,
+		findings: env.findings, related: env.related, notes: env.notes, techs: env.techs,
 		shapes: make([]secShape, len(t.Sections)), foldNames: make([]string, len(t.Sections)),
 		folded: map[string]bool{}, groupFolded: map[groupKey]bool{},
 		open: map[rowKey]bool{}, details: map[rowKey][]detailLine{},
@@ -338,7 +349,7 @@ func (t *tabView) addDetail(add func(ref), si, gi, ri int) {
 func (t *tabView) parts(si, gi, ri int) []detailPart {
 	var out []detailPart
 	for _, rel := range t.related {
-		if p := rel(detailRow{sec: t.sections[si], group: gi, row: ri}); len(p.items) > 0 {
+		if p := rel(detailRow{sec: t.sections[si], group: gi, row: ri, notes: t.notes}); len(p.items) > 0 {
 			out = append(out, p)
 		}
 	}
@@ -360,6 +371,9 @@ func (t *tabView) detailAt(si int) int {
 // hasDetail reports whether the CSV row or TXT line r has a detail to show, which enter opens: a
 // record of another file about it, or, for a row, a column its line does not show whole.
 func (t *tabView) hasDetail(r ref) bool {
+	if t.isNotes() {
+		return false // a note is opened in the sidebar, which shows it whole
+	}
 	k := r.rowKey()
 	if dl, ok := t.details[k]; ok {
 		return len(dl) > 0

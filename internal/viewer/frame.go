@@ -70,7 +70,7 @@ func (m *model) tabRow() string {
 func (m *model) tabLine() (screen.Line, int) {
 	var l, button screen.Line
 	if m.inViewer {
-		l = screen.TabRow(m.o.Depth, m.screenTabs(), m.tab)
+		l = screen.TabRow(m.o.Depth, m.screenTabs(), m.tab, m.width)
 	}
 	if m.o.Switch {
 		button = screen.SwitchButton(m.o.Depth, "S", "Setup")
@@ -107,6 +107,7 @@ func (m *model) position() string {
 // noticeLine is the notice row and the column of the cursor in it, -1 for none. It shows the
 // first of these that applies:
 //   - the filter field while it is open (with Working… after it during a read);
+//   - what the last action was refused for;
 //   - Working… during a read;
 //   - why the files could not be read;
 //   - what the last action did;
@@ -132,6 +133,8 @@ func (m *model) noticeLine() (string, int) {
 		return screen.Fit(l, m.width), 1 + x
 	}
 	switch {
+	case m.refused != "":
+		return screen.Fit(screen.Line{m.chrome(screen.RoleBad, m.refused)}, m.width), -1
 	case m.reading:
 		return screen.Fit(screen.Line{m.chrome(screen.RoleHelp, working)}, m.width), -1
 	case m.notice != "":

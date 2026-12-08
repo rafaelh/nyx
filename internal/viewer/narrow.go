@@ -10,6 +10,7 @@ import (
 	"github.com/rafaelh/nyx/internal/recon/output/schema"
 	"github.com/rafaelh/nyx/internal/term/sanitize"
 	"github.com/rafaelh/nyx/internal/term/screen"
+	"github.com/rafaelh/nyx/internal/viewer/notes"
 	"github.com/rafaelh/nyx/internal/viewer/results"
 )
 
@@ -76,8 +77,34 @@ func (t *tabView) arrangeSection(si int) {
 			key.desc, shown = sb.desc, sortShown{on: true, sortBy: sb}
 		}
 	}
-	t.arranged[si] = results.Arrange(sec, t.orderOf(key), n.query, n.currentOnly)
+	t.arranged[si] = results.Arrange(sec, t.orderOf(key), n.query, n.currentOnly, t.noteMatch(si))
 	t.sorted[si] = shown
+}
+
+// noteMatch is the predicate that passes a row of section si that shows a note whose text holds
+// the filter, for results.Arrange; nil when no note's text does, or there is no filter, so that
+// the rows are matched by their cells alone.
+func (t *tabView) noteMatch(si int) func(gi, ri int) bool {
+	if t.notes == nil || t.isNotes() || t.n.query == "" || len(t.notes.byKey) == 0 {
+		return nil
+	}
+	matching := map[notes.Key]bool{}
+	for k, e := range t.notes.byKey {
+		if strings.Contains(strings.ToLower(sanitize.Squash(e.Text)), t.n.query) {
+			matching[k] = true
+		}
+	}
+	if len(matching) == 0 {
+		return nil
+	}
+	return func(gi, ri int) bool {
+		for _, e := range t.noted(ref{kind: t.parentKind(si), section: int32(si), group: int32(gi), row: int32(ri)}) {
+			if k, _ := e.Value.Key(); matching[k] {
+				return true
+			}
+		}
+		return false
+	}
 }
 
 // orderKey is a sort of one of a tab's sections: by column by (-1 for file order), and its

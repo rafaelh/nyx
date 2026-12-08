@@ -167,30 +167,74 @@ type Tab struct {
 	Mark *layout.Span
 }
 
-// TabRow is the tabs joined by a space: the selected one in brackets, the others between blanks.
-// The brackets and blanks are in the faint role.
-func TabRow(d palette.Depth, tabs []Tab, selected int) Line {
+// TabRow is the tabs, drawn in the full layout when they fit width: joined by a space, the
+// selected one in brackets and the others between blanks, the brackets and blanks in the faint
+// role. width is the cells the row has room for. A row that does not fit it is drawn compact
+// instead: no blanks around the names, a faint "|" between the tabs, the selected tab still in
+// brackets and each mark following its tab.
+func TabRow(d palette.Depth, tabs []Tab, selected, width int) Line {
+	return joinPieces(tabPieces(d, tabs, selected, width))
+}
+
+// joinPieces is the row the pieces draw: each one's cells, after its separator from the second on.
+func joinPieces(pieces []tabPiece) Line {
 	var l Line
-	for i, t := range tabs {
+	for i, p := range pieces {
 		if i > 0 {
-			l = append(l, Plain(" "))
+			l = append(l, p.sep)
 		}
+		l = append(l, p.cells...)
+	}
+	return l
+}
+
+// tabPiece is what one tab draws, and the separator drawn before it when it is not the first.
+type tabPiece struct {
+	sep   layout.Span
+	cells Line
+}
+
+// tabPieces draws each tab in the full layout, or in the compact layout when the full row is
+// wider than width. "|" is ASCII because it is one cell wide in every terminal, where "│" and "·"
+// are two in those that draw East Asian ambiguous-width characters wide.
+func tabPieces(d palette.Depth, tabs []Tab, selected, width int) []tabPiece {
+	pieces := make([]tabPiece, len(tabs))
+	for i, t := range tabs {
 		open, end := " ", " "
 		if i == selected {
 			open, end = "[", "]"
 		}
-		l = append(l, Paint(d, RoleFaint, open))
-		l = append(l, t.Label...)
+		p := tabPiece{sep: Plain(" ")}
+		p.cells = append(p.cells, Paint(d, RoleFaint, open))
+		p.cells = append(p.cells, t.Label...)
 		switch {
 		case t.Mark == nil:
-			l = append(l, Paint(d, RoleFaint, end))
+			p.cells = append(p.cells, Paint(d, RoleFaint, end))
 		case i == selected:
-			l = append(l, Paint(d, RoleFaint, end), *t.Mark)
+			p.cells = append(p.cells, Paint(d, RoleFaint, end), *t.Mark)
 		default:
-			l = append(l, *t.Mark)
+			p.cells = append(p.cells, *t.Mark)
 		}
+		pieces[i] = p
 	}
-	return l
+	if joinPieces(pieces).Width() <= width {
+		return pieces
+	}
+	for i, t := range tabs {
+		var cells Line
+		if i == selected {
+			cells = append(cells, Paint(d, RoleFaint, "["))
+		}
+		cells = append(cells, t.Label...)
+		if i == selected {
+			cells = append(cells, Paint(d, RoleFaint, "]"))
+		}
+		if t.Mark != nil {
+			cells = append(cells, *t.Mark)
+		}
+		pieces[i] = tabPiece{sep: Paint(d, RoleFaint, "|"), cells: cells}
+	}
+	return pieces
 }
 
 // The rows a frame keeps for its chrome: the header, the tab row and the rule above the body,

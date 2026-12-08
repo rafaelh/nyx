@@ -13,6 +13,18 @@ import (
 type File struct {
 	Entries  []Entry
 	Problems []Problem
+	// Unknown are the entries of a kind this nyx doesn't know, and the findings of a category it
+	// doesn't know, in file order. They are kept byte for byte by every save, and are never in
+	// Entries.
+	Unknown []Unknown
+}
+
+// Unknown is an entry of a kind this nyx doesn't know, or a finding of a category it doesn't know.
+type Unknown struct {
+	// Heading is the entry's heading after "## ": its kind word and value as written.
+	Heading string
+	// Changed is when the entry was last changed, from its changed: line; zero when it has none.
+	Changed time.Time
 }
 
 // Entry is one note.
@@ -36,9 +48,17 @@ func (p Problem) Error() string {
 	return fmt.Sprintf("notes.md line %d: %s", p.Line, p.Text)
 }
 
+// Err is the first of f's problems, or nil when it has none.
+func (f File) Err() error {
+	if len(f.Problems) > 0 {
+		return f.Problems[0]
+	}
+	return nil
+}
+
 // Parse reads the contents of notes.md. A part it can't read is a problem, and parsing goes on at
 // the next entry, so every readable note is still returned. An entry of a kind this nyx doesn't
-// know, and a finding of a category it doesn't know, are neither returned nor a problem.
+// know, and a finding of a category it doesn't know, is returned in Unknown and is no problem.
 func Parse(data []byte) File {
 	f, _ := parse(data)
 	return f
@@ -137,11 +157,12 @@ func parse(data []byte) (File, []span) {
 		if endLine < len(lines) {
 			sp.end = lines[endLine].start
 		}
-		e, key, known, prob := parseEntry(hd.word, hd.value, lines[h:endLine])
+		e, key, unk, prob := parseEntry(hd.word, hd.value, lines[h:endLine])
 		switch {
 		case prob != nil:
 			f.Problems = append(f.Problems, *prob)
-		case !known:
+		case unk != nil:
+			f.Unknown = append(f.Unknown, *unk)
 		default:
 			if first, dup := firstLine[key]; dup {
 				f.Problems = append(f.Problems, Problem{lines[h].num, fmt.Sprintf("the same %s as the one on line %d", e.Value.Kind, first)})
@@ -157,48 +178,61 @@ func parse(data []byte) (File, []span) {
 }
 
 // parseEntry reads one entry, whose first line is its heading and whose lines are the heading's
-// to the next. known is false for an entry of unknown kind or a finding of unknown category,
-// which is kept as is. A problem is the first part that can't be read, and no entry is returned.
-func parseEntry(word, value string, lines []textLine) (e Entry, key Key, known bool, prob *Problem) {
+// to the next. An entry of unknown kind or a finding of unknown category is kept as is and
+// returned as unk, with its changed: time. An entry of unknown kind is
+// never a problem: one whose changed: line holds no time has none. A problem is the first part
+// of a note that can't be read, and no entry is returned.
+func parseEntry(word, value string, lines []textLine) (e Entry, key Key, unk *Unknown, prob *Problem) {
 	kind, ok := kindOf(word)
-	if !ok {
-		return Entry{}, "", false, nil
+	if !ok || kind == Finding && !knownFinding(value) {
+		changed, _, _ := readChanged(lines[1:]) // zero when it holds no time
+		heading := strings.TrimSpace(strings.TrimPrefix(lines[0].content, headingPrefix))
+		return Entry{}, "", &Unknown{Heading: heading, Changed: changed}, nil
 	}
 	val := Value{kind, value}
-	if kind == Finding && !knownFinding(value) {
-		return Entry{}, "", false, nil
-	}
 	if !utf8.ValidString(lines[0].content) {
-		return Entry{}, "", false, &Problem{lines[0].num, "the heading isn't valid UTF-8"}
+		return Entry{}, "", nil, &Problem{lines[0].num, "the heading isn't valid UTF-8"}
 	}
 	key, ok = val.Key()
 	if !ok {
-		return Entry{}, "", false, &Problem{lines[0].num, fmt.Sprintf("%q isn't a valid %s", value, kind)}
+		return Entry{}, "", nil, &Problem{lines[0].num, fmt.Sprintf("%q isn't a valid %s", value, kind)}
 	}
 	e = Entry{Value: val}
-	body := lines[1:]
-	if len(body) > 0 {
-		if rest, found := strings.CutPrefix(body[0].content, changedPrefix); found {
-			if !utf8.ValidString(body[0].content) {
-				return Entry{}, "", false, &Problem{body[0].num, "the changed: line isn't valid UTF-8"}
-			}
-			t, err := time.Parse(time.RFC3339, strings.TrimSpace(rest))
-			if err != nil {
-				return Entry{}, "", false, &Problem{body[0].num, fmt.Sprintf("changed: %q isn't a time like 2026-12-07T10:15:00+11:00", strings.TrimSpace(rest))}
-			}
-			e.Changed = t
-			body = body[1:]
-		}
+	var body []textLine
+	e.Changed, body, prob = readChanged(lines[1:])
+	if prob != nil {
+		return Entry{}, "", nil, prob
 	}
 	text := make([]string, 0, len(body))
 	for _, l := range body {
 		if !utf8.ValidString(l.content) {
-			return Entry{}, "", false, &Problem{l.num, "the text isn't valid UTF-8"}
+			return Entry{}, "", nil, &Problem{l.num, "the text isn't valid UTF-8"}
 		}
 		text = append(text, unescapeLine(l.content))
 	}
 	e.Text = trimText(strings.Join(text, "\n"))
-	return e, key, true, nil
+	return e, key, nil, nil
+}
+
+// readChanged reads the changed: line that starts body, when it has one, and returns the time it
+// holds, zero when there is no such line, and the lines after it. A line that isn't valid UTF-8
+// or holds no time is a problem.
+func readChanged(body []textLine) (changed time.Time, rest []textLine, prob *Problem) {
+	if len(body) == 0 {
+		return time.Time{}, body, nil
+	}
+	text, found := strings.CutPrefix(body[0].content, changedPrefix)
+	if !found {
+		return time.Time{}, body, nil
+	}
+	if !utf8.ValidString(body[0].content) {
+		return time.Time{}, nil, &Problem{body[0].num, "the changed: line isn't valid UTF-8"}
+	}
+	t, err := time.Parse(time.RFC3339, strings.TrimSpace(text))
+	if err != nil {
+		return time.Time{}, nil, &Problem{body[0].num, fmt.Sprintf("changed: %q isn't a time like 2026-12-07T10:15:00+11:00", strings.TrimSpace(text))}
+	}
+	return t, body[1:], nil
 }
 
 // escapeLine writes a text line so that it can't be read as a heading: a line that starts with

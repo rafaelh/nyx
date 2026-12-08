@@ -10,7 +10,10 @@ sequence (OSC 52). + starts a note on the value the selection names. Press ? for
 
 The viewer writes only one file, notes.md in the engagement folder, which holds the notes you write with +,
 kept beside the results as plain Markdown that you can also edit by hand. The first save creates it, and
-nyx recon never changes it.
+nyx recon never changes it. A note also shows on every row that shows its value, such as the URLs of a noted
+host and the ports of a noted address, and / finds a row by the text of its notes. The Notes tab, last of all,
+lists every note with its kind, value, time of change and text, flags a note that no row of the results
+shows, and shows while notes.md holds an entry or cannot be read cleanly; enter on a note there opens it.
 
 The directory is the one argument, and is the current directory when you give none. It is opened when it
 holds .nyx/state.db or any of the output files; otherwise its immediate subdirectories (one level) are looked

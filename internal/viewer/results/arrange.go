@@ -289,19 +289,20 @@ func sortRows(sec Section, rows []int, by int, kind SortKind, desc bool) []int {
 }
 
 // Arrange is the rows of order, an Order of sec, that hold query (already lower-cased; "" is no
-// filter) and, when currentOnly, are current, in order. With nothing to narrow, it shares order's
-// lists.
-func Arrange(sec Section, order [][]int, query string, currentOnly bool) Arranged {
+// filter) or for which match, when not nil, holds, and, when currentOnly, are current, in order.
+// match is given each row's group, the list of order it is in, and the row. With no query, every
+// row passes it and match is not called. With nothing to narrow, it shares order's lists.
+func Arrange(sec Section, order [][]int, query string, currentOnly bool, match func(gi, ri int) bool) Arranged {
 	current := -1
 	if currentOnly {
 		current = CurrentColumn(sec)
 	}
 	out := Arranged{Groups: make([][]int, 0, len(order))}
-	for _, rows := range order {
+	for gi, rows := range order {
 		if query != "" || current >= 0 {
 			kept := make([]int, 0, len(rows))
 			for _, ri := range rows {
-				if shows(sec, ri, query, current) {
+				if shows(sec, gi, ri, query, current, match) {
 					kept = append(kept, ri)
 				}
 			}
@@ -313,9 +314,11 @@ func Arrange(sec Section, order [][]int, query string, currentOnly bool) Arrange
 	return out
 }
 
-// shows reports whether row ri of sec holds query and, when current is a column, is current.
-func shows(sec Section, ri int, query string, current int) bool {
-	if query != "" && (ri >= len(sec.Haystack) || !strings.Contains(sec.Haystack[ri], query)) {
+// shows reports whether row ri, in group gi, of sec holds query, or match holds for it, and, when
+// current is a column, is current.
+func shows(sec Section, gi, ri int, query string, current int, match func(gi, ri int) bool) bool {
+	if query != "" && (ri >= len(sec.Haystack) || !strings.Contains(sec.Haystack[ri], query)) &&
+		(match == nil || !match(gi, ri)) {
 		return false
 	}
 	return !oldAt(current, sec.Rows[ri])

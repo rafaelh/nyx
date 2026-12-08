@@ -130,4 +130,8 @@ type Results struct {
 	// stopped it being read when it exists but can't be, or else the first of Notes.Problems, a
 	// notes.Problem that names its line. It is nil when there is none.
 	NotesProblem error
+	// Shown are the keys of the values that some row, TXT line or group heading of a results file
+	// shows (RowShows, GroupShows), worked out on each read and a new map each time. It is empty
+	// when notes.md holds no entry.
+	Shown map[notes.Key]bool
 }

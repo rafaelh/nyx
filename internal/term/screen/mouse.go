@@ -30,23 +30,27 @@ func LeftClick(msg tea.MouseMsg) bool {
 
 // TabAt returns the tab drawn at column x, excluding gaps and Fit's ellipsis.
 func TabAt(tabs []Tab, selected, width, x int) int {
+	pieces := tabPieces(palette.None, tabs, selected, width)
+	row := joinPieces(pieces)
 	// A row Fit cuts shows only what comes before its ellipsis, which can be short of width-1
 	// when a wide rune did not fit.
 	shown := width
-	if row := TabRow(palette.None, tabs, selected); row.Width() > width {
+	if row.Width() > width {
 		shown = layout.Measure(Fit(row, width)) - 1
 	}
 	if x < 0 || x >= shown {
 		return -1
 	}
 	start := 0
-	for i := range tabs {
-		// Render this tab with the same brackets and optional marker as the full row.
-		end := start + TabRow(palette.None, tabs[i:i+1], selected-i).Width()
+	for i, p := range pieces {
+		if i > 0 {
+			start += layout.Measure(p.sep.Text)
+		}
+		end := start + p.cells.Width()
 		if x >= start && x < end {
 			return i
 		}
-		start = end + 1
+		start = end
 	}
 	return -1
 }

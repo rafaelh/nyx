@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/rafaelh/nyx/internal/term/layout"
+	"github.com/rafaelh/nyx/internal/term/sanitize"
 	"github.com/rafaelh/nyx/internal/term/screen"
 	"github.com/rafaelh/nyx/internal/viewer/notes"
 	"github.com/rafaelh/nyx/internal/viewer/results"
@@ -20,6 +21,8 @@ type relatedOf func(detailRow) detailPart
 type detailRow struct {
 	sec        results.Section
 	group, row int
+	// notes are the notes the viewer shows, for the note a finding of the row lists.
+	notes *noteIndex
 }
 
 // detailPart is what a relatedOf gives: items under one label. A part with no items is not
@@ -37,6 +40,8 @@ type detailPart struct {
 type detailItem struct {
 	runs   []codeRun
 	detail string
+	// note is the text of the note on the item's value, shown under it after a note label, or "".
+	note string
 	// offers are the values a note can be written about on the item's lines, when it names its own.
 	offers []notes.Value
 }
@@ -81,26 +86,39 @@ func (f findingIndex) ofRow(sec results.Section, gi, ri int) []results.Finding {
 	return fs
 }
 
-// related is the findings part of a detail: for a TXT line, the findings that name its host
-// (ofHost); for a CSV row, those ofRow gives.
-func (f findingIndex) related(d detailRow) detailPart {
-	if d.sec.Format == results.TXT {
-		return findingPart(f.ofHost(d.sec.Rows[d.row][0].Text))
+// listed are the findings the detail of row ri, in group gi of sec, lists: for a TXT line, the
+// findings that name its host (ofHost); for a CSV row, those ofRow gives.
+func (f findingIndex) listed(sec results.Section, gi, ri int) []results.Finding {
+	if sec.Format == results.TXT {
+		return f.ofHost(sec.Rows[ri][0].Text)
 	}
-	return findingPart(f.ofRow(d.sec, d.group, d.row))
+	return f.ofRow(sec, gi, ri)
+}
+
+// related is the findings part of a detail: the findings it lists.
+func (f findingIndex) related(d detailRow) detailPart {
+	return findingPart(f.listed(d.sec, d.group, d.row), d.notes)
 }
 
 // findingPart is fs, highest severity first, under "findings": each after a bullet, its severity
-// and what it is in the severity's colour, with its detail under that.
-func findingPart(fs []results.Finding) detailPart {
+// and what it is in the severity's colour, with its detail under that, and the note on it in idx
+// under that. A note shows once, under the first of the findings of its category and asset. A
+// finding with a value offers it.
+func findingPart(fs []results.Finding, idx *noteIndex) detailPart {
 	p := detailPart{label: "findings", bullet: true}
+	var shown []notes.Key
 	for _, f := range results.BySeverity(fs) {
 		role := levelRole("severity-", f.Severity)
 		head := strings.TrimSpace(f.Severity + " " + f.What)
-		p.items = append(p.items, detailItem{
-			runs:   []codeRun{{text: head, role: role}},
-			detail: f.Detail,
-		})
+		it := detailItem{runs: []codeRun{{text: head, role: role}}, detail: f.Detail}
+		if k, ok := f.Value.Key(); ok {
+			it.offers = []notes.Value{f.Value}
+			if e, noted := idx.get(f.Value); noted && !slices.Contains(shown, k) {
+				shown = append(shown, k)
+				it.note = strings.TrimRight(sanitize.Lines(e.Text), "\n ")
+			}
+		}
+		p.items = append(p.items, it)
 	}
 	return p
 }
@@ -179,12 +197,38 @@ func itemLines(it detailItem, col, prefix, bw, avail int) []detailLine {
 		}
 		out = append(out, dl)
 	}
-	if it.detail == "" {
-		return out
+	if it.detail != "" {
+		for para := range strings.SplitSeq(it.detail, "\n") {
+			for _, line := range wrapValue(para, avail) {
+				out = append(out, detailLine{col: col, sub: len(out), indent: prefix + bw, text: line, offers: it.offers})
+			}
+		}
 	}
-	for para := range strings.SplitSeq(it.detail, "\n") {
-		for _, line := range wrapValue(para, avail) {
-			out = append(out, detailLine{col: col, sub: len(out), indent: prefix + bw, text: line, offers: it.offers})
+	return append(out, noteLines(it, col, prefix+bw, avail, len(out))...)
+}
+
+// itemNoteLabel starts the first line of the note under an item; the lines after it hang under
+// the note's text.
+const itemNoteLabel = "note "
+
+// noteLines are the lines of the note under it, the column col, after indent cells, in lines
+// avail cells wide, numbered from sub on: its first line after a faint note label, the rest under
+// the text. Each offers the item's values, so + on one is + on the item.
+func noteLines(it detailItem, col, indent, avail, sub int) []detailLine {
+	if it.note == "" {
+		return nil
+	}
+	lead := layout.Measure(itemNoteLabel)
+	var out []detailLine
+	for para := range strings.SplitSeq(it.note, "\n") {
+		for _, line := range wrapValue(para, max(avail-lead, 1)) {
+			runs := []codeRun{{text: pad(lead)}, {text: line}}
+			if len(out) == 0 {
+				runs[0] = codeRun{text: itemNoteLabel, role: screen.RoleFaint}
+			}
+			out = append(out, detailLine{
+				col: col, sub: sub + len(out), indent: indent, text: runsText(runs), runs: runs, offers: it.offers,
+			})
 		}
 	}
 	return out

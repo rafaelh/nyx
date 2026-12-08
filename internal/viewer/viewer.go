@@ -8,6 +8,7 @@ import (
 	"context"
 	"io"
 	"path/filepath"
+	"slices"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -113,6 +114,9 @@ type model struct {
 	// said is what the last action did, such as a copy. It passes on the next key press or mouse
 	// event, movement included.
 	said string
+	// refused is what the last action was refused for, such as writing over an entry of unknown
+	// kind. It passes like said, but shows over Working…: it answers the key or click just made.
+	refused string
 
 	// Watching: the stamp before the last read that came back, whether a watchTick or a stamp
 	// is on its way, and whether the terminal has lost focus.
@@ -138,6 +142,14 @@ type model struct {
 	// many saves have set them, so that a read begun before a save doesn't undo it.
 	noteIdx noteIndex
 	saves   int
+	// The model's own copy of what the Notes tab is built from (D7): the notes file and the
+	// problem reading it, as last read or saved; the last read's results, for the files the
+	// notes are found in, whose Shown also holds each saved note's key; and the keys saved since
+	// the last read that began after the latest save, which a read begun before them doesn't hold.
+	notesFile    notes.File
+	notesProblem error
+	res          results.Results
+	savedKeys    map[notes.Key]bool
 }
 
 func newModel(ctx context.Context, f results.Found, o Options) *model {
@@ -177,9 +189,10 @@ func (m *model) fromChooser() bool { return len(m.choices) > 0 }
 func (m *model) begin(dir string) {
 	m.restart()
 	m.inViewer, m.dir = true, dir
-	m.readAt, m.notice, m.said, m.stamp, m.tab = time.Time{}, "", "", "", 0
+	m.readAt, m.notice, m.said, m.refused, m.stamp, m.tab = time.Time{}, "", "", "", "", 0
 	m.filter, m.currentOnly, m.sorts, m.field, m.list, m.pick, m.bar = "", false, map[string]sortBy{}, nil, nil, nil, nil
 	m.tabs = m.tabs[:0]
+	m.res, m.notesFile, m.notesProblem, m.savedKeys = results.Results{}, notes.File{}, nil, nil
 	for _, name := range results.FixedTabs() {
 		m.tabs = append(m.tabs, newTabView(results.Tab{Name: name}, false, m.narrowing()))
 	}
@@ -198,7 +211,7 @@ func (m *model) restart() {
 func (m *model) back() {
 	m.stop()
 	m.gen++
-	m.inViewer, m.reading, m.tabs, m.notice, m.said, m.pick, m.bar = false, false, nil, "", "", nil, nil
+	m.inViewer, m.reading, m.tabs, m.notice, m.said, m.refused, m.pick, m.bar = false, false, nil, "", "", "", nil, nil
 	m.scrollChooser() // the window may have been resized since the chooser was last drawn
 }
 
@@ -305,9 +318,6 @@ func (m *model) onRead(msg readDone) {
 		return
 	}
 	m.notice, m.readAt, m.list, m.pick = "", m.now(), nil, nil
-	if msg.res.NotesProblem != nil {
-		m.notice = sanitize.Line(msg.res.NotesProblem.Error())
-	}
 	old := map[string]*tabView{}
 	for _, t := range m.tabs {
 		old[t.name] = t
@@ -319,31 +329,59 @@ func (m *model) onRead(msg readDone) {
 	found, techs := results.FindingsOf(msg.res.Tabs), technologiesRelated(ts)
 	// The old tabs are replaced below, so need no setNotes. A read begun before a save may hold
 	// the notes from before it, so the saved notes stay until the next read; the stamp from before
-	// that read makes watching read again.
+	// that read makes watching read again. The keys the saved notes were written from stay shown
+	// until then too.
+	m.res = msg.res
 	if msg.saves == m.saves {
 		m.noteIdx.set(msg.res.Notes)
+		m.notesFile, m.notesProblem = msg.res.Notes, msg.res.NotesProblem
+		m.savedKeys = nil
+	} else {
+		m.addShown(m.savedKeys)
 	}
-	tabs := make([]*tabView, 0, len(msg.res.Tabs))
-	for _, t := range msg.res.Tabs {
+	// The notice tells of the notes shown, which are the save's rather than this read's when a
+	// save came after the read began.
+	if m.notesProblem != nil {
+		m.notice = sanitize.Line(m.notesProblem.Error())
+	}
+	all := slices.Clone(msg.res.Tabs)
+	if nt, ok := results.NotesTab(m.notesResults(), m.now().Location()); ok {
+		all = append(all, nt)
+	}
+	tabs := make([]*tabView, 0, len(all))
+	for _, t := range all {
 		o := old[t.Name]
 		var same *tabView
 		if o != nil && t.Version != 0 && o.version == t.Version {
 			same = o
 		}
-		tv := tabViewOf(t, true, n, same)
-		tv.findings = findingIndex{all: found, hosts: t.Name == schema.TabHosts}
-		tv.related = []relatedOf{tv.findings.related, techs}
-		tv.useNotes(&m.noteIdx, ts)
+		env := tabEnv{notes: &m.noteIdx}
+		if t.Name != results.NotesTabName {
+			env.findings = findingIndex{all: found, hosts: t.Name == schema.TabHosts}
+			env.related, env.techs = []relatedOf{env.findings.related, techs}, ts
+		}
+		tv := tabViewOf(t, true, n, same, env)
 		if o != nil {
 			tv.carry(o)
 		}
 		tabs = append(tabs, tv)
 	}
-	// The tabs keep their order and only the last, Other, can go, so the tab in view keeps its
-	// place, or gives way to its neighbour.
-	m.tab = max(0, min(m.tab, len(tabs)-1))
+	// The tab in view stays in view by its name: Other can come or go before Notes, and Notes
+	// can go. When it has gone, the tab before it is shown, or the one before that.
+	m.tab = keptTab(tabs, m.tabs, m.tab)
 	m.tabs = tabs
 	m.cur()
+}
+
+// keptTab is the place in tabs of the tab that was in view at place at of the old tabs: the one
+// of the same name, or else the nearest one before it that is still there, or the first.
+func keptTab(tabs, old []*tabView, at int) int {
+	for i := min(at, len(old)-1); i >= 0; i-- {
+		if j := slices.IndexFunc(tabs, func(t *tabView) bool { return t.name == old[i].name }); j >= 0 {
+			return j
+		}
+	}
+	return 0
 }
 
 // cur is the selected tab, laid out for the window.
@@ -351,7 +389,14 @@ func (m *model) cur() *tabView {
 	if len(m.tabs) == 0 {
 		return nil
 	}
-	t := m.tabs[m.tab]
+	t := m.laidOut(m.tabs[m.tab])
+	t.scroll(m.room())
+	return t
+}
+
+// laidOut lays t out for the window, as it is when shown: arranged again, laid out for the body's
+// width, and holding the selection of the tab it replaced.
+func (m *model) laidOut(t *tabView) *tabView {
 	if t.stale {
 		t.stale = false
 		t.reflow()
@@ -362,7 +407,6 @@ func (m *model) cur() *tabView {
 	if t.carried != nil && t.width != 0 {
 		t.takeCarried()
 	}
-	t.scroll(m.room())
 	return t
 }
 

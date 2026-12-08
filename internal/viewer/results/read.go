@@ -122,7 +122,39 @@ func (r *Reader) read(ctx context.Context, dir string, afterList func()) (Result
 	}
 	r.files, r.tabs = files, tabs
 	res.Notes, res.NotesProblem = readNotes(dir)
+	if len(res.Notes.Entries) > 0 {
+		res.Shown = shownKeys(res.Tabs)
+	}
 	return res, nil
+}
+
+// shownKeys are the keys of the values that some row, TXT line or group heading of the files in
+// tabs shows (RowShows, GroupShows), as a new map. The Other tab's files show none. It only
+// reads the tabs' sections, which a Reader may give again to a later read.
+func shownKeys(tabs []Tab) map[notes.Key]bool {
+	shown := map[notes.Key]bool{}
+	add := func(vs []notes.Value) {
+		for _, v := range vs {
+			if k, ok := v.Key(); ok {
+				shown[k] = true
+			}
+		}
+	}
+	ts := TechnologiesOf(tabs)
+	for _, tab := range tabs {
+		if tab.Name == otherTab {
+			continue
+		}
+		for _, sec := range tab.Sections {
+			for _, row := range sec.Rows {
+				add(RowShows(sec, row, ts, nil))
+			}
+			for gi := range sec.Groups {
+				add(GroupShows(sec, gi))
+			}
+		}
+	}
+	return shown
 }
 
 // readNotes reads notes.md in dir, every time and without keeping it. It gives the notes it could
@@ -147,10 +179,7 @@ func readNotes(dir string) (notes.File, error) {
 		return notes.File{}, errors.New("cannot read " + notes.FileName + ": " + sanitize.Line(reason(err).Error()))
 	}
 	f := notes.Parse(data)
-	if len(f.Problems) > 0 {
-		return f, f.Problems[0]
-	}
-	return f, nil
+	return f, f.Err()
 }
 
 // prepareTab is the tab called name of the files parsed as secs, their variants folded and each

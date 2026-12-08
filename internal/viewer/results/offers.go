@@ -15,11 +15,15 @@ import (
 // and of a combined cell offered separately and its variants as full URLs; the technologies of
 // its technologies column and of its technologies part (ts.About); and, for a row of a findings
 // file, its finding, identified by category and asset. Each value is offered once, compared by
-// key, in the order it first appears. A row of changes.csv, or of a file the schema doesn't
-// know, offers nothing.
+// key, in the order it first appears. A row of changes.csv offers the values its key names, read
+// as a row of the file its kind describes, and no technologies (changeOffers); a row of a file
+// the schema doesn't know offers nothing.
 func RowOffers(sec Section, row []Cell, ts Technologies) []notes.Value {
 	if sec.Problem != "" {
 		return nil
+	}
+	if sec.Format == CSV && sec.File == changesFile {
+		return changeOffers(sec, row)
 	}
 	var set offerSet
 	if sec.Format == TXT {
@@ -62,6 +66,34 @@ func GroupOffers(sec Section, gi int) []notes.Value {
 	} else {
 		set.add(cellValues(sec.File, sec.Header[sec.GroupBy].Text, g.Value.Text)...)
 	}
+	return set.out
+}
+
+// RowShows are the values whose notes row of sec shows: those it offers (RowOffers), the value
+// each of them implies (notes.Value.Implied), and the value of each of listed, the findings its
+// details list.
+func RowShows(sec Section, row []Cell, ts Technologies, listed []Finding) []notes.Value {
+	var set offerSet
+	set.add(RowOffers(sec, row, ts)...)
+	set.addImplied()
+	set.addFindings(listed)
+	return set.out
+}
+
+// WithFindings are vs and then the value of each of listed, each once by key, in that order.
+func WithFindings(vs []notes.Value, listed []Finding) []notes.Value {
+	var set offerSet
+	set.add(vs...)
+	set.addFindings(listed)
+	return set.out
+}
+
+// GroupShows are the values whose notes the heading of group gi of sec shows: those it offers
+// (GroupOffers) and the value each of them implies.
+func GroupShows(sec Section, gi int) []notes.Value {
+	var set offerSet
+	set.add(GroupOffers(sec, gi)...)
+	set.addImplied()
 	return set.out
 }
 
@@ -116,6 +148,23 @@ func (s *offerSet) add(vs ...notes.Value) {
 	}
 }
 
+// addFindings adds the value of each of listed.
+func (s *offerSet) addFindings(listed []Finding) {
+	for _, f := range listed {
+		s.add(f.Value)
+	}
+}
+
+// addImplied adds the value each value collected so far implies. A listed finding is added after
+// it, as a finding implies nothing.
+func (s *offerSet) addImplied() {
+	for _, v := range slices.Clone(s.out) {
+		if im, ok := v.Implied(); ok {
+			s.add(im)
+		}
+	}
+}
+
 // technologyOf is the technology called name, with version when it has one.
 func technologyOf(name, version string) notes.Value {
 	if name == "" {
@@ -128,10 +177,11 @@ func technologyOf(name, version string) notes.Value {
 }
 
 // offersFrom reports whether the rows and groups of the CSV file called name can offer values:
-// those of a file the schema knows, other than the changes file, whose rows name none.
+// those of a file the schema knows, other than the changes file, whose group headings name none.
 func offersFrom(name string) bool { return name != changesFile && known(name) }
 
-// changesFile is the file of changes since the last run, whose rows and groups name no value.
+// changesFile is the file of changes since the last run. Its group headings name no value, and
+// its rows name the values of their key (changeOffers).
 const changesFile = "changes.csv"
 
 // technologyColumn is the name of the list column of technologies, as name:version items.

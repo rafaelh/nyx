@@ -80,7 +80,7 @@ func (m *model) tabLine() string {
 // tabRow is the tabs, then at the right the position and, beside nyx view, the button that
 // shows it, with the column the button starts at (-1 without one).
 func (m *model) tabRow() (line, int) {
-	l := screen.TabRow(m.o.Depth, m.screenTabs(), int(m.tab))
+	l := screen.TabRow(m.o.Depth, m.screenTabs(), int(m.tab), m.width)
 	var button line
 	if m.o.Switch {
 		button = screen.SwitchButton(m.o.Depth, "V", "View")

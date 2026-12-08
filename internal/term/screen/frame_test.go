@@ -226,17 +226,17 @@ func setupTabs(d palette.Depth) []screen.Tab {
 
 func TestTabRow_IsSetupsTabRow(t *testing.T) {
 	t.Parallel()
-	if got, want := drawn(screen.TabRow(palette.None, setupTabs(palette.None), 0)), "[Keys]  Settings*   Skip!   Threat data "; got != want {
+	if got, want := drawn(screen.TabRow(palette.None, setupTabs(palette.None), 0, setupMinWidth)), "[Keys]  Settings*   Skip!   Threat data "; got != want {
 		t.Errorf("TabRow at no colour = %q, want %q", got, want)
 	}
 	want := tc("faint", "[") + bold("name", "Keys") + tc("faint", "]") +
 		" " + tc("faint", " ") + tc("name-dim", "Settings") + tc("caution", "*") + tc("faint", " ") +
 		" " + tc("faint", " ") + tc("name-dim", "Skip") + tc("bad", "!") + tc("faint", " ") +
 		" " + tc("faint", " ") + tc("name-dim", "Threat data") + tc("faint", " ")
-	if got := drawn(screen.TabRow(palette.TrueColor, setupTabs(palette.TrueColor), 0)); got != want {
+	if got := drawn(screen.TabRow(palette.TrueColor, setupTabs(palette.TrueColor), 0, setupMinWidth)); got != want {
 		t.Errorf("TabRow at 24-bit colour =\n %q\nwant\n %q", got, want)
 	}
-	if got, want := drawn(screen.TabRow(palette.None, setupTabs(palette.None), 3)), " Keys   Settings*   Skip!  [Threat data]"; got != want {
+	if got, want := drawn(screen.TabRow(palette.None, setupTabs(palette.None), 3, setupMinWidth)), " Keys   Settings*   Skip!  [Threat data]"; got != want {
 		t.Errorf("TabRow with the last selected = %q, want %q", got, want)
 	}
 }
@@ -249,18 +249,18 @@ func TestTabRow_AMarkTakesTheClosingBlankOrFollowsTheBracket(t *testing.T) {
 		{Label: screen.Line{screen.Plain("Scope")}},
 		{Label: screen.Line{screen.Plain("Web")}, Mark: &mark},
 	}
-	if got, want := drawn(screen.TabRow(d, tabs, 0)), tc("faint", "[")+"Scope"+tc("faint", "]")+" "+tc("faint", " ")+"Web"+tc("faint", "∅"); got != want {
+	if got, want := drawn(screen.TabRow(d, tabs, 0, 80)), tc("faint", "[")+"Scope"+tc("faint", "]")+" "+tc("faint", " ")+"Web"+tc("faint", "∅"); got != want {
 		t.Errorf("a mark on a tab not selected =\n %q\nwant\n %q", got, want)
 	}
-	if got, want := drawn(screen.TabRow(d, tabs, 1)), tc("faint", " ")+"Scope"+tc("faint", " ")+" "+tc("faint", "[")+"Web"+tc("faint", "]")+tc("faint", "∅"); got != want {
+	if got, want := drawn(screen.TabRow(d, tabs, 1, 80)), tc("faint", " ")+"Scope"+tc("faint", " ")+" "+tc("faint", "[")+"Web"+tc("faint", "]")+tc("faint", "∅"); got != want {
 		t.Errorf("a mark on the selected tab =\n %q\nwant\n %q", got, want)
 	}
 	plainMark := screen.Plain("∅")
 	tabs[1].Mark = &plainMark
-	if got, want := drawn(screen.TabRow(palette.None, tabs, 0)), "[Scope]  Web∅"; got != want {
+	if got, want := drawn(screen.TabRow(palette.None, tabs, 0, 80)), "[Scope]  Web∅"; got != want {
 		t.Errorf("at no colour, a mark on a tab not selected = %q, want %q", got, want)
 	}
-	if got, want := drawn(screen.TabRow(palette.None, tabs, 1)), " Scope  [Web]∅"; got != want {
+	if got, want := drawn(screen.TabRow(palette.None, tabs, 1, 80)), " Scope  [Web]∅"; got != want {
 		t.Errorf("at no colour, a mark on the selected tab = %q, want %q", got, want)
 	}
 }
@@ -282,7 +282,7 @@ func TestTabRow_EightTabsWithSevenMarksFitEightyCells(t *testing.T) {
 			if names[sel] != "Other" {
 				want = 78
 			}
-			l := screen.TabRow(d, tabs, sel)
+			l := screen.TabRow(d, tabs, sel, 80)
 			if got := l.Width(); got != want {
 				t.Errorf("depth %d, %s selected: the tab row takes %d cells, want %d", d, names[sel], got, want)
 			}

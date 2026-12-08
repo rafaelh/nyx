@@ -38,7 +38,7 @@ var tabKeys = []binding{
 		keys: []string{"enter"}, label: "enter", hint: enterHint, line2: true,
 		group: "Fold and details", help: []string{
 			"On a file or group heading: fold or unfold it",
-			"On a row: show or hide its details",
+			"On a row: show or hide its details (Notes: open the note)",
 			"On a detail line: hide the details",
 		},
 		act: onTab(func(m *model, t *tabView, _ string) tea.Cmd { m.enterLine(t); return nil }),
@@ -180,7 +180,13 @@ func tabsEsc(m *model, _ string) tea.Cmd {
 
 // enterLine acts on t's selected line as enter does: it folds or unfolds a heading, and shows
 // or hides a row's details.
-func (m *model) enterLine(t *tabView) { m.refolded(t, t.enter()) }
+func (m *model) enterLine(t *tabView) {
+	if r, ok := t.selected(); ok && t.isNotes() && r.kind == kindRow {
+		m.openFromNotes(t, r)
+		return
+	}
+	m.refolded(t, t.enter())
+}
 
 // refolded lays t out again when a fold or a row's details changed.
 func (m *model) refolded(t *tabView, changed bool) {
@@ -211,6 +217,12 @@ func enterHint(m *model) string {
 	case kindHeading, kindGroup:
 		return screen.Pick(t.isFolded(r), "Unfold", "Fold")
 	case kindRow, kindText:
+		if t.isNotes() {
+			if _, ok := t.noteOf(r); ok {
+				return "Open"
+			}
+			return "" // an entry of unknown kind or a problem can be edited only in notes.md
+		}
 		if !t.hasDetail(r) {
 			return ""
 		}

@@ -38,4 +38,5 @@ The following terms are used in this repository:
 
 - **Note** is text you write in `nyx view` about one value: a hostname, IP, IP:port, URL, finding,
   technology, ASN or netblock. nyx keeps every note in `notes.md` beside the results, in plain
-  Markdown you can edit by hand. A recon run never changes it, and it isn't a results file.
+  Markdown you can edit by hand. A recon run never changes it, and it isn't a results file. A
+  note shows wherever its value appears, and the viewer's Notes tab lists every note.

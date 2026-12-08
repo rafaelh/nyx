@@ -346,8 +346,10 @@ any current findings. Press `c` to narrow the view to current records or `esc` t
 | Findings | `risk-*.csv` files, then `storage-unattributed.csv` |
 | Changes | `changes.csv` |
 | Other | Additional non-hidden `.csv` and `.txt` files in name order. This tab appears only when such files exist. |
+| Notes | Every note in `notes.md`, last of all. This tab appears only when `notes.md` holds an entry or can't be read cleanly. See [The Notes tab](#the-notes-tab). |
 
-The first seven tabs always appear. Each file has a heading and row count. If a file cannot
+The first seven tabs always appear. When the tabs don't fit the window, they're drawn closer
+together, separated by `|`, so every tab can still be seen and clicked. Each file has a heading and row count. If a file cannot
 be read or parsed, its section shows the error and the other files remain available.
 `unfetched-urls.csv` starts folded. Once you unfold it, it stays unfolded when you read the
 files again.
@@ -466,7 +468,8 @@ they list any, the details leave out the row's own `technologies` column, which 
 
 **Filter.** The `/` field matches substrings, ignoring case. It searches full cell values,
 including hidden columns, and each line of a text file. It skips `current`, `first_seen` and
-`last_seen`. Use the left and right arrows to edit. Press `enter` to keep the filter, `/` to edit
+`last_seen`. A row also matches when the text of a note it shows does (see [Notes](#notes)),
+so `/` finds the rows you wrote about. Use the left and right arrows to edit. Press `enter` to keep the filter, `/` to edit
 it again or `esc` to clear it. The viewer initially shows all rows. The current-only toggle
 applies to CSV files except `changes.csv`.
 
@@ -491,8 +494,8 @@ opens no state database or config file, and makes no network requests. Its only 
 
 During a refresh, `Working…` appears while the previous results remain usable. The viewer
 preserves your tab, filters, sorts, folds and selected row where possible. If that row
-disappears, the selection stays at the same position. If **Other** disappears, the viewer
-opens **Changes**. The notice shows the local time of the last read. If a refresh fails, the
+disappears, the selection stays at the same position. If the tab you're on disappears, such as
+**Other** or **Notes**, the viewer opens the tab to its left. The notice shows the local time of the last read. If a refresh fails, the
 previous results stay on screen and the notice gives the error until the next keypress.
 
 ## Notes
@@ -506,11 +509,44 @@ changes. If the note changed in `notes.md` since you opened it, a save shows the
 and asks whether to overwrite it. Anything with a note shows a marker, and the details of a row
 list its notes.
 
+A note shows wherever its value appears:
+
+- on every row, heading and text-file line that names the value, the ones that offer it with `+`;
+- a hostname or IP note also shows on rows with a URL on that host, and an IP note on rows for
+  an IP:port on that address. `+` on those rows doesn't offer the host: note it from a row that
+  names it. An IP:port note doesn't show on URLs, and a URL note doesn't show on other paths;
+- a finding note shows under that finding wherever a row's details list it, once for each
+  category and asset, and the row shows a marker. `+` on a listed finding offers it;
+- a **Changes** row shows the notes for the values its key names, as a row of the file its kind
+  describes would. A finding change shows the note for its category and asset. A code mention
+  shows none. `+` on a Changes row offers the values its key names.
+
+### The Notes tab
+
+The **Notes** tab lists every note in `notes.md` with its kind, value, time last changed and
+text, most recently changed first. Notes with no time come last, in file order. The time is in
+your local time zone. A note's text is shown on one line; the filter searches all of it. Press
+`enter` or click a note to open it in the sidebar, which says it came `from Notes`. A save
+updates the tab straight away.
+
+Each note has a status:
+
+| Status | Meaning |
+| --- | --- |
+| `found` | Some row, heading or text-file line in the results shows the note, whether or not it is current. |
+| `not found` | Nothing in the results shows the note. |
+| `not checked` | Nothing that was read shows the note, but a results file failed to read, so it can't be ruled out. |
+
+Problems reading `notes.md` are listed first, each with its line, and the notes that could be
+read follow. An entry whose kind this nyx doesn't know is listed with the kind `unknown`; it can
+be changed only in `notes.md`. The tab goes away when the last entry is deleted, and the viewer
+then opens the tab to its left.
+
 nyx keeps every note in one plain Markdown file, `notes.md`, in the engagement directory. The
 first save creates it, with the same permissions as the results files, and a later save keeps
 the permissions of the file it replaces. You can read and edit
 it in any editor without nyx, and the viewer shows your edits when it reads the files again.
-It is not a results file: no tab lists it, and a directory with
+It is not a results file: no results tab lists it as a file, and a directory with
 only a `notes.md` isn't opened as results. A recon run never changes or removes it, and a copy
 of the engagement directory carries its notes with it. During a save, nyx writes a hidden
 temporary file, `.notes.md.*.tmp`, in the same directory and then replaces `notes.md` with it. A
@@ -564,7 +600,8 @@ Past end of support.
   survives a save. nyx reads CRLF line endings as LF.
 - **Unknown kinds.** An entry whose kind this version of nyx doesn't know is kept exactly as it
   is by every save, and so is a `finding` whose category it doesn't know. Notes written by a
-  newer nyx never block saving.
+  newer nyx never block saving. The Notes tab lists them as `unknown`, with their time when
+  their `changed:` line holds one.
 
 **Errors.** The viewer refuses every save until `notes.md` is fixed when:
 

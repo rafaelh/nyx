@@ -44,7 +44,11 @@ func startNote(m *model, t *tabView, _ string) tea.Cmd {
 	}
 	values := t.offersOf(r)
 	if len(values) == 0 {
-		m.said = nothingToNote(r.kind)
+		if t.isNotes() && r.kind == kindRow {
+			m.refused = editOnlyInNotesMD
+		} else {
+			m.said = nothingToNote(r.kind)
+		}
 		return nil
 	}
 	file, lead := noteOrigin(t, r)
@@ -74,6 +78,8 @@ func nothingToNote(k lineKind) string {
 func noteOrigin(t *tabView, r ref) (file, lead string) {
 	sec := t.sections[r.section]
 	switch {
+	case t.isNotes():
+		return results.NotesTabName, ""
 	case r.kind == kindGroup:
 		lead = sec.Groups[r.group].Value.Text
 	case sec.Format == results.TXT:
@@ -284,8 +290,10 @@ func (m *model) onNoteSaved(msg noteSaved) tea.Cmd {
 	var conflict *notes.ConflictError
 	switch {
 	case msg.err == nil:
-		m.setNotes(msg.file)
-		return m.finish(b.after)
+		m.noteSavedFrom(msg.file, b.value, b.file != results.NotesTabName)
+		cmd := m.finish(b.after)
+		m.selectNoted(b.value) // the note may have moved, and the Notes tab's selection follows it
+		return cmd
 	case errors.As(msg.err, &conflict):
 		b.state, b.onDisk = barConflict, conflict.Disk
 		b.disk = screen.NewArea(sanitize.Lines(conflict.Disk.Text), max(m.sideWidth()-3, 1), 1)
@@ -464,7 +472,11 @@ func (m *model) barHead(cw int) []screen.Line {
 	label := noteLabel(b.value)
 	label, _ = screen.Cut(label, layout.Measure(label), cw)
 	head := []screen.Line{{m.chromeBold(screen.RoleName, label)}}
-	head = append(head, m.barText(screen.RoleHelp, "from "+b.file+": "+b.lead, cw, 2)...)
+	from := "from " + b.file + ": " + b.lead
+	if b.file == results.NotesTabName {
+		from = "from " + b.file // started from the Notes tab, which has no leading value
+	}
+	head = append(head, m.barText(screen.RoleHelp, from, cw, 2)...)
 	if b.value.Unversioned() {
 		head = append(head, m.barText(screen.RoleHelp, "("+noVersionRemark+")", cw, 2)...)
 	}

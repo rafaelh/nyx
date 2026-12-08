@@ -8,6 +8,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/rafaelh/nyx/internal/term/palette"
+	"github.com/rafaelh/nyx/internal/term/screen/screentest"
 	"github.com/rafaelh/nyx/internal/viewer/notes"
 	"github.com/rafaelh/nyx/internal/viewer/results"
 )
@@ -259,25 +260,111 @@ func TestNoteMarks_AURLNoteShowsOnlyOnTheSameURL(t *testing.T) {
 	})
 }
 
-// Changes rows and change groups show no note, even where their value is one a note is about,
-// and a note gives a Changes row nothing to open. The same note shows on a row of another tab.
-func TestNoteMarks_ChangesShowNoNotes(t *testing.T) {
-	t.Parallel()
-	plain := build(tabs{
-		"Scope": {candidates(nmHost)},
-		"Changes": {results.NewCSV("changes.csv", dated("change", "kind", "key", "scope", "severity"),
-			current("added", "hostname", nmHost, "in", ""),
-			current("removed", "subdomain", nmHost, "in", ""))},
-	})
-	noted := nmNoted(plain, nmNote(notes.Hostname, nmHost, "Owned by marketing."))
-	nmCompare(t, "Scope", nmBody(t, plain, "Scope"), nmBody(t, noted, "Scope"), []nmPlace{
-		{"the candidates.csv row", nmHas(nmHost), nmRowGutter, nmRowText},
-	})
-	nmCompare(t, "Changes", nmBody(t, plain, "Changes"), nmBody(t, noted, "Changes"), nil)
+// The keys of the Changes rows the tests below write notes about.
+const (
+	nmChangedHost    = "new.example.com"
+	nmChangedService = "https://app.example.com"
+	nmChangedApp     = "app.example.com"
+	nmTakeoverKey    = "takeover|old.example.com"
+	nmCodeMention    = "https://github.com/acme/site/blob/main/config.yml"
+)
 
-	h := open(t, noted, atSize(nmWidth, nmHeight))
-	if nmOpens(t, h, "Changes", nmHas("hostname", nmHost)) {
-		t.Errorf("a note gave a Changes row a detail to open:\n%s", h.bodyText())
+// nmChanges are the results the Changes tests show: changes.csv with a new hostname, a new web
+// service, a new takeover finding, a new code mention and a change of a kind nyx doesn't know.
+func nmChanges(t *testing.T) results.Results {
+	t.Helper()
+	row := func(kind, key, severity string) map[string]string {
+		return map[string]string{"change": "new", "kind": kind, "key": key, "scope": "in-scope", "severity": severity}
+	}
+	return build(tabs{"Changes": {nbSchemaCSV(t, "changes.csv",
+		row("hostname", nmChangedHost, ""),
+		row("web service", nmChangedService, ""),
+		row("finding", nmTakeoverKey, "high"),
+		row("code mention", nmCodeMention, ""),
+		row("widget", nmChangedHost, ""),
+	)}})
+}
+
+// nmChangesNoted is nmChanges with a note on each value the rows' keys name, and on the URL and
+// host of the code mention, which its key names as no value.
+func nmChangesNoted(t *testing.T) results.Results {
+	t.Helper()
+	return nmNoted(nmChanges(t),
+		nmNote(notes.Hostname, nmChangedHost, "Brought up for the launch."),
+		nmNote(notes.URL, nmChangedService, "The customer portal."),
+		nmNote(notes.Hostname, nmChangedApp, "Hosted by the vendor."),
+		nmNote(notes.Finding, "takeover old.example.com", "Claimed by us in May."),
+		nmNote(notes.URL, nmCodeMention, "A config file in the site's repository."),
+		nmNote(notes.Hostname, "github.com", "The code host."),
+	)
+}
+
+// A Changes row shows the notes on the values its key names, read as a row of the file its kind
+// describes: a hostname change its hostname's, a web service change its URL's and its host's, a
+// finding change its finding's. Each such row is marked and opens to list its notes. A code
+// mention, whose key names no value, and a change of a kind nyx doesn't know show none, and the
+// change group headings show none. + on a Changes row offers the values its key names: not the
+// host a web service's URL implies.
+func TestNoteMarks_ChangesRowsShowTheNotesOfTheirKey(t *testing.T) {
+	t.Parallel()
+	nmCompare(t, "Changes", nmBody(t, nmChanges(t), "Changes"), nmBody(t, nmChangesNoted(t), "Changes"), []nmPlace{
+		{"the hostname change", nmHas("hostname", nmChangedHost), nmGroupedGutter, nmGroupedText},
+		{"the web service change", nmHas("web service", nmChangedService), nmGroupedGutter, nmGroupedText},
+		{"the finding change", nmHas("finding", nmTakeoverKey), nmGroupedGutter, nmGroupedText},
+	})
+
+	h := open(t, nmChangesNoted(t), atSize(nmWidth, nmHeight))
+	for _, c := range []struct {
+		what, key string
+		want      []string
+	}{
+		{"the hostname change", nmChangedHost, []string{"hostname " + nmChangedHost, "Brought up for the launch."}},
+		{"the web service change", nmChangedService, []string{
+			"URL " + nmChangedService, "The customer portal.", "hostname " + nmChangedApp, "Hosted by the vendor."}},
+		{"the finding change", nmTakeoverKey, []string{"finding takeover old.example.com", "Claimed by us in May."}},
+	} {
+		h.press("home")
+		row := openDetail(t, h, "Changes", " "+c.key+" ", groupedDetailAt)
+		got := strings.Join(detail(h, row, groupedDetailAt), "\n")
+		screentest.MustHave(t, got, c.want...)
+		if !strings.Contains(got, "notes:") {
+			t.Errorf("the detail of %s has no notes part:\n%s", c.what, got)
+		}
+		h.press("enter")
+	}
+	// The code mention's key is cut, so its row opens to show it whole, and no note.
+	h.press("home")
+	row := openDetail(t, h, "Changes", "code mention", groupedDetailAt)
+	got := strings.Join(detail(h, row, groupedDetailAt), "\n")
+	screentest.MustNotHave(t, got, "notes:", "A config file in the site's repository.", "The code host.")
+	h.press("enter")
+	if nmOpens(t, h, "Changes", nmHas("widget")) {
+		t.Errorf("the change of a kind nyx doesn't know has a detail to open:\n%s", h.bodyText())
+	}
+
+	// + offers what the key names.
+	for _, c := range []struct{ what, sub, label string }{
+		{"the hostname change", " " + nmChangedHost + " ", "hostname " + nmChangedHost},
+		{"the web service change", " " + nmChangedService + " ", "URL " + nmChangedService},
+	} {
+		h := open(t, nmChangesNoted(t), atSize(nmWidth, nmHeight))
+		h.toTab("Changes")
+		nbSelect(t, h, c.sub)
+		h.press("+")
+		if nbSideLine(h, c.label) == "" {
+			t.Errorf("+ on %s did not open a note on %s at once:\n%s", c.what, c.label, nbFrame(h))
+		}
+	}
+	h = nbPicker(t, nmChangesNoted(t), "Changes", " "+nmTakeoverKey+" ", "finding takeover old.example.com", nmWidth, nmHeight)
+	screentest.MustHave(t, h.bodyText(), "finding takeover old.example.com", "hostname old.example.com")
+
+	h = open(t, nmChangesNoted(t), atSize(nmWidth, nmHeight))
+	h.toTab("Changes")
+	nbSelect(t, h, "code mention")
+	body := h.bodyText()
+	h.press("+")
+	if got := h.bodyText(); got != body || nbSideLine(h, "github.com") != "" {
+		t.Errorf("+ on the code mention, whose key names no value, started a note:\n%s", nbFrame(h))
 	}
 }
 

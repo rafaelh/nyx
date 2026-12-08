@@ -222,7 +222,7 @@ func TestFindings_ListedHighestSeverityFirst(t *testing.T) {
 		{Severity: "high", What: "storage public-bucket"},
 	}
 	var got []string
-	for _, dl := range partLines([]detailPart{findingPart(fs)}, 0, 0, 80) {
+	for _, dl := range partLines([]detailPart{findingPart(fs, nil)}, 0, 0, 80) {
 		lead := pad(dl.indent)
 		if dl.name != "" {
 			lead = dl.name + ": "

@@ -105,6 +105,26 @@ func TestView_HelpSaysItWritesOnlyTheNotesFile(t *testing.T) {
 	}
 }
 
+// The help names the Notes tab: one sentence names tabs and notes, other than as notes.md.
+func TestView_HelpNamesTheNotesTab(t *testing.T) {
+	t.Parallel()
+	h := clitest.New(t)
+	if code := h.Run("view", "--help"); code != 0 {
+		t.Fatalf("nyx view --help: exit %d, stderr %q", code, h.Stderr.String())
+	}
+	flat := strings.Join(strings.Fields(h.Stdout.String()), " ")
+	tab, notesWord := regexp.MustCompile(`(?i)\btabs?\b`), regexp.MustCompile(`(?i)\bnotes\b`)
+	named := false
+	for s := range strings.SplitSeq(flat, ". ") {
+		if s = strings.ReplaceAll(s, notesFile, ""); tab.MatchString(s) && notesWord.MatchString(s) {
+			named = true
+		}
+	}
+	if !named {
+		t.Errorf("no sentence of nyx view --help names the Notes tab:\n%s", h.Stdout.String())
+	}
+}
+
 // nyx view's help is the text recorded in its golden file, in both colour environments.
 func TestView_HelpMatchesItsGolden(t *testing.T) {
 	t.Parallel()

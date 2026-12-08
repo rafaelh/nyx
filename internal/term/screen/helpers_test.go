@@ -129,14 +129,18 @@ func TestScrubbedPanic_AScrubThatPanicsKeepsNeitherTextNorStack(t *testing.T) {
 func TestTabAt_AColumnLeftBlankByACutWideRuneIsNoTab(t *testing.T) {
 	t.Parallel()
 	tabs := []screen.Tab{{Label: screen.Line{screen.Plain("ab")}}, {Label: screen.Line{screen.Plain("日本")}}}
-	// The row is "[ab]  日本 ", 11 cells. At 8, Fit draws "[ab]  …" and a blank, as 日 does not fit.
-	if got := screen.TabAt(tabs, 0, 8, 5); got != 1 {
-		t.Errorf("TabAt over the second tab's opening blank = %d, want 1", got)
+	// The full row is "[ab]  日本 ", 11 cells, so at 7 the compact row "[ab]|日本" is drawn. Fit
+	// cuts it to "[ab]|…" and a blank, as 日 does not fit before the ellipsis.
+	if got := screen.TabAt(tabs, 0, 7, 3); got != 0 {
+		t.Errorf("TabAt over the first tab's closing bracket = %d, want 0", got)
 	}
-	for _, x := range []int{6, 7} {
-		if got := screen.TabAt(tabs, 0, 8, x); got != -1 {
+	for _, x := range []int{5, 6} {
+		if got := screen.TabAt(tabs, 0, 7, x); got != -1 {
 			t.Errorf("TabAt(%d) over the cut = %d, want -1", x, got)
 		}
+	}
+	if got := screen.TabAt(tabs, 0, 12, 5); got != 1 {
+		t.Errorf("TabAt over the second tab's opening blank = %d, want 1", got)
 	}
 	if got := screen.TabAt(tabs, 0, 12, 10); got != 1 {
 		t.Errorf("TabAt over the second tab's closing blank = %d, want 1", got)

@@ -378,8 +378,8 @@ func checkOffers(t *testing.T, what string, got, want, maybe []notes.Value) {
 }
 
 // Each row offers the values its same-asset columns name, its technologies and, in a findings
-// file, its finding identified by category and asset; a row of changes.csv or of a file the
-// schema doesn't know offers nothing.
+// file, its finding identified by category and asset; a row of changes.csv offers the values its
+// key names, and a row of a file the schema doesn't know offers nothing.
 func TestRowOffers(t *testing.T) {
 	t.Parallel()
 	r, ts := readOffersFixture(t)
@@ -519,10 +519,11 @@ func TestRowOffers(t *testing.T) {
 		}},
 		{file: "storage-unattributed.csv", col: "name", value: "acme-private", want: []notes.Value{webURL("https://s3.amazonaws.com/acme-private")}},
 
-		// Nothing from a risk file the schema doesn't know, an Other-tab file, or changes.csv.
+		// Nothing from a risk file the schema doesn't know or an Other-tab file.
 		{file: "risk-zzz.csv", col: "type", value: "weird"},
 		{file: "extra.csv", col: "host", value: "www.example.com"},
-		{file: "changes.csv", col: "key", value: "new.example.com"},
+		// A Changes row offers the values its key names.
+		{file: "changes.csv", col: "key", value: "new.example.com", want: []notes.Value{hostname("new.example.com")}},
 	} {
 		sec := section(t, r, c.file)
 		row := rowWhere(t, sec, c.col, c.value)

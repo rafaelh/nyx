@@ -8,6 +8,7 @@ import (
 	"github.com/rafaelh/nyx/internal/knowledge/dnsname"
 	"github.com/rafaelh/nyx/internal/knowledge/weburl"
 	"github.com/rafaelh/nyx/internal/recon/output/schema"
+	"github.com/rafaelh/nyx/internal/viewer/notes"
 )
 
 // Finding is a current row of a risk file, as nyx view shows it beside a host or an address the
@@ -19,6 +20,10 @@ type Finding struct {
 	// Detail is the row's detail column; in a file without one, the row's other non-empty
 	// columns as "name: value", joined with ", ".
 	Detail string
+	// Value is the finding as a note can be about it, by its category and asset, as the row offers
+	// it (RowOffers); the zero Value when the row has no asset. An asset that isn't one of its
+	// category's gives a Value with no key, which names no note.
+	Value notes.Value
 }
 
 // Findings are the current findings, by the host or address they name and by the rows of other
@@ -144,6 +149,9 @@ func findingOf(sec Section, row []Cell) Finding {
 	f := Finding{
 		Severity: sec.Value(row, "severity"), Category: category,
 		What: strings.TrimSpace(category + " " + sec.Value(row, "type")), Detail: sec.Value(row, "detail"),
+	}
+	if v := findingOffer(sec, row); len(v) > 0 {
+		f.Value = v[0]
 	}
 	if ColumnIndex(sec.Header, "detail") >= 0 {
 		return f

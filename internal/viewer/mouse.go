@@ -9,11 +9,14 @@ import (
 )
 
 // onMouse handles a mouse event: a left click on a tab shows it, and the wheel and a left click
-// on the body do what the mode in force says. Any event, a move included, dismisses what the
-// last action said. While the note sidebar is open every click does nothing, and the wheel scrolls
-// the side it is over.
+// on the body do what the mode in force says. Any event but a button's release, a move included,
+// dismisses what the last action said or was refused for. While the note sidebar is open every
+// click does nothing, and the wheel scrolls the side it is over.
 func (m *model) onMouse(msg tea.MouseMsg) tea.Cmd {
-	m.said = ""
+	// A click's release is part of the click, so it keeps what the click itself said or refused.
+	if _, release := msg.(tea.MouseReleaseMsg); !release {
+		m.said, m.refused = "", ""
+	}
 	p := msg.Mouse()
 	if m.width < minWidth || m.height < minHeight || p.X < 0 || p.X >= m.width {
 		return nil

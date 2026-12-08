@@ -32,10 +32,14 @@ func TestFindingsOf_NameHostsAddressesAndURLHosts(t *testing.T) {
 		{Name: "Findings", Sections: []Section{takeover, ports, posture, email}},
 	})
 
-	tk := Finding{Severity: "low", Category: "takeover", What: "takeover dangling-alias", Detail: "a.example.com is an alias of x.example.net"}
-	pt := Finding{Severity: "high", Category: "ports", What: "ports", Detail: "ip: 192.0.2.7, port: 23, hostnames: a.example.com;b.example.com"}
-	wp := Finding{Severity: "medium", Category: "web-posture", What: "web-posture missing-hsts", Detail: "no HSTS"}
-	em := Finding{Severity: "medium", Category: "email", What: "email dmarc-missing", Detail: "no DMARC record"}
+	tk := Finding{Severity: "low", Category: "takeover", What: "takeover dangling-alias", Detail: "a.example.com is an alias of x.example.net",
+		Value: finding("takeover A.example.com")}
+	pt := Finding{Severity: "high", Category: "ports", What: "ports", Detail: "ip: 192.0.2.7, port: 23, hostnames: a.example.com;b.example.com",
+		Value: finding("ports 192.0.2.7:23")}
+	wp := Finding{Severity: "medium", Category: "web-posture", What: "web-posture missing-hsts", Detail: "no HSTS",
+		Value: finding("web-posture https://b.example.com:8443")}
+	em := Finding{Severity: "medium", Category: "email", What: "email dmarc-missing", Detail: "no DMARC record",
+		Value: finding("email example.com")}
 	for host, want := range map[string][]Finding{
 		"a.example.com":   {tk, pt},
 		"A.EXAMPLE.COM":   {tk, pt},

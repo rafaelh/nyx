@@ -28,7 +28,10 @@ func newViewCommand(inv *invocation) *cobra.Command {
 			"\n" +
 			"The viewer writes only one file, notes.md in the engagement folder, which holds the notes you write with +,\n" +
 			"kept beside the results as plain Markdown that you can also edit by hand. The first save creates it, and\n" +
-			"nyx recon never changes it.\n" +
+			"nyx recon never changes it. A note also shows on every row that shows its value, such as the URLs of a noted\n" +
+			"host and the ports of a noted address, and / finds a row by the text of its notes. The Notes tab, last of all,\n" +
+			"lists every note with its kind, value, time of change and text, flags a note that no row of the results\n" +
+			"shows, and shows while notes.md holds an entry or cannot be read cleanly; enter on a note there opens it.\n" +
 			"\n" +
 			"The directory is the one argument, and is the current directory when you give none. It is opened when it\n" +
 			"holds .nyx/state.db or any of the output files; otherwise its immediate subdirectories (one level) are looked\n" +

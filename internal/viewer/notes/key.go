@@ -56,6 +56,31 @@ func (v Value) Key() (k Key, ok bool) {
 	return Key(v.Kind.String() + " " + s), true
 }
 
+// Implied is the value a line that shows v also shows: a URL's host, as a hostname or an IP,
+// and an IP:port's IP. ok is false for a value of any other kind, which implies nothing.
+func (v Value) Implied() (implied Value, ok bool) {
+	text := strings.TrimSpace(v.Text)
+	switch v.Kind {
+	case URL:
+		host := weburl.HostOfURL(text)
+		if host == "" {
+			return Value{}, false
+		}
+		if h, ok := Classify(host, ""); ok && (h.Kind == Hostname || h.Kind == IP) {
+			return h, true
+		}
+		return Value{}, false
+	case IPPort:
+		ap, ok := parseIPPort(text)
+		if !ok {
+			return Value{}, false
+		}
+		return Value{IP, ap.Addr().String()}, true
+	case Hostname, IP, Finding, Technology, ASN, Netblock:
+	}
+	return Value{}, false
+}
+
 // Unversioned reports whether v is a technology with no version, such as the technologies
 // file's heading offers: a note on it applies only where no version is known.
 func (v Value) Unversioned() bool {
@@ -103,11 +128,21 @@ func ipKey(text string) (string, bool) {
 }
 
 func ipPortKey(text string) (string, bool) {
-	ap, err := netip.ParseAddrPort(text)
-	if err != nil || ap.Addr().Zone() != "" {
+	ap, ok := parseIPPort(text)
+	if !ok {
 		return "", false
 	}
-	return netip.AddrPortFrom(ap.Addr().Unmap(), ap.Port()).String(), true
+	return ap.String(), true
+}
+
+// parseIPPort is text as an IP:port with its address unmapped, or false when it isn't one or its
+// address has a zone.
+func parseIPPort(text string) (netip.AddrPort, bool) {
+	ap, err := netip.ParseAddrPort(text)
+	if err != nil || ap.Addr().Zone() != "" {
+		return netip.AddrPort{}, false
+	}
+	return netip.AddrPortFrom(ap.Addr().Unmap(), ap.Port()), true
 }
 
 // urlKey is the normalised URL, or the text itself, marked so that it never equals a normalised

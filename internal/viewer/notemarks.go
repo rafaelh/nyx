@@ -1,6 +1,7 @@
 package viewer
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/rafaelh/nyx/internal/term/layout"
@@ -53,6 +54,9 @@ func (x *noteIndex) set(f notes.File) {
 
 // get is the note on v as the viewer last read or saved it.
 func (x *noteIndex) get(v notes.Value) (notes.Entry, bool) {
+	if x == nil {
+		return notes.Entry{}, false
+	}
 	k, ok := v.Key()
 	if !ok {
 		return notes.Entry{}, false
@@ -76,10 +80,13 @@ func (x *noteIndex) of(values []notes.Value) []notes.Entry {
 }
 
 // setNotes makes f the notes the viewer shows, as a save that returns it does: from the next
-// frame every marker and every row's detail shows them, with no read. Each tab drops what it
-// worked out from the notes before, and is laid out again when it is next in view.
+// frame every marker and every row's detail shows them, and the Notes tab lists them, with no
+// read. Each tab drops what it worked out from the notes before, and is laid out again when it is
+// next in view. Under a filter every tab is arranged again, as a note's text can change which
+// rows match.
 func (m *model) setNotes(f notes.File) {
 	m.noteIdx.set(f)
+	m.notesFile, m.notesProblem = f, f.Err()
 	m.saves++
 	for _, t := range m.tabs {
 		if t.stale { // reflow keeps the selection only while the tab is still laid out
@@ -87,14 +94,14 @@ func (m *model) setNotes(f notes.File) {
 			t.reflow()
 		}
 		t.resetNotes()
+		if t.carried != nil { // renarrowAll arranges it too, which must not use the old notes
+			t.carried.resetNotes()
+		}
 	}
-}
-
-// useNotes makes the tab show the notes in idx on the lines that offer their values, with ts to
-// find the technologies a row's host shows.
-func (t *tabView) useNotes(idx *noteIndex, ts results.Technologies) {
-	t.notes, t.techs = idx, ts
-	t.resetNotes()
+	m.rebuildNotesTab()
+	if m.filter != "" {
+		m.renarrowAll()
+	}
 }
 
 // resetNotes forgets which lines have notes and the details made with them, and has the tab
@@ -105,17 +112,25 @@ func (t *tabView) resetNotes() {
 	t.renote = true
 }
 
-// offersOf are the values a note can be written about on line r of the tab: a row's, a TXT
-// line's, a group heading's and a detail line's. A section heading and a Changes row offer none.
+// offersOf are the values a note can be written about on line r of the tab: a row's, with the
+// findings its details list, a TXT line's, with the findings that name it, a group heading's and a
+// detail line's. In the Notes tab, the note a row lists. A section heading and a Changes group
+// heading offer none; a Changes row offers the values its key names.
 func (t *tabView) offersOf(r ref) []notes.Value {
 	sec := t.sections[r.section]
+	if t.isNotes() {
+		if e, ok := t.noteOf(r); ok {
+			return []notes.Value{e.Value}
+		}
+		return nil
+	}
 	switch r.kind {
 	case kindGroup:
 		return results.GroupOffers(sec, int(r.group))
 	case kindText:
-		return results.LineOffers(sec, int(r.row))
+		return results.WithFindings(results.LineOffers(sec, int(r.row)), t.listed(r))
 	case kindRow:
-		return results.RowOffers(sec, sec.Rows[r.row], t.techs)
+		return results.WithFindings(results.RowOffers(sec, sec.Rows[r.row], t.techs), t.listed(r))
 	case kindDetail:
 		dl := t.details[r.rowKey()][r.detail]
 		if dl.offers != nil {
@@ -127,10 +142,29 @@ func (t *tabView) offersOf(r ref) []notes.Value {
 	return nil
 }
 
-// noted are the notes on the values the group heading, row or TXT line r offers, in the order
-// the values are offered; none for any other line.
+// listed are the findings the detail of the row or TXT line r lists (findingIndex.listed). None
+// for any other line.
+func (t *tabView) listed(r ref) []results.Finding {
+	if r.kind != kindRow && r.kind != kindText {
+		return nil
+	}
+	return t.findings.listed(t.sections[r.section], int(r.group), int(r.row))
+}
+
+// showsOf are the values whose notes the group heading, row or TXT line r shows: those it offers,
+// the values they imply and the findings it lists (results.RowShows, results.GroupShows).
+func (t *tabView) showsOf(r ref) []notes.Value {
+	sec := t.sections[r.section]
+	if r.kind == kindGroup {
+		return results.GroupShows(sec, int(r.group))
+	}
+	return results.RowShows(sec, sec.Rows[r.row], t.techs, t.listed(r))
+}
+
+// noted are the notes on the values the group heading, row or TXT line r shows, in the order the
+// values are shown; none for any other line, and none in the Notes tab.
 func (t *tabView) noted(r ref) []notes.Entry {
-	if t.notes == nil || len(t.notes.byKey) == 0 {
+	if t.notes == nil || len(t.notes.byKey) == 0 || t.isNotes() {
 		return nil
 	}
 	var key ref
@@ -145,7 +179,7 @@ func (t *tabView) noted(r ref) []notes.Entry {
 	if es, ok := t.noteCache[key]; ok {
 		return es
 	}
-	es := t.notes.of(t.offersOf(r))
+	es := t.notes.of(t.showsOf(r))
 	if t.noteCache == nil {
 		t.noteCache = map[ref][]notes.Entry{}
 	}
@@ -154,12 +188,23 @@ func (t *tabView) noted(r ref) []notes.Entry {
 }
 
 // notePart is the part of a detail that lists the notes on the values row ri, in group gi of
-// section si, offers: each item its kind and value, then the note's text under it. Every field
-// is sanitised.
+// section si, shows: each item its kind and value, then the note's text under it. A note on a
+// finding the detail lists is left out, as the findings part shows it under the finding. Every
+// field is sanitised.
 func (t *tabView) notePart(si, gi, ri int) detailPart {
 	p := detailPart{label: notesName}
-	// A TXT line is offered as a row: RowOffers takes either.
-	for _, e := range t.noted(ref{kind: kindRow, section: int32(si), group: int32(gi), row: int32(ri)}) {
+	// A TXT line is shown as a row: RowShows takes either.
+	r := ref{kind: kindRow, section: int32(si), group: int32(gi), row: int32(ri)}
+	var inFindings []notes.Key
+	for _, f := range t.listed(r) {
+		if k, ok := f.Value.Key(); ok {
+			inFindings = append(inFindings, k)
+		}
+	}
+	for _, e := range t.noted(r) {
+		if k, _ := e.Value.Key(); slices.Contains(inFindings, k) {
+			continue
+		}
 		p.items = append(p.items, detailItem{
 			runs: []codeRun{
 				{text: sanitize.Line(e.Value.Kind.String()), role: screen.RoleFaint},

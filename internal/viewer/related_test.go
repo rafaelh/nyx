@@ -84,3 +84,18 @@ func TestRelated_FindingsThenTechnologiesWrapAndRefresh(t *testing.T) {
 	screentest.MustNotHave(t, text, "2.4.41", "long enough to wrap")
 	checkCell(t, d, h.rawBody()[h.find("findings: • high")], "high ports", "severity-high", "the refreshed finding")
 }
+
+// A finding with no detail text still shows the note on it, under its heading line.
+func TestItemLines_ShowsTheNoteOfAnItemWithNoDetail(t *testing.T) {
+	t.Parallel()
+	it := detailItem{runs: []codeRun{{text: "high open port"}}, note: "Checked with the owner."}
+	lines := itemLines(it, 0, 0, 0, 60)
+	var text []string
+	for _, l := range lines {
+		text = append(text, l.text)
+	}
+	got := strings.Join(text, "\n")
+	if len(lines) != 2 || !strings.Contains(got, "Checked with the owner.") {
+		t.Fatalf("the item's lines are\n%s\nwant its heading, then its note", got)
+	}
+}
