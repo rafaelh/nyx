@@ -1,5 +1,13 @@
 [
   {
+    "cycle": "1.47",
+    "eol": "2029-11-30",
+    "latest": "1.47.0",
+    "latestReleaseDate": "2026-11-30",
+    "lts": true,
+    "releaseDate": "2026-11-30"
+  },
+  {
     "cycle": "1.46",
     "eol": "2027-07-31",
     "latest": "1.46.4",

@@ -19,12 +19,12 @@
   },
   {
     "cycle": "8.4",
-    "eol": "2027-09-01",
+    "eol": "2028-04-01",
     "latest": "8.4.10",
     "latestReleaseDate": "2026-12-01",
     "lts": true,
     "releaseDate": "2025-10-10",
-    "support": "2026-09-01"
+    "support": "2027-04-01"
   },
   {
     "cycle": "9.0",

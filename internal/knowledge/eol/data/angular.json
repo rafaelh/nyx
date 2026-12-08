@@ -13,8 +13,8 @@
     "cycle": "21",
     "eol": "2027-06-30",
     "extendedSupport": true,
-    "latest": "21.2.26",
-    "latestReleaseDate": "2026-11-02",
+    "latest": "21.2.27",
+    "latestReleaseDate": "2026-12-02",
     "lts": false,
     "releaseDate": "2025-11-19",
     "support": "2026-06-03"
@@ -23,8 +23,8 @@
     "cycle": "20",
     "eol": "2026-11-28",
     "extendedSupport": true,
-    "latest": "20.3.35",
-    "latestReleaseDate": "2026-11-02",
+    "latest": "20.3.36",
+    "latestReleaseDate": "2026-12-02",
     "lts": false,
     "releaseDate": "2025-05-28",
     "support": "2025-11-19"

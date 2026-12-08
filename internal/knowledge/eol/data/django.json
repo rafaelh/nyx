@@ -2,8 +2,8 @@
   {
     "cycle": "6.1",
     "eol": "2027-12-31",
-    "latest": "6.1.3",
-    "latestReleaseDate": "2026-11-03",
+    "latest": "6.1.4",
+    "latestReleaseDate": "2026-12-02",
     "lts": false,
     "releaseDate": "2026-08-05",
     "support": "2027-04-30",
@@ -12,8 +12,8 @@
   {
     "cycle": "6.0",
     "eol": "2027-04-30",
-    "latest": "6.0.10",
-    "latestReleaseDate": "2026-11-03",
+    "latest": "6.0.11",
+    "latestReleaseDate": "2026-12-02",
     "lts": false,
     "releaseDate": "2025-12-03",
     "support": "2026-08-04",
@@ -22,8 +22,8 @@
   {
     "cycle": "5.2",
     "eol": "2028-04-30",
-    "latest": "5.2.19",
-    "latestReleaseDate": "2026-11-03",
+    "latest": "5.2.20",
+    "latestReleaseDate": "2026-12-02",
     "lts": true,
     "releaseDate": "2025-04-02",
     "support": "2025-12-03",

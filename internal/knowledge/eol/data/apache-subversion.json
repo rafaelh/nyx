@@ -4,12 +4,12 @@
     "eol": false,
     "latest": "1.15.0",
     "latestReleaseDate": "2026-10-08",
-    "lts": true,
+    "lts": false,
     "releaseDate": "2026-10-08"
   },
   {
     "cycle": "1.14",
-    "eol": true,
+    "eol": false,
     "latest": "1.14.5",
     "latestReleaseDate": "2024-12-08",
     "lts": true,

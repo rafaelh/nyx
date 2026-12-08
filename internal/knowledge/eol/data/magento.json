@@ -2,7 +2,7 @@
   {
     "cycle": "2.4.9",
     "eol": false,
-    "extendedSupport": "2029-05-31",
+    "extendedSupport": true,
     "latest": "2.4.9",
     "latestReleaseDate": "2026-05-07",
     "lts": false,
@@ -13,11 +13,11 @@
   {
     "cycle": "2.4.8",
     "eol": false,
-    "extendedSupport": "2028-05-31",
+    "extendedSupport": true,
     "latest": "2.4.8",
     "latestReleaseDate": "2025-04-03",
     "lts": false,
-    "releaseDate": "2025-04-03",
+    "releaseDate": "2025-04-08",
     "support": true,
     "supportedPhpVersions": "8.3, 8.4"
   },
@@ -28,7 +28,7 @@
     "latest": "2.4.7",
     "latestReleaseDate": "2024-04-04",
     "lts": false,
-    "releaseDate": "2024-04-04",
+    "releaseDate": "2024-04-09",
     "support": true,
     "supportedPhpVersions": "8.2, 8.3"
   },
@@ -39,7 +39,7 @@
     "latest": "2.4.6",
     "latestReleaseDate": "2023-02-28",
     "lts": false,
-    "releaseDate": "2023-02-28",
+    "releaseDate": "2023-03-14",
     "support": true,
     "supportedPhpVersions": "8.1, 8.2"
   },
@@ -50,7 +50,7 @@
     "latest": "2.4.5",
     "latestReleaseDate": "2022-08-01",
     "lts": false,
-    "releaseDate": "2022-08-01",
+    "releaseDate": "2022-08-09",
     "support": "2024-11-25",
     "supportedPhpVersions": "8.1"
   },
@@ -61,7 +61,7 @@
     "latest": "2.4.4",
     "latestReleaseDate": "2022-03-30",
     "lts": false,
-    "releaseDate": "2022-03-30",
+    "releaseDate": "2022-04-12",
     "support": "2024-11-25",
     "supportedPhpVersions": "8.1"
   },

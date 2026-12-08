@@ -1,7 +1,7 @@
 [
   {
     "cycle": "6.7",
-    "eol": "2028-02-28",
+    "eol": "2031-06-01",
     "latest": "6.7.16.2",
     "latestReleaseDate": "2026-11-24",
     "lts": false,
@@ -11,7 +11,7 @@
   },
   {
     "cycle": "6.6",
-    "eol": "2028-02-28",
+    "eol": "2029-06-01",
     "latest": "6.6.10.32",
     "latestReleaseDate": "2026-11-18",
     "lts": false,
@@ -21,7 +21,7 @@
   },
   {
     "cycle": "6.5",
-    "eol": "2027-02-28",
+    "eol": "2027-06-01",
     "latest": "6.5.8.19",
     "latestReleaseDate": "2026-06-02",
     "lts": false,
