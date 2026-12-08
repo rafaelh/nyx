@@ -1,6 +1,6 @@
 // Package layout measures, wraps and aligns terminal text without I/O or environment access. It
-// protects identifiers from splitting and obtains escape sequences from palette. Renderers
-// retain their own plain-output path for non-terminal streams.
+// protects identifiers from splitting and obtains escape sequences from palette. Words is the
+// simpler wrap that renderers use for non-terminal streams.
 package layout
 
 import (

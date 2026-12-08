@@ -320,3 +320,16 @@ func TestWrap_Property(t *testing.T) {
 func strip(s string) string {
 	return strings.NewReplacer(" ", "", "\n", "").Replace(s)
 }
+
+// Plain wrapping counts cells, indents continuations two spaces under a prefix measured without
+// escapes, never splits a word, and drops trailing spaces from an empty line's prefix.
+func TestWords(t *testing.T) {
+	t.Parallel()
+	checkLines(t, "no prefix", layout.Words("", "one  two\tthree", 8), []string{"one two", "three"})
+	checkLines(t, "cells", layout.Words("", "漏洞漏洞 漏洞漏洞", 10), []string{"漏洞漏洞", "漏洞漏洞"})
+	checkLines(t, "prefix", layout.Words("- ", "aaa bbb ccc", 9), []string{"- aaa bbb", "  ccc"})
+	bold := palette.TrueColor.Bold("Label:") + " "
+	checkLines(t, "styled prefix", layout.Words(bold, "aa bb", 10), []string{bold + "aa", "  bb"})
+	checkLines(t, "long word", layout.Words("", "a abcdefghij b", 5), []string{"a", "abcdefghij", "b"})
+	checkLines(t, "empty", layout.Words("- ", " ", 10), []string{"-"})
+}

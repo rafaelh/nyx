@@ -121,42 +121,65 @@ func orEmpty(s, fallback string) string {
 }
 
 func (r renderer) record(p Projected) string {
-	rec, has := p.rec, p.f.Has
-	header := r.d.Bold(sanitize.Line(rec.ID))
-	if has("cvss_severity") {
-		header += "  " + r.badge(or(rec.CVSSSeverity, unknownSeverity))
+	header := r.d.Bold(sanitize.Line(p.rec.ID))
+	if p.f.Has("cvss_severity") {
+		header += "  " + r.badge(or(p.rec.CVSSSeverity, unknownSeverity))
 	}
 	lines := []string{header}
-	section := func(heading, tip string, body []string) {
-		if len(body) > 0 {
-			h := r.d.Bold(heading)
-			if tip != "" {
-				h += " " + muted(r.d)(tip)
-			}
-			lines = append(lines, "", h)
-			lines = append(lines, body...)
+	for _, sec := range sections(p, r, r.loc) {
+		h := r.d.Bold(sec.heading)
+		if sec.tip != "" {
+			h += " " + muted(r.d)(sec.tip)
 		}
-	}
-	section("Status & Dates", "", r.fields(dateFields(rec, has, r.loc)))
-	if has("description") {
-		section("Description", "", []string{wrap(or(rec.Description, "No description available."), r.width)})
-	}
-	if kvs, selected := cvssFields(rec, has); selected && kvs == nil {
-		section("CVSS Score", "", []string{noCVSSScore})
-	} else {
-		section("CVSS Score", "", r.fields(kvs))
-	}
-	if has("weaknesses") {
-		section("Weaknesses", "", bullets(cleaned(rec.Weaknesses), "No weaknesses listed.", r.width))
-	}
-	plain := func(s string) []string { return []string{s} }
-	if b, ok := p.listBody(productsList); ok {
-		section(b.heading, b.tip, b.lines(func() []string { return bullets(shortForms(rec.AffectedProducts), "", r.width) }, plain))
-	}
-	if b, ok := p.listBody(referencesList); ok {
-		section(b.heading, b.tip, b.lines(func() []string { return r.references(rec.References) }, plain))
+		lines = append(lines, "", h)
+		lines = append(lines, sec.body...)
 	}
 	return strings.Join(lines, "\n")
+}
+
+// body lays out a section's body for one kind of stream. Values are cleaned before layout.
+type body interface {
+	fields(kvs []kv) []string
+	text(s string) []string
+	bullets(items []string, fallback string) []string
+	references(refs []Reference) []string
+}
+
+// section is a heading, an optional muted tip after it, and laid-out body lines.
+type section struct {
+	heading, tip string
+	body         []string
+}
+
+// sections lists a record's selected sections in display order, laid out by b, leaving out any
+// with an empty body.
+func sections(p Projected, b body, loc *time.Location) []section {
+	rec, has := p.rec, p.f.Has
+	var out []section
+	add := func(heading, tip string, lines []string) {
+		if len(lines) > 0 {
+			out = append(out, section{heading, tip, lines})
+		}
+	}
+	add("Status & Dates", "", b.fields(dateFields(rec, has, loc)))
+	if has("description") {
+		add("Description", "", b.text(or(rec.Description, "No description available.")))
+	}
+	if kvs, selected := cvssFields(rec, has); selected && kvs == nil {
+		add("CVSS Score", "", b.text(noCVSSScore))
+	} else {
+		add("CVSS Score", "", b.fields(kvs))
+	}
+	if has("weaknesses") {
+		add("Weaknesses", "", b.bullets(cleaned(rec.Weaknesses), "No weaknesses listed."))
+	}
+	if l, ok := p.listBody(productsList); ok {
+		add(l.heading, l.tip, l.lines(func() []string { return b.bullets(shortForms(rec.AffectedProducts), "") }, b.text))
+	}
+	if l, ok := p.listBody(referencesList); ok {
+		add(l.heading, l.tip, l.lines(func() []string { return b.references(rec.References) }, b.text))
+	}
+	return out
 }
 
 // listBody describes a list section: heading, entries or replacement text, a flag for hidden
@@ -369,36 +392,19 @@ func localTime(t Timestamp, loc *time.Location) string {
 	return t.In(loc).Format("2006-01-02 3:04 PM") + " (UTC " + t.UTC().Format(time.RFC3339) + ")"
 }
 
-// bullets wraps list items beneath their text, using fallback when empty.
-func bullets(items []string, fallback string, width int) []string {
-	if len(items) == 0 {
-		return []string{fallback}
-	}
-	lines := make([]string, len(items))
-	for i, item := range items {
-		lines[i] = "- " + strings.ReplaceAll(wrap(item, width-2), "\n", "\n  ")
-	}
-	return lines
-}
+// text is a paragraph wrapped at the stream width.
+func (r renderer) text(s string) []string { return layout.Words("", s, r.width) }
 
-// wrap breaks text at spaces within the width limit, measured in terminal cells as the
-// terminal layout measures it.
-func wrap(text string, width int) string {
-	words := strings.Fields(text)
-	if len(words) == 0 {
-		return ""
+// bullets wraps list items beneath their text, using fallback when empty.
+func (r renderer) bullets(items []string, fallback string) []string {
+	if len(items) == 0 {
+		return r.text(fallback)
 	}
-	var lines []string
-	current := words[0]
-	for _, word := range words[1:] {
-		if layout.Measure(current)+1+layout.Measure(word) <= width {
-			current += " " + word
-			continue
-		}
-		lines = append(lines, current)
-		current = word
+	var out []string
+	for _, item := range items {
+		out = append(out, layout.Words("- ", item, r.width)...)
 	}
-	return strings.Join(append(lines, current), "\n")
+	return out
 }
 
 // unknownSeverity labels absent scores.
@@ -442,37 +448,15 @@ type termRenderer struct {
 const indent = 2
 
 func (r termRenderer) record(p Projected) string {
-	rec, has := p.rec, p.f.Has
-	lines := []string{Bar(r.s, rec.ID, or(rec.CVSSSeverity, ""), has("cvss_severity"))}
-	// Keep the muted hint whole after its heading.
-	section := func(heading, tip string, body []string) {
-		if len(body) > 0 {
-			var after []layout.Span
-			if tip != "" {
-				after = []layout.Span{{Text: " "}, {Text: tip, Style: muted(r.s.Depth), Keep: true}}
-			}
-			lines = append(lines, "")
-			lines = append(lines, layout.Heading(r.s, heading, false, after...)...)
-			lines = append(lines, body...)
+	lines := []string{Bar(r.s, p.rec.ID, or(p.rec.CVSSSeverity, ""), p.f.Has("cvss_severity"))}
+	for _, sec := range sections(p, r, r.loc) {
+		var after []layout.Span
+		if sec.tip != "" { // kept whole after its heading
+			after = []layout.Span{{Text: " "}, {Text: sec.tip, Style: muted(r.s.Depth), Keep: true}}
 		}
-	}
-	section("Status & Dates", "", r.fields(dateFields(rec, has, r.loc)))
-	if has("description") {
-		section("Description", "", r.text(or(rec.Description, "No description available.")))
-	}
-	if kvs, selected := cvssFields(rec, has); selected && kvs == nil {
-		section("CVSS Score", "", r.text(noCVSSScore))
-	} else {
-		section("CVSS Score", "", r.fields(kvs))
-	}
-	if has("weaknesses") {
-		section("Weaknesses", "", r.bullets(cleaned(rec.Weaknesses), "No weaknesses listed."))
-	}
-	if b, ok := p.listBody(productsList); ok {
-		section(b.heading, b.tip, b.lines(func() []string { return r.bullets(shortForms(rec.AffectedProducts), "") }, r.text))
-	}
-	if b, ok := p.listBody(referencesList); ok {
-		section(b.heading, b.tip, b.lines(func() []string { return r.references(rec.References) }, r.text))
+		lines = append(lines, "")
+		lines = append(lines, layout.Heading(r.s, sec.heading, false, after...)...)
+		lines = append(lines, sec.body...)
 	}
 	return strings.Join(lines, "\n")
 }

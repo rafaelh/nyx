@@ -54,6 +54,33 @@ func Hang(prefix string, spans []Span, width int, mode Mode) []string {
 	return lines
 }
 
+// Words is the plain-output wrap: it breaks text at spaces to fit width cells after prefix,
+// collapsing runs of whitespace and never splitting a word, so one too long for a line overflows.
+// Continuation lines are indented two spaces when there is a prefix. prefix is measured without
+// escapes, so it may be styled. With no words, the result is prefix without trailing spaces.
+func Words(prefix, text string, width int) []string {
+	words := strings.Fields(text)
+	if len(words) == 0 {
+		return []string{strings.TrimRight(prefix, " ")}
+	}
+	rest := ""
+	if prefix != "" {
+		rest = "  "
+	}
+	lines := []string{prefix + words[0]}
+	used := Measure(prefix) + Measure(words[0])
+	for _, w := range words[1:] {
+		if n := Measure(w); used+1+n <= width {
+			lines[len(lines)-1] += " " + w
+			used += 1 + n
+			continue
+		}
+		lines = append(lines, rest+w)
+		used = len(rest) + Measure(w)
+	}
+	return lines
+}
+
 // frag pairs a line fragment with one span style.
 type frag struct {
 	text string

@@ -356,7 +356,7 @@ type plainRenderer struct {
 func (r plainRenderer) record(p Projected) string {
 	rec := p.rec
 	address, rest := header(&rec)
-	lines := r.hang("", 0, address+rest)
+	lines := layout.Words("", address+rest, r.width)
 	lines[0] = r.d.BoldText(palette.Semantic, "example", address) + strings.TrimPrefix(lines[0], address)
 	for _, s := range (body{&rec, p.f.Has}).sections() {
 		title := r.d.Bold(s.title)
@@ -367,40 +367,15 @@ func (r plainRenderer) record(p Projected) string {
 		for _, row := range s.rows {
 			switch row.kind {
 			case rowField:
-				lines = append(lines, r.hang(r.d.Bold(row.label+":")+" ", layout.Measure(row.label)+2, row.value)...)
+				lines = append(lines, layout.Words(r.d.Bold(row.label+":")+" ", row.value, r.width)...)
 			case rowItem:
-				lines = append(lines, r.hang("- ", 2, row.value)...)
+				lines = append(lines, layout.Words("- ", row.value, r.width)...)
 			default:
-				lines = append(lines, r.hang("", 0, row.value)...)
+				lines = append(lines, layout.Words("", row.value, r.width)...)
 			}
 		}
 	}
 	return strings.Join(lines, "\n")
-}
-
-// hang wraps at spaces after prefix, indenting continuation lines by two spaces when a prefix
-// exists. first is the prefix's cell width. Words are never split.
-func (r plainRenderer) hang(prefix string, first int, text string) []string {
-	rest := 0
-	if first > 0 {
-		rest = 2
-	}
-	words := strings.Fields(text)
-	if len(words) == 0 {
-		return []string{strings.TrimRight(prefix, " ")}
-	}
-	lines := []string{prefix + words[0]}
-	used := first + layout.Measure(words[0])
-	for _, w := range words[1:] {
-		if n := layout.Measure(w); used+1+n <= r.width {
-			lines[len(lines)-1] += " " + w
-			used += 1 + n
-			continue
-		}
-		lines = append(lines, strings.Repeat(" ", rest)+w)
-		used = rest + layout.Measure(w)
-	}
-	return lines
 }
 
 // termRenderer lays out headed sections with two-space indentation, aligned labels and wrapped

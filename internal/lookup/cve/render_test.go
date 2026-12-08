@@ -152,14 +152,6 @@ func TestRender_BlankSeverityAddsNothingToTheScore(t *testing.T) {
 	}
 }
 
-// Wide characters take two cells, so plain wrapping counts cells rather than runes.
-func TestWrap_CountsCells(t *testing.T) {
-	t.Parallel()
-	if got := wrap("漏洞漏洞 漏洞漏洞", 10); got != "漏洞漏洞\n漏洞漏洞" {
-		t.Errorf("got %q", got)
-	}
-}
-
 // A nil location shows local time rather than panicking.
 func TestRender_NilLocationIsLocal(t *testing.T) {
 	t.Parallel()
