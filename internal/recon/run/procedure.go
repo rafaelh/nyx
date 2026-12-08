@@ -359,10 +359,6 @@ func (v View) Inventory() *inventory.Inventory { return v.inv }
 // reads records as the output shows them.
 func (v View) Visibility() *kinds.Visibility { return v.vis }
 
-// incomplete reports whether a read through this view failed, so that what it listed may be
-// short.
-func (v View) incomplete() bool { return v.cache.readFailed.Load() }
-
 // Warn reports a non-fatal procedure problem. Each distinct warning text appears once per run, even
 // across repeated passes.
 func (v View) Warn(format string, a ...any) { v.r.warn(format, a...) }

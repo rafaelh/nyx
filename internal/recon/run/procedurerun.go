@@ -350,7 +350,7 @@ func (sr *procedureRun) withinBudget(c Job) bool {
 // for successful enumeration, with no failed read through the pass's view: otherwise it could
 // remove evidence for jobs that were never listed because of the error.
 func (sr *procedureRun) sweep() (bool, error) {
-	if sr.enumFailed || sr.view.incomplete() {
+	if sr.enumFailed || sr.view.cache.readFailed.Load() {
 		return false, nil
 	}
 	r := sr.r

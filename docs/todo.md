@@ -33,7 +33,6 @@ them as pure refactors.
 - Normalising addresses in one layer.
 
 
-- Trim `run.View` methods that have only one caller.
 - Sources: use one quota error instead of two; one table of where each source's key goes; a per-source description for the threat-data lists.
 Config: describe each integer setting in one table instead of seven places.
 - Startup and per-pass cost: caching the completed jobs per procedure, loading the built-in lists lazily for commands that don't use them, and memoising where each hostname is placed.
