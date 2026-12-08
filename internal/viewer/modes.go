@@ -101,23 +101,32 @@ func quitAct(m *model, _ string) tea.Cmd { return m.quit() }
 // toggleKeyList opens the key list at its top, or closes it.
 func (m *model) toggleKeyList() { m.keyList, m.keyTop = !m.keyList, 0 }
 
-// onKey handles the key k with the binding of the mode in force that names it.
+// onKey handles the key k with the binding of the mode in force that names it, or else as the
+// mode takes other keys.
 func (m *model) onKey(k tea.KeyPressMsg) tea.Cmd {
-	md := m.mode()
-	m.said, m.refused = "", ""
-	if m.hasRead() && md != modeFilter {
-		m.notice = "" // a re-read's problem passes on the next key once it has been seen
+	if cmd, ok := m.press(k.String()); ok {
+		return cmd
 	}
-	spec, s := modes[md], k.String()
-	for _, b := range m.bindings() {
-		if slices.Contains(b.keys, s) {
-			return b.act(m, s)
-		}
-	}
-	if spec.other != nil {
+	if spec := modes[m.mode()]; spec.other != nil {
 		return spec.other(m, k)
 	}
 	return nil
+}
+
+// press runs the first binding of the mode in force that names key, and reports whether there
+// was one. Pressing a key or clicking its footer hint both come here, after dismissing what the
+// last action said or was refused for, and a re-read's problem outside the filter field.
+func (m *model) press(key string) (tea.Cmd, bool) {
+	m.said, m.refused = "", ""
+	if m.hasRead() && m.mode() != modeFilter {
+		m.notice = "" // a re-read's problem passes on the next key once it has been seen
+	}
+	for _, b := range m.bindings() {
+		if slices.Contains(b.keys, key) {
+			return b.act(m, key), true
+		}
+	}
+	return nil, false
 }
 
 // bindings are the bindings of the mode in force; the sidebar's depend on what it is doing.
@@ -128,34 +137,62 @@ func (m *model) bindings() []binding {
 	return m.bar.bindings()
 }
 
-// footerLines are two lines of the hints of the mode in force that apply now.
-func (m *model) footerLines() []string {
-	var lines [2][]screen.Hint
-	var spare [2][]bool
+// footerLine is the hints of one footer line, and whether each is spare.
+type footerLine struct {
+	hints []screen.Hint
+	spare []bool
+}
+
+// footer is the footer's two lines of the hints of the mode in force that apply now. A line
+// without its last hint while that is spare and the line is wider than the window drops it, so
+// what is drawn and what a click finds are the same.
+func (m *model) footer() [2]footerLine {
+	var lines [2]footerLine
 	for _, b := range m.bindings() {
 		if b.hint == nil {
 			continue
 		}
 		if does := b.hint(m); does != "" {
-			i := 0
+			l := &lines[0]
 			if b.line2 {
-				i = 1
+				l = &lines[1]
 			}
-			lines[i] = append(lines[i], screen.Hint{Keys: cmp.Or(b.short, b.label), Does: does})
-			spare[i] = append(spare[i], b.spare)
+			l.hints = append(l.hints, screen.Hint{Keys: cmp.Or(b.short, b.label), Does: does})
+			l.spare = append(l.spare, b.spare)
 		}
 	}
-	return []string{m.hintLine(lines[0], spare[0]), m.hintLine(lines[1], spare[1])}
+	for i := range lines {
+		l := &lines[i]
+		for n := len(l.hints); n > 0 && l.spare[n-1] && screen.Hints(m.o.Depth, l.hints).Width() > m.width; n-- {
+			l.hints, l.spare = l.hints[:n-1], l.spare[:n-1]
+		}
+	}
+	return lines
 }
 
-// hintLine is the hints hs as a footer line, without the last one while it is spare and the line
-// is wider than the window; a line still too wide is cut with "…".
-func (m *model) hintLine(hs []screen.Hint, spare []bool) string {
-	for n := len(hs); n > 0 && spare[n-1] && screen.Hints(m.o.Depth, hs[:n]).Width() > m.width; n-- {
-		hs = hs[:n-1]
+// footerLines are the footer's two lines as drawn; a line still too wide is cut with "…".
+func (m *model) footerLines() []string {
+	lines := m.footer()
+	out := make([]string, len(lines))
+	for i, l := range lines {
+		out[i] = screen.Fit(screen.Hints(m.o.Depth, l.hints), m.width)
 	}
-	if len(hs) == 0 {
-		return ""
+	return out
+}
+
+// hintArrows are the key names of the arrows a footer hint draws.
+var hintArrows = map[string]string{"↑": "up", "↓": "down", "←": "left", "→": "right"}
+
+// hintKey is the name of the key a footer hint draws as drawn: an arrow's name, or else the key
+// as drawn, such as "[", "esc" or "ctrl+s".
+func hintKey(drawn string) string { return cmp.Or(hintArrows[drawn], drawn) }
+
+// clickFooter presses the key of the hint under column x of footer line line, 0 or 1.
+func (m *model) clickFooter(line, x int) tea.Cmd {
+	hint, drawn := screen.HintAt(m.footer()[line].hints, m.width, x)
+	if hint < 0 {
+		return nil
 	}
-	return screen.Fit(screen.Hints(m.o.Depth, hs), m.width)
+	cmd, _ := m.press(hintKey(drawn))
+	return cmd
 }

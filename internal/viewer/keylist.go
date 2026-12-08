@@ -43,7 +43,7 @@ var keyGroupTitles = []string{"Move", "Tabs", "Fold and details", "Find", "Other
 // mouseGroup is the key list's last group, of what the mouse does.
 var mouseGroup = keyGroup{"Mouse", []keyRow{
 	{"wheel", "Scroll the list or results"},
-	{"click", "Choose a tab or entry, fold a heading, or toggle details"},
+	{"click", "Choose a tab, entry or footer hint; fold or toggle details"},
 	{"F2", "Toggle terminal text selection, then drag and copy"},
 }}
 

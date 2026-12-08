@@ -61,10 +61,11 @@ nyx help procedures  # the procedures, in run order, and what each one contacts 
 (see [Describing the files](docs/output.md#describing-the-files)); the other two print text only.
 
 In `nyx setup` and `nyx view`, click a tab to switch to it and use the mouse wheel over the
-body to scroll. In setup, click a row to select it or click a Skip checkbox to toggle it. The
-Skip tab's Run column turns a procedure off; its Refresh column says whether a plain re-run
-performs the procedure's earlier jobs again (`r` toggles it). archived-pages is not refreshed by
-default, as it takes a long time; `--redo archived-pages` performs it again. Press `V` in setup,
+body to scroll. In `nyx view`, clicking a hint at the foot of the screen does what its key does.
+In setup, click a row to select it or click a Skip checkbox to toggle it. The Skip tab's Run
+column turns a procedure off; its Refresh column says whether a plain re-run performs the
+procedure's earlier jobs again (`r` toggles it). archived-pages is not refreshed by default, as
+it takes a long time; `--redo archived-pages` performs it again. Press `V` in setup,
 or click View at the right of its tabs, to switch to `nyx view`, and `S` or Setup there to come
 back. Each keeps its place, and unsaved changes in setup are asked about when you quit.
 Press **F2** in either command to select text by dragging, use your terminal’s usual Copy

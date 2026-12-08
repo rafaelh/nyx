@@ -196,7 +196,8 @@ func (m *model) renarrowAll() {
 
 // filterMode is the filter field, open over the tabs: typed text goes into it, enter closes it
 // and keeps the filter, esc closes it and clears the filter, ctrl+c quits, the editing keys edit,
-// and any other key does nothing. The mouse does nothing while it is open.
+// and any other key does nothing. While it is open a click on a footer hint presses its key, and
+// the mouse does nothing else.
 var filterMode = modeSpec{
 	keys: []binding{
 		{keys: []string{"enter"}, label: "enter", hint: say("Apply"), act: do(func(m *model) { m.field = nil })},

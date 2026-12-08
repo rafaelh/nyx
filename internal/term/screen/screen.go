@@ -129,21 +129,42 @@ type Hint struct{ Keys, Does string }
 // Hints is a footer line of shortcuts, two spaces apart. Keys are in the key role, and the '/'
 // and '+' between them and the description in the help role.
 func Hints(d palette.Depth, hs []Hint) Line {
-	var l Line
+	pieces, _ := hintPieces(d, hs)
+	return joinPieces(pieces)
+}
+
+// hintPart is a key of a hint: the key as drawn, and the cells' spans [from, to) it covers. A
+// hint for two keys, such as "↑/↓", has one for each, the '/' between them in neither and the
+// description in the last.
+type hintPart struct {
+	key      string
+	from, to int
+}
+
+// hintPieces lays out the hints as Hints draws them, two spaces apart, and the keys a click on
+// each presses. A '/' or '+' after the start of a key is drawn as a separator; only a '/'
+// separates the keys a click presses, so "ctrl+s" is one key.
+func hintPieces(d palette.Depth, hs []Hint) ([]piece, [][]hintPart) {
+	pieces, parts := make([]piece, len(hs)), make([][]hintPart, len(hs))
 	for i, h := range hs {
-		if i > 0 {
-			l = append(l, Plain("  "))
-		}
-		start := 0
+		p := piece{sep: Plain("  ")}
+		start, part, from := 0, 0, 0
 		for j, r := range h.Keys {
 			if (r == '/' || r == '+') && j > start {
-				l = append(l, Paint(d, RoleKey, h.Keys[start:j]), Paint(d, RoleHelp, string(r)))
+				p.cells = append(p.cells, Paint(d, RoleKey, h.Keys[start:j]))
+				if r == '/' {
+					parts[i] = append(parts[i], hintPart{h.Keys[part:j], from, len(p.cells)})
+					part, from = j+1, len(p.cells)+1
+				}
+				p.cells = append(p.cells, Paint(d, RoleHelp, string(r)))
 				start = j + 1
 			}
 		}
-		l = append(l, Paint(d, RoleKey, h.Keys[start:]), Plain(" "), Paint(d, RoleHelp, h.Does))
+		p.cells = append(p.cells, Paint(d, RoleKey, h.Keys[start:]), Plain(" "), Paint(d, RoleHelp, h.Does))
+		parts[i] = append(parts[i], hintPart{h.Keys[part:], from, len(p.cells)})
+		pieces[i] = p
 	}
-	return l
+	return pieces, parts
 }
 
 // Rule is the line of w cells under the tab row, in the faint role. A non-empty end sits at its
@@ -177,7 +198,7 @@ func TabRow(d palette.Depth, tabs []Tab, selected, width int) Line {
 }
 
 // joinPieces is the row the pieces draw: each one's cells, after its separator from the second on.
-func joinPieces(pieces []tabPiece) Line {
+func joinPieces(pieces []piece) Line {
 	var l Line
 	for i, p := range pieces {
 		if i > 0 {
@@ -188,8 +209,9 @@ func joinPieces(pieces []tabPiece) Line {
 	return l
 }
 
-// tabPiece is what one tab draws, and the separator drawn before it when it is not the first.
-type tabPiece struct {
+// piece is what one tab or footer hint draws, and the separator drawn before it when it is not
+// the first.
+type piece struct {
 	sep   layout.Span
 	cells Line
 }
@@ -197,14 +219,14 @@ type tabPiece struct {
 // tabPieces draws each tab in the full layout, or in the compact layout when the full row is
 // wider than width. "|" is ASCII because it is one cell wide in every terminal, where "│" and "·"
 // are two in those that draw East Asian ambiguous-width characters wide.
-func tabPieces(d palette.Depth, tabs []Tab, selected, width int) []tabPiece {
-	pieces := make([]tabPiece, len(tabs))
+func tabPieces(d palette.Depth, tabs []Tab, selected, width int) []piece {
+	pieces := make([]piece, len(tabs))
 	for i, t := range tabs {
 		open, end := " ", " "
 		if i == selected {
 			open, end = "[", "]"
 		}
-		p := tabPiece{sep: Plain(" ")}
+		p := piece{sep: Plain(" ")}
 		p.cells = append(p.cells, Paint(d, RoleFaint, open))
 		p.cells = append(p.cells, t.Label...)
 		switch {
@@ -232,7 +254,7 @@ func tabPieces(d palette.Depth, tabs []Tab, selected, width int) []tabPiece {
 		if t.Mark != nil {
 			cells = append(cells, *t.Mark)
 		}
-		pieces[i] = tabPiece{sep: Paint(d, RoleFaint, "|"), cells: cells}
+		pieces[i] = piece{sep: Paint(d, RoleFaint, "|"), cells: cells}
 	}
 	return pieces
 }

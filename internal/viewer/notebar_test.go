@@ -547,6 +547,51 @@ func TestNoteBar_ClicksAreIgnoredAndSetupCantBeShown(t *testing.T) {
 	}
 }
 
+// While the sidebar is open its footer hints take clicks: with unsaved text, clicking esc Close
+// asks about it. Clicks on the results, the tabs and the Setup button still change nothing.
+func TestNoteBar_OnlyTheFooterTakesClicks(t *testing.T) {
+	t.Parallel()
+	res := build(tabs{"Scope": {scopeRows(3)}, "Hosts": {results.NewTXT("subdomains.txt", "www.example.com")}})
+	d := nbDiskOf()
+	h := open(t, res, nbSaving(d), besideSetup)
+	nbSelect(t, h, hostN(1))
+	nbStart(t, h, "hostname "+hostN(1))
+	h.typeText("mine")
+	before := h.raw()
+	hosts := colOf(h.tabRow(), "Hosts")
+	if hosts < 0 {
+		t.Fatalf("no Hosts tab in the tab row %q", h.tabRow())
+	}
+	for _, c := range []struct {
+		what string
+		x, y int
+	}{
+		{"the file heading", 5, screen.BodyTop},
+		{"a row", 8, screen.BodyTop + 2},
+		{"the Hosts tab", hosts + 1, 1},
+		{"the Setup button", h.w - 1, 1},
+	} {
+		if asks(h.send(tea.MouseClickMsg{Button: tea.MouseLeft, X: c.x, Y: c.y}), screen.SwitchMsg{}) {
+			t.Errorf("a click on %s asked for nyx setup", c.what)
+		}
+		if h.raw() != before {
+			t.Errorf("a click on %s changed the frame:\n%s\nwas\n%s", c.what, nbFrame(h), before)
+		}
+	}
+	l1, _ := h.footer()
+	c := colOf(l1, "esc Close")
+	if c < 0 {
+		t.Fatalf("the sidebar's footer has no esc Close: %q", l1)
+	}
+	nbDrive(h, h.send(tea.MouseClickMsg{Button: tea.MouseLeft, X: c + len("esc Close") - 1, Y: h.h - 2}))
+	if !nbAsks(h) {
+		t.Errorf("a click on esc Close with unsaved text did not ask about it:\n%s", nbFrame(h))
+	}
+	if n := len(d.requests()); n != 0 {
+		t.Errorf("a click on esc Close saved %d times", n)
+	}
+}
+
 // A note holding terminal controls is drawn without them in the picker and the sidebar, its
 // visible text still shown; saving it unchanged writes nothing.
 func TestNoteBar_ControlsInANoteAreDrawnHarmlessly(t *testing.T) {

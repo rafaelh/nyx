@@ -377,6 +377,7 @@ open, because a read closes it.
 | Copy the selection | `y` copies a file heading's path, a group heading's value, a row's values separated by tabs (without `current`, `first_seen` and `last_seen`), a detail line's whole value or a text-file line. It uses the terminal's clipboard sequence (OSC 52), which some terminals turn off. In tmux, set `set-clipboard on`. |
 | Copy visible text | Press `F2`, drag to select and use your terminal's Copy shortcut. Press `F2` again to resume mouse controls. |
 | Show all keys | `?` opens the list. Press `?` or `esc` to close it. |
+| Use a footer hint | Click it to do what its key does. Each half of a two-key hint presses its own key: in `↑/↓ Move`, `↑` moves up and `↓ Move` moves down. The one-character first key of a two-key hint after an arrow, such as `←` in `←/→ Tabs` or `q` in the chooser's `q/esc Quit`, can't be clicked, as terminals draw arrows at different widths; click the other half or the tab instead. |
 | Switch to `nyx setup` | `S`, or click Setup at the right of the tabs. `V` or View there switches back. Each keeps its place. `nyx setup` reads the config file only when it is first shown. |
 | Quit | `q` or `ctrl+c` exits with status 0. In the filter field, `q` enters text. With unsaved changes in `nyx setup`, it switches there and asks whether to save them. |
 
