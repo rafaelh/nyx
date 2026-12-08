@@ -26,7 +26,7 @@ var repoPart = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
 // that GitHub does not answer for (gone, or turned private since the search), is left out of the
 // map. A response that answers for no repository is a retryable failure, as is any status that
 // fetch does not handle itself.
-func archivedRepos(ctx context.Context, e egress.Clients, repos []string, keyFrom string) (map[string]bool, error) {
+func archivedRepos(ctx context.Context, e egress.Clients, repos []string, fromGH bool) (map[string]bool, error) {
 	var names [][2]string // owner, name
 	for _, r := range slices.Compact(slices.Sorted(slices.Values(repos))) {
 		owner, name, ok := strings.Cut(r, "/")
@@ -55,7 +55,7 @@ func archivedRepos(ctx context.Context, e egress.Clients, repos []string, keyFro
 		resp, err := fetch(ctx, e, egress.ThirdPartyRequest{
 			Method: "POST", URL: "https://api.github.com/graphql", Body: body,
 			ContentType: "application/json", Accept: "application/json", KeySource: "github",
-		}, keyFrom)
+		}, fromGH)
 		if err != nil {
 			return nil, err
 		}

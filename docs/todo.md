@@ -35,7 +35,6 @@ them as pure refactors.
 
 - Trim `run.View` methods that have only one caller.
 - Sources: use one quota error instead of two; one table of where each source's key goes; a per-source description for the threat-data lists.
-- Scope and gh token: store scope settings generically; replace the gh token-origin plumbing.
 Config: describe each integer setting in one table instead of seven places.
 - Shared helpers: shared plain-text wrapping for nyx cve and nyx ip; one section list for both CVE renderers.
 - Startup and per-pass cost: caching the completed jobs per procedure, loading the built-in lists lazily for commands that don't use them, and memoising where each hostname is placed.

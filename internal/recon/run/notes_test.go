@@ -130,32 +130,3 @@ func TestStartNotes_NoneByDefault(t *testing.T) {
 		t.Errorf("events = %v, want no note", rec.types())
 	}
 }
-
-// View.KeyFrom answers from Config.KeyFrom, and is empty for a source it does not name or with
-// no Config.KeyFrom at all.
-func TestView_KeyFrom(t *testing.T) {
-	t.Parallel()
-	for _, tc := range []struct {
-		name    string
-		keyFrom map[string]string
-		github  string
-	}{
-		{"github from gh", map[string]string{"github": "gh"}, "gh"},
-		{"no KeyFrom", nil, ""},
-	} {
-		var mu sync.Mutex
-		got := map[string]string{}
-		p := &testkit.Procedure{ProcedureName: "reader", Kind: run.ThirdParty, JobsFn: func(v run.View) []run.Job {
-			mu.Lock()
-			got["github"], got["shodan"] = v.KeyFrom("github"), v.KeyFrom("shodan")
-			mu.Unlock()
-			return nil
-		}}
-		runOnce(t, run.Config{Procedures: []run.Procedure{p}, KeyFrom: tc.keyFrom})
-		mu.Lock()
-		if got["github"] != tc.github || got["shodan"] != "" {
-			t.Errorf("%s: KeyFrom = github %q, shodan %q; want %q and empty", tc.name, got["github"], got["shodan"], tc.github)
-		}
-		mu.Unlock()
-	}
-}

@@ -70,7 +70,7 @@ func TestScopeKindsAreWhatBuildScopeReads(t *testing.T) {
 // build, rather than classifying records with the default that applies to a missing key.
 func TestBuildScopeReturnsMetaReadErrors(t *testing.T) {
 	t.Parallel()
-	for _, key := range []string{metaMaxNamesPerAddress, metaInNetblockEnabled} {
+	for _, key := range scopeSettings {
 		t.Run(key, func(t *testing.T) {
 			t.Parallel()
 			cause := errors.New("database is locked")

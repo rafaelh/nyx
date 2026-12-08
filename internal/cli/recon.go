@@ -151,7 +151,7 @@ func runRecon(ctx context.Context, inv *invocation, cmd *cobra.Command, position
 	if ctx.Err() != nil {
 		return context.Cause(ctx)
 	}
-	if borrowed.signedIn() {
+	if len(settings.KeysFromGH) > 0 {
 		red = keyRedactor(settings.KeyValues())
 		inv.fw.setRedactor(red)
 	}
@@ -190,7 +190,7 @@ func runRecon(ctx context.Context, inv *invocation, cmd *cobra.Command, position
 		Engagement: eng, Settings: settings, Procedures: d.Procedures, Egress: eg, Emitter: em,
 		Files: d.Files, Clock: d.Clock,
 		Passive: o.passive, AllowLargeNetblocks: o.allowLarge, Redo: o.redo, Resume: o.resume, NoFsync: d.NoFsync, Abusive: threat.Abusive, Drop: &threat.Drop,
-		KeyFrom: borrowed.keyFrom, StartNotes: borrowed.notes, StartWarnings: borrowed.warnings,
+		StartNotes: borrowed.notes, StartWarnings: borrowed.warnings,
 		Relay: relay.String(),
 	})
 
@@ -214,19 +214,15 @@ func runRecon(ctx context.Context, inv *invocation, cmd *cobra.Command, position
 // ghWaitLine tells the user nyx is waiting for gh, which can stall on a keyring prompt.
 const ghWaitLine = "asking gh for its github.com token…"
 
-// ghBorrow is what asking gh gave a run: the key sources it filled and the console lines about it.
+// ghBorrow is the console lines a run starts with after asking gh.
 type ghBorrow struct {
-	keyFrom  map[string]string
 	notes    []string
 	warnings []string
 }
 
-// signedIn reports whether gh's token now sits in the settings.
-func (b ghBorrow) signedIn() bool { return len(b.keyFrom) > 0 }
-
 // borrowGHToken asks gh for its token once when a procedure that can use gh's sign-in is not
-// skipped and its key source has no key. It puts the token into settings.Keys and returns the
-// lines the run starts with. The caller redacts the token and checks for an interrupt. While a
+// skipped and its key source has no key. It puts the token into settings.Keys, names those key
+// sources in settings.KeysFromGH, and returns the lines the run starts with. The caller redacts the token and checks for an interrupt. While a
 // relay is set it doesn't run gh, whose own traffic can't go through the relay, and warns instead.
 func borrowGHToken(ctx context.Context, inv *invocation, settings *config.Settings, relaySet bool) ghBorrow {
 	var sources []string
@@ -268,10 +264,9 @@ func borrowGHToken(ctx context.Context, inv *invocation, settings *config.Settin
 	if settings.Keys == nil {
 		settings.Keys = map[string]config.Secret{}
 	}
-	b.keyFrom = make(map[string]string, len(sources))
 	for _, src := range sources {
 		settings.Keys[src] = res.Token
-		b.keyFrom[src] = run.KeyFromGH
+		settings.KeysFromGH = append(settings.KeysFromGH, src)
 		b.notes = append(b.notes, src+": using the gh sign-in for github.com")
 	}
 	return b

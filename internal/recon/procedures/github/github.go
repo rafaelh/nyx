@@ -75,24 +75,24 @@ func (*Procedure) Evidence(jobKey string) (source, item string) {
 }
 
 // input carries scope and roots so Run can extract in-scope subdomains while excluding root
-// names themselves. keyFrom says where the key came from when the config file did not hold it
-// ("gh"), which Run has no other way to learn.
+// names themselves. fromGH says the key is the gh sign-in's token, which Run has no other way to
+// learn.
 type input struct {
-	root    string
-	max     int
-	roots   []string
-	sc      *scope.Scope
-	keyFrom string
+	root   string
+	max    int
+	roots  []string
+	sc     *scope.Scope
+	fromGH bool
 }
 
 // Jobs yields one job per in-scope input root, keyed "<root>|max=<n>".
 func (*Procedure) Jobs(ctx context.Context, v run.View) iter.Seq2[run.Job, error] {
 	limit := v.Settings().GitHub.MaxResults
 	roots := v.InScopeRoots()
-	keyFrom := v.KeyFrom("github")
+	fromGH := v.Settings().KeyFromGH("github")
 	return run.JobsOf(roots, func(r string) run.Job {
 		return run.Job{Key: fmt.Sprintf("%s|max=%d", r, limit),
-			Input: input{root: r, max: limit, roots: roots, sc: v.Scope(), keyFrom: keyFrom}}
+			Input: input{root: r, max: limit, roots: roots, sc: v.Scope(), fromGH: fromGH}}
 	})
 }
 
@@ -136,7 +136,7 @@ func (s *Procedure) Run(ctx context.Context, c run.Job, e egress.Clients) ([]run
 			repos = append(repos, k.attrs.Repository)
 		}
 	}
-	archived, err := archivedRepos(ctx, e, repos, in.keyFrom)
+	archived, err := archivedRepos(ctx, e, repos, in.fromGH)
 	if err != nil {
 		return nil, fmt.Errorf("github %s: archived repositories: %w", in.root, err)
 	}
@@ -175,7 +175,7 @@ func (in input) matches(ctx context.Context, e egress.Clients) ([]kept, error) {
 	seen := map[string]bool{} // match URLs
 	items := 0                // every item read
 	for page := 1; len(found) < in.max && page <= lastPage; page++ {
-		res, err := search(ctx, e, in.root, page, in.keyFrom)
+		res, err := search(ctx, e, in.root, page, in.fromGH)
 		if err != nil {
 			return nil, err
 		}
@@ -210,13 +210,13 @@ func (in input) matches(ctx context.Context, e egress.Clients) ([]kept, error) {
 }
 
 // search asks for one page of root's code search results.
-func search(ctx context.Context, e egress.Clients, root string, page int, keyFrom string) (searchResult, error) {
+func search(ctx context.Context, e egress.Clients, root string, page int, fromGH bool) (searchResult, error) {
 	q := url.Values{"q": {`"` + root + `"`}, "per_page": {strconv.Itoa(perPage)}, "page": {strconv.Itoa(page)}}
 	body, err := fetch(ctx, e, egress.ThirdPartyRequest{
 		Method: "GET", URL: "https://api.github.com/search/code?" + q.Encode(),
 		KeySource: "github",
 		Accept:    "application/vnd.github.text-match+json",
-	}, keyFrom)
+	}, fromGH)
 	if err != nil {
 		return searchResult{}, err
 	}
@@ -231,7 +231,7 @@ func search(ctx context.Context, e egress.Clients, root string, page int, keyFro
 // 403/429 aborts the procedure, and a 401 or a refusal that is no rate limit says so when the
 // token came from gh. Other statuses, truncation and invalid responses remain retryable job
 // failures.
-func fetch(ctx context.Context, e egress.Clients, req egress.ThirdPartyRequest, keyFrom string) ([]byte, error) {
+func fetch(ctx context.Context, e egress.Clients, req egress.ThirdPartyRequest, fromGH bool) ([]byte, error) {
 	for waits := 0; ; waits++ {
 		resp, err := e.ThirdParty.Do(ctx, req)
 		if err != nil {
@@ -239,12 +239,12 @@ func fetch(ctx context.Context, e egress.Clients, req egress.ThirdPartyRequest, 
 		}
 		switch resp.Status {
 		case 401:
-			warnRefusedGH(ctx, keyFrom, resp.Status)
+			warnRefusedGH(ctx, fromGH, resp.Status)
 			return nil, fmt.Errorf("HTTP 401 (key rejected): %w", run.ErrKeyRejected)
 		case 403, 429:
 			wait, ok := resetWait(resp, time.Now())
 			if !ok && !bytes.Contains(bytes.ToLower(resp.Body), []byte("rate limit")) {
-				warnRefusedGH(ctx, keyFrom, resp.Status) // a refusal, not a rate limit
+				warnRefusedGH(ctx, fromGH, resp.Status) // a refusal, not a rate limit
 			}
 			if !ok || wait > maxWait || waits == maxWaits {
 				return nil, fmt.Errorf("HTTP %d (key rejected, or rate limit not lifting within %v): %w", resp.Status, maxWait, run.ErrAbortProcedure)
@@ -260,8 +260,8 @@ func fetch(ctx context.Context, e egress.Clients, req egress.ThirdPartyRequest, 
 
 // warnRefusedGH says that GitHub refused a token that came from gh. A key from the config file
 // has no such advice.
-func warnRefusedGH(ctx context.Context, keyFrom string, status int) {
-	if keyFrom == run.KeyFromGH {
+func warnRefusedGH(ctx context.Context, fromGH bool, status int) {
+	if fromGH {
 		run.Warnf(ctx, "github: GitHub refused the token from gh (HTTP %d); run gh auth login", status)
 	}
 }

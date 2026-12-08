@@ -2,7 +2,6 @@ package run
 
 import (
 	"net/netip"
-	"strconv"
 
 	"github.com/rafaelh/nyx/internal/config"
 	"github.com/rafaelh/nyx/internal/input"
@@ -58,15 +57,13 @@ type scopeBuild struct {
 	data      inventory.Data
 	asnBlocks map[string]string       // each in-scope netblock an ASNExpander observed, to its input ASN
 	lookups   map[string][]netip.Addr // candidate lookup addresses by name; nil with promotion by address off
-	maxNames  int                     // the shared-hosting guard on promotion by address
+	settings  config.Settings         // the defaults, with the scope settings the last run stored
 }
 
-// The meta keys under which a run stores the settings scope depends on, so that every reader of
-// the engagement, an export included, classifies names as the last run did.
-const (
-	metaInNetblockEnabled  = "in_netblock.enabled"
-	metaMaxNamesPerAddress = "in_netblock.max_names_per_address"
-)
+// scopeSettings are the config keys of the settings scope depends on. A run stores each in the
+// meta table under its key, as the config file writes it, so that every reader of the
+// engagement, an export included, classifies names as the last run did.
+var scopeSettings = []string{"in_netblock.enabled", "in_netblock.max_names_per_address"}
 
 // ScopeSource supplies records for scope classification. Runs read through the store; exports
 // read a single snapshot. Both use the same classification code.
@@ -114,7 +111,11 @@ func BuildScope(in input.Parsed, procedures []Procedure, src ScopeSource) (*Buil
 		}
 		blocks = append(blocks, p)
 	}
-	b := &scopeBuild{src: src, procedures: procedures, in: in}
+	settings, err := storedScopeSettings(src)
+	if err != nil {
+		return nil, err
+	}
+	b := &scopeBuild{src: src, procedures: procedures, in: in, settings: settings}
 	for _, row := range scopeInputs {
 		if err := row.read(b, row.kind); err != nil {
 			return nil, err
@@ -128,28 +129,30 @@ func BuildScope(in input.Parsed, procedures []Procedure, src ScopeSource) (*Buil
 	b.data.Roots = in.Roots
 	inv := inventory.New(b.data, provider.Default())
 	sc := scope.New(scope.Config{Roots: in.Roots, Netblocks: blocks, Exclusions: excl, Resolutions: inv.Addrs(), WildcardOnly: inv.WildcardOnly(),
-		ASNs: in.ASNs, Orgs: in.Orgs, Lookups: b.lookups, MaxNamesPerAddress: b.maxNames})
+		ASNs: in.ASNs, Orgs: in.Orgs, Lookups: b.lookups, MaxNamesPerAddress: settings.InNetblock.MaxNamesPerAddress})
 	return &Built{Scope: sc, Inv: inv, Vis: kinds.NewVisibility(sc, inv), ASNNetblocks: b.asnBlocks}, nil
 }
 
-// candidateLookups reads the addresses of each current candidate lookup by name, or none when the
-// last run turned promotion by address off, and the shared-hosting guard that run used.
-func candidateLookups(b *scopeBuild, k kinds.Named) error {
-	b.maxNames = config.Defaults().InNetblock.MaxNamesPerAddress // when no run has stored the setting
-	v, ok, err := b.src.Meta(metaMaxNamesPerAddress)
-	if err != nil {
-		return err
-	}
-	if ok {
-		if n, err := strconv.Atoi(v); err == nil && n > 0 {
-			b.maxNames = n
+// storedScopeSettings reads the scope settings the last run stored over the defaults. A setting
+// no run stored, or one that cannot be read, keeps its default.
+func storedScopeSettings(src ScopeSource) (config.Settings, error) {
+	s := config.Defaults()
+	for _, key := range scopeSettings {
+		v, ok, err := src.Meta(key)
+		if err != nil {
+			return config.Settings{}, err
+		}
+		if ok {
+			_ = config.SetSettingText(&s, key, v) // an unreadable value keeps the default
 		}
 	}
-	v, ok, err = b.src.Meta(metaInNetblockEnabled)
-	if err != nil {
-		return err
-	}
-	if ok && v == "false" {
+	return s, nil
+}
+
+// candidateLookups reads the addresses of each current candidate lookup by name, or none when the
+// last run turned promotion by address off.
+func candidateLookups(b *scopeBuild, k kinds.Named) error {
+	if !b.settings.InNetblock.Enabled {
 		return nil
 	}
 	recs, err := b.src.CurrentRecords(k)
@@ -339,9 +342,10 @@ func (s runnerSource) ProviderRanges() (*provider.Ranges, error) {
 // storeScopeSettings writes the run's settings that scope depends on to the meta table, before
 // the first scope build, so that BuildScope reads the same values for the run and for an export.
 func (r *Runner) storeScopeSettings() error {
-	s := r.cfg.Settings.InNetblock
-	if err := r.st.SetMeta(metaInNetblockEnabled, strconv.FormatBool(s.Enabled)); err != nil {
-		return err
+	for _, key := range scopeSettings {
+		if err := r.st.SetMeta(key, config.SettingText(r.cfg.Settings, key)); err != nil {
+			return err
+		}
 	}
-	return r.st.SetMeta(metaMaxNamesPerAddress, strconv.Itoa(s.MaxNamesPerAddress))
+	return nil
 }

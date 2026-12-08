@@ -263,10 +263,6 @@ type GHSignIn interface {
 	GHSignInKey() string
 }
 
-// KeyFromGH is the Config.KeyFrom value, and so the View.KeyFrom answer, of a key the gh sign-in
-// supplied.
-const KeyFromGH = "gh"
-
 // ReasonNoKey is the reason a procedure whose Description names a key it needs is not run while
 // that key is blank.
 const ReasonNoKey = "no key"
@@ -362,10 +358,6 @@ func (v View) Inventory() *inventory.Inventory { return v.inv }
 // Visibility returns the showing rules for this pass's scope and inventory, for a query that
 // reads records as the output shows them.
 func (v View) Visibility() *kinds.Visibility { return v.vis }
-
-// KeyFrom names where the key for source came from when it was not set in the config file, such
-// as "gh". It is empty for a key from the config file or no key.
-func (v View) KeyFrom(source string) string { return v.r.cfg.KeyFrom[source] }
 
 // incomplete reports whether a read through this view failed, so that what it listed may be
 // short.

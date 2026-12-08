@@ -158,7 +158,10 @@ var DefaultNoRefresh = []string{"archived-pages"}
 
 // Settings are the validated settings for a run.
 type Settings struct {
-	Keys                 map[string]Secret
+	Keys map[string]Secret
+	// KeysFromGH names the key sources whose key in Keys is the gh sign-in's token, which a
+	// recon run puts there when the config file has none. The file never sets it.
+	KeysFromGH           []string
 	Ports                []int
 	RiskyPorts           []int
 	SensitivePaths       string // file path; empty means the built-in list
@@ -218,6 +221,12 @@ type Settings struct {
 func (s Settings) Key(source string) (k Secret, ok bool) {
 	k = s.Keys[strings.ToLower(source)]
 	return k, !k.Blank()
+}
+
+// KeyFromGH reports whether the key for a source is the gh sign-in's token rather than one from
+// the config file.
+func (s Settings) KeyFromGH(source string) bool {
+	return slices.Contains(s.KeysFromGH, strings.ToLower(source))
 }
 
 // Defaults provides starting limits and rates. These values do not encode source fair-use terms
@@ -479,6 +488,21 @@ func SettingText(s Settings, key string) string {
 		return sp.kind.text(s)
 	}
 	return ""
+}
+
+// SetSettingText reads text, as SettingText writes it, into the setting key of s, checking it as
+// the config file's value is checked. An unknown key or an invalid value returns an error and
+// leaves s unchanged.
+func SetSettingText(s *Settings, key, text string) error {
+	sp, ok := lookup(key)
+	if !ok {
+		return fmt.Errorf("unknown setting %q", key)
+	}
+	v := viper.New()
+	v.Set(key, text)
+	var probs clierr.Problems
+	sp.kind.parse(settingChecker{probs: &probs, v: v}, sp, s)
+	return probs.Err()
 }
 
 // ErrorText removes operation/path prefixes so save errors do not expose temporary filenames.
