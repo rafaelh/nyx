@@ -38,8 +38,11 @@ type Crawl struct{ MaxDepth, MaxPages int }
 
 // HTTP holds how nyx identifies its HTTP requests.
 type HTTP struct {
-	// UserAgentSuffix is appended, after a space, to the User-Agent of every HTTP request, so a
-	// target's WAF can allowlist the run or its logs can tie the requests to it. Empty adds nothing.
+	// UserAgent replaces nyx/<version> as the User-Agent of every HTTP request. Empty keeps it.
+	UserAgent string
+	// UserAgentSuffix is appended, after a space, to the User-Agent of every HTTP request (UserAgent
+	// or nyx/<version>), so a target's WAF can allowlist the run or its logs can tie the requests to
+	// it. Empty adds nothing.
 	UserAgentSuffix string
 }
 
@@ -161,9 +164,9 @@ type Settings struct {
 	Keys map[string]Secret
 	// KeysFromGH names the key sources whose key in Keys is the gh sign-in's token, which a
 	// recon run puts there when the config file has none. The file never sets it.
-	KeysFromGH           []string
-	Ports                []int
-	RiskyPorts           []int
+	KeysFromGH     []string
+	Ports          []int
+	RiskyPorts     []int
 	SensitivePaths string // file path; empty means the built-in list
 	// SensitivePathEntries holds the sensitive_paths file's entries. With no file it is nil, and
 	// SensitivePathList gives the built-in list, which is parsed only once a command needs it.
@@ -491,11 +494,18 @@ func expandHome(p, home string) string {
 func ExpandHome(p string, env Env) string { return expandHome(p, env.home()) }
 
 // DefaultText formats a setting's default as YAML would store it, using the built-in label for a
-// list file, and "" for an unknown key.
+// list file or the label of a text setting, and "" for an unknown key.
 func DefaultText(key string) string {
 	sp, ok := lookup(key)
-	if p, isPath := sp.kind.(pathKind); isPath && p.builtin != "" {
-		return p.builtin
+	switch k := sp.kind.(type) {
+	case pathKind:
+		if k.builtin != "" {
+			return k.builtin
+		}
+	case textKind:
+		if k.label != "" {
+			return k.label
+		}
 	}
 	if !ok {
 		return ""

@@ -15,6 +15,9 @@ const (
 	markW = 2
 	nameW = 16
 	bodyX = markW + nameW // where a row's value starts
+	// setNameW is the Settings tab's name column, wide enough for http.user_agent_suffix.
+	setNameW = 24
+	setBodyX = markW + setNameW
 )
 
 // item holds one selectable tab row and an optional editing cursor position.
@@ -80,7 +83,12 @@ func maskKey(k string) string {
 
 // head is a row's marks and its name.
 func (m *model) head(selected, changed bool, name string) line {
-	return append(m.marks(selected, changed), m.padded(screen.Pick(selected, screen.RoleName, screen.RoleNameDim), name, nameW)...)
+	return m.headW(selected, changed, name, nameW)
+}
+
+// headW is head with a name column w wide.
+func (m *model) headW(selected, changed bool, name string, w int) line {
+	return append(m.marks(selected, changed), m.padded(screen.Pick(selected, screen.RoleName, screen.RoleNameDim), name, w)...)
 }
 
 // note supplies explanatory text beneath a value.
@@ -220,12 +228,12 @@ func (m *model) settingItems() []item {
 	out := make([]item, 0, len(m.sets))
 	for i, r := range m.sets {
 		sel := i == m.sel[tabSettings] && m.tab == tabSettings
-		head := m.head(sel, r.changed(), r.key)
+		head := m.headW(sel, r.changed(), r.key, setNameW)
 		var it item
 		if f := m.editing(tabSettings, i); f != nil {
-			s, x := f.View(max(m.width-bodyX-1, 1))
+			s, x := f.View(max(m.width-setBodyX-1, 1))
 			it.lines = []line{append(head, m.paint(screen.RoleValue, s))}
-			it.cursor = &cursorAt{0, bodyX + x}
+			it.cursor = &cursorAt{0, setBodyX + x}
 		} else {
 			value := screen.Pick(sel, screen.RoleValue, screen.RoleValueDim)
 			if r.set {

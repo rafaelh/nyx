@@ -168,43 +168,43 @@
 [93menter[0m [37mEdit[0m  [93mt[0m [37mTest[0m  [93mx[0m [37mClear[0m  [93mctrl[0m[37m+[0m[93ms[0m [37mSave[0m
 === settings (cursor none) ===
 [1;96mnyx setup[0m  [37m…ester/.config/nyx/config.yaml[0m  [33m2 unsaved changes[0m
-[90m [0m[36mKeys[0m[33m*[0m[31m![0m[90m [0m [90m[[0m[1;96mSettings[0m[31m![0m[90m][0m [90m [0m[36mSkip[0m[31m![0m[90m [0m [90m [0m[36mThreat data[0m[90m [0m            [93mV[0m [36mView[0m
+[90m [0m[36mKeys[0m[33m*[0m[31m![0m[90m [0m [90m[[0m[1;96mSettings[0m[31m![0m[90m][0m [90m [0m[36mSkip[0m[31m![0m[90m [0m [90m [0m[36mThreat data[0m[90m [0m       [37m1/9[0m  [93mV[0m [36mView[0m
 [90m────────────────────────────────────────────────────────────[0m
-[92m>[0m [96moutput_dir[0m      [95m.[0m[90m (default)[0m
+[92m>[0m [96moutput_dir[0m              [95m.[0m[90m (default)[0m
   [37mRelative: resolves against the directory nyx runs from,[0m
   [37me.g. /work/out[0m
-  [36mconcurrency[0m     [35m8[0m[90m (default)[0m
-  [36mrate.per_host[0m   [35m2[0m[90m (default)[0m
-  [36mrate.per_source[0m [35m5[0m[90m (default)[0m
-  [36mrate.dns[0m        [35m0[0m
+  [36mconcurrency[0m             [35m8[0m[90m (default)[0m
+  [36mrate.per_host[0m           [35m2[0m[90m (default)[0m
+  [36mrate.per_source[0m         [35m5[0m[90m (default)[0m
+  [36mrate.dns[0m                [35m0[0m
   [31m! must be at least 1[0m
-  [36mwordlist[0m        [35mwords.txt[0m
+  [36mwordlist[0m                [35mwords.txt[0m
   [37mRelative: resolves against the directory nyx runs from,[0m
   [37me.g. /work/words.txt[0m
-  [36msensitive_paths[0m [35mbuilt-in (40 paths)[0m[90m (default)[0m
-
-  [37mTab completion: nyx completion zsh > ~/.zfunc/_nyx[0m
+  [36msensitive_paths[0m         [35mbuilt-in (40 paths)[0m[90m (default)[0m
+  [36mhttp.user_agent[0m         [35mnyx/<version>[0m[90m (default)[0m
+  [36mhttp.user_agent_suffix[0m  [35mnone[0m[90m (default)[0m
 
 [93m↑[0m[37m/[0m[93m↓[0m [37mMove[0m  [93m←[0m[37m/[0m[93m→[0m [37mSwitch tab[0m  [93mq[0m[37m/[0m[93mesc[0m [37mQuit[0m
 [93menter[0m [37mEdit[0m  [93mx[0m [37mClear[0m  [93mctrl[0m[37m+[0m[93ms[0m [37mSave[0m
-=== settings: editing a setting (cursor 18,3) ===
+=== settings: editing a setting (cursor 26,3) ===
 [1;96mnyx setup[0m  [37m…ester/.config/nyx/config.yaml[0m  [33m2 unsaved changes[0m
 [90m [0m[36mKeys[0m[33m*[0m[31m![0m[90m [0m [90m[[0m[1;96mSettings[0m[31m![0m[90m][0m [90m [0m[36mSkip[0m[31m![0m[90m [0m [90m [0m[36mThreat data[0m[90m [0m            [93mV[0m [36mView[0m
 [90m────────────────────────────────────────────────────────────[0m
-[92m>[0m [96moutput_dir[0m      
-  [36mconcurrency[0m     [35m8[0m[90m (default)[0m
-  [36mrate.per_host[0m   [35m2[0m[90m (default)[0m
-  [36mrate.per_source[0m [35m5[0m[90m (default)[0m
-  [36mrate.dns[0m        [35m0[0m
+[92m>[0m [96moutput_dir[0m              
+  [36mconcurrency[0m             [35m8[0m[90m (default)[0m
+  [36mrate.per_host[0m           [35m2[0m[90m (default)[0m
+  [36mrate.per_source[0m         [35m5[0m[90m (default)[0m
+  [36mrate.dns[0m                [35m0[0m
   [31m! must be at least 1[0m
-  [36mwordlist[0m        [35mwords.txt[0m
+  [36mwordlist[0m                [35mwords.txt[0m
   [37mRelative: resolves against the directory nyx runs from,[0m
   [37me.g. /work/words.txt[0m
-  [36msensitive_paths[0m [35mbuilt-in (40 paths)[0m[90m (default)[0m
+  [36msensitive_paths[0m         [35mbuilt-in (40 paths)[0m[90m (default)[0m
+  [36mhttp.user_agent[0m         [35mnyx/<version>[0m[90m (default)[0m
+  [36mhttp.user_agent_suffix[0m  [35mnone[0m[90m (default)[0m
 
   [37mTab completion: nyx completion zsh > ~/.zfunc/_nyx[0m
-
-
 
 [93menter[0m [37mAccept[0m  [93mesc[0m [37mCancel[0m
 [93m←[0m[37m/[0m[93m→[0m [37mMove[0m  [93mhome[0m[37m/[0m[93mend[0m [37mEnds[0m  [93mctrl[0m[37m+[0m[93mu[0m [37mClear[0m
@@ -212,60 +212,60 @@
 [1;96mnyx setup[0m  [37m…ester/.config/nyx/config.yaml[0m  [33m3 unsaved changes[0m
 [90m [0m[36mKeys[0m[33m*[0m[31m![0m[90m [0m [90m[[0m[1;96mSettings[0m[33m*[0m[31m![0m[90m][0m [90m [0m[36mSkip[0m[31m![0m[90m [0m [90m [0m[36mThreat data[0m[90m [0m           [93mV[0m [36mView[0m
 [90m────────────────────────────────────────────────────────────[0m
-[92m>[0m[33m*[0m[96moutput_dir[0m      [95m/srv/nyx/out[0m
-  [36mconcurrency[0m     [35m8[0m[90m (default)[0m
-  [36mrate.per_host[0m   [35m2[0m[90m (default)[0m
-  [36mrate.per_source[0m [35m5[0m[90m (default)[0m
-  [36mrate.dns[0m        [35m0[0m
+[92m>[0m[33m*[0m[96moutput_dir[0m              [95m/srv/nyx/out[0m
+  [36mconcurrency[0m             [35m8[0m[90m (default)[0m
+  [36mrate.per_host[0m           [35m2[0m[90m (default)[0m
+  [36mrate.per_source[0m         [35m5[0m[90m (default)[0m
+  [36mrate.dns[0m                [35m0[0m
   [31m! must be at least 1[0m
-  [36mwordlist[0m        [35mwords.txt[0m
+  [36mwordlist[0m                [35mwords.txt[0m
   [37mRelative: resolves against the directory nyx runs from,[0m
   [37me.g. /work/words.txt[0m
-  [36msensitive_paths[0m [35mbuilt-in (40 paths)[0m[90m (default)[0m
+  [36msensitive_paths[0m         [35mbuilt-in (40 paths)[0m[90m (default)[0m
+  [36mhttp.user_agent[0m         [35mnyx/<version>[0m[90m (default)[0m
+  [36mhttp.user_agent_suffix[0m  [35mnone[0m[90m (default)[0m
 
   [37mTab completion: nyx completion zsh > ~/.zfunc/_nyx[0m
-
-
 
 [93m↑[0m[37m/[0m[93m↓[0m [37mMove[0m  [93m←[0m[37m/[0m[93m→[0m [37mSwitch tab[0m  [93mq[0m[37m/[0m[93mesc[0m [37mQuit[0m
 [93menter[0m [37mEdit[0m  [93mx[0m [37mClear[0m  [93mctrl[0m[37m+[0m[93ms[0m [37mSave[0m
-=== settings: a rejected value (cursor 22,4) ===
+=== settings: a rejected value (cursor 30,4) ===
 [1;96mnyx setup[0m  [37m…ester/.config/nyx/config.yaml[0m  [33m3 unsaved changes[0m
 [90m [0m[36mKeys[0m[33m*[0m[31m![0m[90m [0m [90m[[0m[1;96mSettings[0m[33m*[0m[31m![0m[90m][0m [90m [0m[36mSkip[0m[31m![0m[90m [0m [90m [0m[36mThreat data[0m[90m [0m           [93mV[0m [36mView[0m
 [90m────────────────────────────────────────────────────────────[0m
- [33m*[0m[36moutput_dir[0m      [35m/srv/nyx/out[0m
-[92m>[0m [96mconcurrency[0m     [95mmany[0m
-  [36mrate.per_host[0m   [35m2[0m[90m (default)[0m
-  [36mrate.per_source[0m [35m5[0m[90m (default)[0m
-  [36mrate.dns[0m        [35m0[0m
+ [33m*[0m[36moutput_dir[0m              [35m/srv/nyx/out[0m
+[92m>[0m [96mconcurrency[0m             [95mmany[0m
+  [36mrate.per_host[0m           [35m2[0m[90m (default)[0m
+  [36mrate.per_source[0m         [35m5[0m[90m (default)[0m
+  [36mrate.dns[0m                [35m0[0m
   [31m! must be at least 1[0m
-  [36mwordlist[0m        [35mwords.txt[0m
+  [36mwordlist[0m                [35mwords.txt[0m
   [37mRelative: resolves against the directory nyx runs from,[0m
   [37me.g. /work/words.txt[0m
-  [36msensitive_paths[0m [35mbuilt-in (40 paths)[0m[90m (default)[0m
+  [36msensitive_paths[0m         [35mbuilt-in (40 paths)[0m[90m (default)[0m
+  [36mhttp.user_agent[0m         [35mnyx/<version>[0m[90m (default)[0m
+  [36mhttp.user_agent_suffix[0m  [35mnone[0m[90m (default)[0m
 
   [37mTab completion: nyx completion zsh > ~/.zfunc/_nyx[0m
-
-
 [31m"many" is not a whole number[0m
 [93menter[0m [37mAccept[0m  [93mesc[0m [37mCancel[0m
 [93m←[0m[37m/[0m[93m→[0m [37mMove[0m  [93mhome[0m[37m/[0m[93mend[0m [37mEnds[0m  [93mctrl[0m[37m+[0m[93mu[0m [37mClear[0m
 === settings: a two-line notice (cursor none) ===
 [1;96mnyx setup[0m  [37m…ester/.config/nyx/config.yaml[0m  [33m3 unsaved changes[0m
-[90m [0m[36mKeys[0m[33m*[0m[31m![0m[90m [0m [90m[[0m[1;96mSettings[0m[33m*[0m[31m![0m[90m][0m [90m [0m[36mSkip[0m[31m![0m[90m [0m [90m [0m[36mThreat data[0m[90m [0m           [93mV[0m [36mView[0m
+[90m [0m[36mKeys[0m[33m*[0m[31m![0m[90m [0m [90m[[0m[1;96mSettings[0m[33m*[0m[31m![0m[90m][0m [90m [0m[36mSkip[0m[31m![0m[90m [0m [90m [0m[36mThreat data[0m[90m [0m      [37m2/9[0m  [93mV[0m [36mView[0m
 [90m────────────────────────────────────────────────────────────[0m
- [33m*[0m[36moutput_dir[0m      [35m/srv/nyx/out[0m
-[92m>[0m [96mconcurrency[0m     [95m8[0m[90m (default)[0m
-  [36mrate.per_host[0m   [35m2[0m[90m (default)[0m
-  [36mrate.per_source[0m [35m5[0m[90m (default)[0m
-  [36mrate.dns[0m        [35m0[0m
+ [33m*[0m[36moutput_dir[0m              [35m/srv/nyx/out[0m
+[92m>[0m [96mconcurrency[0m             [95m8[0m[90m (default)[0m
+  [36mrate.per_host[0m           [35m2[0m[90m (default)[0m
+  [36mrate.per_source[0m         [35m5[0m[90m (default)[0m
+  [36mrate.dns[0m                [35m0[0m
   [31m! must be at least 1[0m
-  [36mwordlist[0m        [35mwords.txt[0m
+  [36mwordlist[0m                [35mwords.txt[0m
   [37mRelative: resolves against the directory nyx runs from,[0m
   [37me.g. /work/words.txt[0m
-  [36msensitive_paths[0m [35mbuilt-in (40 paths)[0m[90m (default)[0m
-
-  [37mTab completion: nyx completion zsh > ~/.zfunc/_nyx[0m
+  [36msensitive_paths[0m         [35mbuilt-in (40 paths)[0m[90m (default)[0m
+  [36mhttp.user_agent[0m         [35mnyx/<version>[0m[90m (default)[0m
+  [36mhttp.user_agent_suffix[0m  [35mnone[0m[90m (default)[0m
 
 [31mCannot save while a value is invalid:[0m
 [31mwhoisxml: keys.whoisxml and keys.WhoisXML are both set[0m
@@ -275,19 +275,19 @@
 [1;96mnyx setup[0m  [37m…ester/.config/nyx/config.yaml[0m  [33m4 unsaved changes[0m
 [90m [0m[36mKeys[0m[33m*[0m[31m![0m[90m [0m [90m[[0m[1;96mSettings[0m[33m*[0m[90m][0m [90m [0m[36mSkip[0m[31m![0m[90m [0m [90m [0m[36mThreat data[0m[90m [0m            [93mV[0m [36mView[0m
 [90m────────────────────────────────────────────────────────────[0m
- [33m*[0m[36moutput_dir[0m      [35m/srv/nyx/out[0m
-  [36mconcurrency[0m     [35m8[0m[90m (default)[0m
-  [36mrate.per_host[0m   [35m2[0m[90m (default)[0m
-  [36mrate.per_source[0m [35m5[0m[90m (default)[0m
-[92m>[0m[33m*[0m[96mrate.dns[0m        [95m50[0m[90m (default)[0m
-  [36mwordlist[0m        [35mwords.txt[0m
+ [33m*[0m[36moutput_dir[0m              [35m/srv/nyx/out[0m
+  [36mconcurrency[0m             [35m8[0m[90m (default)[0m
+  [36mrate.per_host[0m           [35m2[0m[90m (default)[0m
+  [36mrate.per_source[0m         [35m5[0m[90m (default)[0m
+[92m>[0m[33m*[0m[96mrate.dns[0m                [95m50[0m[90m (default)[0m
+  [36mwordlist[0m                [35mwords.txt[0m
   [37mRelative: resolves against the directory nyx runs from,[0m
   [37me.g. /work/words.txt[0m
-  [36msensitive_paths[0m [35mbuilt-in (40 paths)[0m[90m (default)[0m
+  [36msensitive_paths[0m         [35mbuilt-in (40 paths)[0m[90m (default)[0m
+  [36mhttp.user_agent[0m         [35mnyx/<version>[0m[90m (default)[0m
+  [36mhttp.user_agent_suffix[0m  [35mnone[0m[90m (default)[0m
 
   [37mTab completion: nyx completion zsh > ~/.zfunc/_nyx[0m
-
-
 
 
 [93m↑[0m[37m/[0m[93m↓[0m [37mMove[0m  [93m←[0m[37m/[0m[93m→[0m [37mSwitch tab[0m  [93mq[0m[37m/[0m[93mesc[0m [37mQuit[0m

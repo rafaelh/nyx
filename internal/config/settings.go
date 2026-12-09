@@ -50,8 +50,10 @@ var table = []spec{
 		floatKind{def: 1, field: func(s *Settings) *float64 { return &s.Rate.PerSource }}},
 	{"rate.dns", "rate-dns", "DNS queries per second in total across the configured resolvers (the public ones by default)",
 		floatKind{def: 50, field: func(s *Settings) *float64 { return &s.Rate.DNS }}},
+	{"http.user_agent", "user-agent", "User-Agent of every HTTP request, in place of nyx/<version>",
+		textKind{max: maxUserAgent, label: "nyx/<version>", check: userAgentProblem, field: func(s *Settings) *string { return &s.HTTP.UserAgent }}},
 	{"http.user_agent_suffix", "user-agent-suffix", "Text added to the User-Agent of every HTTP request, such as a run ID or contact for the target's WAF allowlist",
-		textKind{max: maxUserAgentSuffix, field: func(s *Settings) *string { return &s.HTTP.UserAgentSuffix }}},
+		textKind{max: maxUserAgentSuffix, label: "none", field: func(s *Settings) *string { return &s.HTTP.UserAgentSuffix }}},
 	{"crawl.max_depth", "crawl-depth", "Maximum crawl depth",
 		intKind{def: 2, min: 0, field: func(s *Settings) *int { return &s.Crawl.MaxDepth }}},
 	{"crawl.max_pages", "crawl-pages", "Maximum pages crawled per web service (0 disables the crawl)",
@@ -295,13 +297,21 @@ func loadSensitivePaths(c settingChecker, key string, s *Settings) {
 	}
 }
 
-// maxUserAgentSuffix bounds http.user_agent_suffix, well inside what servers accept in a header.
-const maxUserAgentSuffix = 200
+// maxUserAgent and maxUserAgentSuffix bound http.user_agent and http.user_agent_suffix, well
+// inside what servers accept in a header.
+const (
+	maxUserAgent       = 512
+	maxUserAgentSuffix = 200
+)
 
 // textKind is a single line of printable ASCII, at most max characters after surrounding spaces
-// are trimmed, so that it can go into an HTTP header as given. Its default is empty.
+// are trimmed, so that it can go into an HTTP header as given. Its default is empty; label, when
+// set, is how setup shows that default, such as what nyx sends in its place. check, when set,
+// says why text that passes those rules is still not valid, or returns "".
 type textKind struct {
 	max   int
+	label string
+	check func(string) string
 	field func(*Settings) *string
 }
 
@@ -317,14 +327,20 @@ func (k textKind) parse(c settingChecker, sp spec, s *Settings) {
 		return
 	}
 	t := strings.TrimSpace(raw)
+	var msg string
 	switch {
 	case strings.ContainsFunc(t, func(r rune) bool { return r < ' ' || r > '~' }):
-		c.bad(sp.key, raw, "must be printable ASCII on one line")
+		msg = "must be printable ASCII on one line"
 	case len(t) > k.max:
-		c.bad(sp.key, raw, fmt.Sprintf("must be at most %d characters", k.max))
-	default:
-		*k.field(s) = t
+		msg = fmt.Sprintf("must be at most %d characters", k.max)
+	case t != "" && k.check != nil:
+		msg = k.check(t)
 	}
+	if msg != "" {
+		c.bad(sp.key, raw, msg)
+		return
+	}
+	*k.field(s) = t
 }
 
 // toggleKind is on or off. Its flag is --no-<name>, which viper does not read: given as true, it

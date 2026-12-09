@@ -166,7 +166,9 @@ func TestStore_SaveRoundTripsAwkwardKeysAndPaths(t *testing.T) {
 		t.Fatal(err)
 	}
 	for k, v := range map[string]string{"output_dir": filepath.Join(w.cwd, "o"+odd), "wordlist": words, "sensitive_paths": paths,
-		"concurrency": "0123", "rate.per_host": "0.5", "rate.per_source": "007", "rate.dns": "1e2"} {
+		"concurrency": "0123", "rate.per_host": "0.5", "rate.per_source": "007", "rate.dns": "1e2",
+		// Text is kept as given, even text a number could be read from.
+		"http.user_agent": "1e2", "http.user_agent_suffix": "(run=7f3c; ops@example.com) #1"} {
 		got, err := w.store.Check(k, v)
 		if err != nil {
 			t.Fatalf("Check(%s, %q): %v", k, v, err)
@@ -195,7 +197,10 @@ func TestStore_SaveRoundTripsAwkwardKeysAndPaths(t *testing.T) {
 	if loaded.Concurrency != 123 || loaded.Rate.PerHost != 0.5 || loaded.Rate.PerSource != 7 || loaded.Rate.DNS != 100 {
 		t.Errorf("numbers: %d %+v", loaded.Concurrency, loaded.Rate)
 	}
-	for _, k := range []string{"output_dir", "wordlist", "sensitive_paths"} {
+	if loaded.HTTP.UserAgent != "1e2" || loaded.HTTP.UserAgentSuffix != "(run=7f3c; ops@example.com) #1" {
+		t.Errorf("http: %+v", loaded.HTTP)
+	}
+	for _, k := range []string{"output_dir", "wordlist", "sensitive_paths", "http.user_agent", "http.user_agent_suffix"} {
 		if got := snap.Settings[k]; got.Text != edits.Set[k] || got.Problem != "" {
 			t.Errorf("setup shows %s = %+v, want %q", k, got, edits.Set[k])
 		}

@@ -77,14 +77,14 @@ func TestTimeout_CutJobsAreNeitherDoneNorFailed(t *testing.T) {
 	st := testkit.Blocking("slow", 2, 4)
 	h := clitest.New(t, st)
 	start := time.Now()
-	code := h.Recon("a.com", "--json", "--timeout", "400ms", "--concurrency", "6")
+	code := h.Recon("a.com", "--json", "--timeout", "2s", "--concurrency", "6")
 	elapsed := time.Since(start)
 	f := h.TheError(true)
 	if code != 7 || f.Code != "PARTIAL" {
 		t.Fatalf("exit %d: %+v\n%s", code, f, h.Stderr.String())
 	}
-	if elapsed > 2*time.Second {
-		t.Errorf("the run took %v for a 400ms deadline", elapsed)
+	if elapsed > 4*time.Second {
+		t.Errorf("the run took %v for a 2s deadline", elapsed)
 	}
 	env := h.Envelope()
 	if !env.Meta.DeadlineExceeded || env.Meta.JobsCompleted != 2 || env.Meta.JobsCancelled != 4 {

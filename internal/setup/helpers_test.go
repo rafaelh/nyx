@@ -82,13 +82,15 @@ func testSnapshot() Snapshot {
 		Token: 1,
 		Keys:  map[string]KeyState{},
 		Settings: map[string]Value{
-			"output_dir":      {Default: ".", Relative: "Relative: resolves against the directory nyx runs from, e.g. /work/out"},
-			"concurrency":     {Default: "8"},
-			"rate.per_host":   {Default: "2"},
-			"rate.per_source": {Default: "5"},
-			"rate.dns":        {Default: "50"},
-			"wordlist":        {Default: "built-in (1000 words)"},
-			"sensitive_paths": {Default: "built-in (40 paths)"},
+			"output_dir":             {Default: ".", Relative: "Relative: resolves against the directory nyx runs from, e.g. /work/out"},
+			"concurrency":            {Default: "8"},
+			"rate.per_host":          {Default: "2"},
+			"rate.per_source":        {Default: "5"},
+			"rate.dns":               {Default: "50"},
+			"wordlist":               {Default: "built-in (1000 words)"},
+			"sensitive_paths":        {Default: "built-in (40 paths)"},
+			"http.user_agent":        {Default: "nyx/<version>"},
+			"http.user_agent_suffix": {Default: "none"},
 		},
 	}
 	for _, src := range testInfo().Sources {

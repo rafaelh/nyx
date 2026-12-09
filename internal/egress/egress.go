@@ -157,18 +157,20 @@ func (e *Egress) dialSource(ctx context.Context, _, hostport string) (net.Conn, 
 	return e.dialTCP(ctx, d)
 }
 
-// WithSettings overlays configured rates, credentials, redaction and User-Agent suffix.
+// WithSettings overlays configured rates, credentials, redaction and User-Agent.
 func (o Options) WithSettings(s config.Settings, r *config.Redactor) Options {
 	o.RateDNS, o.RatePerHost, o.RatePerSource = s.Rate.DNS, s.Rate.PerHost, s.Rate.PerSource
 	o.Keys, o.Redactor = s.Keys, r
-	return o.WithUserAgentSuffix(s.HTTP.UserAgentSuffix)
+	return o.WithHTTP(s.HTTP)
 }
 
-// WithUserAgentSuffix appends suffix, after a space, to the User-Agent (DefaultUserAgent when
-// none is set). An empty suffix leaves the User-Agent as it is.
-func (o Options) WithUserAgentSuffix(suffix string) Options {
-	if suffix != "" {
-		o.UserAgent = cmp.Or(o.UserAgent, DefaultUserAgent) + " " + suffix
+// WithHTTP overlays the http settings: h.UserAgent, when set, replaces the User-Agent, and
+// h.UserAgentSuffix, when set, is appended after a space to it (or to DefaultUserAgent when
+// neither gives one).
+func (o Options) WithHTTP(h config.HTTP) Options {
+	o.UserAgent = cmp.Or(h.UserAgent, o.UserAgent)
+	if h.UserAgentSuffix != "" {
+		o.UserAgent = cmp.Or(o.UserAgent, DefaultUserAgent) + " " + h.UserAgentSuffix
 	}
 	return o
 }

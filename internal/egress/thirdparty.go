@@ -228,13 +228,26 @@ type brokerRoute struct {
 func (b *brokerRoute) wrap(err error, red *config.Redactor) error {
 	msg := fmt.Sprintf("host %s via broker %s: %s", b.source, b.broker, err)
 	if se, ok := errors.AsType[*scrubbedError](err); ok && se.cert != nil {
-		if _, unknown := errors.AsType[x509.UnknownAuthorityError](se.cert.Err); unknown {
+		if untrustedIssuer(se.cert.Err) {
 			msg += "; if the broker's certificate is from a private CA, add the CA to sources.ca_file"
 		} else {
 			msg += "; check the broker's certificate and sources.ca_file"
 		}
 	}
 	return &brokerError{msg: red.Redact(msg), err: err}
+}
+
+// untrustedIssuer reports whether a certificate verification failure is about who issued the
+// certificate rather than the certificate itself. Go's macOS verifier reports some untrusted
+// chains, such as a leaf from a CA the system doesn't know, as an untyped error rather than
+// x509.UnknownAuthorityError, so any failure that isn't a hostname or validity problem counts.
+func untrustedIssuer(err error) bool {
+	if _, ok := errors.AsType[x509.UnknownAuthorityError](err); ok {
+		return true
+	}
+	_, host := errors.AsType[x509.HostnameError](err)
+	_, invalid := errors.AsType[x509.CertificateInvalidError](err)
+	return !host && !invalid
 }
 
 // brokerError is an error of a request sent to a broker, naming the source and the broker.

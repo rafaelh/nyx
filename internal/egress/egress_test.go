@@ -845,22 +845,26 @@ func TestHTTPSCertTrustReported(t *testing.T) {
 	}
 }
 
-// WithUserAgentSuffix appends the suffix after a space, to nyx/devel when no User-Agent is set,
-// and an empty suffix changes nothing. WithSettings applies http.user_agent_suffix.
-func TestWithUserAgentSuffix(t *testing.T) {
+// WithHTTP replaces the User-Agent with http.user_agent when it is set, and appends
+// http.user_agent_suffix after a space, to nyx/devel when no User-Agent is set. Empty settings
+// change nothing. WithSettings applies both.
+func TestWithHTTP(t *testing.T) {
 	t.Parallel()
-	for _, tc := range []struct{ ua, suffix, want string }{
-		{"nyx/v1.4", "(run=7f3c)", "nyx/v1.4 (run=7f3c)"},
-		{"", "(run=7f3c)", "nyx/devel (run=7f3c)"},
-		{"nyx/v1.4", "", "nyx/v1.4"},
+	for _, tc := range []struct{ ua, set, suffix, want string }{
+		{"nyx/v1.4", "", "(run=7f3c)", "nyx/v1.4 (run=7f3c)"},
+		{"", "", "(run=7f3c)", "nyx/devel (run=7f3c)"},
+		{"nyx/v1.4", "", "", "nyx/v1.4"},
+		{"nyx/v1.4", "Mozilla/5.0", "", "Mozilla/5.0"},
+		{"", "Mozilla/5.0", "(run=7f3c)", "Mozilla/5.0 (run=7f3c)"},
 	} {
-		if got := (egress.Options{UserAgent: tc.ua}).WithUserAgentSuffix(tc.suffix).UserAgent; got != tc.want {
-			t.Errorf("%q + %q = %q, want %q", tc.ua, tc.suffix, got, tc.want)
+		h := config.HTTP{UserAgent: tc.set, UserAgentSuffix: tc.suffix}
+		if got := (egress.Options{UserAgent: tc.ua}).WithHTTP(h).UserAgent; got != tc.want {
+			t.Errorf("%q with %+v = %q, want %q", tc.ua, h, got, tc.want)
 		}
 	}
 	s := config.Defaults()
-	s.HTTP.UserAgentSuffix = "(run=1)"
-	if got := (egress.Options{UserAgent: "nyx/v2"}).WithSettings(s, nil).UserAgent; got != "nyx/v2 (run=1)" {
+	s.HTTP = config.HTTP{UserAgent: "scanner/2", UserAgentSuffix: "(run=1)"}
+	if got := (egress.Options{UserAgent: "nyx/v2"}).WithSettings(s, nil).UserAgent; got != "scanner/2 (run=1)" {
 		t.Errorf("WithSettings: User-Agent %q", got)
 	}
 }

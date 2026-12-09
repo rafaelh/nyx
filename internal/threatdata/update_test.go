@@ -473,7 +473,9 @@ func TestUpdate_TwoAtOnce(t *testing.T) {
 	var r1, r2 threatdata.Result
 	var wg sync.WaitGroup
 	wg.Go(func() { r1 = threatdata.Update(ctx, first) })
+	// Sources update concurrently, so wait until the first holds both sources' locks.
 	w.spamhaus.waitFor(t, pathV4)
+	w.ipapi.waitFor(t, pathNetworks)
 	wg.Go(func() { r2 = threatdata.Update(ctx, second) })
 	time.Sleep(300 * time.Millisecond) // the second is now waiting on Spamhaus's lock
 	open()

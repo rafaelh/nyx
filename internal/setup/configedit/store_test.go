@@ -608,6 +608,7 @@ func TestStore_CheckRejectsABadValueWithReconsMessage(t *testing.T) {
 		{"rate.dns", "x"}, {"rate.dns", "-0.5"},
 		{"wordlist", "/no/such/wordlist.txt"}, {"wordlist", w.cwd}, {"wordlist", "~/missing.txt"},
 		{"sensitive_paths", "/no/such/paths.yaml"}, {"sensitive_paths", filepath.Join(w.cwd, "words.txt")},
+		{"http.user_agent", "nyx/1.0 (linux"}, {"http.user_agent", "ops@example.com"}, {"http.user_agent", "café/1"},
 	} {
 		_, err := w.store.Check(c.key, c.value)
 		if err == nil {
@@ -639,6 +640,7 @@ func TestStore_CheckAcceptsAGoodValueAndReturnsWhatToStore(t *testing.T) {
 		{"wordlist", "~/words.txt", "~/words.txt"},
 		{"sensitive_paths", pathsOK, pathsOK},
 		{"sensitive_paths", "paths.yaml", filepath.Join(w.cwd, "paths.yaml")},
+		{"http.user_agent", "Mozilla/5.0 (X11; Linux x86_64)", "Mozilla/5.0 (X11; Linux x86_64)"},
 		{"keys.shodan", "  odd key  ", "  odd key  "}, // stored exactly as given
 		{"keys.nvd", "a: b # c", "a: b # c"},
 	} {

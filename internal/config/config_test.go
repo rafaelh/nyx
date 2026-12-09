@@ -604,6 +604,55 @@ func TestFileShapeProblems(t *testing.T) {
 	}
 }
 
+// http.user_agent is empty by default, comes from the file or --user-agent with surrounding
+// spaces trimmed, and refuses text that cannot go into a header as given or that is not a
+// User-Agent as RFC 9110 defines it.
+func TestUserAgent(t *testing.T) {
+	t.Parallel()
+	const browser = "Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0"
+	if s, err := load(t, nil, ""); err != nil || s.HTTP.UserAgent != "" {
+		t.Fatalf("default: %v %q", err, s.HTTP.UserAgent)
+	}
+	cfg := writeFile(t, "http:\n  user_agent: ' "+browser+" '\n")
+	if s, err := load(t, nil, cfg); err != nil || s.HTTP.UserAgent != browser {
+		t.Fatalf("file: %v %q", err, s.HTTP.UserAgent)
+	}
+	if s, err := load(t, nil, cfg, "--user-agent", "scanner/2"); err != nil || s.HTTP.UserAgent != "scanner/2" {
+		t.Fatalf("flag: %v %q", err, s.HTTP.UserAgent)
+	}
+	for _, ok := range []string{
+		browser,
+		"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+		"Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)",
+		"curl/8.4.0", "scanner", "a/1 (x (nested) \\) y\\(z) b  c/2",
+	} {
+		if s, err := load(t, nil, "", "--user-agent", ok); err != nil || s.HTTP.UserAgent != ok {
+			t.Errorf("%q: %v %q", ok, err, s.HTTP.UserAgent)
+		}
+	}
+	for _, tc := range []struct{ val, why string }{
+		{"a\r\nX-Injected: 1", "must be printable ASCII on one line"},
+		{strings.Repeat("x", 513), "must be at most 512 characters"},
+		{"(compatible) nyx/1", "must start with a product, such as nyx/1.0, not a comment"},
+		{"/1.0", "has a / with no product name before it"},
+		{"nyx/", "has a / with no version after it"},
+		{"nyx/1.0/beta", "has a product with more than one /"},
+		{"nyx/1.0(linux)", "needs a space before each comment in parentheses"},
+		{"nyx/1.0 (linux", "has a ( without a matching )"},
+		{"nyx/1.0 (linux))", "has a ) without a matching ("},
+		{"nyx/1.0 ops@example.com", "can have '@' only inside a comment in parentheses"},
+		{"nyx 1;2", "can have ';' only inside a comment in parentheses"},
+	} {
+		_, err := load(t, nil, "", "--user-agent", tc.val)
+		var probs clierr.Problems
+		want := clierr.Problem{Name: "http.user_agent", Value: tc.val,
+			Message: fmt.Sprintf("http.user_agent: invalid value %q: %s", tc.val, tc.why)}
+		if !errors.As(err, &probs) || !slices.Contains(probs, want) {
+			t.Errorf("%q: err = %v, want %+v", tc.val, err, want)
+		}
+	}
+}
+
 // http.user_agent_suffix is empty by default, comes from the file or --user-agent-suffix with
 // surrounding spaces trimmed, and refuses text that cannot go into a header as given.
 func TestUserAgentSuffix(t *testing.T) {

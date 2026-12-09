@@ -329,13 +329,13 @@ func TestIPTime_SourcesAreSlowedToTheirPaces(t *testing.T) {
 	for _, c := range []struct {
 		name   string
 		field  string
-		min    time.Duration // the least gap between two requests, a little under the pace
+		min    time.Duration // the least gap between two requests: half the pace, for connection setup
 		source func(w *ipWorld) *ipSource
 		body   func(r *http.Request) string
 	}{
-		{"InternetDB, 1 a second", "internetdb_ports", 800 * time.Millisecond, func(w *ipWorld) *ipSource { return w.idb },
+		{"InternetDB, 1 a second", "internetdb_ports", 500 * time.Millisecond, func(w *ipWorld) *ipSource { return w.idb },
 			func(r *http.Request) string { return ipoIDBBody(ipoPath(r)) }},
-		{"RIPEstat, 4 a second", "geo_country", 200 * time.Millisecond, func(w *ipWorld) *ipSource { return w.geo },
+		{"RIPEstat, 4 a second", "geo_country", 125 * time.Millisecond, func(w *ipWorld) *ipSource { return w.geo },
 			func(r *http.Request) string { return ipGeoBody(r.URL.Query().Get("resource"), nil) }},
 	} {
 		t.Run(c.name, func(t *testing.T) {

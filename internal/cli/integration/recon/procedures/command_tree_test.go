@@ -47,10 +47,25 @@ func TestTree_UserAgentIsTheVersion(t *testing.T) {
 }
 
 // --user-agent-suffix adds its text, after a space, to the User-Agent of every HTTP request, to a
-// third-party source and to a target alike.
-func TestTree_UserAgentSuffix(t *testing.T) {
+// third-party source and to a target alike, and --user-agent replaces nyx/<version> before it.
+func TestTree_UserAgent(t *testing.T) {
 	t.Parallel()
-	const want = "nyx/v1.2.3 (run=7f3c)"
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"--user-agent-suffix", "(run=7f3c)"}, "nyx/v1.2.3 (run=7f3c)"},
+		{[]string{"--user-agent", "scanner/2", "--user-agent-suffix", "(run=7f3c)"}, "scanner/2 (run=7f3c)"},
+	} {
+		t.Run(tc.want, func(t *testing.T) {
+			t.Parallel()
+			testUserAgent(t, tc.want, tc.args...)
+		})
+	}
+}
+
+func testUserAgent(t *testing.T, want string, args ...string) {
+	t.Helper()
 	x := newWeb(t)
 	x.h.Version = "v1.2.3"
 	x.names("www.example.com")
@@ -63,7 +78,7 @@ func TestTree_UserAgentSuffix(t *testing.T) {
 		mu.Unlock()
 		page("hello")(rw, r)
 	})
-	if code := x.run("--user-agent-suffix", "(run=7f3c)"); code != 0 {
+	if code := x.run(args...); code != 0 {
 		t.Fatalf("exit %d", code)
 	}
 	reqs := x.requests("crt.sh")

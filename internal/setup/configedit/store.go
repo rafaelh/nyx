@@ -365,6 +365,12 @@ func isPath(key string) bool {
 	return key == "output_dir" || key == "wordlist" || key == "sensitive_paths"
 }
 
+// isText is whether key holds free text, which the loader keeps as given but for surrounding
+// spaces.
+func isText(key string) bool {
+	return key == "http.user_agent" || key == "http.user_agent_suffix"
+}
+
 // value converts a stored non-key setting to display/edit state.
 func (s *Store) value(doc *Doc, settings config.Settings, probs clierr.Problems, key string) setup.Value {
 	v := setup.Value{Default: config.DefaultText(key)}
@@ -386,6 +392,8 @@ func (s *Store) value(doc *Doc, settings config.Settings, probs clierr.Problems,
 		if !v.Set && key == "output_dir" {
 			shown = config.DefaultText(key)
 		}
+	case isText(key):
+		shown = strings.TrimSpace(text)
 	case !v.Set:
 		shown = v.Default
 	default:

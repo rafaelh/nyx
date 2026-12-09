@@ -45,10 +45,12 @@ cloud's metadata service or your internal network. An address inside a netblock 
 same policy a run would, makes no network request, and its verdict is what a run without `--passive`
 may contact, not permission to contact anything else (see [the contact verdict](output.md#the-contact-verdict)).
 
-Every HTTP request, to a target or a third party, carries the User-Agent `nyx/<version>`, followed
-after a space by `http.user_agent_suffix` (or `--user-agent-suffix`) when it is set. Use the suffix to
-give a run ID or contact that the target can allowlist or find in its logs. `nyx recon` and `nyx cve`
-read it; `nyx ip` does not. A target request also carries a browser's `Accept` and `Accept-Language`.
+Every HTTP request, to a target or a third party, carries the User-Agent `nyx/<version>`, or
+`http.user_agent` (or `--user-agent`) in its place when it is set. nyx refuses a `http.user_agent`
+that is not a valid User-Agent: products such as `name/1.0`, then comments in parentheses, each
+separated by a space. `http.user_agent_suffix` (or `--user-agent-suffix`) follows it after a space
+when it is set. Use the suffix to give a run ID or contact that the target can allowlist or find in
+its logs. `nyx recon` and `nyx cve` read both; `nyx ip` reads neither. A target request also carries a browser's `Accept` and `Accept-Language`.
 
 It never sends credentials, submits forms, uses other HTTP methods, puts payloads in parameters or
 headers, or requests paths beyond those listed. UDP is not used. Candidate hosts (found but not in
