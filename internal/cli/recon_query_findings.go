@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/rafaelh/nyx/internal/clierr"
+	"github.com/rafaelh/nyx/internal/knowledge/level"
 	"github.com/rafaelh/nyx/internal/recon/query"
 	"github.com/rafaelh/nyx/internal/term/sanitize"
 )
@@ -20,7 +21,7 @@ func (q *findingsQuery) parse(args []string, probs *clierr.Problems) {
 	if len(args) > 0 {
 		probs.Add("", "", fmt.Sprintf("findings takes no arguments, got %q", args[0]), hint)
 	}
-	if s := q.o.minSeverity; s != "" && query.SeverityRank(s) >= len(query.FindingSeverities) {
+	if s := q.o.minSeverity; s != "" && level.Rank(s) == level.Other {
 		probs.Add("min-severity", s, "must be high, medium or low", hint)
 	}
 	if q.o.asset != "" {

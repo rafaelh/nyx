@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/rafaelh/nyx/internal/knowledge/dnsname"
+	"github.com/rafaelh/nyx/internal/knowledge/level"
 	"github.com/rafaelh/nyx/internal/knowledge/weburl"
 	"github.com/rafaelh/nyx/internal/recon/output/schema"
 	"github.com/rafaelh/nyx/internal/term/sanitize"
@@ -98,7 +99,7 @@ func groupRows(sec Section) Section {
 	}
 	if schema.ColumnOf(sec.File, rule.column).Type == schema.Severity {
 		slices.SortStableFunc(valued, func(a, b Group) int {
-			return severityRank(a.Value.Text) - severityRank(b.Value.Text)
+			return level.Rank(a.Value.Text) - level.Rank(b.Value.Text)
 		})
 	}
 	if note := ColumnIndex(sec.Header, rule.note); rule.note != "" && note >= 0 {

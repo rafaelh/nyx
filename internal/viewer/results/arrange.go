@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/rafaelh/nyx/internal/knowledge/level"
 	"github.com/rafaelh/nyx/internal/recon/output/schema"
 )
 
@@ -192,7 +193,7 @@ func keyOf(kind SortKind, v, sep string) sortKey {
 	case SortAddress:
 		k.addr, _ = parseAddress(firstItem(v, sep))
 	case SortLevel:
-		if k.rank = severityRank(v); k.rank == otherLevel {
+		if k.rank = level.Rank(v); k.rank == level.Other {
 			k.text = strings.ToLower(v)
 		}
 	case SortNone, SortText:
@@ -213,7 +214,7 @@ func compareKeys(kind SortKind, a, b sortKey) int {
 	case SortAddress:
 		return a.addr.Compare(b.addr)
 	case SortLevel:
-		if c := cmp.Compare(a.rank, b.rank); c != 0 || a.rank < otherLevel {
+		if c := cmp.Compare(a.rank, b.rank); c != 0 || a.rank < level.Other {
 			return c
 		}
 	case SortNone, SortText:

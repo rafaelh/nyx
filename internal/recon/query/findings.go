@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/rafaelh/nyx/internal/knowledge/level"
 	"github.com/rafaelh/nyx/internal/recon/analysis/findings"
 	"github.com/rafaelh/nyx/internal/recon/kinds"
 	"github.com/rafaelh/nyx/internal/recon/output"
@@ -45,17 +46,9 @@ type findingRow struct {
 	row []results.Cell
 }
 
-// FindingSeverities are the severities nyx writes, highest first. SeverityRank puts any other
+// FindingSeverities are the severities nyx writes, highest first. level.Rank puts any other
 // value after them, and every list entry's counts hold each, even at zero.
-var FindingSeverities = []string{findings.High, findings.Medium, findings.Low}
-
-// SeverityRank orders a severity, in any case: high is 0, medium 1, low 2 and any other 3.
-func SeverityRank(s string) int {
-	if i := slices.Index(FindingSeverities, strings.ToLower(s)); i >= 0 {
-		return i
-	}
-	return len(FindingSeverities)
-}
+var FindingSeverities = level.Levels
 
 // resolve reads the finding that row of the risk file sec is, with the assets it names.
 func resolve(sec results.Section, row []results.Cell, recorded map[string]string) findingRow {
@@ -224,7 +217,7 @@ func (m *Model) storageFindings() []Finding {
 // each by value. Findings alike in these keep the order they were in.
 func sortFindings(fs []Finding) {
 	slices.SortStableFunc(fs, func(a, b Finding) int {
-		if c := cmp.Compare(SeverityRank(a.Severity), SeverityRank(b.Severity)); c != 0 {
+		if c := cmp.Compare(level.Rank(a.Severity), level.Rank(b.Severity)); c != 0 {
 			return c
 		}
 		if c := cmp.Compare(a.Category, b.Category); c != 0 {
@@ -376,7 +369,7 @@ func (m *Model) Findings(o FindingsOptions) *FindingsList {
 		rows = m.findingRows()
 	}
 	keep := func(f Finding) bool {
-		return o.MinSeverity == "" || SeverityRank(f.Severity) <= SeverityRank(o.MinSeverity)
+		return o.MinSeverity == "" || level.Rank(f.Severity) <= level.Rank(o.MinSeverity)
 	}
 	out := &FindingsList{Findings: []Finding{}, StorageUnattributed: []Finding{}}
 	for _, fr := range rows {

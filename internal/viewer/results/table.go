@@ -1,8 +1,6 @@
 package results
 
 import (
-	"strings"
-
 	"github.com/rafaelh/nyx/internal/recon/output/schema"
 )
 
@@ -48,23 +46,6 @@ func groupRuleOf(file string) groupRule {
 		return groupRule{column: "severity"}
 	}
 	return groupRule{}
-}
-
-// otherLevel is severityRank's rank of a value that is not high, medium or low.
-const otherLevel = 3
-
-// severityRank orders a severity: high before medium before low before anything else, in any
-// case, as a risk file a person adds may write "High".
-func severityRank(severity string) int {
-	switch strings.ToLower(severity) {
-	case "high":
-		return 0
-	case "medium":
-		return 1
-	case "low":
-		return 2
-	}
-	return otherLevel
 }
 
 // ListSeparator is the separator nyx joins a list column of file with, or "" when the column

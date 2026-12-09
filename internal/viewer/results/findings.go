@@ -6,6 +6,7 @@ import (
 	"sync"
 
 	"github.com/rafaelh/nyx/internal/knowledge/dnsname"
+	"github.com/rafaelh/nyx/internal/knowledge/level"
 	"github.com/rafaelh/nyx/internal/knowledge/weburl"
 	"github.com/rafaelh/nyx/internal/recon/output/schema"
 	"github.com/rafaelh/nyx/internal/viewer/notes"
@@ -67,7 +68,7 @@ func Worst(fs []Finding) string {
 		return ""
 	}
 	return slices.MinFunc(fs, func(a, b Finding) int {
-		return severityRank(a.Severity) - severityRank(b.Severity)
+		return level.Rank(a.Severity) - level.Rank(b.Severity)
 	}).Severity
 }
 
@@ -76,7 +77,7 @@ func Worst(fs []Finding) string {
 func BySeverity(fs []Finding) []Finding {
 	out := slices.Clone(fs)
 	slices.SortStableFunc(out, func(a, b Finding) int {
-		return severityRank(a.Severity) - severityRank(b.Severity)
+		return level.Rank(a.Severity) - level.Rank(b.Severity)
 	})
 	return out
 }

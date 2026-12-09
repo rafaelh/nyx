@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/rafaelh/nyx/internal/knowledge/dnsname"
+	"github.com/rafaelh/nyx/internal/knowledge/level"
 	"github.com/rafaelh/nyx/internal/recon/output/schema"
 	"github.com/rafaelh/nyx/internal/term/layout"
 	"github.com/rafaelh/nyx/internal/term/palette"
@@ -78,11 +79,10 @@ func (c colStyle) role(value string, row []results.Cell) string {
 	return ""
 }
 
-// levelRole is the role of level v, in any case, as severityRank ranks it.
+// levelRole is the role of level v, in any case, or "" when v is not a level.
 func levelRole(prefix, v string) string {
-	switch v = strings.ToLower(v); v {
-	case "high", "medium", "low":
-		return prefix + v
+	if l, ok := level.Of(v); ok {
+		return prefix + l
 	}
 	return ""
 }

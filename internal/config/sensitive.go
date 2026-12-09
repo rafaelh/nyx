@@ -12,6 +12,7 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/rafaelh/nyx/internal/digest"
+	"github.com/rafaelh/nyx/internal/knowledge/level"
 )
 
 // SensitivePath pairs a requested path with response evidence of exposure. Every entry requires
@@ -33,15 +34,7 @@ func (p SensitivePath) Hash() string {
 // SeverityRank requests high, medium and low entries in that order. Unknown severities sort
 // last as a fallback; normal list validation rejects them.
 func (p SensitivePath) SeverityRank() int {
-	switch p.Severity {
-	case "high":
-		return 0
-	case "medium":
-		return 1
-	case "low":
-		return 2
-	}
-	return 3
+	return level.Rank(p.Severity)
 }
 
 // Describe is the signature recorded with a hit.

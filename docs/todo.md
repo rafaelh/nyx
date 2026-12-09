@@ -21,10 +21,6 @@ them as pure refactors.
 
 # Too big for a clean-up pass (redesigns):
 
-- **One severity rank.** `results.severityRank`, `config.SensitivePath.SeverityRank` and the
-  findings' `rank` each order high, medium and low; a leaf helper in `internal/knowledge` could
-  serve all three, and the viewer's `levelRole`.
-
 - In the runner and store: writing only changed analysis rows, re-reading only changed keys, and not encoding each observation twice.
 - Splitting recon/report into a shared console package.
 - Applying the "confirmed port supersedes reported port" rule in one place.

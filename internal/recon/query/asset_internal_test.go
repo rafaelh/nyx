@@ -53,16 +53,6 @@ func TestSortFindings(t *testing.T) {
 	}
 }
 
-// SeverityRank ranks high, medium and low in any case, then any other value.
-func TestSeverityRank(t *testing.T) {
-	t.Parallel()
-	for sev, want := range map[string]int{"high": 0, "Medium": 1, "LOW": 2, "": 3, "critical": 3} {
-		if got := SeverityRank(sev); got != want {
-			t.Errorf("SeverityRank(%q) = %d, want %d", sev, got, want)
-		}
-	}
-}
-
 // The columns whose types name an asset are read as the viewer reads them: a hostname or address
 // column, each item of a list; a URL column; a column typed by its row's type, where an MX record
 // names its host, an SRV record its target and a TXT record nothing; and an address column holds

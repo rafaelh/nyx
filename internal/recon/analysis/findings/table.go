@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+
+	"github.com/rafaelh/nyx/internal/knowledge/level"
 )
 
 // Categories of findings.
@@ -23,9 +25,9 @@ const (
 
 // Severities.
 const (
-	High   = "high"
-	Medium = "medium"
-	Low    = "low"
+	High   = level.High
+	Medium = level.Medium
+	Low    = level.Low
 )
 
 // Row is one finding type with its documented default severity.
