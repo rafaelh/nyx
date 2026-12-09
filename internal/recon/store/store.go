@@ -83,6 +83,7 @@ type op struct {
 	noJob         bool // a Put: no row in jobs
 	keep          bool // CompleteKeeping: the job's earlier observations stay
 	done          chan error
+	changed       *bool // PutNow: set to whether the op changed any stored row
 }
 
 // Store serialises writes through one goroutine and commits them in batches. Its methods are
@@ -98,13 +99,19 @@ type Store struct {
 	// takes this lock.
 	chMu   sync.RWMutex
 	closed bool       // guarded by chMu
-	mu     sync.Mutex // guards err, onNew, versions
+	mu     sync.Mutex // guards err, onNew, logs
 	err    error
 	onNew  func(kind, key string, attrs map[string]any)
-	// versions tracks committed changes per record kind for cache invalidation.
-	versions map[string]uint64
-	once     sync.Once
-	stmts    writeStmts // the writer's statements, prepared once
+	// logs tracks committed changes per record kind, and the keys they changed, for cache
+	// invalidation.
+	logs  map[string]*kindLog
+	once  sync.Once
+	stmts writeStmts // the writer's statements, prepared once
+
+	// putMu guards puts, and keeps update from committing between the writer's reading of puts
+	// and its commit.
+	putMu sync.Mutex
+	puts  map[putKey]*putState // what each Put last stored; see putState
 
 	// shown caches the last baseline read or saved; shownKnown indicates whether the cache
 	// is valid.
@@ -194,7 +201,8 @@ func Open(path string, o Options) (*Store, error) {
 	if clock == nil {
 		clock = time.Now
 	}
-	s := &Store{db: db, clock: clock, red: o.Redactor, ch: make(chan op, 1024), versions: map[string]uint64{}}
+	s := &Store{db: db, clock: clock, red: o.Redactor, ch: make(chan op, 1024), logs: map[string]*kindLog{},
+		puts: map[putKey]*putState{}}
 	if err := s.stmts.prepare(db); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("state database %s: %w", path, err)
@@ -400,9 +408,21 @@ func (s *Store) CompleteKeeping(procedure, job string, obs []Obs) {
 }
 
 // Put queues the observations an analysis or the guard produces under (producer, key), without
-// recording a completed job.
+// recording a completed job. They replace what the last Put under (producer, key) stored. Once
+// the Store has made a Put on a day, a repeat that day writes only the observations that differ.
 func (s *Store) Put(producer, key string, obs []Obs) {
 	s.send(op{producer: producer, job: s.JobKey(key), obs: obs, noJob: true})
+}
+
+// PutNow makes a Put and waits for it to commit. It reports whether the Put changed any stored
+// observation or record.
+func (s *Store) PutNow(producer, key string, obs []Obs) (changed bool, err error) {
+	var c bool
+	s.send(op{producer: producer, job: s.JobKey(key), obs: obs, noJob: true, changed: &c})
+	if err := s.Flush(); err != nil {
+		return false, err
+	}
+	return c, nil // the writer set c before it released the flush
 }
 
 // Flush waits until everything queued so far is committed and returns the first write error.
@@ -497,18 +517,20 @@ func (s *Store) commit(batch []op) {
 }
 
 // KindVersion invalidates cached data whenever a committed write changes the kind's
-// observations. Flush first to include all queued writes.
+// observations. Flush first to include all queued writes. Changes says which records changed
+// between two versions.
 func (s *Store) KindVersion(kind string) uint64 {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.versions[kind]
+	if l := s.logs[kind]; l != nil {
+		return l.ver
+	}
+	return 0
 }
 
-func (s *Store) bump(kinds map[string]bool) {
+func (s *Store) bump(ch changes) {
 	s.mu.Lock()
-	for k := range kinds {
-		s.versions[k]++
-	}
+	s.bumpLocked(ch)
 	s.mu.Unlock()
 }
 
@@ -526,6 +548,8 @@ func (s *Store) commitOps(batch []op) []Obs {
 	if !slices.ContainsFunc(batch, func(o op) bool { return o.done == nil }) {
 		return nil
 	}
+	s.putMu.Lock()
+	defer s.putMu.Unlock()
 	tx, err := s.db.Begin()
 	if err != nil {
 		s.setErr(err)
@@ -534,14 +558,15 @@ func (s *Store) commitOps(batch []op) []Obs {
 	defer func() { _ = tx.Rollback() }() // a no-op after Commit
 	today := s.today()
 	var news []Obs
-	kinds := map[string]bool{}
+	ch := changes{}
+	pending := map[putKey]*putState{} // what the batch's Puts stored, nil where unknown
 	wrote := false
 	st := s.stmts.in(tx)
 	for _, o := range batch {
 		if o.done != nil {
 			continue
 		}
-		n, err := s.apply(st, o, today, kinds)
+		n, err := s.apply(st, o, today, ch, pending)
 		if err != nil {
 			s.setErr(err)
 			return nil
@@ -557,21 +582,111 @@ func (s *Store) commitOps(batch []op) []Obs {
 		s.setErr(err)
 		return nil
 	}
-	s.bump(kinds)
+	for k, p := range pending {
+		if p == nil {
+			delete(s.puts, k)
+		} else {
+			s.puts[k] = p
+		}
+	}
+	s.bump(ch)
 	fault.Point("after-commit")
 	return news
 }
 
-// apply writes one op's observations (and its job, unless noJob), recording the kinds touched
-// for version updates. A job's kinds are always touched, as completing it changes who observes
-// its records. A Put (an analysis or the guard) touches only kinds whose records it changed, so
-// re-deriving the same records on the same day invalidates no cache.
-func (s *Store) apply(st txStmts, o op, today string, kinds map[string]bool) ([]Obs, error) {
-	// For duplicate observations within a job, the last value wins, except that a provisional
-	// one never replaces an ordinary one.
+// apply writes one op's observations (and its job, unless noJob), recording in ch the records
+// touched, for version updates. A job's records are always touched, as completing it changes who
+// observes them. A Put (an analysis or the guard) touches only records it changed, so re-deriving
+// the same records on the same day invalidates no cache. What a Put stored goes in pending.
+func (s *Store) apply(st txStmts, o op, today string, ch changes, pending map[putKey]*putState) ([]Obs, error) {
+	made, order := s.dedupe(o.obs)
+	last := s.lastPut(pending, o, today)
+	next := &putState{day: today, blobs: make(map[rk]string, len(order))}
+	unknown := false // whether an earlier observation that stands is unknown, and so next
+	touched := false
+	touch := func(k rk) {
+		ch.key(k.kind, k.key)
+		touched = true
+	}
+	var news []Obs
+	for _, k := range order {
+		ob := made[k]
+		attrs, blob, err := s.encode(ob)
+		if err != nil {
+			return nil, err
+		}
+		old, known, stands, err := earlierStands(st, o, last, ob, blob)
+		if err != nil {
+			return nil, err
+		}
+		if stands { // and with it the record's last sighting
+			if !o.noJob { // completing the job still changes who observes the record
+				touch(k)
+			}
+			next.blobs[k] = old
+			unknown = unknown || !known
+			continue
+		}
+		added, changed, err := writeObs(st, o, k, blob, today)
+		if err != nil {
+			return nil, err
+		}
+		if added {
+			news = append(news, Obs{Kind: k.kind, Key: k.key, Attrs: attrs})
+		}
+		if changed || !o.noJob {
+			touch(k)
+		}
+		next.blobs[k] = blob
+	}
+	stored, err := storedObs(st, o, last)
+	if err != nil {
+		return nil, err
+	}
+	if err := dropUnmade(st, o, stored, made, touch); err != nil {
+		return nil, err
+	}
+	if unknown {
+		next = nil
+	}
+	s.notePut(pending, o, next)
+	if o.changed != nil {
+		*o.changed = touched
+	}
+	return news, s.completeJob(st, o, today)
+}
+
+// lastPut returns what the Put o stored before, when the Store knows it and it was stored today,
+// as it then matches the rows: an unchanged observation needs no write. It is nil for a job.
+func (s *Store) lastPut(pending map[putKey]*putState, o op, today string) *putState {
+	if !o.noJob {
+		return nil
+	}
+	if p := s.putFor(pending, putKey{o.producer, o.job}); p != nil && p.day == today {
+		return p
+	}
+	return nil
+}
+
+// notePut records in pending what o stored, next, if o is a Put. A job storing observations
+// under a Put's producer and key makes what the Put stored unknown.
+func (s *Store) notePut(pending map[putKey]*putState, o op, next *putState) {
+	pk := putKey{o.producer, o.job}
+	switch {
+	case o.noJob:
+		pending[pk] = next
+	case s.putFor(pending, pk) != nil:
+		pending[pk] = nil
+	}
+}
+
+// dedupe redacts each observation's kind and key and keeps one observation per record, in first
+// seen order. For duplicates the last value wins, except that a provisional one never replaces
+// an ordinary one.
+func (s *Store) dedupe(obs []Obs) (map[rk]Obs, []rk) {
 	seen := map[rk]Obs{}
 	var order []rk
-	for _, ob := range o.obs {
+	for _, ob := range obs {
 		ob.Kind, ob.Key = s.red.Redact(ob.Kind), s.red.Redact(ob.Key)
 		k := rk{ob.Kind, ob.Key}
 		prev, ok := seen[k]
@@ -582,85 +697,82 @@ func (s *Store) apply(st txStmts, o op, today string, kinds map[string]bool) ([]
 		}
 		seen[k] = ob
 	}
-	var news []Obs
-	for _, k := range order {
-		ob := seen[k]
-		stands, err := earlierStands(st, o, ob)
-		if err != nil {
-			return nil, err
-		}
-		if stands { // and with it the record's last sighting
-			if !o.noJob { // completing the job still changes who observes the record
-				kinds[k.kind] = true
-			}
-			continue
-		}
-		attrs := ob.Attrs
-		if attrs == nil {
-			attrs = map[string]any{}
-		}
-		attrs, _ = s.red.Any(attrs).(map[string]any)
-		blob, err := json.Marshal(attrs)
-		if err != nil {
-			return nil, fmt.Errorf("observation %s/%s attrs: %w", k.kind, k.key, err)
-		}
-		added, err := affected(st.insertRecord.Exec(k.kind, k.key, today, today))
-		if err != nil {
-			return nil, err
-		}
-		changed := added
-		if added {
-			news = append(news, Obs{Kind: k.kind, Key: k.key, Attrs: attrs})
-		} else if changed, err = affected(st.touchRecord.Exec(today, k.kind, k.key)); err != nil {
-			return nil, err
-		}
-		upserted, err := affected(st.upsertObs.Exec(k.kind, k.key, o.producer, o.job, string(blob), today))
-		if err != nil {
-			return nil, err
-		}
-		if changed || upserted || !o.noJob {
-			kinds[k.kind] = true
+	return seen, order
+}
+
+// encode redacts ob's attributes and encodes them as stored. This is the only encoding an
+// observation's attributes get.
+func (s *Store) encode(ob Obs) (attrs map[string]any, blob string, err error) {
+	attrs = ob.Attrs
+	if attrs == nil {
+		attrs = map[string]any{}
+	}
+	attrs, _ = s.red.Any(attrs).(map[string]any)
+	b, err := json.Marshal(attrs)
+	if err != nil {
+		return nil, "", fmt.Errorf("observation %s/%s attrs: %w", ob.Kind, ob.Key, err)
+	}
+	return attrs, string(b), nil
+}
+
+// writeObs stores o's observation of record k, seen today. added reports a first sighting of
+// the record, and changed any change to the record or the observation.
+func writeObs(st txStmts, o op, k rk, blob, today string) (added, changed bool, err error) {
+	if added, err = affected(st.insertRecord.Exec(k.kind, k.key, today, today)); err != nil {
+		return false, false, err
+	}
+	changed = added
+	if !added {
+		if changed, err = affected(st.touchRecord.Exec(today, k.kind, k.key)); err != nil {
+			return false, false, err
 		}
 	}
-	if err := dropUnmade(st, o, seen, kinds); err != nil {
-		return nil, err
+	upserted, err := affected(st.upsertObs.Exec(k.kind, k.key, o.producer, o.job, blob, today))
+	return added, changed || upserted, err
+}
+
+// storedObs lists the records o's producer and job observed before o: from what the Put last
+// stored when that is known, or else from the database.
+func storedObs(st txStmts, o op, last *putState) ([]rk, error) {
+	if last != nil {
+		return slices.Collect(maps.Keys(last.blobs)), nil
 	}
-	return news, s.completeJob(st, o, today)
+	rows, err := st.jobObs.Query(o.producer, o.job)
+	return scanAll(rows, err, func(r *sql.Rows) (k rk, err error) {
+		err = r.Scan(&k.kind, &k.key)
+		return k, err
+	})
 }
 
 // rk identifies a record.
 type rk struct{ kind, key string }
 
-// earlierStands reports whether ob is provisional and o's job observed its record before, so
-// the earlier observation stands in its place.
-func earlierStands(st txStmts, o op, ob Obs) (bool, error) {
-	if !ob.Provisional {
-		return false, nil
+// earlierStands reports whether the observation o's producer and job made of ob's record before
+// stands in place of ob, encoded as blob: when ob is provisional, or when what the Put stored
+// last says it is unchanged. known reports whether old holds the earlier observation's encoding.
+func earlierStands(st txStmts, o op, last *putState, ob Obs, blob string) (old string, known, stands bool, err error) {
+	if last != nil {
+		old, ok := last.blobs[rk{ob.Kind, ob.Key}]
+		return old, true, ok && (old == blob || ob.Provisional), nil
 	}
-	var had bool
-	err := st.hasObs.QueryRow(ob.Kind, ob.Key, o.producer, o.job).Scan(&had)
-	return had, err
+	if !ob.Provisional {
+		return "", false, false, nil
+	}
+	err = st.hasObs.QueryRow(ob.Kind, ob.Key, o.producer, o.job).Scan(&stands)
+	return "", false, stands, err
 }
 
-// dropUnmade removes the observations o's job made before and not now (made). It refreshes
-// their records, which other jobs may still support. For CompleteKeeping (o.keep) they stay,
-// but their kinds are still touched, as completing the job changes who observes them.
-func dropUnmade(st txStmts, o op, made map[rk]Obs, kinds map[string]bool) error {
-	rows, err := st.jobObs.Query(o.producer, o.job)
-	stored, err := scanAll(rows, err, func(r *sql.Rows) (k rk, err error) {
-		err = r.Scan(&k.kind, &k.key)
-		return k, err
-	})
-	if err != nil {
-		return err
-	}
+// dropUnmade removes the observations o's job made before (stored) and not now (made). It
+// refreshes their records, which other jobs may still support. For CompleteKeeping (o.keep) they
+// stay, but their records are still touched, as completing the job changes who observes them.
+func dropUnmade(st txStmts, o op, stored []rk, made map[rk]Obs, touch func(rk)) error {
 	for _, k := range stored {
 		if _, ok := made[k]; ok {
 			continue
 		}
 		if o.keep {
 			if !o.noJob {
-				kinds[k.kind] = true
+				touch(k)
 			}
 			continue
 		}
@@ -670,7 +782,7 @@ func dropUnmade(st txStmts, o op, made map[rk]Obs, kinds map[string]bool) error 
 		if _, err := st.refresh.Exec(k.kind, k.key); err != nil {
 			return err
 		}
-		kinds[k.kind] = true
+		touch(k)
 	}
 	return nil
 }
@@ -765,6 +877,12 @@ func (s *Store) Records(kind string, order []string) ([]Record, error) {
 
 // Records reads all records of a kind using this reader's snapshot; see Store.Records.
 func (rd Reader) Records(kind string, order []string) ([]Record, error) {
+	return rd.records(kind, order, filter{})
+}
+
+// records reads the records of a kind that match f.
+func (rd Reader) records(kind string, order []string, f filter) ([]Record, error) {
+	args := append([]any{kind}, f.args...)
 	rank := map[string]int{}
 	for i, st := range order {
 		rank[st] = i + 1
@@ -774,7 +892,7 @@ func (rd Reader) Records(kind string, order []string) ([]Record, error) {
 		err = rows.Scan(&r.Key, &r.FirstSeen, &r.LastSeen, &cur)
 		r.Kind, r.Current = kind, cur == 1
 		return r, err
-	}, "SELECT key,first_seen,last_seen,current FROM records WHERE kind=? ORDER BY key", kind)
+	}, "SELECT key,first_seen,last_seen,current FROM records WHERE kind=?"+f.cond+" ORDER BY key", args...)
 	if err != nil {
 		return nil, err
 	}
@@ -793,7 +911,7 @@ func (rd Reader) Records(kind string, order []string) ([]Record, error) {
 			_ = json.Unmarshal([]byte(blob), &o.attrs)
 		}
 		return o, err
-	}, "SELECT key,producer,job_key,attrs FROM observations WHERE kind=?", kind)
+	}, "SELECT key,producer,job_key,attrs FROM observations WHERE kind=?"+f.cond, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -845,9 +963,7 @@ type Observer struct{ Procedure, JobKey string }
 // Redo removes completion markers before replacing old observations, so those stale
 // observations do not count as current support.
 func (s *Store) Observers(kind string) (map[string][]Observer, error) {
-	return s.observerMap(`SELECT o.key, o.producer, o.job_key FROM observations o
-		JOIN jobs j ON j.procedure = o.producer AND j.key = o.job_key
-		WHERE o.kind = ? ORDER BY o.key, o.producer, o.job_key`, kind)
+	return s.observerMap(observersSQL+observersOrder, kind)
 }
 
 // Observed lists the producer and job of every stored observation of a kind by record key,
@@ -877,7 +993,7 @@ func (s *Store) SetBy(kind, attr string) (map[string][]string, error) {
 }
 
 // observerMap groups the (record key, producer, job key) rows query returns by record key.
-func (s *Store) observerMap(query, kind string) (map[string][]Observer, error) {
+func (s *Store) observerMap(query string, args ...any) (map[string][]Observer, error) {
 	type row struct {
 		key string
 		o   Observer
@@ -885,7 +1001,7 @@ func (s *Store) observerMap(query, kind string) (map[string][]Observer, error) {
 	rows, err := queryAll(s.db, func(r *sql.Rows) (w row, err error) {
 		err = r.Scan(&w.key, &w.o.Procedure, &w.o.JobKey)
 		return w, err
-	}, query, kind)
+	}, query, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -940,7 +1056,7 @@ func (rd Reader) Inputs() ([]Input, error) {
 // until jobs rerun, but no longer count in Observers. Affected kind versions change to
 // invalidate support caches.
 func (s *Store) Redo(procedure string) error {
-	return s.update(func(tx *sql.Tx) (map[string]bool, error) {
+	return s.update(func(tx *sql.Tx) (changes, error) {
 		if _, err := tx.Exec("DELETE FROM jobs WHERE procedure=?", procedure); err != nil {
 			return nil, err
 		}
@@ -949,39 +1065,44 @@ func (s *Store) Redo(procedure string) error {
 }
 
 // markRedo marks procedure for a redo sweep after its completion markers were removed, and
-// returns the kinds it has observed, whose support changed.
-func (s *Store) markRedo(tx *sql.Tx, procedure string) (map[string]bool, error) {
+// returns the kinds it has observed, in any of whose records support may have changed.
+func (s *Store) markRedo(tx *sql.Tx, procedure string) (changes, error) {
 	names, err := queryAll(tx, scanString, "SELECT DISTINCT kind FROM observations WHERE producer=?", procedure)
 	if err != nil {
 		return nil, err
 	}
-	kinds := map[string]bool{}
+	ch := changes{}
 	for _, k := range names {
-		kinds[k] = true
+		ch.all(k)
 	}
 	_, err = tx.Exec(setMetaSQL, "redo:"+procedure, s.today())
-	return kinds, err
+	return ch, err
 }
 
 // update flushes queued work before running fn in a transaction. After commit it increments
-// versions for the kinds fn changed.
-func (s *Store) update(fn func(*sql.Tx) (map[string]bool, error)) error {
+// versions for the records fn changed, and forgets what Puts stored if it changed any.
+func (s *Store) update(fn func(*sql.Tx) (changes, error)) error {
 	if err := s.Flush(); err != nil {
 		return err
 	}
+	s.putMu.Lock()
+	defer s.putMu.Unlock()
 	tx, err := s.db.Begin()
 	if err != nil {
 		return err
 	}
 	defer func() { _ = tx.Rollback() }() // a no-op after Commit
-	kinds, err := fn(tx)
+	ch, err := fn(tx)
 	if err != nil {
 		return err
 	}
 	if err := tx.Commit(); err != nil {
 		return err
 	}
-	s.bump(kinds)
+	if len(ch) > 0 {
+		clear(s.puts)
+	}
+	s.bump(ch)
 	return nil
 }
 
@@ -994,14 +1115,14 @@ func (s *Store) PendingRedo() ([]string, error) {
 // marker. valid needs every current job key in stored JobKey form. The result reports
 // whether records changed.
 func (s *Store) FinishRedo(procedure string, valid map[string]struct{}) (changed bool, err error) {
-	err = s.update(func(tx *sql.Tx) (map[string]bool, error) {
-		kinds, err := sweepObservations(tx, procedure, valid)
+	err = s.update(func(tx *sql.Tx) (changes, error) {
+		ch, err := sweepObservations(tx, procedure, valid)
 		if err != nil {
 			return nil, err
 		}
-		changed = len(kinds) > 0
+		changed = len(ch) > 0
 		_, err = tx.Exec("DELETE FROM meta WHERE key=?", "redo:"+procedure)
-		return kinds, err
+		return ch, err
 	})
 	return changed && err == nil, err
 }
@@ -1010,16 +1131,18 @@ func (s *Store) FinishRedo(procedure string, valid map[string]struct{}) (changed
 // evidence non-current and allows a removed job to run if it reappears. valid needs every
 // current key in JobKey form. The result reports whether records changed.
 func (s *Store) Retire(procedure string, valid map[string]struct{}) (changed bool, err error) {
-	err = s.update(func(tx *sql.Tx) (map[string]bool, error) {
-		kinds, err := sweepObservations(tx, procedure, valid)
+	err = s.update(func(tx *sql.Tx) (changes, error) {
+		// A retired job's observations are swept with it, so the sweep names every record
+		// whose support changes.
+		ch, err := sweepObservations(tx, procedure, valid)
 		if err != nil {
 			return nil, err
 		}
 		if err := retireJobs(tx, procedure, valid); err != nil {
 			return nil, err
 		}
-		changed = len(kinds) > 0
-		return kinds, nil
+		changed = len(ch) > 0
+		return ch, nil
 	})
 	return changed && err == nil, err
 }
@@ -1040,9 +1163,8 @@ func retireJobs(tx *sql.Tx, procedure string, valid map[string]struct{}) error {
 	return nil
 }
 
-// sweepObservations removes obsolete observations, refreshes affected records and returns their
-// kinds.
-func sweepObservations(tx *sql.Tx, procedure string, valid map[string]struct{}) (map[string]bool, error) {
+// sweepObservations removes obsolete observations, refreshes affected records and returns them.
+func sweepObservations(tx *sql.Tx, procedure string, valid map[string]struct{}) (changes, error) {
 	type obsKey struct{ kind, key, job string }
 	all, err := queryAll(tx, func(r *sql.Rows) (o obsKey, err error) {
 		err = r.Scan(&o.kind, &o.key, &o.job)
@@ -1051,7 +1173,7 @@ func sweepObservations(tx *sql.Tx, procedure string, valid map[string]struct{}) 
 	if err != nil {
 		return nil, err
 	}
-	kinds := map[string]bool{}
+	ch := changes{}
 	for _, o := range all {
 		if _, ok := valid[o.job]; ok {
 			continue
@@ -1062,9 +1184,9 @@ func sweepObservations(tx *sql.Tx, procedure string, valid map[string]struct{}) 
 		if err := refreshCurrent(tx, o.kind, o.key); err != nil {
 			return nil, err
 		}
-		kinds[o.kind] = true
+		ch.key(o.kind, o.key)
 	}
-	return kinds, nil
+	return ch, nil
 }
 
 // shownSchema stores the output baseline. Opening an older engagement creates this table if
@@ -1097,7 +1219,7 @@ func (s *Store) SaveShown(rows []ShownRow) error {
 	if s.shownKnown && slices.EqualFunc(rows, s.shown, ShownRow.Equal) {
 		return nil
 	}
-	err := s.update(func(tx *sql.Tx) (map[string]bool, error) {
+	err := s.update(func(tx *sql.Tx) (changes, error) {
 		var old map[shownKey]ShownRow // unknown baseline: replace all rows
 		if s.shownKnown {
 			old = make(map[shownKey]ShownRow, len(s.shown))

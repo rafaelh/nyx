@@ -21,7 +21,6 @@ them as pure refactors.
 
 # Too big for a clean-up pass (redesigns):
 
-- In the runner and store: writing only changed analysis rows, re-reading only changed keys, and not encoding each observation twice.
 - Splitting recon/report into a shared console package.
 - Applying the "confirmed port supersedes reported port" rule in one place.
 - One Listed rule shared by the output files and changes.csv.

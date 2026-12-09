@@ -36,7 +36,7 @@ func (s *Store) StartRunWith(refresh []string, settings RunSettings) error {
 	if err != nil {
 		return err
 	}
-	return s.update(func(tx *sql.Tx) (map[string]bool, error) {
+	return s.update(func(tx *sql.Tx) (changes, error) {
 		if _, err := tx.Exec(setMetaSQL, metaRunUnfinished, s.today()); err != nil {
 			return nil, err
 		}
@@ -59,7 +59,7 @@ func (s *Store) StartRunWith(refresh []string, settings RunSettings) error {
 // EndRun records the time the run ended (run_ended_at, RFC 3339 in UTC). It leaves the run
 // unfinished until FinishRun, so a run cut short still reads as not finished.
 func (s *Store) EndRun() error {
-	return s.update(func(tx *sql.Tx) (map[string]bool, error) {
+	return s.update(func(tx *sql.Tx) (changes, error) {
 		_, err := tx.Exec(setMetaSQL, metaRunEndedAt, s.runTime())
 		return nil, err
 	})

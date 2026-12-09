@@ -15,8 +15,6 @@ package run
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
@@ -815,34 +813,6 @@ func (r *Runner) snapshot(b *Built) (output.Snapshot, error) {
 	return snap, nil
 }
 
-// storeAnalysis writes an analysis's observations under its own name, with no job. It skips
-// writes when both the date and records match *last, and reports whether it wrote anything.
-func (r *Runner) storeAnalysis(name string, obs []store.Obs, last *[sha256.Size]byte) (bool, error) {
-	// JSON, unlike fmt's %v, encodes the values unambiguously, so a changed string cannot hash
-	// like the old records.
-	h := sha256.New()
-	enc := json.NewEncoder(h)
-	if err := enc.Encode(r.today()); err != nil {
-		return false, err
-	}
-	for _, o := range obs {
-		if err := enc.Encode([]any{o.Kind, o.Key, o.Attrs}); err != nil {
-			return false, err
-		}
-	}
-	var sum [sha256.Size]byte
-	h.Sum(sum[:0])
-	if sum == *last {
-		return false, nil
-	}
-	r.st.Put(name, "", obs)
-	if err := r.st.Flush(); err != nil {
-		return false, err
-	}
-	*last = sum
-	return true, nil
-}
-
 // keepFirstErr adapts an error-returning reader for derivations. It saves the first read error
 // for the caller because the derivation's reader signature cannot return errors.
 func keepFirstErr[T any](err *error, read func(string) (T, error)) func(kinds.Named) T {
@@ -856,24 +826,35 @@ func keepFirstErr[T any](err *error, read func(string) (T, error)) func(kinds.Na
 }
 
 // records caches all records, including non-current ones, until the kind's version changes.
-// Reading the version first ensures a concurrent commit triggers another read next time. Treat
-// the returned slice as read-only.
+// Treat the returned slice as read-only.
 func (r *Runner) records(kind string) ([]store.Record, error) {
 	c, err := r.cached(kind)
 	return c.all, err
 }
 
+// cached returns a kind's records at its current version. Once it holds them at an earlier
+// version, it reads again only the records changed since. The version comes with the changed
+// keys, before the read, so a commit during the read is read again next time.
 func (r *Runner) cached(kind string) (recordsCache, error) {
-	ver := r.st.KindVersion(kind)
 	r.recMu.Lock()
 	c, ok := r.recs[kind]
 	r.recMu.Unlock()
-	if ok && c.ver == ver {
+	ver, keys, some := r.changes(kind, c.ver, ok)
+	if ok && ver == c.ver {
 		return c, nil
 	}
-	all, err := r.st.Records(kind, r.order)
-	if err != nil {
-		return recordsCache{}, err
+	var all []store.Record
+	if some {
+		fresh, err := r.st.RecordsOf(kind, keys, r.order)
+		if err != nil {
+			return recordsCache{}, err
+		}
+		all = patchRecords(c.all, keys, fresh)
+	} else {
+		var err error
+		if all, err = r.st.Records(kind, r.order); err != nil {
+			return recordsCache{}, err
+		}
 	}
 	c = recordsCache{ver: ver, all: all}
 	for _, rec := range all {
@@ -885,6 +866,42 @@ func (r *Runner) cached(kind string) (recordsCache, error) {
 	r.recs[kind] = c
 	r.recMu.Unlock()
 	return c, nil
+}
+
+// changes returns the kind's version and, when a cache holds it at version since (cached), the
+// keys changed since then, as Store.Changes does. some reports whether those keys are all that
+// must be read again.
+func (r *Runner) changes(kind string, since uint64, cached bool) (ver uint64, keys []string, some bool) {
+	if !cached {
+		return r.st.KindVersion(kind), nil, false
+	}
+	return r.st.Changes(kind, since)
+}
+
+// patchRecords returns a copy of recs, which is sorted by key, with the records of the sorted
+// keys replaced by fresh, which is sorted by key too. A key with no fresh record is dropped.
+func patchRecords(recs []store.Record, keys []string, fresh []store.Record) []store.Record {
+	out := make([]store.Record, 0, len(recs)+len(fresh))
+	i, j, n := 0, 0, 0 // positions in recs, fresh and keys
+	for i < len(recs) || j < len(fresh) {
+		if j == len(fresh) || (i < len(recs) && recs[i].Key < fresh[j].Key) {
+			// Keep recs[i] unless it changed, which keys, sorted like recs, says.
+			for n < len(keys) && keys[n] < recs[i].Key {
+				n++
+			}
+			if n == len(keys) || keys[n] != recs[i].Key {
+				out = append(out, recs[i])
+			}
+			i++
+			continue
+		}
+		if i < len(recs) && recs[i].Key == fresh[j].Key {
+			i++
+		}
+		out = append(out, fresh[j])
+		j++
+	}
+	return out
 }
 
 // textHostnames indexes every text_hostname record, current or not, by its service, and caches
@@ -917,19 +934,33 @@ func (r *Runner) textHostnames() (map[string][]string, error) {
 	return idx, err
 }
 
-// observers caches completed jobs supporting each record until the kind's version changes.
-// Treat the returned map as read-only.
+// observers caches completed jobs supporting each record until the kind's version changes,
+// reading again only the records changed since, as cached does. Treat the returned map as
+// read-only.
 func (r *Runner) observers(kind string) (map[string][]store.Observer, error) {
-	ver := r.st.KindVersion(kind)
 	r.recMu.Lock()
 	c, ok := r.observing[kind]
 	r.recMu.Unlock()
-	if ok && c.ver == ver {
+	ver, keys, some := r.changes(kind, c.ver, ok)
+	if ok && ver == c.ver {
 		return c.m, nil
 	}
-	m, err := r.st.Observers(kind)
-	if err != nil {
-		return nil, err
+	var m map[string][]store.Observer
+	if some {
+		fresh, err := r.st.ObserversOf(kind, keys)
+		if err != nil {
+			return nil, err
+		}
+		m = maps.Clone(c.m)
+		for _, k := range keys {
+			delete(m, k)
+		}
+		maps.Copy(m, fresh)
+	} else {
+		var err error
+		if m, err = r.st.Observers(kind); err != nil {
+			return nil, err
+		}
 	}
 	r.recMu.Lock()
 	r.observing[kind] = observersCache{ver: ver, m: m}

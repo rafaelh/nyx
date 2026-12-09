@@ -36,7 +36,7 @@ func (s *Store) Backlog() ([]string, error) {
 // completed before the date before, or of all its jobs when before is empty. If it removed any,
 // it marks the procedure for a redo sweep, as Redo does.
 func (s *Store) Refresh(procedure, before string) error {
-	return s.update(func(tx *sql.Tx) (map[string]bool, error) {
+	return s.update(func(tx *sql.Tx) (changes, error) {
 		if _, err := tx.Exec("DELETE FROM meta WHERE key=?", metaRefresh+procedure); err != nil {
 			return nil, err
 		}
@@ -59,7 +59,7 @@ func (s *Store) Refresh(procedure, before string) error {
 // and reports whether it has any.
 func (s *Store) KeepEarlier(procedure string) (bool, error) {
 	var kept bool
-	err := s.update(func(tx *sql.Tx) (map[string]bool, error) {
+	err := s.update(func(tx *sql.Tx) (changes, error) {
 		if _, err := tx.Exec("DELETE FROM meta WHERE key=?", metaRefresh+procedure); err != nil {
 			return nil, err
 		}
@@ -71,7 +71,7 @@ func (s *Store) KeepEarlier(procedure string) (bool, error) {
 // FinishRun clears the unfinished mark and every refresh mark, and records backlog as the
 // procedures with jobs left over.
 func (s *Store) FinishRun(backlog []string) error {
-	return s.update(func(tx *sql.Tx) (map[string]bool, error) {
+	return s.update(func(tx *sql.Tx) (changes, error) {
 		_, err := tx.Exec("DELETE FROM meta WHERE key=? OR key LIKE ? OR key LIKE ?",
 			metaRunUnfinished, metaRefresh+"%", metaBacklog+"%")
 		if err != nil {

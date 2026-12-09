@@ -1,7 +1,6 @@
 package run
 
 import (
-	"crypto/sha256"
 	"net/netip"
 	"slices"
 	"strings"
@@ -41,8 +40,7 @@ type analysis struct {
 	writes kinds.Named
 	derive func(analysisInput) (obs []store.Obs, after func(stored bool))
 
-	sig    string            // signature of the inputs used for the last derivation
-	stored [sha256.Size]byte // hash of the last stored date and records
+	sig string // signature of the inputs used for the last derivation
 }
 
 // newAnalyses orders the calculations. Findings read all non-derived kinds so writing derived
@@ -126,7 +124,8 @@ func (r *Runner) derive() error {
 		if readErr != nil {
 			return readErr
 		}
-		stored, err := r.storeAnalysis(d.name, obs, &d.stored)
+		// The store writes only the records that differ from what this analysis last stored.
+		stored, err := r.st.PutNow(d.name, "", obs)
 		if err != nil {
 			return err
 		}
