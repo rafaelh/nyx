@@ -411,9 +411,10 @@ func scopeRows(s Snapshot) []Row {
 		}
 		rows = append(rows, Row{Cells: []string{in.Kind, in.Value, "input"}, Current: true, FirstSeen: in.AddedAt, LastSeen: s.Today})
 	}
+	asNetblock := s.listedInScope(kinds.Netblock)
 	for _, r := range s.of(kinds.Netblock) {
-		if src, ok := s.ASNNetblocks[r.Key]; ok {
-			rows = append(rows, recordRow(r, "netblock", r.Key, src))
+		if asNetblock(r.Key) {
+			rows = append(rows, recordRow(r, "netblock", r.Key, s.ASNNetblocks[r.Key]))
 		}
 	}
 	for _, r := range kinds.ByAddressHosts(s.Scope, s.of(kinds.Hostname)) {
@@ -462,13 +463,13 @@ func excludedRows(s Snapshot) []Row {
 }
 
 // inScopeHostRows separates wildcard-only names from ordinary in-scope hostnames for the two
-// TXT lists.
+// TXT lists: subdomains.txt holds the names Listed lists as hosts, wildcard-excluded.txt the rest.
 func inScopeHostRows(wildcardOnly bool) func(Snapshot) []Row {
 	return func(s Snapshot) []Row {
 		var rows []Row
-		wo := s.Inv.WildcardOnly()
+		asHost := s.listedInScope(kinds.Hostname)
 		for _, r := range s.of(kinds.Hostname) {
-			if wo[r.Key] == wildcardOnly && s.Scope.HostInScope(r.Key) {
+			if s.Scope.HostInScope(r.Key) && asHost(r.Key) != wildcardOnly {
 				rows = append(rows, recordRow(r, r.Key))
 			}
 		}

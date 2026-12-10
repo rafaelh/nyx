@@ -31,14 +31,11 @@ func (e *entry) silent() bool { return e.retired && !e.others }
 
 type entryKey struct{ label, key string }
 
-// entriesOf groups records into output rows using the same visibility rules as the files.
-// Candidates and exclusions are counted once per value; evidence and internal records are
-// omitted. A record of a superseded kind is not shown when a record of the kind that replaces it,
-// current or not, has its key, as the files and totals leave it out. Results are sorted by label
-// and key.
+// entriesOf groups records into output rows: a current record is shown when the files list it
+// (output.Snapshot.Listed). Candidates and exclusions are counted once per value; evidence and
+// internal records are omitted. Results are sorted by label and key.
 func entriesOf(snap output.Snapshot) []entry {
 	vis := snap.Vis
-	wildcardOnly := snap.Inv.WildcardOnly()
 	byKey := map[entryKey]*entry{}
 	for _, k := range kinds.All() {
 		recs := snap.Records[k.Name]
@@ -46,22 +43,13 @@ func entriesOf(snap output.Snapshot) []entry {
 			continue
 		}
 		named, _ := kinds.Lookup(k.Name)
-		replaced := kinds.SupersedingKeys(snap.Records, k)
+		listed := snap.Listed(named)
 		for _, r := range recs {
 			label, place := vis.ChangeLabel(named, r)
 			if label == "" {
 				continue
 			}
-			shown := r.Current && !replaced[r.Key]
-			switch {
-			case !k.Entity():
-				shown = shown && vis.Shown(named, r)
-			case label == kinds.LabelHostname:
-				shown = shown && !wildcardOnly[r.Key]
-			case label == kinds.LabelNetblock:
-				_, ok := snap.ASNNetblocks[r.Key]
-				shown = shown && ok
-			}
+			shown := r.Current && listed(r)
 			// All records grouped under this label and key have the same scope.
 			e := byKey[entryKey{label, r.Key}]
 			if e == nil {

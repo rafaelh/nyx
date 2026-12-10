@@ -21,7 +21,6 @@ them as pure refactors.
 
 # Too big for a clean-up pass (redesigns):
 
-- One Listed rule shared by the output files and changes.csv.
 - Moving storage attribution out of findings.
 - Normalising addresses in one layer.
 
