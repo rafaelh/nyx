@@ -31,10 +31,6 @@ numbers are from the review and may have moved.
 
 Each of these changes stored keys, so a resumed engagement redoes the work or orphans old keys.
 
-- **Sources.** The Chaos key includes `pages=` though Chaos answers in one page
-  (`subdomains/subdomains.go:90`), so raising the setting reruns every job. `dnshistory.go:83`
-  fetches A and then AAAA in one job, so an AAAA failure pays for the A pages again. Shodan's
-  `hostInput.tenants` is missing from its key (`shodan/host.go:83`).
 - **eol findings.** The finding key includes its type (`findings/records.go:98`), so a finding that
   moves from eol-approaching to eol shows as removed and added in `changes.csv`.
 - **Trailing dots.** `weburl.NormaliseURL` (`weburl/weburl.go:23`) keeps a trailing dot on the

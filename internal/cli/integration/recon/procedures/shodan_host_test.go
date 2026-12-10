@@ -826,4 +826,8 @@ func TestShodanHost_GenericAndTenantNamesAreNotCandidateRoots(t *testing.T) {
 	if p.openRow("203.0.113.61", 8443) == nil {
 		t.Error("the port Shodan reports on the third party's address was dropped with the names")
 	}
+	// Dropping the tenants' roots changes the job's work, so it is part of the key.
+	if got := p.completedKeys("shodan-host"); !slices.Contains(got, "203.0.113.61|tenants") || !slices.Contains(got, appHost) {
+		t.Errorf("completed = %v, want the platform's address marked |tenants and %s plain", got, appHost)
+	}
 }

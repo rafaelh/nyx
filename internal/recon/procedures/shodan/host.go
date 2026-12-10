@@ -22,8 +22,8 @@ import (
 )
 
 // Host retrieves services/names for eligible addresses outside netblock-search coverage,
-// including addresses missed by capped searches. Jobs use address-only keys and refresh
-// through --redo shodan-host. Newly promoted hostname roots need redo for reclassification.
+// including addresses missed by capped searches. Jobs are keyed by address (see hostKey) and
+// refresh through --redo shodan-host. Newly promoted hostname roots need redo for reclassification.
 // shodan.max_hosts defers excess addresses in sorted order to later runs.
 type Host struct{ shodanAPI }
 
@@ -81,11 +81,20 @@ func (*Host) Jobs(ctx context.Context, v run.View) iter.Seq2[run.Job, error] {
 			}
 			hosts := v.HostsFor(a)
 			tenants := len(hosts) > 0 && !slices.ContainsFunc(hosts, func(h string) bool { return !v.SaaSServed(h) })
-			if !yield(run.Job{Key: a.String(), Input: hostInput{a, sc, tenants}, Cost: 1}, nil) {
+			if !yield(run.Job{Key: hostKey(a, tenants), Input: hostInput{a, sc, tenants}, Cost: 1}, nil) {
 				return
 			}
 		}
 	}
+}
+
+// hostKey is the address, marked when its names are a platform's tenants, which drops the
+// candidate roots the lookup would otherwise record. An address that is not keeps its plain key.
+func hostKey(a netip.Addr, tenants bool) string {
+	if tenants {
+		return a.String() + "|tenants"
+	}
+	return a.String()
 }
 
 // hostAnswer is Shodan's answer for an address.

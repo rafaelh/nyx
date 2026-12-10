@@ -16,7 +16,8 @@ import (
 // The keyed subdomain sources that reuse existing keys: shodan-dns (keys.shodan),
 // censys and chaos.
 
-// defaultPagesKey is the key of the one job a run for example.com completes.
+// defaultPagesKey is the key of the one job a run for example.com completes, for a source whose
+// key carries its page cap.
 const defaultPagesKey = "example.com|pages=10"
 
 const (
@@ -34,11 +35,13 @@ type keyedSource struct {
 	ok    string
 	names []string
 	paid  bool // no free plan, so left out of the output without the key
+	// jobKey is the key of the one job a run for example.com completes.
+	jobKey string
 }
 
 var keyedSources = []keyedSource{
 	{
-		procedure: "shodan-dns", host: "api.shodan.io", source: "shodan", key: shodanKey, paid: true,
+		procedure: "shodan-dns", host: "api.shodan.io", source: "shodan", key: shodanKey, paid: true, jobKey: defaultPagesKey,
 		auth: func(r *http.Request) bool { return r.URL.Query().Get("key") == shodanKey && r.Method == http.MethodGet },
 		ok: `{"domain":"example.com","tags":[],"subdomains":["sd","only"],"more":false,"data":[
 			{"subdomain":"sd","type":"A","value":"198.51.100.7","last_seen":"2026-01-01T00:00:00"},
@@ -46,7 +49,7 @@ var keyedSources = []keyedSource{
 		names: []string{"sd.example.com", "only.example.com"},
 	},
 	{
-		procedure: "censys", host: "api.platform.censys.io", source: "censys", key: censysKey, paid: true,
+		procedure: "censys", host: "api.platform.censys.io", source: "censys", key: censysKey, paid: true, jobKey: defaultPagesKey,
 		auth: func(r *http.Request) bool {
 			return r.Header.Get("Authorization") == "Bearer "+censysKey && r.Method == http.MethodPost
 		},
@@ -56,7 +59,7 @@ var keyedSources = []keyedSource{
 		names: []string{"cs.example.com", "wild.example.com"},
 	},
 	{
-		procedure: "chaos", host: "dns.projectdiscovery.io", source: "chaos", key: chaosKey,
+		procedure: "chaos", host: "dns.projectdiscovery.io", source: "chaos", key: chaosKey, jobKey: "example.com",
 		auth: func(r *http.Request) bool {
 			return r.Header.Get("Authorization") == chaosKey && r.Method == http.MethodGet
 		},
@@ -166,8 +169,8 @@ func TestKeyed_NamesAreRecordedAndKeySent(t *testing.T) {
 				t.Errorf("%q must not be recorded as a hostname", noise)
 			}
 		}
-		if done := w.h.Completed(clitest.Engagement, s.procedure); !slices.Equal(done, []string{defaultPagesKey}) {
-			t.Errorf("completed = %v, want %q", done, defaultPagesKey)
+		if done := w.h.Completed(clitest.Engagement, s.procedure); !slices.Equal(done, []string{s.jobKey}) {
+			t.Errorf("completed = %v, want %q", done, s.jobKey)
 		}
 		reqs := w.requests(s.host)
 		if len(reqs) == 0 || !strings.Contains(reqs[0].URI+reqs[0].Body, "example.com") {
@@ -323,7 +326,7 @@ func TestKeyed_ChaosNothingForTheRoot(t *testing.T) {
 			if st, _ := stateOf(w, "chaos"); st != "done" {
 				t.Errorf("chaos = %s, want done", st)
 			}
-			if done := w.h.Completed(clitest.Engagement, "chaos"); !slices.Equal(done, []string{"example.com|pages=10"}) {
+			if done := w.h.Completed(clitest.Engagement, "chaos"); !slices.Equal(done, []string{"example.com"}) {
 				t.Errorf("completed = %v", done)
 			}
 			if warns := w.h.Messages("warning", "chaos"); len(warns) != 0 {
@@ -468,9 +471,9 @@ func TestKeyed_PageCapNotReached(t *testing.T) {
 	}
 }
 
-// Chaos answers with the whole list at once, so its cap never bites, but it is
-// still part of the job.
-func TestKeyed_ChaosCapIsInTheJob(t *testing.T) {
+// Chaos answers with the whole list at once, so its cap never bites and is not part of the job:
+// changing it does not ask again.
+func TestKeyed_ChaosCapIsNotInTheJob(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
 	w.h.SetKey("chaos", chaosKey)
@@ -478,11 +481,17 @@ func TestKeyed_ChaosCapIsInTheJob(t *testing.T) {
 	if code := w.run("--passive", "--chaos-max-pages", "3", "example.com"); code != 0 {
 		t.Fatalf("exit %d", code)
 	}
-	if done := w.h.Completed(clitest.Engagement, "chaos"); !slices.Equal(done, []string{"example.com|pages=3"}) {
+	if done := w.h.Completed(clitest.Engagement, "chaos"); !slices.Equal(done, []string{"example.com"}) {
 		t.Errorf("completed = %v", done)
 	}
 	if warns := w.h.Messages("warning", "chaos"); len(warns) != 0 {
 		t.Errorf("warnings = %q", warns)
+	}
+	if code := w.run("--passive", "--resume", "--chaos-max-pages", "5", "-e", clitest.Engagement); code != 0 {
+		t.Fatalf("exit %d", code)
+	}
+	if n := len(w.requests("dns.projectdiscovery.io")); n != 1 {
+		t.Errorf("Chaos was asked %d times, want once: a new cap is not new work", n)
 	}
 }
 

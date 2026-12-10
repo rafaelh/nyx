@@ -12,6 +12,7 @@ import (
 	"net/netip"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/rafaelh/nyx/internal/config"
@@ -30,10 +31,11 @@ const maxPages = 5
 // historical_address and ip evidence for reporting and ownership lookup, never current DNS
 // resolution or permission to probe.
 //
-// A plain run refreshes each hostname's history, except that a job completed the same day (UTC)
-// is kept so two runs in one day don't spend the quota twice. Hosts becoming fronted later
-// become eligible then. dnshistory.max_hosts budgets jobs in name order, leaving the rest for
-// later runs.
+// Each hostname has one job per record type, so a failed AAAA lookup is retried without paying
+// for the A pages again. A plain run refreshes each history, except that a job completed the same
+// day (UTC) is kept so two runs in one day don't spend the quota twice. Hosts becoming fronted
+// later become eligible then. dnshistory.max_hosts budgets hostnames in name order, leaving the
+// rest for later runs.
 type Procedure struct{}
 
 // New returns the dnshistory procedure.
@@ -50,14 +52,26 @@ func (*Procedure) Describe() run.Description {
 // Configured: only the key Describe names gates it.
 func (*Procedure) Configured(run.Env) (bool, string) { return true, "" }
 
-// Budget is dnshistory.max_hosts: each job is one hostname.
-func (*Procedure) Budget(s config.Settings) int { return s.DNSHistory.MaxHosts }
+// recordTypes are the history types asked for each hostname, in the order its jobs run.
+var recordTypes = []string{"a", "aaaa"}
 
-// Jobs yields, in name order, each fronted in-scope hostname.
+// Budget is dnshistory.max_hosts: each job is one record type of a hostname.
+func (*Procedure) Budget(s config.Settings) int { return s.DNSHistory.MaxHosts * len(recordTypes) }
+
+// lookup is one record type's history of one hostname.
+type lookup struct{ host, typ string }
+
+// Jobs yields, in name order, each fronted in-scope hostname's lookups.
 func (*Procedure) Jobs(_ context.Context, v run.View) iter.Seq2[run.Job, error] {
-	return run.JobsOf(origin.FrontedHosts(v.Scope(), v.Inventory()), func(f origin.Front) run.Job {
-		return run.Job{Key: f.Host, Input: f.Host, Cost: 1}
-	})
+	return func(yield func(run.Job, error) bool) {
+		for _, f := range origin.FrontedHosts(v.Scope(), v.Inventory()) {
+			for _, typ := range recordTypes {
+				if !yield(run.Job{Key: f.Host + "|" + typ, Input: lookup{f.Host, typ}, Cost: 1}, nil) {
+					return
+				}
+			}
+		}
+	}
 }
 
 // record is one period of a history: the addresses a name had, and when it was seen to.
@@ -76,33 +90,28 @@ type history struct {
 	Records []record `json:"records"`
 }
 
-// Run fetches A then AAAA history. A 404 completes without discoveries. Repeated address
+// Run fetches the lookup's history. A 404 completes without discoveries. Repeated address
 // periods merge using earliest first_seen and latest last_seen.
 func (*Procedure) Run(ctx context.Context, c run.Job, e egress.Clients) ([]run.Observation, error) {
-	host := c.Input.(string)
+	in := c.Input.(lookup)
+	recs, err := fetch(ctx, e, in.host, in.typ)
+	if err != nil {
+		return nil, fmt.Errorf("dnshistory %s %s: %w", in.host, strings.ToUpper(in.typ), err)
+	}
 	sp := &spans{byAddr: map[netip.Addr]*span{}}
-	for _, typ := range []string{"a", "aaaa"} {
-		recs, err := fetch(ctx, e, host, typ)
-		if err != nil {
-			return nil, fmt.Errorf("dnshistory %s: %w", host, err)
-		}
-		for _, r := range recs {
-			for _, v := range r.Values {
-				if a, ok := historyAddr(typ, cmp.Or(v.IP, v.IPv6)); ok {
-					sp.add(a, date(r.FirstSeen), date(r.LastSeen))
-				}
+	for _, r := range recs {
+		for _, v := range r.Values {
+			if a, ok := historyAddr(in.typ, cmp.Or(v.IP, v.IPv6)); ok {
+				sp.add(a, date(r.FirstSeen), date(r.LastSeen))
 			}
 		}
 	}
 	var obs []run.Observation
 	for _, a := range sp.order {
-		s, typ := sp.byAddr[a], "A"
-		if a.Is6() {
-			typ = "AAAA"
-		}
+		s := sp.byAddr[a]
 		obs = append(obs,
 			kinds.HistoricalAddress.Obs(
-				kinds.HistoricalAddressAttrs{Host: host, Addr: a.String(), Type: typ, FirstSeen: s.first, LastSeen: s.last}),
+				kinds.HistoricalAddressAttrs{Host: in.host, Addr: a.String(), Type: strings.ToUpper(in.typ), FirstSeen: s.first, LastSeen: s.last}),
 			kinds.IP.Obs(a.String()))
 	}
 	return obs, nil

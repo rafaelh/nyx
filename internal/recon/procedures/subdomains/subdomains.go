@@ -87,9 +87,9 @@ func New() []run.Procedure {
 		paid{&Procedure{name: "censys", does: "Subdomains Censys knows of",
 			family: candidates.CertTransparency, sources: []string{"api.platform.censys.io"}, keyed: true,
 			pageCap: func(c config.Settings) int { return c.Censys.MaxPages }, fetch: censys}},
+		// Chaos answers in one page, so chaos.max_pages never limits it and is not in its key.
 		&Procedure{name: "chaos", does: "Subdomains in ProjectDiscovery's Chaos dataset",
-			family: candidates.PassiveDNS, sources: []string{"dns.projectdiscovery.io"}, keyed: true,
-			pageCap: func(c config.Settings) int { return c.Chaos.MaxPages }, fetch: chaos},
+			family: candidates.PassiveDNS, sources: []string{"dns.projectdiscovery.io"}, keyed: true, fetch: chaos},
 	}
 }
 

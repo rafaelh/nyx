@@ -41,6 +41,7 @@ type stHistory struct {
 	mu      sync.Mutex
 	records map[string][]histRec // "host/a" or "host/aaaa"
 	asked   []string             // "host/type", in order
+	broken  map[string]bool      // "host/type" answered with a body that has no records list
 }
 
 func (f *stHistory) set(host, typ string, recs ...histRec) {
@@ -67,6 +68,10 @@ func (f *stHistory) serve(rw http.ResponseWriter, r *http.Request) {
 	}
 	key := parts[2] + "/" + parts[4]
 	f.asked = append(f.asked, key)
+	if f.broken[key] {
+		_, _ = rw.Write([]byte(`{"pages":1}`))
+		return
+	}
 	records := []map[string]any{}
 	for _, rec := range f.records[key] {
 		field := "ip"
@@ -656,18 +661,54 @@ func TestDNSHistory_CapAndDeferredCount(t *testing.T) {
 	if got := hist.askedHosts(); !slices.Equal(got, []string{"www1.example.com"}) {
 		t.Errorf("first run asked %v, want www1 alone", got)
 	}
-	if n := clitest.DeferredOf(t, x.h, "dnshistory"); n != 2 {
-		t.Errorf("deferred = %d, want 2", n)
+	// Each host is two jobs, its A and its AAAA history.
+	if n := clitest.DeferredOf(t, x.h, "dnshistory"); n != 4 {
+		t.Errorf("deferred = %d, want 4", n)
 	}
 	x.mustRun("--passive", "--dnshistory-max-hosts", "1")
 	if got := hist.askedHosts(); !slices.Equal(got, []string{"www1.example.com", "www2.example.com"}) {
 		t.Errorf("second run asked %v, want www2 next", got)
 	}
-	if n := clitest.DeferredOf(t, x.h, "dnshistory"); n != 1 {
-		t.Errorf("deferred after the second run = %d, want 1", n)
+	if n := clitest.DeferredOf(t, x.h, "dnshistory"); n != 2 {
+		t.Errorf("deferred after the second run = %d, want 2", n)
 	}
 	if slices.Contains(hist.askedHosts(), "plain.example.com") {
 		t.Error("a host not behind a CDN was asked")
+	}
+}
+
+// A failed AAAA history is retried alone: the A history completed and is not paid for again.
+func TestDNSHistory_FailedTypeRetriedAlone(t *testing.T) {
+	t.Parallel()
+	x := newWeb(t)
+	x.h.SetKey("securitytrails", securityTrailsKey)
+	hist := &stHistory{records: map[string][]histRec{}, broken: map[string]bool{"www.example.com/aaaa": true}}
+	x.handle("api.securitytrails.com", hist.serve)
+	x.names("www.example.com")
+	x.dns.CNAME("www.example.com", "x.global.fastly.net")
+	x.host("x.global.fastly.net", cdnAddr)
+	hist.set("www.example.com", "a", histRec{histOutside, "2023-01-01", "2024-02-02"})
+	hist.set("www.example.com", "aaaa", histRec{"2001:db8::5", "2022-03-03", "2022-04-04"})
+	x.owner(histOutside, 64500, "ACME-NET")
+
+	x.partialRun("dnshistory", 1, "--passive")
+	if got := x.completedKeys("dnshistory"); !slices.Equal(got, []string{"www.example.com|a"}) {
+		t.Errorf("completed = %v, want the A history alone", got)
+	}
+	hist.mu.Lock()
+	hist.broken = nil
+	hist.asked = nil
+	hist.mu.Unlock()
+
+	x.mustRun("--passive")
+	hist.mu.Lock()
+	asked := slices.Clone(hist.asked)
+	hist.mu.Unlock()
+	if !slices.Equal(asked, []string{"www.example.com/aaaa"}) {
+		t.Errorf("second run asked %v, want the AAAA history alone", asked)
+	}
+	if got := x.completedKeys("dnshistory"); !slices.Equal(got, []string{"www.example.com|a", "www.example.com|aaaa"}) {
+		t.Errorf("completed = %v", got)
 	}
 }
 
