@@ -91,8 +91,13 @@ func findingColumns(key, severity string) (file string, cols [][2]string) {
 		host, addr, _ := strings.Cut(rest, "|")
 		return file, [][2]string{{"hostname", host}, {"address", addr}}
 	case "eol-software":
-		target, product, _ := strings.CutLast(target, "|") // the target may hold a "|"
-		return file, [][2]string{{"type", typ}, {"target", target}, {"product", product}}
+		// An older engagement's key starts with the finding's type; a current one has none.
+		var cols [][2]string
+		if typ == "eol" || typ == "eol-approaching" {
+			cols, rest = [][2]string{{"type", typ}}, target
+		}
+		target, product, _ := strings.CutLast(rest, "|") // the target may hold a "|"
+		return file, append(cols, [2]string{"target", target}, [2]string{"product", product})
 	case "abusive-network":
 		return file, [][2]string{{"ip", rest}}
 	case "storage", "certificates", "web-posture":

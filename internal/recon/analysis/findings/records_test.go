@@ -84,7 +84,7 @@ func TestKeyFormats(t *testing.T) {
 		{findings.Finding{Category: findings.WebPosture, Type: "missing-hsts", Target: "https://www.example.com"}, "web-posture|missing-hsts|https://www.example.com"},
 		{findings.Finding{Category: findings.OriginExposure, Type: "possible", Target: "www.example.com -> 198.51.100.7"}, "origin-exposure|www.example.com|198.51.100.7"},
 		{findings.Finding{Category: findings.EOLSoftware, Type: "eol", Target: "https://www.example.com", Attrs: map[string]any{"product": "Nginx"}},
-			"eol-software|eol|https://www.example.com|Nginx"},
+			"eol-software|https://www.example.com|Nginx"},
 	} {
 		if got := c.f.Key(); got != c.want {
 			t.Errorf("%s key = %q, want %q", c.f.Category, got, c.want)
@@ -122,6 +122,25 @@ func TestFromRecord(t *testing.T) {
 	f = findings.FromRecord(srec("finding", "ports|risky-port|198.51.100.5:3389", false))
 	if f.Category != "ports" || f.Type != "risky-port" || f.Target != "198.51.100.5:3389" || f.Severity != "" {
 		t.Errorf("not current = %+v", f)
+	}
+}
+
+// An eol-software key carries no type, but one an older engagement stored, with its type first,
+// still reads.
+func TestParseKey_EOLSoftware(t *testing.T) {
+	t.Parallel()
+	for key, want := range map[string][2]string{
+		"eol-software|https://www.example.com|Nginx":            {"", "https://www.example.com"},
+		"eol-software|198.51.100.5:21|ProFTPD":                  {"", "198.51.100.5:21"},
+		"eol-software|eol|https://www.example.com|Nginx":        {"eol", "https://www.example.com"},
+		"eol-software|eol-approaching|[2001:db8::5]:22|OpenSSH": {"eol-approaching", "[2001:db8::5]:22"},
+		"eol-software|https://www.example.com/a|b|PHP":          {"", "https://www.example.com/a|b"},
+		"eol-software|eol|https://www.example.com/a|b|PHP":      {"eol", "https://www.example.com/a|b"},
+	} {
+		cat, typ, target := findings.ParseKey(key)
+		if cat != findings.EOLSoftware || typ != want[0] || target != want[1] {
+			t.Errorf("ParseKey(%q) = %q %q %q, want %q %q", key, cat, typ, target, want[0], want[1])
+		}
 	}
 }
 

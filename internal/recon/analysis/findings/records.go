@@ -89,16 +89,17 @@ var categories = []category{
 		},
 	},
 	{
-		// Key by type, target and product so several products on one service remain
-		// distinct findings. Console text includes the product and captured version.
+		// Key by target and product so several products on one service remain distinct
+		// findings, and one that moves from eol-approaching to eol stays the same finding.
+		// Console text includes the product and captured version.
 		name: EOLSoftware,
 		key: func(f Finding) string {
 			product, _ := f.Attrs["product"].(string)
-			return f.Type + "|" + f.Target + "|" + product
+			return f.Target + "|" + product
 		},
 		parse: func(rest string) (string, string) {
-			typ, target, _ := strings.Cut(rest, "|")
-			target, _, _ = strings.CutLast(target, "|")
+			typ, rest := eolKeyType(rest)
+			target, _, _ := strings.CutLast(rest, "|")
 			return typ, target
 		},
 		found: func(f Finding) string {
@@ -143,6 +144,16 @@ var categories = []category{
 	},
 }
 
+// eolKeyType splits the type from the rest of an eol-software key written before the key left
+// it out ("<type>|<target>|<product>"), so the non-current findings of an older engagement
+// still read. A current key has no type, and no target is a bare type.
+func eolKeyType(rest string) (typ, after string) {
+	if t, after, ok := strings.Cut(rest, "|"); ok && (t == "eol" || t == "eol-approaching") {
+		return t, after
+	}
+	return "", rest
+}
+
 // categoryOf is the category of a name, with only defaults for one not in categories.
 func categoryOf(name string) category {
 	for _, c := range categories {
@@ -163,7 +174,7 @@ func (f Finding) Key() string {
 }
 
 // ParseKey reads the category, type and target from a finding's record key. A
-// takeover, origin-exposure or abusive-network key carries no type.
+// takeover, origin-exposure, eol-software or abusive-network key carries no type.
 func ParseKey(key string) (category, typ, target string) {
 	category, rest, _ := strings.Cut(key, "|")
 	if c := categoryOf(category); c.parse != nil {

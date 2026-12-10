@@ -83,7 +83,11 @@ func TestRowOffers_ChangesRows(t *testing.T) {
 		{kind: "finding", key: "takeover|s3:acme-assets", severity: "low", want: []notes.Value{finding("takeover s3:acme-assets")}},
 		{kind: "finding", key: "origin-exposure|origin.example.com|198.51.100.20", severity: "high",
 			want: []notes.Value{hostname("origin.example.com"), ip("198.51.100.20"), finding("origin-exposure origin.example.com 198.51.100.20")}},
-		// The product is no technology.
+		// The product is no technology. The key carries no type, unless an older engagement stored it.
+		{kind: "finding", key: "eol-software|https://eol.example.com|nginx", severity: "high",
+			want: []notes.Value{webURL("https://eol.example.com"), finding("eol-software https://eol.example.com")}},
+		{kind: "finding", key: "eol-software|192.0.2.12:22|OpenSSH", severity: "medium",
+			want: []notes.Value{ipPort("192.0.2.12:22"), finding("eol-software 192.0.2.12:22")}},
 		{kind: "finding", key: "eol-software|eol|https://eol.example.com|nginx", severity: "high",
 			want: []notes.Value{webURL("https://eol.example.com"), finding("eol-software https://eol.example.com")}},
 		{kind: "finding", key: "eol-software|eol-approaching|192.0.2.12:22|OpenSSH", severity: "medium",

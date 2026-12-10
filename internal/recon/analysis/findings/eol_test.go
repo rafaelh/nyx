@@ -72,7 +72,7 @@ func TestEOL_WebTechnologiesPastTheEnd(t *testing.T) {
 			t.Errorf("Nginx %s = %v, want %v", k, n.Attrs[k], want)
 		}
 	}
-	if n.Key() != "eol-software|eol|https://www.example.com|Nginx" {
+	if n.Key() != "eol-software|https://www.example.com|Nginx" {
 		t.Errorf("key = %q", n.Key())
 	}
 	if !strings.Contains(n.Detail, "Nginx 1.18.0") || !strings.Contains(n.Detail, nginx118End) {
@@ -123,6 +123,27 @@ func TestEOL_DateBoundaryAndWarnWindow(t *testing.T) {
 			f.eolService("www.example.com", "Nginx:1.18.0")
 			wantSet(t, f.eol(t), tc.want...)
 		})
+	}
+}
+
+// A finding that moves from eol-approaching to eol keeps its key, so changes.csv does not list
+// it as gone and new.
+func TestEOL_SameKeyWhenSupportEnds(t *testing.T) {
+	t.Parallel()
+	keyOn := func(today string) string {
+		f := newFixture()
+		f.today = today
+		f.host("www.example.com", "203.0.113.5")
+		f.eolService("www.example.com", "Nginx:1.18.0")
+		got := f.eol(t)
+		if len(got) != 1 {
+			t.Fatalf("on %s: findings = %+v", today, got)
+		}
+		return got[0].Key()
+	}
+	before, after := keyOn(date(t, nginx118End, -1)), keyOn(nginx118End)
+	if before != after {
+		t.Errorf("key before the end %q, after %q", before, after)
 	}
 }
 
@@ -258,7 +279,7 @@ func TestEOL_VersionReportedByAThirdParty(t *testing.T) {
 		got := f.eol(t)
 		wantSet(t, got, "eol-software/eol=low")
 		if len(got) == 1 && (got[0].Attrs["confirmed"] != "no" || got[0].Attrs["seen"] != "banner" ||
-			!strings.Contains(got[0].Detail, "Shodan") || got[0].Key() != "eol-software|eol|198.51.100.5:21|ProFTPD") {
+			!strings.Contains(got[0].Detail, "Shodan") || got[0].Key() != "eol-software|198.51.100.5:21|ProFTPD") {
 			t.Errorf("finding = %+v", got[0])
 		}
 	})
@@ -328,15 +349,16 @@ func TestEOL_ExcludedServiceIsNotAssessed(t *testing.T) {
 	wantSet(t, f.eol(t))
 }
 
-// Product-bearing EOL keys retain identity fields after observations disappear.
+// Product-bearing EOL keys retain identity fields after observations disappear. The key carries
+// no type, but a row from an older engagement's key, which did, still gives it.
 func TestEOL_KeyAndFile(t *testing.T) {
 	t.Parallel()
 	x := findings.Finding{Category: findings.EOLSoftware, Type: "eol-approaching", Target: "198.51.100.5:25",
 		Attrs: map[string]any{"product": "Postfix"}}
-	if x.Key() != "eol-software|eol-approaching|198.51.100.5:25|Postfix" {
+	if x.Key() != "eol-software|198.51.100.5:25|Postfix" {
 		t.Errorf("key = %q", x.Key())
 	}
-	if cat, typ, target := findings.ParseKey(x.Key()); cat != "eol-software" || typ != "eol-approaching" || target != "198.51.100.5:25" {
+	if cat, typ, target := findings.ParseKey(x.Key()); cat != "eol-software" || typ != "" || target != "198.51.100.5:25" {
 		t.Errorf("ParseKey = %q %q %q", cat, typ, target)
 	}
 	eolFile := file(t, "risk-eol-software.csv")
@@ -344,12 +366,18 @@ func TestEOL_KeyAndFile(t *testing.T) {
 	if got := strings.Join(eolFile.Columns, " "); got != want {
 		t.Errorf("columns = %q, want %q", got, want)
 	}
-	gone := srec("finding", "eol-software|eol|https://www.example.com|Nginx", false)
-	rows := eolFile.Rows(findings.Listing{Records: map[string][]store.Record{"finding": {gone}}})
-	if len(rows) != 1 {
+	gone := []store.Record{
+		srec("finding", "eol-software|eol|https://www.example.com|Nginx", false),
+		srec("finding", "eol-software|198.51.100.5:25|Postfix", false),
+	}
+	rows := eolFile.Rows(findings.Listing{Records: map[string][]store.Record{"finding": gone}})
+	if len(rows) != 2 {
 		t.Fatalf("rows = %v", rows)
 	}
 	if cells := cellMap(eolFile, rows[0]); cells["target"] != "https://www.example.com" || cells["type"] != "eol" || cells["product"] != "Nginx" || cells["severity"] != "" {
+		t.Errorf("older key's cells = %v", cells)
+	}
+	if cells := cellMap(eolFile, rows[1]); cells["target"] != "198.51.100.5:25" || cells["type"] != "" || cells["product"] != "Postfix" {
 		t.Errorf("cells = %v", cells)
 	}
 }

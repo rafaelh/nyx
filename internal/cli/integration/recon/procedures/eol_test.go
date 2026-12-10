@@ -168,7 +168,7 @@ func TestEOL_PortColumnsOnAnExistingEngagement(t *testing.T) {
 }
 
 // Advancing the clock changes approaching findings to ended-support findings, including passive
-// reruns.
+// reruns. The finding stays the same one, so changes.csv does not list it as gone and new.
 func TestEOL_ClockMovesFindingsWithNoContact(t *testing.T) {
 	t.Parallel()
 	x := newWeb(t)
@@ -192,16 +192,13 @@ func TestEOL_ClockMovesFindingsWithNoContact(t *testing.T) {
 		t.Errorf("on the end date = %v", got)
 	}
 	all := x.eolRows()
-	if len(all) != 2 {
-		t.Fatalf("rows = %d, want the old approaching row (not current) and the eol row", len(all))
+	if len(all) != 1 || all[0]["current"] != "true" || all[0]["severity"] != "medium" || all[0]["first_seen"] != "2021-04-01" {
+		t.Fatalf("rows = %v, want the one row, now eol and first seen before the end date", all)
 	}
-	for _, r := range all {
-		if r["type"] == "eol-approaching" && (r["current"] != "false" || r["target"] != "http://www.example.com" || r["product"] != "Nginx") {
-			t.Errorf("approaching row = %v", r)
+	for _, c := range changeRows(x.world) {
+		if strings.Contains(c, "eol-software") {
+			t.Errorf("changes.csv lists the finding: %v", c)
 		}
-	}
-	if r := current(all)[0]; r["severity"] != "medium" {
-		t.Errorf("eol row = %v", r)
 	}
 	if got := (&risk{x}).summaryTargets(); !slices.Contains(got, "http://www.example.com=medium") {
 		t.Errorf("summary = %v", got)
@@ -253,7 +250,7 @@ func TestEOL_RedoProbeWithANewVersion(t *testing.T) {
 		t.Errorf("after the redo, current = %v", got)
 	}
 	rows := x.eolRows()
-	if len(rows) != 1 || rows[0]["current"] != "false" || rows[0]["product"] != "Nginx" || rows[0]["type"] != "eol" ||
+	if len(rows) != 1 || rows[0]["current"] != "false" || rows[0]["product"] != "Nginx" || rows[0]["type"] != "" ||
 		rows[0]["target"] != "http://www.example.com" || rows[0]["version"] != "" {
 		t.Errorf("rows after the redo = %v, want one row not current, holding only what its key does", rows)
 	}

@@ -31,8 +31,6 @@ numbers are from the review and may have moved.
 
 Each of these changes stored keys, so a resumed engagement redoes the work or orphans old keys.
 
-- **eol findings.** The finding key includes its type (`findings/records.go:98`), so a finding that
-  moves from eol-approaching to eol shows as removed and added in `changes.csv`.
 - **Trailing dots.** `weburl.NormaliseURL` (`weburl/weburl.go:23`) keeps a trailing dot on the
   host, so `example.com.` and `example.com` are different keys.
 
