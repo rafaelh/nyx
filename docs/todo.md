@@ -21,8 +21,6 @@ them as pure refactors.
 
 # Too big for a clean-up pass (redesigns):
 
-- Config: describe each integer setting in one table instead of seven places.
-
 ## Architecture
 
 - Share the `.nyx/state.db` path used by engagement storage and viewer directory detection.
