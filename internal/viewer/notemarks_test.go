@@ -526,7 +526,7 @@ func TestNoteMarks_AMarkFollowsTheNotedValue(t *testing.T) {
 	}{
 		{"mail.example.com", true},
 		{nmHost, false},
-		{"notes: hostname mail.example.com", false},
+		{"notes: ╭─ hostname mail.example.com", false},
 	} {
 		i := slices.IndexFunc(lines, func(l string) bool { return strings.Contains(l, c.sub) })
 		if i < 0 {

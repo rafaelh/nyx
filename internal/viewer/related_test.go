@@ -7,6 +7,7 @@ import (
 
 	"github.com/rafaelh/nyx/internal/term/palette"
 	"github.com/rafaelh/nyx/internal/term/screen/screentest"
+	"github.com/rafaelh/nyx/internal/viewer/notes"
 	"github.com/rafaelh/nyx/internal/viewer/results"
 )
 
@@ -85,17 +86,21 @@ func TestRelated_FindingsThenTechnologiesWrapAndRefresh(t *testing.T) {
 	checkCell(t, d, h.rawBody()[h.find("findings: • high")], "high ports", "severity-high", "the refreshed finding")
 }
 
-// A finding with no detail text still shows the note on it, under its heading line.
+// A finding with no detail text still shows the note on it, boxed under its heading line.
 func TestItemLines_ShowsTheNoteOfAnItemWithNoDetail(t *testing.T) {
 	t.Parallel()
-	it := detailItem{runs: []codeRun{{text: "high open port"}}, note: "Checked with the owner."}
+	it := detailItem{
+		runs: []codeRun{{text: "high open port"}}, note: "Checked with the owner.",
+		noteOn: notes.Value{Kind: notes.Finding, Text: "ports 192.0.2.1:22"},
+	}
 	lines := itemLines(it, 0, 0, 0, 60)
 	var text []string
 	for _, l := range lines {
 		text = append(text, l.text)
 	}
 	got := strings.Join(text, "\n")
-	if len(lines) != 2 || !strings.Contains(got, "Checked with the owner.") {
-		t.Fatalf("the item's lines are\n%s\nwant its heading, then its note", got)
+	if len(lines) != 4 || lines[0].text != "high open port" ||
+		!strings.HasPrefix(lines[1].text, "╭─ finding ports 192.0.2.1:22 ") || !strings.Contains(got, "│ Checked with the owner. ") {
+		t.Fatalf("the item's lines are\n%s\nwant its heading, then its note in a box", got)
 	}
 }

@@ -216,9 +216,9 @@ const (
 )
 
 // A note on a finding shows in the detail of an open-ports.csv row that lists the finding: under
-// the first of the two findings of its category and asset, after a note label, and nowhere else in
-// the detail, not under the second and not in a notes part. The row is marked, and so is each
-// listed finding of that category and asset. + on the listed finding offers that finding, and the
+// the first of the two findings of its category and asset, in a box that names the finding, and
+// nowhere else in the detail, not under the second and not in a notes part. The row is marked,
+// and so is each listed finding of that category and asset. + on the listed finding offers that finding, and the
 // row's own + offers the findings its detail lists, or opens the note on the one that has a note.
 func TestNoteLinks_AFindingNoteShowsUnderTheFindingInARowsDetail(t *testing.T) {
 	t.Parallel()
@@ -240,10 +240,10 @@ func TestNoteLinks_AFindingNoteShowsUnderTheFindingInARowsDetail(t *testing.T) {
 		t.Errorf("the detail shows the finding's note %d times, want once:\n%s", n, got)
 	case first < 0 || second < 0 || note < first || note > second:
 		t.Errorf("the note is not under the first eol-software finding, before the second:\n%s", got)
-	case !slices.ContainsFunc(lines[first+1:note+1], func(l string) bool {
-		return strings.Contains(strings.ReplaceAll(l, nlEOLText, ""), "note")
+	case !slices.ContainsFunc(lines[first+1:note], func(l string) bool {
+		return strings.Contains(l, "╭─ "+nlEOLLabel+" ─")
 	}):
-		t.Errorf("the note under the finding has no note label:\n%s", got)
+		t.Errorf("the note under the finding is not in a box that names the finding:\n%s", got)
 	}
 	if slices.ContainsFunc(lines, func(l string) bool { return strings.HasPrefix(l, notesName+":") }) {
 		t.Errorf("the detail has a notes part as well as the note under the finding:\n%s", got)

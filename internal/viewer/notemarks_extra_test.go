@@ -90,7 +90,8 @@ func TestNoteMarkExtra_TheGutterHoldsTheMarkerInItsColumn(t *testing.T) {
 }
 
 // The lines of a detail offer the values a note can be about: a technology's line its technology,
-// a note's line its note's value, and a column's line the value it shows.
+// a note's line its note's value, and a column's line the value it shows. A note's lines are
+// found by their text inside its box: the top border's is the value the note is about.
 func TestNoteMarkExtra_DetailLinesOfferTheirValues(t *testing.T) {
 	t.Parallel()
 	res := nmNoted(build(tabs{
@@ -105,7 +106,7 @@ func TestNoteMarkExtra_DetailLinesOfferTheirValues(t *testing.T) {
 	offered := map[string][]notes.Value{}
 	for _, li := range tv.sel {
 		if r := tv.lines[li]; r.kind == kindDetail {
-			offered[tv.details[r.rowKey()][r.detail].text] = tv.offersOf(r)
+			offered[strings.Trim(tv.details[r.rowKey()][r.detail].text, "╭╮╰╯│─ ")] = tv.offersOf(r)
 		}
 	}
 	for text, want := range map[string]notes.Value{

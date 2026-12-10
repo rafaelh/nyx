@@ -1,10 +1,12 @@
 package viewer
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/rafaelh/nyx/internal/term/palette"
+	"github.com/rafaelh/nyx/internal/term/screen"
 	"github.com/rafaelh/nyx/internal/term/screen/screentest"
 	"github.com/rafaelh/nyx/internal/viewer/notes"
 )
@@ -159,10 +161,10 @@ func TestMarkdown_TheSidebarHighlightsTheNote(t *testing.T) {
 func TestMarkdown_ANoteInADetailIsHighlighted(t *testing.T) {
 	t.Parallel()
 	text := "## Owner\nask `ops` before any **active** testing"
-	item := detailItem{runs: []codeRun{{text: "hostname a.example.com"}}, detail: text, markdown: true}
-	lines := itemLines(item, 0, 7, 0, 20)
+	item := detailItem{note: text, noteOn: notes.Value{Kind: notes.Hostname, Text: "a.example.com"}}
+	lines := itemLines(item, 0, 7, 0, 24)
 	var runs [][]codeRun
-	for _, dl := range lines[1:] {
+	for _, dl := range lines {
 		if got := runsText(dl.runs); got != dl.text {
 			t.Errorf("line %q is drawn as %q", dl.text, got)
 		}
@@ -173,8 +175,8 @@ func TestMarkdown_ANoteInADetailIsHighlighted(t *testing.T) {
 			t.Errorf("%q: run %+v, want role %q in %+v", sub, r, role, runs)
 		}
 	}
-	if len(lines) < 4 {
-		t.Errorf("the note did not wrap at 20 cells: %+v", lines)
+	if len(lines) < 5 { // the top, the heading, the text wrapped and the bottom
+		t.Errorf("the note did not wrap at 24 cells: %+v", lines)
 	}
 
 	plain := itemLines(detailItem{runs: []codeRun{{text: "HIGH exposed"}}, detail: "# not a heading"}, 0, 7, 2, 40)
@@ -184,11 +186,71 @@ func TestMarkdown_ANoteInADetailIsHighlighted(t *testing.T) {
 		}
 	}
 
-	noted := noteLines(detailItem{note: "try `nmap -sV`"}, 0, 0, 40, 0)
-	if r, ok := runIn([][]codeRun{noted[0].runs}, "`nmap -sV`"); !ok || r.role != roleMDCode {
-		t.Errorf("a finding's note: %+v, want its code highlighted", noted[0].runs)
+	noted := noteLines(detailItem{note: "try `nmap -sV`", noteOn: notes.Value{Kind: notes.IP, Text: "192.0.2.1"}}, 0, 0, 40, 0)
+	if len(noted) != 3 {
+		t.Fatalf("a finding's note is %d lines, want a box of 3: %+v", len(noted), noted)
 	}
-	if noted[0].text != itemNoteLabel+"try `nmap -sV`" {
-		t.Errorf("a finding's note line = %q", noted[0].text)
+	if r, ok := runIn([][]codeRun{noted[1].runs}, "`nmap -sV`"); !ok || r.role != roleMDCode {
+		t.Errorf("a finding's note: %+v, want its code highlighted", noted[1].runs)
+	}
+	if noted[1].text != "│ try `nmap -sV` │" {
+		t.Errorf("a finding's note line = %q", noted[1].text)
+	}
+}
+
+// A note is drawn in a box like a snippet's, with the value it is about in the top border: its
+// kind faint and its value plain. The box is as wide as its widest line or its title, and a
+// title too wide for the room is cut with "…". With no room for a box, the value is a line above
+// the text.
+func TestMarkdown_ANoteIsBoxedUnderItsValue(t *testing.T) {
+	t.Parallel()
+	on := notes.Value{Kind: notes.Hostname, Text: "a.example.com"}
+	text := func(dls []detailLine) []string {
+		var out []string
+		for _, dl := range dls {
+			if got := runsText(dl.runs); got != dl.text {
+				t.Errorf("line %q is drawn as %q", dl.text, got)
+			}
+			out = append(out, dl.text)
+		}
+		return out
+	}
+
+	got := text(noteLines(detailItem{note: "Owned by marketing.\n\nAsk first.", noteOn: on}, 0, 0, 80, 0))
+	want := []string{
+		"╭─ hostname a.example.com ─╮",
+		"│ Owned by marketing.      │",
+		"│                          │",
+		"│ Ask first.               │",
+		"╰──────────────────────────╯",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("box =\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	top := noteLines(detailItem{note: "x", noteOn: on}, 0, 0, 80, 0)[0].runs
+	if r, ok := runIn([][]codeRun{top}, "hostname"); !ok || r.role != screen.RoleFaint {
+		t.Errorf("the kind is %+v, want it faint", r)
+	}
+	if r, ok := runIn([][]codeRun{top}, " a.example.com"); !ok || r.role != "" {
+		t.Errorf("the value is %+v, want it plain", r)
+	}
+
+	want = []string{
+		"╭─ hostname a.e… ─╮",
+		"│ Owned by        │",
+		"│ marketing.      │",
+		"╰─────────────────╯",
+	}
+	if got := text(noteLines(detailItem{note: "Owned by marketing.", noteOn: on}, 0, 0, 19, 0)); !slices.Equal(got, want) {
+		t.Errorf("narrow box =\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+
+	if got := text(noteLines(detailItem{note: "Ask.", noteOn: on}, 0, 0, boxFrame, 0)); len(got) < 2 ||
+		strings.ContainsAny(strings.Join(got, ""), "│╭") || got[len(got)-1] != "Ask." {
+		t.Errorf("with no room for a box = %q, want the value then the text, unboxed", got)
+	}
+
+	if got := text(noteLines(detailItem{note: "Ask."}, 0, 0, 80, 0)); len(got) != 3 || got[0] != "╭──────╮" {
+		t.Errorf("a note on no value = %q, want a box with no title", got)
 	}
 }

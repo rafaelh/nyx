@@ -117,32 +117,68 @@ func inDetail(sec results.Section, ly secLayout, row []results.Cell, i int) bool
 // where the width ends. With too little room for a box, the lines are drawn without one.
 func codeLines(col int, name string, prefix, avail int, st colStyle, code string, row []results.Cell) []detailLine {
 	lines := highlight(code, results.CellAt(row, st.byIdx).Text, results.CellAt(row, st.matchIdx).Text)
-	const frame = 4 // "│ " and " │"
-	if avail <= frame {
+	if avail <= boxFrame {
 		var runs [][]codeRun
 		for _, l := range lines {
 			runs = append(runs, wrapRuns(l, avail)...)
 		}
 		return codeDetail(col, name, prefix, runs)
 	}
+	return codeDetail(col, name, prefix, box(nil, lines, avail, wrapRuns))
+}
+
+// boxFrame is the cells a box's edges take on each of its lines: "│ " and " │".
+const boxFrame = 4
+
+// box is lines in a faint box as wide as the widest of them, or as its title, and at most avail
+// cells wide, which must be more than boxFrame. title, when set, starts the top border, cut with
+// "…" when it does not fit. wrap breaks a line wider than the box's inside.
+func box(title []codeRun, lines [][]codeRun, avail int, wrap func([]codeRun, int) [][]codeRun) [][]codeRun {
 	inner := 1
 	for _, l := range lines {
 		inner = max(inner, layout.Measure(runsText(l)))
 	}
-	inner = min(inner, avail-frame)
-	border := func(left, right string) []codeRun {
-		return []codeRun{{text: left + strings.Repeat("─", inner+2) + right, role: screen.RoleFaint}}
+	if len(title) > 0 {
+		inner = max(inner, layout.Measure(runsText(title))+2) // "─ " title " ─"
 	}
-	runs := [][]codeRun{border("╭", "╮")}
+	inner = min(inner, avail-boxFrame)
+	faint := func(s string) codeRun { return codeRun{text: s, role: screen.RoleFaint} }
+	top := []codeRun{faint("╭" + strings.Repeat("─", inner+2) + "╮")}
+	if t := fitRuns(title, inner-2); len(t) > 0 {
+		rest := inner - 1 - layout.Measure(runsText(t))
+		top = slices.Concat([]codeRun{faint("╭─ ")}, t, []codeRun{faint(" " + strings.Repeat("─", rest) + "╮")})
+	}
+	runs := [][]codeRun{top}
 	for _, l := range lines {
-		for _, w := range wrapRuns(l, inner) {
+		for _, w := range wrap(l, inner) {
 			fill := pad(inner - layout.Measure(runsText(w)))
-			runs = append(runs, slices.Concat([]codeRun{{text: "│ ", role: screen.RoleFaint}}, w,
-				[]codeRun{{text: fill}, {text: " │", role: screen.RoleFaint}}))
+			runs = append(runs, slices.Concat([]codeRun{faint("│ ")}, w, []codeRun{{text: fill}, faint(" │")}))
 		}
 	}
-	runs = append(runs, border("╰", "╯"))
-	return codeDetail(col, name, prefix, runs)
+	return append(runs, []codeRun{faint("╰" + strings.Repeat("─", inner+2) + "╯")})
+}
+
+// fitRuns is runs cut to at most w cells, ending in a faint "…" where they are cut; none when w
+// is less than one.
+func fitRuns(runs []codeRun, w int) []codeRun {
+	if w < 1 {
+		return nil
+	}
+	if layout.Measure(runsText(runs)) <= w {
+		return runs
+	}
+	var out []codeRun
+	left := w - 1
+	for _, r := range runs {
+		head, n := screen.Take(r.text, left)
+		if head != "" {
+			out = append(out, codeRun{text: head, role: r.role, bold: r.bold})
+		}
+		if left -= n; head != r.text {
+			break
+		}
+	}
+	return append(out, codeRun{text: ellipsis, role: screen.RoleFaint})
 }
 
 // codeDetail are the detail lines of the Code column col, called name, that draw runs, a line

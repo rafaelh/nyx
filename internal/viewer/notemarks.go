@@ -248,8 +248,8 @@ func (m *model) valueMark(space bool) screen.Line {
 }
 
 // notePart is the part of a detail that lists the notes on the values row ri, in group gi of
-// section si, shows: each item its kind and value, then the note's text under it, highlighted as
-// Markdown. A note on a finding the detail lists is left out, as the findings part shows it under
+// section si, shows: each item the note's text, highlighted as Markdown, in a box whose top border
+// names the note's kind and value (noteLines). A note on a finding the detail lists is left out, as the findings part shows it under
 // the finding. Every field is sanitised.
 func (t *tabView) notePart(si, gi, ri int) detailPart {
 	p := detailPart{label: notesName}
@@ -266,14 +266,9 @@ func (t *tabView) notePart(si, gi, ri int) detailPart {
 			continue
 		}
 		p.items = append(p.items, detailItem{
-			runs: []codeRun{
-				{text: sanitize.Line(e.Value.Kind.String()), role: screen.RoleFaint},
-				{text: " " + sanitize.Line(e.Value.Text)},
-			},
-			detail:   strings.TrimRight(sanitize.Lines(e.Text), "\n "),
-			markdown: true,
-			offers:   []notes.Value{e.Value},
-			isNote:   true,
+			note:   strings.TrimRight(sanitize.Lines(e.Text), "\n "),
+			noteOn: e.Value,
+			offers: []notes.Value{e.Value},
 		})
 	}
 	return p

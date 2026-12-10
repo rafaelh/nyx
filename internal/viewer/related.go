@@ -36,19 +36,17 @@ type detailPart struct {
 }
 
 // detailItem is one related record: its heading, wrapped as one text with each run in its role,
-// and optional paragraphs under it, one to a line break: unstyled, or highlighted as Markdown.
+// optional unstyled paragraphs under it, one to a line break, and a note under those. An item
+// with no heading is a note alone.
 type detailItem struct {
 	runs   []codeRun
 	detail string
-	// markdown is whether detail is a note's text, highlighted as Markdown.
-	markdown bool
-	// note is the text of the note on the item's value, shown under it after a note label and
-	// highlighted as Markdown, or "".
-	note string
+	// note is the text of a note, or "": shown highlighted as Markdown in a box whose top border
+	// names noteOn, the value it is about.
+	note   string
+	noteOn notes.Value
 	// offers are the values a note can be written about on the item's lines, when it names its own.
 	offers []notes.Value
-	// isNote is whether the item is itself a note, whose heading no mark follows.
-	isNote bool
 }
 
 // findingIndex is the current findings, as a tab shows them. In the Hosts tab (hosts), those that
@@ -120,7 +118,7 @@ func findingPart(fs []results.Finding, idx *noteIndex) detailPart {
 			it.offers = []notes.Value{f.Value}
 			if e, noted := idx.get(f.Value); noted && !slices.Contains(shown, k) {
 				shown = append(shown, k)
-				it.note = strings.TrimRight(sanitize.Lines(e.Text), "\n ")
+				it.note, it.noteOn = strings.TrimRight(sanitize.Lines(e.Text), "\n "), e.Value
 			}
 		}
 		p.items = append(p.items, it)
@@ -201,10 +199,13 @@ func wrapWords(runs []codeRun, w int) [][]codeRun {
 }
 
 // itemLines are the lines of it, the column col, after prefix cells and a bullet bw cells wide
-// (none when 0), in lines avail cells wide.
+// (none when 0), in lines avail cells wide. An item with no heading starts with its note.
 func itemLines(it detailItem, col, prefix, bw, avail int) []detailLine {
 	var out []detailLine
-	heading := wrapWords(it.runs, avail)
+	var heading [][]codeRun
+	if len(it.runs) > 0 {
+		heading = wrapWords(it.runs, avail)
+	}
 	for _, runs := range heading {
 		line := runsText(runs)
 		dl := detailLine{col: col, sub: len(out), indent: prefix, text: line, runs: runs, offers: it.offers}
@@ -213,20 +214,12 @@ func itemLines(it detailItem, col, prefix, bw, avail int) []detailLine {
 			dl.text = lead + line
 			dl.runs = append([]codeRun{{text: lead, role: screen.RoleFaint}}, dl.runs...)
 		}
-		dl.ends = len(out) == len(heading)-1 && !it.isNote
+		dl.ends = len(out) == len(heading)-1
 		out = append(out, dl)
 	}
 	if it.detail != "" {
-		var paras [][]codeRun
-		if it.markdown {
-			paras = markdown(it.detail)
-		} else {
-			for para := range strings.SplitSeq(it.detail, "\n") {
-				paras = append(paras, []codeRun{{text: para}})
-			}
-		}
-		for _, para := range paras {
-			for _, runs := range wrapWords(para, avail) {
+		for para := range strings.SplitSeq(it.detail, "\n") {
+			for _, runs := range wrapWords([]codeRun{{text: para}}, avail) {
 				out = append(out, detailLine{
 					col: col, sub: len(out), indent: prefix + bw, text: runsText(runs), runs: runs, offers: it.offers,
 				})
@@ -236,29 +229,37 @@ func itemLines(it detailItem, col, prefix, bw, avail int) []detailLine {
 	return append(out, noteLines(it, col, prefix+bw, avail, len(out))...)
 }
 
-// itemNoteLabel starts the first line of the note under an item; the lines after it hang under
-// the note's text.
-const itemNoteLabel = "note "
-
-// noteLines are the lines of the note under it, the column col, after indent cells, in lines
-// avail cells wide, numbered from sub on: its first line after a faint note label, the rest under
-// the text. Each offers the item's values, so + on one is + on the item.
+// noteLines are the lines of the note on it, the column col, after indent cells, at most avail
+// cells wide, numbered from sub on: its text, highlighted as Markdown, in a faint box whose top
+// border names the value the note is about. With too little room for a box, the value is a line
+// of its own above the text. Each line offers the item's values, so + on one is + on the item.
 func noteLines(it detailItem, col, indent, avail, sub int) []detailLine {
 	if it.note == "" {
 		return nil
 	}
-	lead := layout.Measure(itemNoteLabel)
-	var out []detailLine
-	for _, para := range markdown(it.note) {
-		for _, line := range wrapWords(para, max(avail-lead, 1)) {
-			runs := append([]codeRun{{text: pad(lead)}}, line...)
-			if len(out) == 0 {
-				runs[0] = codeRun{text: itemNoteLabel, role: screen.RoleFaint}
-			}
-			out = append(out, detailLine{
-				col: col, sub: sub + len(out), indent: indent, text: runsText(runs), runs: runs, offers: it.offers,
-			})
+	var title []codeRun
+	if it.noteOn.Text != "" {
+		title = []codeRun{
+			{text: sanitize.Line(it.noteOn.Kind.String()), role: screen.RoleFaint},
+			{text: " " + sanitize.Line(it.noteOn.Text)},
 		}
+	}
+	var lines [][]codeRun
+	if avail > boxFrame {
+		lines = box(title, markdown(it.note), avail, wrapWords)
+	} else {
+		if title != nil {
+			lines = wrapWords(title, avail)
+		}
+		for _, para := range markdown(it.note) {
+			lines = append(lines, wrapWords(para, avail)...)
+		}
+	}
+	out := make([]detailLine, 0, len(lines))
+	for _, runs := range lines {
+		out = append(out, detailLine{
+			col: col, sub: sub + len(out), indent: indent, text: runsText(runs), runs: runs, offers: it.offers,
+		})
 	}
 	return out
 }
