@@ -107,7 +107,9 @@ func runCVE(ctx context.Context, inv *invocation, cmd *cobra.Command, args []str
 	em, warnings := newEmitter(inv, red)
 	rl := inv.startLookupRelay(relay, em)
 	defer rl.Close()
-	cfg := cve.Config{HTTP: nvdHTTP(d.Egress, settings, key, red, rl), Keyed: key != "", AuthHint: authHint}
+	eg := nvdEgress(d.Egress, settings, key, red, rl)
+	defer eg.Close()
+	cfg := cve.Config{HTTP: eg.Clients(false, []string{cve.Host}).ThirdParty, Keyed: key != "", AuthHint: authHint}
 	if inv.sh.debug {
 		cfg.Debug = console.Say(em, "debug")
 	}
@@ -229,12 +231,13 @@ func lookUpOne(ctx context.Context, r *cve.Result, fetch fetchFunc) {
 	}
 }
 
-// nvdHTTP combines the base egress options, configured NVD key and invocation redactor. The NVD
+// nvdEgress builds the Egress of the NVD calls, for the caller to close, from the base egress
+// options, configured NVD key and invocation redactor. The NVD
 // sliding window handles pacing before egress's per-source limit can bind. rl, when not nil,
 // carries the calls, which carry http.user_agent and http.user_agent_suffix from s. The dns
 // settings and rate.dns from s apply to the NVD's hostname lookup, which nyx makes itself only
 // when a dns setting is on, and the sources settings to where the calls go and what they trust.
-func nvdHTTP(base egress.Options, s config.Settings, key string, red *config.Redactor, rl *egress.Relay) egress.ThirdPartyHTTP {
+func nvdEgress(base egress.Options, s config.Settings, key string, red *config.Redactor, rl *egress.Relay) *egress.Egress {
 	o := base.WithDNS(s.DNS).WithSources(s.Sources).WithHTTP(s.HTTP)
 	o.RateDNS = s.Rate.DNS
 	o.Relay = rl
@@ -244,7 +247,7 @@ func nvdHTTP(base egress.Options, s config.Settings, key string, red *config.Red
 	}
 	o.Redactor = red
 	o.RatePerSource = math.MaxFloat64 // rate.Inf
-	return egress.New(o).Clients(false, []string{cve.Host}).ThirdParty
+	return egress.New(o)
 }
 
 // writeCVE applies the selected fields, limits and matches. JSON includes any list-expansion

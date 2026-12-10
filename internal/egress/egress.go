@@ -219,12 +219,14 @@ func (o Options) WithSources(s config.Sources) Options {
 	return o
 }
 
-// Close drops the idle DNS connections an Egress built with DNSTCPOnly and no relay keeps, and
+// Close closes the idle DNS connections an Egress built with DNSTCPOnly and no relay keeps, and
 // the third-party transport's idle connections, which otherwise outlive it in a long-lived
-// process such as nyx setup.
+// process such as nyx setup. From then on the Egress keeps no DNS connection: one a query in
+// flight returns, or a later query opens, is closed once it has answered. The Egress stays
+// usable.
 func (e *Egress) Close() {
 	if e.dnsPool != nil {
-		e.dnsPool.drop()
+		e.dnsPool.stop()
 	}
 	e.thirdParty.CloseIdleConnections()
 }

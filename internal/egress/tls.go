@@ -211,9 +211,11 @@ func ProbePolicy(addr netip.Addr, hostnames []string, ports []int) *Policy {
 }
 
 // NewProbe returns the target clients of a new Egress that enforces only p (ProbePolicy, for
-// one address), whatever the run.
+// one address), whatever the run. The target clients ask no resolver, so the Egress keeps no DNS
+// connections and needs no Close.
 func NewProbe(o Options, p *Policy) Probe {
 	e := New(o)
+	e.dnsPool = nil
 	e.SetPolicy(p)
 	return Probe{TCP: &targetTCP{e: e}, HTTP: &targetHTTP{e: e}, TLS: &targetTLS{e: e}}
 }

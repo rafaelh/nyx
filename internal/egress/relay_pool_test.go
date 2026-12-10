@@ -57,7 +57,8 @@ func TestRelayDNSPoolDoesNotRetryATimeout(t *testing.T) {
 	w.assertUp("a reused connection timed out")
 }
 
-// Closing the session drops its idle connections; the next query opens a new one.
+// Closing the session closes its idle connections and keeps none after: each later query opens a
+// new one.
 func TestRelayCloseDropsIdleConnections(t *testing.T) {
 	t.Parallel()
 	w := newRelayWorld(t, worldConfig{})
@@ -65,8 +66,9 @@ func TestRelayCloseDropsIdleConnections(t *testing.T) {
 	queryOK(t, w.dnsc(), "www.example.com", mdns.TypeA, "192.0.2.10")
 	w.sess.Close()
 	queryOK(t, w.dnsc(), "www.example.com", mdns.TypeA, "192.0.2.10")
-	if n := w.relay.Accepts(); n != 2 {
-		t.Errorf("%d relay connections, want 2", n)
+	queryOK(t, w.dnsc(), "www.example.com", mdns.TypeA, "192.0.2.10")
+	if n := w.relay.Accepts(); n != 3 {
+		t.Errorf("%d relay connections, want 3", n)
 	}
 	w.assertUp("after Close")
 }

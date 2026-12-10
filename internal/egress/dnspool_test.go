@@ -193,7 +193,7 @@ func TestTCPOnlyPoolDropsIdleConnections(t *testing.T) {
 	}
 }
 
-// Close drops the idle connections; the next query opens a new one.
+// Close closes the idle connections and keeps none after: each later query opens a new one.
 func TestTCPOnlyCloseDropsIdleConnections(t *testing.T) {
 	t.Parallel()
 	e, d := tcpOnly(t)
@@ -201,8 +201,9 @@ func TestTCPOnlyCloseDropsIdleConnections(t *testing.T) {
 	queryOK(t, e.Clients(false, nil).DNS, "www.example.com", mdns.TypeA, "192.0.2.10")
 	e.Close()
 	queryOK(t, e.Clients(false, nil).DNS, "www.example.com", mdns.TypeA, "192.0.2.10")
-	if n := d.TCPConns(); n != 2 {
-		t.Errorf("the resolver accepted %d connections, want 2", n)
+	queryOK(t, e.Clients(false, nil).DNS, "www.example.com", mdns.TypeA, "192.0.2.10")
+	if n := d.TCPConns(); n != 3 {
+		t.Errorf("the resolver accepted %d connections, want 3", n)
 	}
 	assertNoUDP(t, "after Close", d)
 }

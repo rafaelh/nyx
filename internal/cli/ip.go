@@ -158,7 +158,8 @@ func runIP(ctx context.Context, inv *invocation, cmd *cobra.Command, args []stri
 	rl := inv.startLookupRelay(network.Relay, em)
 	defer rl.Close()
 	threat := inv.loadThreat(em, warnings, func(source string) bool { return ipReadsThreatSource(fields, source) })
-	cfg := ipConfig(d.Egress, fields, red, em, threat, rl, network, noLocal)
+	cfg, eg := ipConfig(d.Egress, fields, red, em, threat, rl, network, noLocal)
+	defer eg.Close()
 	if inv.sh.debug {
 		cfg.Debug = console.Say(em, "debug")
 	}
@@ -196,12 +197,12 @@ func ipReadsThreatSource(fields iplookup.Fields, source string) bool {
 
 // ipConfig builds DNS and third-party egress from base, preserving test routing and explicit
 // timeout/rate settings. It uses no target scope policy, which could incorrectly reject source
-// hosts beneath an input hostname.
+// hosts beneath an input hostname. It returns the Egress too, for the caller to close.
 //
 // rl, when not nil, carries every connection. network's dns settings send the lookups to the
 // configured resolvers, and its sources settings send source requests to their brokers. noLocal
 // is noLocalHint's answer: when it is set the config has no local resolver.
-func ipConfig(base egress.Options, fields iplookup.Fields, red *config.Redactor, em console.Emitter, threat threatdata.Set, rl *egress.Relay, network config.Network, noLocal string) iplookup.Config {
+func ipConfig(base egress.Options, fields iplookup.Fields, red *config.Redactor, em console.Emitter, threat threatdata.Set, rl *egress.Relay, network config.Network, noLocal string) (iplookup.Config, *egress.Egress) {
 	o := ipEgressOptions(base, red).WithDNS(network.DNS).WithSources(network.Sources)
 	o.Relay = rl
 	e := egress.New(o)
@@ -215,7 +216,7 @@ func ipConfig(base egress.Options, fields iplookup.Fields, red *config.Redactor,
 		cfg.Local = e.Local()
 	}
 	cfg.Warn = console.Say(em, "warning")
-	return cfg
+	return cfg, e
 }
 
 // noLocalHint is the hint of a single-label name when n leaves nyx ip without a local resolver,

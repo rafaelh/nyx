@@ -201,13 +201,14 @@ func (r *Relay) Down() error {
 	return r.down
 }
 
-// Close drops the idle connections the session holds. The session stays usable. Closing no
-// relay does nothing.
+// Close closes the idle DNS connections the session holds, and from then on it keeps none: one a
+// query in flight returns, or a later query opens, is closed once it has answered. The session
+// stays usable. Closing no relay does nothing.
 func (r *Relay) Close() {
 	if r == nil {
 		return
 	}
-	r.pool.drop()
+	r.pool.stop()
 }
 
 // setDown latches err as the reason the relay is unusable, unless one is already latched, and

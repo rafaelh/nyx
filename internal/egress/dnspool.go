@@ -20,9 +20,10 @@ type dnsPool struct {
 	// now is the clock the idle limit reads; tests replace it.
 	now func() time.Time
 
-	mu   sync.Mutex
-	down error                 // once set, nothing is kept and checkout returns it
-	idle map[string][]idleConn // by resolver address
+	mu      sync.Mutex
+	down    error                 // once set, nothing is kept and checkout returns it
+	stopped bool                  // once set, nothing is kept
+	idle    map[string][]idleConn // by resolver address
 }
 
 // idleConn is a connection to a resolver that gave a clean answer.
@@ -57,10 +58,10 @@ func (p *dnsPool) checkout(key string) (net.Conn, error) {
 
 // checkin keeps conn, which gave a clean answer, for the resolver at key, dropping any that has
 // been idle too long. A connection beyond the idle limit for that resolver, or one returned once
-// the pool is stopped, is closed.
+// the pool is stopped or halted, is closed.
 func (p *dnsPool) checkin(key string, conn net.Conn) {
 	p.mu.Lock()
-	if p.down != nil {
+	if p.down != nil || p.stopped {
 		p.mu.Unlock()
 		_ = conn.Close()
 		return
@@ -99,9 +100,11 @@ func (p *dnsPool) storeLocked(key string, list []idleConn) {
 	}
 }
 
-// drop closes every idle connection. The pool stays usable.
-func (p *dnsPool) drop() {
+// stop closes every idle connection and keeps none from then on, so one returned later, such as
+// by a query that was in flight, is closed. checkout still works and finds nothing idle.
+func (p *dnsPool) stop() {
 	p.mu.Lock()
+	p.stopped = true
 	conns := p.takeLocked()
 	p.mu.Unlock()
 	closeAll(conns)

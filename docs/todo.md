@@ -23,14 +23,12 @@ them as pure refactors.
 
 ## Architecture
 
-- **Some Egresses are never closed.** Under `dns.tcp_only` without a relay, each `egress.Egress`
-  holds a pool of idle TCP connections to the resolvers, which `Egress.Close` closes. Recon, key
-  tests and the threat update close theirs; `nyx ip` (`ipConfig`), `nyx cve` (`nvdHTTP`) and each
-  `nyx ip --active` probe (`egress.NewProbe`) don't, so up to four idle connections per resolver
-  stay open until the process exits. `Close` also drops rather than stops the pool, so a query
-  still in flight can return a connection after it. The fuller fix is a per-command network
-  session that owns the relay and the direct DNS pool, replacing the `newRelay`/`WithDNS`/
-  `o.Relay` steps in each command (the DNS resolvers spec's Simplify skipped it as too wide).
+- **A per-command network session.** Each command builds its relay session with `newRelay`,
+  applies `WithDNS` and sets `o.Relay` itself, and closes each `egress.Egress` it builds, as
+  under `dns.tcp_only` without a relay each holds its own pool of idle TCP connections to the
+  resolvers. One session per command that owns the relay and the direct DNS pool, and that the
+  command closes once, would replace those steps (the DNS resolvers spec's Simplify skipped it as
+  too wide).
 
 - **`email` could read SPF with `internal/knowledge/spf`.** `email.go`'s `walk` and `lookupable`
   parse SPF terms by hand; the `spf` package (`Record`, `Parse`, `Term.Network`, `Term.Domain`)

@@ -35,3 +35,26 @@ func TestCheckinDropsStaleBeforeTheLimit(t *testing.T) {
 		}
 	}
 }
+
+// TestStopClosesLaterCheckins checks that a stopped pool closes its idle connections and any
+// returned later, as by a query that was in flight, and that checkout then finds nothing.
+func TestStopClosesLaterCheckins(t *testing.T) {
+	t.Parallel()
+	p := newDNSPool()
+	idle, peer := net.Pipe()
+	t.Cleanup(func() { _ = peer.Close() })
+	p.checkin("r", idle)
+	p.stop()
+	late, peer2 := net.Pipe()
+	t.Cleanup(func() { _ = peer2.Close() })
+	p.checkin("r", late)
+
+	for name, c := range map[string]net.Conn{"idle": idle, "late": late} {
+		if err := c.SetDeadline(time.Time{}); err == nil {
+			t.Errorf("the %s connection is still open", name)
+		}
+	}
+	if got, err := p.checkout("r"); got != nil || err != nil {
+		t.Errorf("checkout = %v, %v; want nil, nil", got, err)
+	}
+}
