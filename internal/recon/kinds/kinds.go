@@ -34,6 +34,7 @@ type Kind struct {
 	PortKey bool
 	// ClosedHides marks third-party port reports superseded by nyx's own checks. Confirmed
 	// closed ports are hidden; confirmed open ports are counted through open_port instead.
+	// PortReports applies the rule.
 	ClosedHides bool
 	// HostKey identifies hostname keys, whose records are visible only while that name is
 	// in scope.

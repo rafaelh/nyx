@@ -93,15 +93,13 @@ func (a *eolAssessor) ports() {
 	p := a.d.portIndex()
 	for addr, banner := range p.open {
 		if !a.portBanner(addr, banner, false) {
-			if rep, ok := p.reported[addr]; ok {
+			if rep, ok := p.confirmed[addr]; ok {
 				a.portBanner(addr, rep, true)
 			}
 		}
 	}
-	for addr, banner := range p.reported {
-		if !p.opened[addr] {
-			a.portBanner(addr, banner, true)
-		}
+	for addr, banner := range p.unconfirmed {
+		a.portBanner(addr, banner, true)
 	}
 }
 

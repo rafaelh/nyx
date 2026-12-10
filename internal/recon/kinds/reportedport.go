@@ -86,14 +86,48 @@ func ShodanBanner(b string) string {
 // maxReportedBanner is how many characters of a third party's banner are kept.
 const maxReportedBanner = 256
 
-// OpenedPorts indexes current open_port records so confirmed ports can supersede third-party
-// reports.
-func OpenedPorts(recs []store.Record) map[netip.AddrPort]bool {
+// ReportStatus is how nyx's own checks settle a third party's report of a port.
+type ReportStatus int
+
+const (
+	// ReportHidden: the report is not current or not shown, as when its address is not
+	// port-eligible or nyx found the port closed.
+	ReportHidden ReportStatus = iota
+	// ReportConfirmed: nyx found the port open. Its open_port record stands for the report, so
+	// the report is listed with it but not counted, or raised as a finding, on its own.
+	ReportConfirmed
+	// ReportUnconfirmed: the report stands on its own; nyx has not found the port open.
+	ReportUnconfirmed
+)
+
+// PortReports applies the rule that nyx's own check of a port supersedes a third party's report
+// of it, for counts, findings and any other reader that treats reports apart from nyx's ports.
+// A report of a port nyx found closed is hidden (see Kind.ClosedHides); one nyx found open is
+// confirmed.
+type PortReports struct {
+	vis    *Visibility
+	opened map[netip.AddrPort]bool
+}
+
+// PortReports binds the rule to the open_port records; only current ones confirm a report.
+func (v *Visibility) PortReports(openPorts []store.Record) PortReports {
 	opened := map[netip.AddrPort]bool{}
-	for _, r := range recs {
+	for _, r := range openPorts {
 		if ap, ok := ParsePortKey(r.Key); ok && r.Current {
 			opened[ap] = true
 		}
 	}
-	return opened
+	return PortReports{vis: v, opened: opened}
+}
+
+// Of returns the address/port of r, a reported_port record, and how nyx's checks settle it.
+func (p PortReports) Of(r store.Record) (netip.AddrPort, ReportStatus) {
+	ap, ok := ParsePortKey(r.Key)
+	switch {
+	case !ok || !r.Current || !p.vis.shown(ReportedPort.kind(), r):
+		return ap, ReportHidden
+	case p.opened[ap]:
+		return ap, ReportConfirmed
+	}
+	return ap, ReportUnconfirmed
 }

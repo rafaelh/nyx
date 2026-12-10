@@ -84,6 +84,33 @@ func TestTotalsSplitOpenPorts(t *testing.T) {
 	}
 }
 
+// A report stands on its own until nyx checks the port: a current open_port confirms it, and
+// one found closed or no longer current hides it, as do the usual visibility rules.
+func TestPortReportsOf(t *testing.T) {
+	t.Parallel()
+	oldOpen := rec("203.0.113.5:8083")
+	oldOpen.Current = false
+	gone := rec("203.0.113.5:9999")
+	gone.Current = false
+	reports := portWorld("203.0.113.5:8082").PortReports([]store.Record{rec("203.0.113.5:8080"), oldOpen})
+	for _, c := range []struct {
+		name string
+		r    store.Record
+		want kinds.ReportStatus
+	}{
+		{"found open", rec("203.0.113.5:8080"), kinds.ReportConfirmed},
+		{"reported only", rec("203.0.113.5:8081"), kinds.ReportUnconfirmed},
+		{"found closed", rec("203.0.113.5:8082"), kinds.ReportHidden},
+		{"open port no longer current", rec("203.0.113.5:8083"), kinds.ReportUnconfirmed},
+		{"not port-eligible", rec("192.0.2.9:80"), kinds.ReportHidden},
+		{"report no longer current", gone, kinds.ReportHidden},
+	} {
+		if _, got := reports.Of(c.r); got != c.want {
+			t.Errorf("%s: Of(%s) = %v, want %v", c.name, c.r.Key, got, c.want)
+		}
+	}
+}
+
 func TestEncodeBanner(t *testing.T) {
 	t.Parallel()
 	for in, want := range map[string]string{

@@ -190,12 +190,8 @@ func (v *Visibility) ChangeLabel(kind Named, r store.Record) (label, place strin
 func (v *Visibility) Totals(recs map[string][]store.Record) map[string]int {
 	totals := map[string]int{Hosts: 0}
 	excluded := map[string]bool{}
-	// Count a port confirmed by nyx once, regardless of third-party reports.
-	confirmed := OpenedPorts(recs[OpenPort.Name()])
-	isConfirmed := func(key string) bool {
-		ap, ok := ParsePortKey(key)
-		return ok && confirmed[ap]
-	}
+	// Count a port confirmed by nyx once, as nyx's open port, regardless of third-party reports.
+	reports := v.PortReports(recs[OpenPort.Name()])
 	for _, k := range table {
 		if !k.Entity() {
 			if k.Category == "" {
@@ -205,8 +201,13 @@ func (v *Visibility) Totals(recs map[string][]store.Record) map[string]int {
 		}
 		superseding := SupersedingKeys(recs, k)
 		for _, r := range recs[k.Name] {
-			if !r.Current || k.ClosedHides && isConfirmed(r.Key) || superseding[r.Key] {
+			if !r.Current || superseding[r.Key] {
 				continue
+			}
+			if k.ClosedHides {
+				if _, status := reports.Of(r); status == ReportConfirmed {
+					continue
+				}
 			}
 			cat := v.category(k, r)
 			if cat == Excluded {

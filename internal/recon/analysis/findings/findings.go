@@ -165,9 +165,9 @@ func (d *calc) hostnamesByIP() map[netip.Addr][]string {
 
 // portIndex holds the ports the risky-port and end-of-life findings read.
 type portIndex struct {
-	opened   map[netip.AddrPort]bool   // every current open port: one nyx opened supersedes a report of it
-	open     map[netip.AddrPort]string // the banner of each shown open port
-	reported map[netip.AddrPort]string // the banner of each shown reported port
+	open        map[netip.AddrPort]string // the banner of each shown open port
+	confirmed   map[netip.AddrPort]string // the banner of each shown report of a port nyx found open
+	unconfirmed map[netip.AddrPort]string // the banner of each shown report nyx has not confirmed
 }
 
 // portIndex indexes the current ports, computed once.
@@ -176,15 +176,21 @@ func (d *calc) portIndex() *portIndex {
 		return d.portIdx
 	}
 	opens := d.current(kinds.OpenPort)
-	d.portIdx = &portIndex{opened: kinds.OpenedPorts(opens), open: map[netip.AddrPort]string{}, reported: map[netip.AddrPort]string{}}
+	d.portIdx = &portIndex{open: map[netip.AddrPort]string{}, confirmed: map[netip.AddrPort]string{},
+		unconfirmed: map[netip.AddrPort]string{}}
 	for _, r := range opens {
 		if addr, ok := kinds.ParsePortKey(r.Key); ok && d.vis.Shown(kinds.OpenPort, r) {
 			d.portIdx.open[addr] = kinds.OpenPort.Attrs(r).Banner
 		}
 	}
+	reports := d.vis.PortReports(opens)
 	for _, r := range d.current(kinds.ReportedPort) {
-		if addr, ok := kinds.ParsePortKey(r.Key); ok && d.vis.Shown(kinds.ReportedPort, r) {
-			d.portIdx.reported[addr] = kinds.ReportedPort.Attrs(r).Banner
+		switch addr, status := reports.Of(r); status {
+		case kinds.ReportConfirmed:
+			d.portIdx.confirmed[addr] = kinds.ReportedPort.Attrs(r).Banner
+		case kinds.ReportUnconfirmed:
+			d.portIdx.unconfirmed[addr] = kinds.ReportedPort.Attrs(r).Banner
+		case kinds.ReportHidden:
 		}
 	}
 	return d.portIdx
@@ -305,8 +311,8 @@ func (d *calc) ports() []Finding {
 				fmt.Sprintf("port %d is open on %s", addr.Port(), addr.Addr()), "yes")
 		}
 	}
-	for addr, banner := range p.reported {
-		if risky[int(addr.Port())] && !p.opened[addr] {
+	for addr, banner := range p.unconfirmed {
+		if risky[int(addr.Port())] {
 			add(addr, StepDown(Severity(Ports, "risky-port")), banner,
 				fmt.Sprintf("port %d is reported open on %s by Shodan; nyx has not confirmed it", addr.Port(), addr.Addr()), "no")
 		}
