@@ -23,12 +23,6 @@ them as pure refactors.
 
 ## Architecture
 
-- **nyx view refactors left for its tests to change.** Embed `screen.Options` in `viewer.Options`
-  and `setup.Options`; rename setup's `viewCursor`/`update`/`scrub` to the `screen.Model` names;
-  unexport `screen.Safe`, `Err` and `Profile` and fold `guard` into `Root`; move `roleColumns()`
-  into its test; build `startView` on `startSetup` in the pty tests, use `fixture.SGR` in the
-  viewer's tests, and reuse `execRootTimeout` in `viewSession.run`.
-
 - **Some Egresses are never closed.** Under `dns.tcp_only` without a relay, each `egress.Egress`
   holds a pool of idle TCP connections to the resolvers, which `Egress.Close` closes. Recon, key
   tests and the threat update close theirs; `nyx ip` (`ipConfig`), `nyx cve` (`nvdHTTP`) and each

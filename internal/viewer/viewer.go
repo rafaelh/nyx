@@ -6,7 +6,6 @@ package viewer
 
 import (
 	"context"
-	"io"
 	"path/filepath"
 	"slices"
 	"time"
@@ -14,7 +13,6 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/rafaelh/nyx/internal/recon/output/schema"
-	"github.com/rafaelh/nyx/internal/term/palette"
 	"github.com/rafaelh/nyx/internal/term/sanitize"
 	"github.com/rafaelh/nyx/internal/term/screen"
 	"github.com/rafaelh/nyx/internal/viewer/notes"
@@ -23,15 +21,9 @@ import (
 
 // Options are what Run needs from the command.
 type Options struct {
-	In  io.Reader
-	Out io.Writer
-	Env []string
-
-	Depth         palette.Depth
-	Width, Height int
-
-	// OnProgram receives a function that kills the program, for a second signal.
-	OnProgram func(kill func())
+	// Options is the terminal the viewer runs on. Its Width and Height are also the frame's
+	// size until the terminal reports one.
+	screen.Options
 
 	// Read reads a results directory; nil means a results.Reader's Read, which parses again only
 	// the files that have changed.
@@ -60,10 +52,7 @@ type Options struct {
 func Run(ctx context.Context, f results.Found, o Options) error {
 	m := New(ctx, f, o)
 	defer m.Stop()
-	return screen.Run(ctx, m, screen.Options{
-		In: o.In, Out: o.Out, Env: o.Env, Depth: o.Depth,
-		Width: o.Width, Height: o.Height, OnProgram: o.OnProgram,
-	})
+	return screen.Run(ctx, m, o.Options)
 }
 
 // The smallest window the viewer draws in.

@@ -229,7 +229,6 @@ func openSetup(ctx context.Context, inv *invocation, abs string) (screen.Screen,
 	seen := &secrets{inv: inv}
 	held, _ := config.Load(nil, abs, d.Env) // include usable keys for redaction even when validation fails
 	seen.add(held.KeyValues()...)
-	scr := inv.fullScreen()
 	keeper := newThreatKeeper(d)
 	keeper.configPath = abs // the relay is read from the file as saved, which need not exist
 	backend := setupBackend{
@@ -237,7 +236,7 @@ func openSetup(ctx context.Context, inv *invocation, abs string) (screen.Screen,
 		ghToken: d.GHToken, seen: seen,
 	}
 	m, err := setup.New(ctx, backend, setup.Options{
-		In: d.Stdin, Out: inv.rawOut, Env: d.Env, Depth: inv.st.out.Depth, Width: scr.Width, Height: scr.Height,
+		Options:  inv.fullScreen(),
 		Now:      func() time.Time { return d.Clock().In(d.Location) },
 		OnSecret: func(v string) { seen.add(v) },
 		Switch:   true,

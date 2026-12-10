@@ -7,11 +7,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"time"
 
 	"github.com/rafaelh/nyx/internal/config"
-	"github.com/rafaelh/nyx/internal/term/palette"
+	"github.com/rafaelh/nyx/internal/term/screen"
 )
 
 // Settings tab keys in display order. API keys use "keys.<source>" on a separate tab; skip has
@@ -306,13 +305,9 @@ type Backend interface {
 
 // Options supplies UI dependencies beyond Backend.
 type Options struct {
-	In  io.Reader // the terminal's input (the raw stdin)
-	Out io.Writer // the terminal's output (the raw stdout); a terminal when it is an *os.File
-	Env []string  // the environment the Program reads TERM and the like from
-	// Depth is the colour depth nyx detected for stdout.
-	Depth palette.Depth
-	// Width/Height supply positive test dimensions when Out cannot report terminal size.
-	Width, Height int
+	// Options is the terminal the editor runs on. Its Width and Height are also the frame's
+	// size until the terminal reports one.
+	screen.Options
 	// TestTimeout is how long a key test may take; 0 means 15 seconds.
 	TestTimeout time.Duration
 	// Now dates records using its local calendar day. Nil uses time.Now.
@@ -320,8 +315,6 @@ type Options struct {
 	// OnSecret registers entered/stored keys for caller redaction before an error can
 	// expose them.
 	OnSecret func(value string)
-	// OnProgram receives a thread-safe stop/restore function before the Program starts.
-	OnProgram func(kill func())
 	// Switch is whether the editor runs beside nyx view under a screen.Switcher: V, or the button
 	// at the right of the tab row, shows the viewer.
 	Switch bool

@@ -42,11 +42,11 @@ type panicMsg struct {
 	stack []byte
 }
 
-// Safe turns a panic in cmd into a message that the Root's Update panics with again, inside its
+// safe turns a panic in cmd into a message that the Root's Update panics with again, inside its
 // recovery, since Bubble Tea's own catcher is turned off. The commands of a tea.Batch or
 // tea.Sequence that cmd returns are made safe too, as Bubble Tea runs them without passing
 // their message through Update.
-func Safe(cmd tea.Cmd) tea.Cmd {
+func safe(cmd tea.Cmd) tea.Cmd {
 	if cmd == nil {
 		return nil
 	}
@@ -73,17 +73,9 @@ func safeCmds(msg tea.Msg) tea.Msg {
 	out := reflect.MakeSlice(v.Type(), v.Len(), v.Len())
 	for i := range v.Len() {
 		c, _ := reflect.TypeAssert[tea.Cmd](v.Index(i))
-		out.Index(i).Set(reflect.ValueOf(Safe(c)))
+		out.Index(i).Set(reflect.ValueOf(safe(c)))
 	}
 	return out.Interface()
-}
-
-// guard lets the root's panic handling stop the Program.
-type guard struct {
-	// kill ends the Program and restores the terminal; nil until the Program exists.
-	kill func()
-	// panicErr is the first panic the root recovered.
-	panicErr *clierr.PanicError
 }
 
 // Root runs a Model so that a panic in it, or in a command it returns, stops the Program,
@@ -94,14 +86,14 @@ type Root struct {
 	// spinning is a spinMsg on its way, so that a busy model has one redraw pending at a time.
 	spinning bool
 	m        Model
-	g        *guard
+	// kill ends the Program and restores the terminal; nil until the Program exists.
+	kill func()
+	// panicErr is the first panic the root recovered.
+	panicErr *clierr.PanicError
 }
 
 // NewRoot is a Root that runs m.
-func NewRoot(m Model) *Root { return &Root{m: m, g: &guard{}} }
-
-// Err is the first panic the root recovered, or nil.
-func (r *Root) Err() *clierr.PanicError { return r.g.panicErr }
+func NewRoot(m Model) *Root { return &Root{m: m} }
 
 // ScrubbedPanic is a panic's text and stack as a *clierr.PanicError, each passed through scrub.
 // A nil scrub changes nothing, for a panic before there is a model to scrub with. A scrub that
@@ -120,15 +112,15 @@ func ScrubbedPanic(scrub func(string) string, text string, stack []byte) (pe *cl
 
 // fail scrubs panic details through the model and stops the Program.
 func (r *Root) fail(text string, stack []byte) {
-	if r.g.panicErr == nil {
+	if r.panicErr == nil {
 		var scrub func(string) string
 		if r.m != nil {
 			scrub = r.m.Scrub
 		}
-		r.g.panicErr = ScrubbedPanic(scrub, text, stack)
+		r.panicErr = ScrubbedPanic(scrub, text, stack)
 	}
-	if r.g.kill != nil {
-		r.g.kill()
+	if r.kill != nil {
+		r.kill()
 	}
 }
 
@@ -150,7 +142,7 @@ func (r *Root) Init() (cmd tea.Cmd) {
 			cmd = tea.Quit
 		}
 	}()
-	return tea.Batch(Safe(r.m.Init()), r.spin())
+	return tea.Batch(safe(r.m.Init()), r.spin())
 }
 
 // spin is a redraw after spinEvery while the model is busy and none is pending, or nil.
@@ -190,7 +182,7 @@ func (r *Root) Update(msg tea.Msg) (next tea.Model, cmd tea.Cmd) {
 			return r, nil
 		}
 	}
-	return r, tea.Batch(Safe(r.m.Update(msg)), r.spin())
+	return r, tea.Batch(safe(r.m.Update(msg)), r.spin())
 }
 
 // View implements tea.Model.
@@ -255,7 +247,7 @@ func Run(ctx context.Context, m Model, o Options) error {
 		tea.WithContext(ctx),
 		tea.WithoutSignalHandler(),
 		tea.WithoutCatchPanics(),
-		tea.WithColorProfile(Profile(o.Depth)),
+		tea.WithColorProfile(profile(o.Depth)),
 	}
 	if o.Out != nil {
 		opts = append(opts, tea.WithOutput(o.Out))
@@ -268,7 +260,7 @@ func Run(ctx context.Context, m Model, o Options) error {
 	}
 	r := NewRoot(m)
 	p := tea.NewProgram(r, opts...)
-	r.g.kill = p.Kill
+	r.kill = p.Kill
 	if o.OnProgram != nil {
 		o.OnProgram(p.Kill)
 	}
@@ -281,7 +273,7 @@ func Run(ctx context.Context, m Model, o Options) error {
 	_, _ = io.WriteString(out, pushTitle)
 	_, err := p.Run()
 	_, _ = io.WriteString(out, popTitle)
-	if pe := r.Err(); pe != nil {
+	if pe := r.panicErr; pe != nil {
 		return pe
 	}
 	return err

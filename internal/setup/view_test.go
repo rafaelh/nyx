@@ -165,12 +165,12 @@ func TestView_WindowSizeMessageResizesTheFrame(t *testing.T) {
 func TestView_TheCursorIsPlacedInTheField(t *testing.T) {
 	t.Parallel()
 	h := newTH(t, newFake())
-	if _, cur := h.m.viewCursor(); cur != nil {
+	if _, cur := h.m.View(); cur != nil {
 		t.Error("a cursor is shown while nothing is edited")
 	}
 	h.press("enter")
 	h.typ("abc")
-	frame, cur := h.m.viewCursor()
+	frame, cur := h.m.View()
 	if cur == nil {
 		t.Fatal("no cursor while editing")
 	}
@@ -180,7 +180,7 @@ func TestView_TheCursorIsPlacedInTheField(t *testing.T) {
 		t.Errorf("cursor at %d,%d is not just after the bullets in %q", cur.X, cur.Y, line)
 	}
 	h.press("left")
-	_, cur2 := h.m.viewCursor()
+	_, cur2 := h.m.View()
 	if cur2.X != cur.X-1 || cur2.Y != cur.Y {
 		t.Errorf("cursor moved from %v to %v, want one cell left", cur, cur2)
 	}

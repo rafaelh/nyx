@@ -2,7 +2,6 @@ package view_test
 
 import (
 	"bytes"
-	"context"
 	"database/sql"
 	"fmt"
 	"io/fs"
@@ -11,11 +10,9 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
-	"github.com/rafaelh/nyx/internal/cli"
 	"github.com/rafaelh/nyx/internal/cli/clitest"
 	"github.com/rafaelh/nyx/internal/flock"
 	"github.com/rafaelh/nyx/internal/recon/output"
@@ -44,30 +41,12 @@ func viewHarness(t *testing.T) *clitest.Harness {
 	return h
 }
 
-// liveScreen is nyx view's stdout while it runs, safe to read from a script's hook as the program
-// writes to it.
-type liveScreen struct {
-	mu  sync.Mutex
-	buf bytes.Buffer
-}
-
-func (s *liveScreen) Write(p []byte) (int, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.buf.Write(p)
-}
-
-func (s *liveScreen) String() string {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.buf.String()
-}
-
 // viewSession runs nyx view in-process with scripted key presses, and lets a script's hooks wait
 // for what is drawn.
 type viewSession struct {
-	h      *clitest.Harness
-	screen liveScreen
+	h *clitest.Harness
+	// screen is nyx view's stdout while it runs, which a script's hook reads as it is drawn.
+	screen clitest.Screen
 }
 
 func newViewSession(h *clitest.Harness) *viewSession { return &viewSession{h: h} }
@@ -77,18 +56,10 @@ func newViewSession(h *clitest.Harness) *viewSession { return &viewSession{h: h}
 func (v *viewSession) run(args, chunks []string, before map[int]func()) int {
 	h := v.h
 	h.T.Helper()
-	h.ResetOutput()
-	d := h.Deps()
-	d.Stdout = &v.screen
-	d.Stdin = &clitest.Sequence{Chunks: chunks, Before: before}
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-	defer cancel()
-	code := cli.Execute(ctx, append([]string{"view"}, args...), d)
-	h.Stdout.WriteString(v.screen.String())
-	if ctx.Err() != nil {
-		h.T.Fatalf("nyx view %v did not finish; exit %d, screen %q", args, code, clitest.ScreenText(h.Stdout.String()))
-	}
-	return code
+	stdin, screen := h.Stdin, h.Screen
+	defer func() { h.Stdin, h.Screen = stdin, screen }()
+	h.Stdin, h.Screen = &clitest.Sequence{Chunks: chunks, Before: before}, &v.screen
+	return h.ExecRootTimeout(append([]string{"view"}, args...)...)
 }
 
 // until is a hook that waits for cond to hold of the screen's text so far, then for the drawing

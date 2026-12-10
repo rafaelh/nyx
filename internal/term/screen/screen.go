@@ -319,8 +319,8 @@ func CycleTab(tab, n, step int) int {
 	return ((tab+step)%n + n) % n
 }
 
-// Profile is the Program's colour profile for nyx's colour depth.
-func Profile(d palette.Depth) colorprofile.Profile {
+// profile is the Program's colour profile for nyx's colour depth.
+func profile(d palette.Depth) colorprofile.Profile {
 	switch d {
 	case palette.None:
 		return colorprofile.Ascii

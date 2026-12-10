@@ -10,8 +10,8 @@ import (
 	"github.com/rafaelh/nyx/internal/term/screen"
 )
 
-// viewCursor returns the frame and optional active-field cursor.
-func (m *model) viewCursor() (string, *tea.Cursor) {
+// View implements screen.Model: it returns the frame and optional active-field cursor.
+func (m *model) View() (string, *tea.Cursor) {
 	if m.width < minWidth || m.height < minHeight {
 		return screen.TooSmallFor(minWidth, minHeight, m.width), nil
 	}

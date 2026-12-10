@@ -56,7 +56,10 @@ type Harness struct {
 	GH            *FakeGH // nil means gh is not on the PATH; see UseGH
 
 	Stdout, Stderr bytes.Buffer
-	rec            recorder // the events of the last call, as cli.Deps.Events delivers them
+	// Screen, when set, takes the command's stdout as it is written, for a test that reads it
+	// while the command runs; Stdout gets a copy of all it holds once the command ends.
+	Screen *Screen
+	rec    recorder // the events of the last call, as cli.Deps.Events delivers them
 
 	dbMu sync.Mutex
 	dbs  map[string]*sql.DB // state databases opened by OpenDB, by path
@@ -102,7 +105,7 @@ func (h *Harness) Deps() cli.Deps {
 		Procedures:    h.Procedures,
 		Files:         h.Files,
 		Egress:        h.Egress,
-		Stdout:        &h.Stdout,
+		Stdout:        h.stdout(),
 		Stderr:        &h.Stderr,
 		StdoutIsTTY:   func() bool { return h.StdoutTTY },
 		StderrIsTTY:   func() bool { return h.StderrTTY },
@@ -174,7 +177,37 @@ func (h *Harness) Run(args ...string) int {
 func (h *Harness) RunContext(ctx context.Context, args ...string) int {
 	h.T.Helper()
 	h.ResetOutput()
-	return cli.Execute(ctx, args, h.Deps())
+	code := cli.Execute(ctx, args, h.Deps())
+	if h.Screen != nil {
+		h.Stdout.WriteString(h.Screen.String())
+	}
+	return code
+}
+
+// stdout is where the command's stdout goes: Screen when it is set, and Stdout otherwise.
+func (h *Harness) stdout() io.Writer {
+	if h.Screen != nil {
+		return h.Screen
+	}
+	return &h.Stdout
+}
+
+// Screen is a command's stdout, safe to read while the command writes to it.
+type Screen struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (s *Screen) Write(p []byte) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.buf.Write(p)
+}
+
+func (s *Screen) String() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.buf.String()
 }
 
 // ResetOutput starts a fresh capture for a call to cli.Execute.

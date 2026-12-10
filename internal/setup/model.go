@@ -372,8 +372,8 @@ func (m *model) secret(v config.Secret) {
 	}
 }
 
-// scrub masks every key seen by the editor.
-func (m *model) scrub(s string) string {
+// Scrub implements screen.Model: it masks every key seen by the editor.
+func (m *model) Scrub(s string) string {
 	if m.red == nil || m.redSeen != len(m.seen) || m.redTyping != m.typing {
 		vals := make([]string, 0, len(m.seen)+1)
 		for _, v := range m.seen {
@@ -390,7 +390,7 @@ func (m *model) scrub(s string) string {
 }
 
 // text produces one sanitised, redacted display line.
-func (m *model) text(s string) string { return sanitize.Line(m.scrub(s)) }
+func (m *model) text(s string) string { return sanitize.Line(m.Scrub(s)) }
 
 // load replaces the baseline and discards edits. keep preserves test state only when the key
 // still matches.
@@ -581,8 +581,8 @@ func (m *model) quit() tea.Cmd {
 	return tea.Quit
 }
 
-// update handles one message.
-func (m *model) update(msg tea.Msg) tea.Cmd {
+// Update implements screen.Model: it handles one message.
+func (m *model) Update(msg tea.Msg) tea.Cmd {
 	defer m.fixScroll()
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:

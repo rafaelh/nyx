@@ -78,7 +78,7 @@ type frameRecorder struct {
 // keep appends the frame the model draws now, with its cursor.
 func (r *frameRecorder) keep(name string) {
 	r.h.t.Helper()
-	content, cur := r.h.m.viewCursor()
+	content, cur := r.h.m.View()
 	at := "none"
 	if cur != nil {
 		at = fmt.Sprintf("%d,%d", cur.X, cur.Y)

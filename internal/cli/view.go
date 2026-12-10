@@ -107,23 +107,19 @@ func runView(ctx context.Context, inv *invocation, positional []string) error {
 
 // viewerOptions are the viewer's options beside nyx setup.
 func (inv *invocation) viewerOptions() viewer.Options {
-	d, scr := inv.d, inv.fullScreen()
+	d := inv.d
 	return viewer.Options{
-		In: d.Stdin, Out: inv.rawOut, Env: d.Env, Depth: inv.st.out.Depth, Width: scr.Width, Height: scr.Height,
-		Stamp:  results.Stamp,
-		Now:    func() time.Time { return d.Clock().In(d.Location) },
-		Switch: true,
+		Options: inv.fullScreen(),
+		Stamp:   results.Stamp,
+		Now:     func() time.Time { return d.Clock().In(d.Location) },
+		Switch:  true,
 	}
 }
 
 // runScreens runs first on the terminal beside the screen open opens when it is asked for: nyx
 // setup and nyx view, either way round, so that each keeps its state while the other is shown.
 func (inv *invocation) runScreens(ctx context.Context, first screen.Screen, open func() (screen.Screen, error)) error {
-	d, scr := inv.d, inv.fullScreen()
 	sw := screen.NewSwitcher(first, open)
 	defer sw.Stop()
-	return screen.Run(ctx, sw, screen.Options{
-		In: d.Stdin, Out: inv.rawOut, Env: d.Env, Depth: inv.st.out.Depth, Width: scr.Width, Height: scr.Height,
-		OnProgram: scr.OnProgram,
-	})
+	return screen.Run(ctx, sw, inv.fullScreen())
 }

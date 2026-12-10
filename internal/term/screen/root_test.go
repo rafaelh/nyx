@@ -12,6 +12,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/colorprofile"
 
 	"github.com/rafaelh/nyx/internal/clierr"
 	"github.com/rafaelh/nyx/internal/term/palette"
@@ -98,14 +99,10 @@ func isQuit(cmd tea.Cmd) bool {
 func TestRoot_APanicInViewIsRecovered(t *testing.T) {
 	t.Parallel()
 	killed := false
-	g := &guard{kill: func() { killed = true }}
-	r := &Root{g: g} // exercise panic recovery before a model exists
+	r := &Root{kill: func() { killed = true }} // exercise panic recovery before a model exists
 	v := r.View()
-	if g.panicErr == nil || !killed {
-		t.Fatalf("panic %v killed %v", g.panicErr, killed)
-	}
-	if r.Err() != g.panicErr {
-		t.Errorf("Err() = %v, want the recovered panic %v", r.Err(), g.panicErr)
+	if r.panicErr == nil || !killed {
+		t.Fatalf("panic %v killed %v", r.panicErr, killed)
 	}
 	if !v.AltScreen || v.Content != "" {
 		t.Errorf("the view after a panic is %q, alt screen %v; want empty, on the alternate screen", v.Content, v.AltScreen)
@@ -115,10 +112,9 @@ func TestRoot_APanicInViewIsRecovered(t *testing.T) {
 func TestRoot_APanicsTextAndStackAreScrubbed(t *testing.T) {
 	t.Parallel()
 	killed := false
-	g := &guard{kill: func() { killed = true }}
-	r := &Root{m: &leakyModel{}, g: g}
+	r := &Root{m: &leakyModel{}, kill: func() { killed = true }}
 	_ = r.View()
-	pe := r.Err()
+	pe := r.panicErr
 	if pe == nil || !killed {
 		t.Fatalf("panic %v killed %v", pe, killed)
 	}
@@ -136,23 +132,22 @@ func TestRoot_APanicsTextAndStackAreScrubbed(t *testing.T) {
 
 func TestSafe_ACommandsPanicBecomesAMessageThatRepanicsInUpdate(t *testing.T) {
 	t.Parallel()
-	cmd := Safe(func() tea.Msg { panic("inside the command " + hidden) })
+	cmd := safe(func() tea.Msg { panic("inside the command " + hidden) })
 	if cmd == nil {
-		t.Fatal("Safe dropped the command")
+		t.Fatal("safe dropped the command")
 	}
 	msg := cmd()
 	if msg == nil {
 		t.Fatal("the command's panic gave no message")
 	}
-	g := &guard{}
 	m := &fakeModel{}
-	r := &Root{m: m, g: g}
+	r := &Root{m: m}
 	next, quit := r.Update(msg)
-	if g.panicErr == nil || !strings.Contains(g.panicErr.Error(), "inside the command") {
-		t.Fatalf("panic = %v", g.panicErr)
+	if r.panicErr == nil || !strings.Contains(r.panicErr.Error(), "inside the command") {
+		t.Fatalf("panic = %v", r.panicErr)
 	}
-	if strings.Contains(g.panicErr.Error(), hidden) {
-		t.Errorf("the command's panic is not scrubbed: %v", g.panicErr)
+	if strings.Contains(r.panicErr.Error(), hidden) {
+		t.Errorf("the command's panic is not scrubbed: %v", r.panicErr)
 	}
 	if next != r || !isQuit(quit) {
 		t.Errorf("Update after a panic returned %v and a command that is not tea.Quit", next)
@@ -160,17 +155,17 @@ func TestSafe_ACommandsPanicBecomesAMessageThatRepanicsInUpdate(t *testing.T) {
 	if got := m.received(); len(got) != 0 {
 		t.Errorf("the model was given the panic's message: %v", got)
 	}
-	if Safe(nil) != nil {
-		t.Error("Safe(nil) is not nil")
+	if safe(nil) != nil {
+		t.Error("safe(nil) is not nil")
 	}
 }
 
 func TestSafe_ACommandThatDoesNotPanicGivesItsMessage(t *testing.T) {
 	t.Parallel()
 	type done struct{ n int }
-	cmd := Safe(func() tea.Msg { return done{7} })
+	cmd := safe(func() tea.Msg { return done{7} })
 	if cmd == nil {
-		t.Fatal("Safe dropped the command")
+		t.Fatal("safe dropped the command")
 	}
 	if got := cmd(); got != (done{7}) {
 		t.Errorf("the command gave %v, want done{7}", got)
@@ -203,7 +198,7 @@ func TestSafe_ACommandInABatchOrSequenceIsMadeSafe(t *testing.T) {
 				}
 			}
 		}
-		run(Safe(group)())
+		run(safe(group)())
 		if panics != 1 {
 			t.Errorf("%s: %d commands gave a panic message, want 1", name, panics)
 		}
@@ -212,13 +207,12 @@ func TestSafe_ACommandInABatchOrSequenceIsMadeSafe(t *testing.T) {
 
 func TestRoot_ThePanicKeptIsTheFirst(t *testing.T) {
 	t.Parallel()
-	g := &guard{}
-	r := &Root{m: &fakeModel{update: func(msg tea.Msg) tea.Cmd { panic(msg) }}, g: g}
+	r := &Root{m: &fakeModel{update: func(msg tea.Msg) tea.Cmd { panic(msg) }}}
 	r.Update("first")
-	first := r.Err()
+	first := r.panicErr
 	r.Update("second")
-	if first == nil || r.Err() != first || !strings.Contains(first.Error(), "first") {
-		t.Errorf("Err() = %v after two panics, want the first, %v", r.Err(), first)
+	if first == nil || r.panicErr != first || !strings.Contains(first.Error(), "first") {
+		t.Errorf("panicErr = %v after two panics, want the first, %v", r.panicErr, first)
 	}
 }
 
@@ -245,8 +239,8 @@ func TestRoot_UpdateGivesTheModelEachMessageAndMakesItsCommandSafe(t *testing.T)
 		t.Fatal("Update dropped the model's command")
 	}
 	r.Update(cmd())
-	if r.Err() == nil || !strings.Contains(r.Err().Error(), "the model's command") {
-		t.Errorf("the command's panic did not reach the root: %v", r.Err())
+	if r.panicErr == nil || !strings.Contains(r.panicErr.Error(), "the model's command") {
+		t.Errorf("the command's panic did not reach the root: %v", r.panicErr)
 	}
 	if _, cmd := r.Update("calm"); cmd != nil {
 		t.Error("a model that returns no command gets one")
@@ -265,8 +259,8 @@ func TestRoot_InitRunsTheModelsInitSafely(t *testing.T) {
 		t.Fatal("Init dropped the model's command")
 	}
 	r.Update(cmd())
-	if r.Err() == nil || !strings.Contains(r.Err().Error(), "starting") {
-		t.Errorf("the panic in Init's command did not reach the root: %v", r.Err())
+	if r.panicErr == nil || !strings.Contains(r.panicErr.Error(), "starting") {
+		t.Errorf("the panic in Init's command did not reach the root: %v", r.panicErr)
 	}
 	if NewRoot(&fakeModel{}).Init() != nil {
 		t.Error("a model whose Init returns nothing gets a command")
@@ -284,8 +278,8 @@ func TestRoot_ViewIsTheModelsOnTheAlternateScreen(t *testing.T) {
 	if v.Content != "line one\nline two" || !v.AltScreen || v.Cursor != cur {
 		t.Errorf("View = %q, alt screen %v, cursor %v; want the model's content and cursor on the alternate screen", v.Content, v.AltScreen, v.Cursor)
 	}
-	if r.Err() != nil {
-		t.Errorf("Err() = %v with no panic", r.Err())
+	if r.panicErr != nil {
+		t.Errorf("panicErr = %v with no panic", r.panicErr)
 	}
 }
 
@@ -400,6 +394,23 @@ func TestRun_AQuitEndsTheProgramAndLeavesTheAlternateScreen(t *testing.T) {
 	out := s.out.String()
 	if !strings.Contains(out, "\x1b[?1049h") || !strings.Contains(out, "\x1b[?1049l") {
 		t.Errorf("the alternate screen is not entered and left:\n%q", out)
+	}
+}
+
+func TestProfile_MapsEachDepthToTheProgramsProfile(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		d    palette.Depth
+		want colorprofile.Profile
+	}{
+		{palette.None, colorprofile.Ascii},
+		{palette.Color16, colorprofile.ANSI},
+		{palette.Color256, colorprofile.ANSI256},
+		{palette.TrueColor, colorprofile.TrueColor},
+	} {
+		if got := profile(tt.d); got != tt.want {
+			t.Errorf("profile(%d) = %v, want %v", tt.d, got, tt.want)
+		}
 	}
 }
 

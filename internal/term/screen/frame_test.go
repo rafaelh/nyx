@@ -4,8 +4,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/charmbracelet/colorprofile"
-
 	"github.com/rafaelh/nyx/internal/term/layout"
 	"github.com/rafaelh/nyx/internal/term/palette"
 	"github.com/rafaelh/nyx/internal/term/screen"
@@ -313,22 +311,5 @@ func TestTooSmall_TheMessageIsWrappedToTheWidth(t *testing.T) {
 	got := screen.TooSmall(msg, 1)
 	if lines := strings.Split(got, "\n"); len(lines) != len([]rune(strings.ReplaceAll(msg, " ", ""))) {
 		t.Errorf("TooSmall at 1 = %q, want one character a line", got)
-	}
-}
-
-func TestProfile_MapsEachDepthToTheProgramsProfile(t *testing.T) {
-	t.Parallel()
-	for _, tt := range []struct {
-		d    palette.Depth
-		want colorprofile.Profile
-	}{
-		{palette.None, colorprofile.Ascii},
-		{palette.Color16, colorprofile.ANSI},
-		{palette.Color256, colorprofile.ANSI256},
-		{palette.TrueColor, colorprofile.TrueColor},
-	} {
-		if got := screen.Profile(tt.d); got != tt.want {
-			t.Errorf("Profile(%d) = %v, want %v", tt.d, got, tt.want)
-		}
 	}
 }

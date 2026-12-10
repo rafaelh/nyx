@@ -17,10 +17,7 @@ func Run(ctx context.Context, b Backend, o Options) error {
 		return err
 	}
 	defer m.Stop()
-	return screen.Run(ctx, m, screen.Options{
-		In: o.In, Out: o.Out, Env: o.Env, Depth: o.Depth,
-		Width: o.Width, Height: o.Height, OnProgram: o.OnProgram,
-	})
+	return screen.Run(ctx, m, o.Options)
 }
 
 // New opens the config through b as the editor's screen, for screen.Run or a screen.Switcher.

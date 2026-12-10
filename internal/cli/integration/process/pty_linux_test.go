@@ -114,10 +114,18 @@ type setupOnPTY struct {
 // startSetup waits for a real child editor to acquire and draw on its pseudo-terminal.
 func startSetup(t *testing.T, config string, extraEnv ...string) *setupOnPTY {
 	t.Helper()
+	return startOnPTY(t, []string{"setup", "--config", config}, "Keys", extraEnv...)
+}
+
+// startOnPTY starts a child nyx with args on a pseudo-terminal, and waits until it has taken the
+// terminal and drawn ready. The child runs any command line with real signal handling; HOME holds
+// no config.
+func startOnPTY(t *testing.T, args []string, ready string, extraEnv ...string) *setupOnPTY {
+	t.Helper()
 	p := openPTY(t)
 	s := &setupOnPTY{t: t, pty: p, before: p.termios(), done: make(chan struct{})}
 	s.cmd = exec.Command(os.Args[0], "-test.run=NoSuchTestEver")
-	base := []string{"NYX_TEST_SETUP_CHILD=1", "NYX_TEST_ARGS=" + strings.Join([]string{"setup", "--config", config}, "\x1f"),
+	base := []string{"NYX_TEST_SETUP_CHILD=1", "NYX_TEST_ARGS=" + strings.Join(args, "\x1f"),
 		"TERM=xterm-256color", "HOME=" + t.TempDir(), "XDG_CONFIG_HOME=" + t.TempDir()}
 	s.cmd.Env = slices.Concat(base, extraEnv)
 	s.cmd.Stdin, s.cmd.Stdout, s.cmd.Stderr = p.slave, p.slave, p.slave
@@ -127,9 +135,9 @@ func startSetup(t *testing.T, config string, extraEnv ...string) *setupOnPTY {
 	}
 	go func() { _ = s.cmd.Wait(); close(s.done) }()
 	t.Cleanup(func() { _ = s.cmd.Process.Kill(); <-s.done })
-	waitFor(t, "setup to draw", func() bool {
+	waitFor(t, "nyx "+args[0]+" to draw", func() bool {
 		o := p.output()
-		return strings.Contains(o, enterAltScreen) && strings.Contains(o, "Keys")
+		return strings.Contains(o, enterAltScreen) && strings.Contains(clitest.ScreenText(o), ready)
 	})
 	time.Sleep(200 * time.Millisecond) // the input is being read
 	return s
@@ -141,7 +149,7 @@ func (s *setupOnPTY) exit() int {
 	select {
 	case <-s.done:
 	case <-time.After(30 * time.Second):
-		s.t.Fatalf("setup did not exit; output:\n%q", s.pty.output())
+		s.t.Fatalf("the child did not exit; output:\n%q", s.pty.output())
 	}
 	time.Sleep(50 * time.Millisecond) // the last output reaches the master
 	return s.cmd.ProcessState.ExitCode()

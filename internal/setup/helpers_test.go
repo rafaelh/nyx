@@ -320,7 +320,7 @@ func (h *th) press(keys ...string) tea.Cmd {
 	h.t.Helper()
 	var cmd tea.Cmd
 	for _, k := range keys {
-		cmd = h.m.update(screentest.Key(k))
+		cmd = h.m.Update(screentest.Key(k))
 		h.snap()
 	}
 	return cmd
@@ -330,21 +330,21 @@ func (h *th) press(keys ...string) tea.Cmd {
 func (h *th) typ(text string) {
 	h.t.Helper()
 	for _, r := range text {
-		h.m.update(tea.KeyPressMsg{Code: r, Text: string(r)})
+		h.m.Update(tea.KeyPressMsg{Code: r, Text: string(r)})
 		h.snap()
 	}
 }
 
 func (h *th) paste(text string) {
 	h.t.Helper()
-	h.m.update(tea.PasteMsg{Content: text})
+	h.m.Update(tea.PasteMsg{Content: text})
 	h.snap()
 }
 
 // send delivers a message and records the frame.
 func (h *th) send(msg tea.Msg) tea.Cmd {
 	h.t.Helper()
-	cmd := h.m.update(msg)
+	cmd := h.m.Update(msg)
 	h.snap()
 	return cmd
 }
@@ -473,6 +473,6 @@ func (f *fakeBackend) testCall(t *testing.T, i int) testCall {
 
 // view assembles the terminal frame.
 func (m *model) view() string {
-	s, _ := m.viewCursor()
+	s, _ := m.View()
 	return s
 }

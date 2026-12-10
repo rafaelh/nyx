@@ -46,6 +46,7 @@ import (
 	"github.com/rafaelh/nyx/internal/term/layout"
 	"github.com/rafaelh/nyx/internal/term/palette"
 	"github.com/rafaelh/nyx/internal/term/sanitize"
+	"github.com/rafaelh/nyx/internal/term/screen"
 	"github.com/rafaelh/nyx/internal/threatdata"
 )
 
@@ -279,16 +280,11 @@ func newInvocation(d Deps, args []string) *invocation {
 	return inv
 }
 
-// fullScreen is what a full-screen command (nyx setup, nyx view) takes from the invocation: the
-// window size to start with, 0 by 0 when Deps.WindowSize gives none, and the OnProgram that lets
-// a second signal give the terminal back before the process exits.
-type fullScreen struct {
-	Width, Height int
-	OnProgram     func(kill func())
-}
-
-func (inv *invocation) fullScreen() fullScreen {
-	var f fullScreen
+// fullScreen is the terminal a full-screen command (nyx setup, nyx view) runs on: the raw stdin
+// and stdout, the window size to start with, 0 by 0 when Deps.WindowSize gives none, and the
+// OnProgram that lets a second signal give the terminal back before the process exits.
+func (inv *invocation) fullScreen() screen.Options {
+	f := screen.Options{In: inv.d.Stdin, Out: inv.rawOut, Env: inv.d.Env, Depth: inv.st.out.Depth}
 	if inv.d.WindowSize != nil {
 		f.Width, f.Height = inv.d.WindowSize()
 	}

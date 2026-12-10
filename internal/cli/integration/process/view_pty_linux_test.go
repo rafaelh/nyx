@@ -4,12 +4,10 @@ package process_test
 
 import (
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"syscall"
 	"testing"
-	"time"
 
 	"github.com/rafaelh/nyx/internal/cli/clitest"
 )
@@ -18,25 +16,7 @@ import (
 // ready: text that only dir's read files put on screen.
 func startView(t *testing.T, dir, ready string) *setupOnPTY {
 	t.Helper()
-	p := openPTY(t)
-	s := &setupOnPTY{t: t, pty: p, before: p.termios(), done: make(chan struct{})}
-	s.cmd = exec.Command(os.Args[0], "-test.run=NoSuchTestEver")
-	// The setup child runs any command line with real signal handling; HOME holds no config.
-	s.cmd.Env = []string{"NYX_TEST_SETUP_CHILD=1", "NYX_TEST_ARGS=view\x1f" + dir,
-		"TERM=xterm-256color", "HOME=" + t.TempDir(), "XDG_CONFIG_HOME=" + t.TempDir()}
-	s.cmd.Stdin, s.cmd.Stdout, s.cmd.Stderr = p.slave, p.slave, p.slave
-	s.cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true, Setctty: true, Ctty: 0}
-	if err := s.cmd.Start(); err != nil {
-		t.Fatal(err)
-	}
-	go func() { _ = s.cmd.Wait(); close(s.done) }()
-	t.Cleanup(func() { _ = s.cmd.Process.Kill(); <-s.done })
-	waitFor(t, "nyx view to draw", func() bool {
-		o := p.output()
-		return strings.Contains(o, enterAltScreen) && strings.Contains(clitest.ScreenText(o), ready)
-	})
-	time.Sleep(200 * time.Millisecond) // the input is being read
-	return s
+	return startOnPTY(t, []string{"view", dir}, ready)
 }
 
 // On a real terminal, nyx view quits with q and exits with the signal's code on SIGINT, SIGTERM
