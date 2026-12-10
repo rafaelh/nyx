@@ -31,10 +31,6 @@ numbers are from the review and may have moved.
 
 Each of these changes stored keys, so a resumed engagement redoes the work or orphans old keys.
 
-- **Scope in keys.** `procedures/dns/innetblock.go:78` (`rowsKey`) hashes the stored lookup but not
-  the scope, so `--resume` keeps stale CNAME-target rows after the scope changes; resolve and
-  dnsroot do the same. `github.go:96` (`<root>|max=<n>`) and `web/jsparse.go:90` also leave out the
-  scope.
 - **Port detection.** `web/probe.go:152` keys the job by `addr:port`, but the request uses
   `hosts[0]` for SNI and Host, which can change between runs.
 - **Sources.** The Chaos key includes `pages=` though Chaos answers in one page

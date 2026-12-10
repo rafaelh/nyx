@@ -253,7 +253,10 @@ becomes `gone` in `changes.csv` and has `current=false`.
   `--redo archived-pages` performs it again; `--no-refresh none` refreshes every procedure for one
   run. The Refresh column of `nyx setup`'s Skip tab edits the setting.
 - **`--resume`** keeps earlier results and does only new or unfinished work: jobs not yet
-  completed, failed jobs, and the jobs that new scope or a changed setting adds.
+  completed, failed jobs, and the jobs that new scope or a changed setting adds. A completed
+  lookup or search is not repeated when the scope changes: an exclusion added later hides what it
+  found, and a root added later gets jobs of its own, but a name it passed over before the scope
+  took it in waits for a plain run or `--redo` of that procedure.
 - **`--redo <procedure>`** performs every job of that one procedure again, and does only new or
   unfinished work in the rest.
 - **Bot challenges.** A job answered with a bot challenge keeps its earlier results. See

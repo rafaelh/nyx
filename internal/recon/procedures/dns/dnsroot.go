@@ -19,7 +19,8 @@ import (
 // list. All queries use public resolvers without zone transfers. NS jobs also collect server
 // addresses solely for SelfHosted decisions; serveraddr.KeyToken versions that work. The records
 // become observations through the handler dnsrecords shares, and only records the root owns are
-// kept.
+// kept. As with resolve, scope is not in the keys: a target that a scope change makes a hostname
+// rather than a third party waits for a refresh or --redo.
 type DNSRoot struct{ recordProcedure }
 
 // NewDNSRoot returns the dnsroot procedure.

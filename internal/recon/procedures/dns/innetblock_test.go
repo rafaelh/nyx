@@ -136,7 +136,7 @@ func TestInNetblock_RowsJobIsResolvesObservationsPlusHostnameAndRoot(t *testing.
 			}
 
 			quiet := egresstest.NewDNS(t)
-			job := run.Job{Key: rowsKey(tc.name, tc.lookup), Input: rowsInput{lookup: tc.lookup, sc: sc}}
+			job := run.Job{Key: rowsKey(tc.name, tc.lookup, sc), Input: rowsInput{lookup: tc.lookup, sc: sc}}
 			got, err := NewInNetblock().Run(context.Background(), job, inNetblockClients(t, quiet))
 			if err != nil {
 				t.Fatalf("rows job: %v", err)
@@ -156,7 +156,7 @@ func TestInNetblock_RowsJobOfARegistrableDomainObservesNoRoot(t *testing.T) {
 	t.Parallel()
 	lookup := kinds.CandidateLookupAttrs{Addrs: []string{"203.0.113.5"}}
 	sc := inNetblockScope(t, map[string][]string{"other.net": lookup.Addrs})
-	job := run.Job{Key: rowsKey("other.net", lookup), Input: rowsInput{lookup: lookup, sc: sc}}
+	job := run.Job{Key: rowsKey("other.net", lookup, sc), Input: rowsInput{lookup: lookup, sc: sc}}
 	got, err := NewInNetblock().Run(context.Background(), job, inNetblockClients(t, egresstest.NewDNS(t)))
 	if err != nil {
 		t.Fatal(err)
@@ -179,6 +179,7 @@ func TestInNetblock_RowsJobOfARegistrableDomainObservesNoRoot(t *testing.T) {
 // addresses or the CNAME links differ.
 func TestInNetblock_RowsKeyChangesWithTheAnswer(t *testing.T) {
 	t.Parallel()
+	sc := inNetblockScope(t, nil)
 	base := kinds.CandidateLookupAttrs{Addrs: []string{"203.0.113.5"}}
 	sameAgain := kinds.CandidateLookupAttrs{Addrs: []string{"203.0.113.5"}}
 	otherAddr := kinds.CandidateLookupAttrs{Addrs: []string{"203.0.113.6"}}
@@ -188,12 +189,12 @@ func TestInNetblock_RowsKeyChangesWithTheAnswer(t *testing.T) {
 	otherCNAME := kinds.CandidateLookupAttrs{Addrs: []string{"203.0.113.5"},
 		CNAMEs: []kinds.CNAMELink{{Name: "shop.other.net", Target: "edge.other.net"}}}
 
-	k := rowsKey("shop.other.net", base)
+	k := rowsKey("shop.other.net", base, sc)
 	hash, ok := strings.CutPrefix(k, "in|shop.other.net|")
 	if !ok || hash == "" {
 		t.Fatalf("rows key = %q, want in|shop.other.net|<hash>", k)
 	}
-	if again := rowsKey("shop.other.net", sameAgain); again != k {
+	if again := rowsKey("shop.other.net", sameAgain, sc); again != k {
 		t.Errorf("the same answer gives %q, then %q", k, again)
 	}
 	keys := map[string]string{"base": k}
@@ -201,7 +202,7 @@ func TestInNetblock_RowsKeyChangesWithTheAnswer(t *testing.T) {
 		"another address": otherAddr, "an added address": moreAddrs,
 		"a CNAME link": withCNAME, "another CNAME target": otherCNAME,
 	} {
-		keys[desc] = rowsKey("shop.other.net", a)
+		keys[desc] = rowsKey("shop.other.net", a, sc)
 	}
 	seen := map[string]string{}
 	for _, desc := range slices.Sorted(maps.Keys(keys)) {
@@ -212,12 +213,41 @@ func TestInNetblock_RowsKeyChangesWithTheAnswer(t *testing.T) {
 	}
 }
 
+// The rows key changes when the scope changes which CNAME targets of the answer are hostnames, so
+// a resumed run redoes the rows job, and stays the same when a scope change leaves them as they
+// were.
+func TestInNetblock_RowsKeyChangesWithTheScopesVerdictOnCNAMETargets(t *testing.T) {
+	t.Parallel()
+	lookup := kinds.CandidateLookupAttrs{Addrs: []string{"203.0.113.9"},
+		CNAMEs: []kinds.CNAMELink{{Name: "www.other.net", Target: "lb.example.com"}}}
+	builder := func() *fixture.ScopeBuilder {
+		return fixture.Scope(t, "example.com").Netblocks("203.0.113.0/24").MaxNamesPerAddress(100).
+			Lookup("www.other.net", lookup.Addrs...)
+	}
+	before := builder().Build()
+	if !cnameHost(before, "www.other.net", "lb.example.com") {
+		t.Fatal("lb.example.com is not a hostname before the scope changes, so the case tests nothing")
+	}
+	k := rowsKey("www.other.net", lookup, before)
+	if got := rowsKey("www.other.net", lookup, builder().Exclude("unrelated.example.com").Build()); got != k {
+		t.Errorf("an exclusion that leaves the rows alone changes the key from %q to %q", k, got)
+	}
+	if got := rowsKey("www.other.net", lookup, builder().Exclude("lb.example.com").Build()); got == k {
+		t.Errorf("excluding the CNAME target keeps the key %q", k)
+	}
+	if got := rowsKey("www.other.net", lookup, fixture.Scope(t, "other.org").Netblocks("203.0.113.0/24").
+		MaxNamesPerAddress(100).Lookup("www.other.net", lookup.Addrs...).Build()); got == k {
+		t.Errorf("a scope without the CNAME target's root keeps the key %q", k)
+	}
+}
+
 // A rows key's evidence is (in-netblock, <name>); a lookup key gives nothing that is a candidate.
 func TestInNetblock_Evidence(t *testing.T) {
 	t.Parallel()
 	p := NewInNetblock()
 	lookup := kinds.CandidateLookupAttrs{Addrs: []string{"203.0.113.5"}}
-	for _, key := range []string{rowsKey("shop.other.net", lookup), "in|shop.other.net|0123abcd"} {
+	sc := inNetblockScope(t, nil)
+	for _, key := range []string{rowsKey("shop.other.net", lookup, sc), "in|shop.other.net|0123abcd"} {
 		if src, item := p.Evidence(key); src != "in-netblock" || item != "shop.other.net" {
 			t.Errorf("Evidence(%q) = (%q, %q), want (in-netblock, shop.other.net)", key, src, item)
 		}

@@ -18,6 +18,11 @@ import (
 
 // Resolve queries A/AAAA for input roots and in-scope/excluded names. Address answers stay
 // associated with the queried name even when CNAMEs change the answer owner.
+//
+// Scope is not in a job's key: which CNAME targets become hostnames depends on an answer the key
+// cannot know before the lookup, and keying the whole scope would repeat every lookup when it
+// changed. Visibility hides what a later exclusion covers; a target that a scope change brings in
+// waits for a refresh or --redo resolve.
 type Resolve struct{ base }
 
 // NewResolve returns the resolve procedure.

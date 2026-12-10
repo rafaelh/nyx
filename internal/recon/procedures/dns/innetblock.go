@@ -25,7 +25,8 @@ import (
 // procedure stores; a candidate itself is never contacted.
 //
 // It has two kinds of job. A lookup job, keyed by the name, asks A and AAAA and stores the answer
-// as a candidate_lookup record. A rows job, keyed "in|<name>|<hash of the answer>", asks nothing:
+// as a candidate_lookup record. A rows job, keyed "in|<name>|<hash>" of the answer and the
+// scope's verdict on its CNAME targets, asks nothing:
 // it turns the stored answer of a name in scope by address into the rows resolve would give it,
 // plus the name as a hostname and its registrable domain as a root, so one answer decides the
 // name's membership, its listed rows and where it is dialled. Both kinds are retired once no
@@ -71,10 +72,18 @@ type rowsInput struct {
 	sc     *scope.Scope
 }
 
-// rowsKey is the key of the rows job of name for the lookup answer a: "in|<name>|<hash>", where
-// the hash changes with the answer.
-func rowsKey(name string, a kinds.CandidateLookupAttrs) string {
+// rowsKey is the key of the rows job of name for the lookup answer a under the scope sc:
+// "in|<name>|<hash>". The hash changes with the answer and with which of its CNAME targets the
+// scope makes hostnames, the only part of the rows that scope decides, so a resumed run whose
+// scope lists other rows redoes the job. An answer with no such target keeps the hash of the
+// answer alone.
+func rowsKey(name string, a kinds.CandidateLookupAttrs, sc *scope.Scope) string {
 	b, _ := json.Marshal(a) // a struct of strings always marshals
+	for _, l := range a.CNAMEs {
+		if cnameHost(sc, l.Name, l.Target) {
+			b = append(b, " "+l.Target...)
+		}
+	}
 	return rowsPrefix + name + "|" + digest.Short(b, 6)
 }
 
@@ -119,7 +128,7 @@ func rowsJobs(v run.View, sc *scope.Scope) ([]run.Job, []string) {
 		if sc.InScopeByAddress(name) {
 			lookup := kinds.CandidateLookup.Attrs(r)
 			names = append(names, name)
-			jobs = append(jobs, run.Job{Key: rowsKey(name, lookup), Input: rowsInput{lookup, sc}, Unbudgeted: true})
+			jobs = append(jobs, run.Job{Key: rowsKey(name, lookup, sc), Input: rowsInput{lookup, sc}, Unbudgeted: true})
 		}
 	}
 	slices.SortFunc(jobs, func(a, b run.Job) int { return strings.Compare(a.Key, b.Key) })
