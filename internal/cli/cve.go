@@ -105,11 +105,10 @@ func runCVE(ctx context.Context, inv *invocation, cmd *cobra.Command, args []str
 	}
 
 	em, warnings := newEmitter(inv, red)
-	rl := inv.startLookupRelay(relay, em)
-	defer rl.Close()
-	eg := nvdEgress(d.Egress, settings, key, red, rl)
-	defer eg.Close()
-	cfg := cve.Config{HTTP: eg.Clients(false, []string{cve.Host}).ThirdParty, Keyed: key != "", AuthHint: authHint}
+	ns := inv.openLookupNetwork(nvdOptions(d.Egress, settings, key, red),
+		config.Network{Relay: relay, DNS: settings.DNS, Sources: settings.Sources}, em)
+	defer ns.Close()
+	cfg := cve.Config{HTTP: ns.Egress().Clients(false, []string{cve.Host}).ThirdParty, Keyed: key != "", AuthHint: authHint}
 	if inv.sh.debug {
 		cfg.Debug = console.Say(em, "debug")
 	}
@@ -231,23 +230,21 @@ func lookUpOne(ctx context.Context, r *cve.Result, fetch fetchFunc) {
 	}
 }
 
-// nvdEgress builds the Egress of the NVD calls, for the caller to close, from the base egress
-// options, configured NVD key and invocation redactor. The NVD
-// sliding window handles pacing before egress's per-source limit can bind. rl, when not nil,
-// carries the calls, which carry http.user_agent and http.user_agent_suffix from s. The dns
-// settings and rate.dns from s apply to the NVD's hostname lookup, which nyx makes itself only
-// when a dns setting is on, and the sources settings to where the calls go and what they trust.
-func nvdEgress(base egress.Options, s config.Settings, key string, red *config.Redactor, rl *egress.Relay) *egress.Egress {
-	o := base.WithDNS(s.DNS).WithSources(s.Sources).WithHTTP(s.HTTP)
+// nvdOptions are the egress options of the NVD calls, before the network session adds the relay,
+// dns and sources settings: the base egress options, configured NVD key and invocation redactor.
+// The NVD sliding window handles pacing before egress's per-source limit can bind. The calls
+// carry http.user_agent and http.user_agent_suffix from s, and rate.dns from s applies to the
+// NVD's hostname lookup, which nyx makes itself only when a dns setting is on.
+func nvdOptions(base egress.Options, s config.Settings, key string, red *config.Redactor) egress.Options {
+	o := base.WithHTTP(s.HTTP)
 	o.RateDNS = s.Rate.DNS
-	o.Relay = rl
 	o.Keys = nil
 	if key != "" {
 		o.Keys = map[string]config.Secret{"nvd": config.Secret(key)}
 	}
 	o.Redactor = red
 	o.RatePerSource = math.MaxFloat64 // rate.Inf
-	return egress.New(o)
+	return o
 }
 
 // writeCVE applies the selected fields, limits and matches. JSON includes any list-expansion

@@ -155,11 +155,10 @@ func runIP(ctx context.Context, inv *invocation, cmd *cobra.Command, args []stri
 	}
 
 	em, warnings := newEmitter(inv, red)
-	rl := inv.startLookupRelay(network.Relay, em)
-	defer rl.Close()
+	ns := inv.openLookupNetwork(ipEgressOptions(d.Egress, red), network, em)
+	defer ns.Close()
 	threat := inv.loadThreat(em, warnings, func(source string) bool { return ipReadsThreatSource(fields, source) })
-	cfg, eg := ipConfig(d.Egress, fields, red, em, threat, rl, network, noLocal)
-	defer eg.Close()
+	cfg := ipConfig(ns, cmp.Or(d.Egress.DNSTimeout, ipCymruTimeout), fields, em, threat, noLocal)
 	if inv.sh.debug {
 		cfg.Debug = console.Say(em, "debug")
 	}
@@ -195,20 +194,16 @@ func ipReadsThreatSource(fields iplookup.Fields, source string) bool {
 	return slices.ContainsFunc(fields.Names(), func(n string) bool { return strings.HasPrefix(n, prefix) })
 }
 
-// ipConfig builds DNS and third-party egress from base, preserving test routing and explicit
-// timeout/rate settings. It uses no target scope policy, which could incorrectly reject source
-// hosts beneath an input hostname. It returns the Egress too, for the caller to close.
-//
-// rl, when not nil, carries every connection. network's dns settings send the lookups to the
-// configured resolvers, and its sources settings send source requests to their brokers. noLocal
-// is noLocalHint's answer: when it is set the config has no local resolver.
-func ipConfig(base egress.Options, fields iplookup.Fields, red *config.Redactor, em console.Emitter, threat threatdata.Set, rl *egress.Relay, network config.Network, noLocal string) (iplookup.Config, *egress.Egress) {
-	o := ipEgressOptions(base, red).WithDNS(network.DNS).WithSources(network.Sources)
-	o.Relay = rl
-	e := egress.New(o)
+// ipConfig builds DNS and third-party clients from the session ns, whose options keep test
+// routing and explicit timeout/rate settings, and whose relay, when it has one, carries every
+// connection. They use no target scope policy, which could incorrectly reject source hosts
+// beneath an input hostname. cymru is the timeout of the Team Cymru lookups. noLocal is
+// noLocalHint's answer: when it is set the config has no local resolver.
+func ipConfig(ns *netSession, cymru time.Duration, fields iplookup.Fields, em console.Emitter, threat threatdata.Set, noLocal string) iplookup.Config {
+	o, e := ns.Options(), ns.Egress()
 	clients := e.Clients(false, iplookup.SourceHosts())
 	cfg := iplookup.Config{Fields: fields, ThirdParty: clients.ThirdParty, DNS: clients.DNS,
-		Cymru:        e.DNSWithTimeout(cmp.Or(base.DNSTimeout, ipCymruTimeout)),
+		Cymru:        e.DNSWithTimeout(cymru),
 		ProbeOptions: o, Abusive: threat.Abusive, Drop: &threat.Drop,
 		ConfiguredResolvers: o.ConfiguredResolvers, LocalName: o.LocalResolverName,
 		NoActiveRetry: noLocal != ""}
@@ -216,7 +211,7 @@ func ipConfig(base egress.Options, fields iplookup.Fields, red *config.Redactor,
 		cfg.Local = e.Local()
 	}
 	cfg.Warn = console.Say(em, "warning")
-	return cfg, e
+	return cfg
 }
 
 // noLocalHint is the hint of a single-label name when n leaves nyx ip without a local resolver,

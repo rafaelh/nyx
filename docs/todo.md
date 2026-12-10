@@ -23,13 +23,6 @@ them as pure refactors.
 
 ## Architecture
 
-- **A per-command network session.** Each command builds its relay session with `newRelay`,
-  applies `WithDNS` and sets `o.Relay` itself, and closes each `egress.Egress` it builds, as
-  under `dns.tcp_only` without a relay each holds its own pool of idle TCP connections to the
-  resolvers. One session per command that owns the relay and the direct DNS pool, and that the
-  command closes once, would replace those steps (the DNS resolvers spec's Simplify skipped it as
-  too wide).
-
 - **`email` could read SPF with `internal/knowledge/spf`.** `email.go`'s `walk` and `lookupable`
   parse SPF terms by hand; the `spf` package (`Record`, `Parse`, `Term.Network`, `Term.Domain`)
   that `dnsrecords` uses now does the same, and `email` could use it. They already differ in two

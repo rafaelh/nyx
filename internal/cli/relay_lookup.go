@@ -36,13 +36,13 @@ func (inv *invocation) lookupNetworkConfig(fs *pflag.FlagSet, configPath string,
 	return file, red
 }
 
-// startLookupRelay starts the session of a lookup command's relay and registers it for the note
-// and meta.relay the command writes. It returns nil without a relay. Closing the session is the
-// caller's.
-func (inv *invocation) startLookupRelay(r config.Relay, em console.Emitter) *egress.Relay {
-	rl := newRelay(r, func(err error) { console.Say(em, "warning")(err.Error()) })
-	inv.lookupRelay = rl
-	return rl
+// openLookupNetwork opens a lookup command's network session on base with n, warning on em when
+// the relay proves unusable, and registers its relay for the note and meta.relay the command
+// writes. Closing the session is the caller's.
+func (inv *invocation) openLookupNetwork(base egress.Options, n config.Network, em console.Emitter) *netSession {
+	s := openNetwork(base, n, func(err error) { console.Say(em, "warning")(err.Error()) })
+	inv.lookupRelay = s.Relay()
+	return s
 }
 
 // relayNote is the line a lookup command writes beside its hints when it sent through a relay,

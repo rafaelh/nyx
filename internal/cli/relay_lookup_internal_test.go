@@ -51,7 +51,10 @@ func TestThreatUpdate_TheRelayPasswordIsMaskedInTheReason(t *testing.T) {
 	k := threatKeeper{dir: t.TempDir(), clock: time.Now, noFsync: true, egress: egress.Options{
 		SourceBaseURLs: map[string]string{threatdata.SpamhausHost: srv.URL, threatdata.IpapiHost: srv.URL}, HTTPTimeout: 5 * time.Second}}
 	relay := config.Relay{Username: "u", Password: config.Secret(pass)}
-	res := k.update(context.Background(), nil, config.Network{}, relayRedactor(relay), "")
+	red := relayRedactor(relay)
+	ns := k.openNetwork(config.Network{}, red)
+	defer ns.Close()
+	res := k.update(context.Background(), ns, red, "")
 	if len(res.Sources) != 2 {
 		t.Fatalf("sources %+v, want both", res.Sources)
 	}

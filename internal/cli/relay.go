@@ -8,7 +8,6 @@ import (
 
 	"github.com/rafaelh/nyx/internal/clierr"
 	"github.com/rafaelh/nyx/internal/config"
-	"github.com/rafaelh/nyx/internal/egress"
 )
 
 // socks5FlagUsage is the help text of --socks5 on recon, ip and cve.
@@ -42,15 +41,6 @@ func effectiveRelay(fs *pflag.FlagSet, file config.Relay, probs *clierr.Problems
 		return file
 	}
 	return config.Relay{Addr: addr}
-}
-
-// newRelay starts the run's session with r, or returns nil when no relay is set. onDown is called
-// once when the relay proves unusable.
-func newRelay(r config.Relay, onDown func(error)) *egress.Relay {
-	if !r.Set() {
-		return nil
-	}
-	return egress.NewRelay(r, onDown)
 }
 
 // relayRedactor masks the password of r, which is all of a relay that is a secret.

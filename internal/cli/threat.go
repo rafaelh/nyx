@@ -63,16 +63,20 @@ func (k threatKeeper) loadNetwork() (config.Network, error) {
 	return n, probs.Err()
 }
 
-// update uses an unkeyed third-party client restricted to the two source hosts, without target
-// policy, through the relay session rl (nil for none), with the dns and sources settings of
-// network. red masks the relay's password, in the requests' errors and again in each source's
-// reason. source limits it to one source; "" updates both.
-func (k threatKeeper) update(ctx context.Context, rl *egress.Relay, network config.Network, red *config.Redactor, source string) threatdata.Result {
-	o := k.egress.WithDNS(network.DNS).WithSources(network.Sources)
-	o.Keys, o.Redactor, o.Relay = nil, red, rl
-	e := egress.New(o)
-	defer e.Close()
-	clients := e.Clients(false, []string{threatdata.SpamhausHost, threatdata.IpapiHost})
+// openNetwork opens the update's network session, unkeyed, with the relay, dns and sources
+// settings of network. red masks the relay's password in the requests' errors. Closing the
+// session is the caller's.
+func (k threatKeeper) openNetwork(network config.Network, red *config.Redactor) *netSession {
+	o := k.egress
+	o.Keys, o.Redactor = nil, red
+	return openNetwork(o, network, nil)
+}
+
+// update uses an unkeyed third-party client of the session ns restricted to the two source
+// hosts, without target policy. red masks the relay's password again in each source's reason.
+// source limits it to one source; "" updates both.
+func (k threatKeeper) update(ctx context.Context, ns *netSession, red *config.Redactor, source string) threatdata.Result {
+	clients := ns.Egress().Clients(false, []string{threatdata.SpamhausHost, threatdata.IpapiHost})
 	res := threatdata.Update(ctx, threatdata.Options{Dir: k.dir, HTTP: clients.ThirdParty, Now: k.clock,
 		NoFsync: k.noFsync, BuiltIn: k.builtIn, Source: source})
 	// A reason can quote a source's answer, such as a redirect's Location, which egress does not
@@ -100,17 +104,17 @@ func runThreatUpdate(ctx context.Context, inv *invocation, configPath string) er
 	if err := probs.Err(); err != nil {
 		return err // INVALID_INPUT, before anything is sent
 	}
-	rl := newRelay(network.Relay, nil)
-	defer rl.Close()
-	inv.lookupRelay = rl
-	res := k.update(ctx, rl, network, red, "")
+	ns := k.openNetwork(network, red)
+	defer ns.Close()
+	inv.lookupRelay = ns.Relay()
+	res := k.update(ctx, ns, red, "")
 	if ctx.Err() != nil {
 		return context.Cause(ctx)
 	}
 	outErr := threatOutcome(res, inv.sh.json)
 	return endLookup(outErr, func() error {
 		if inv.sh.json {
-			return writeThreatEnvelope(inv.d.Stdout, res, textOrNil(rl.String()))
+			return writeThreatEnvelope(inv.d.Stdout, res, textOrNil(ns.Relay().String()))
 		}
 		return writeThreatLines(inv.d.Stdout, res)
 	})

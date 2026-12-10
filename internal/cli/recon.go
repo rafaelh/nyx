@@ -178,17 +178,15 @@ func runRecon(ctx context.Context, inv *invocation, cmd *cobra.Command, position
 	// proves unusable cancels the run with its error as the cause.
 	runCtx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
-	session := newRelay(relay, func(err error) { cancel(err) })
-	defer session.Close()
-	eopts := d.Egress.WithSettings(settings, red).WithDNS(settings.DNS).WithSources(settings.Sources)
-	eopts.Relay = session
+	eopts := d.Egress.WithSettings(settings, red)
 	if eopts.Now == nil {
 		eopts.Now = d.Clock
 	}
-	eg := egress.New(eopts)
-	defer eg.Close()
+	ns := openNetwork(eopts, config.Network{Relay: relay, DNS: settings.DNS, Sources: settings.Sources},
+		func(err error) { cancel(err) })
+	defer ns.Close()
 	runner := run.New(run.Config{
-		Engagement: eng, Settings: settings, Procedures: d.Procedures, Egress: eg, Emitter: em,
+		Engagement: eng, Settings: settings, Procedures: d.Procedures, Egress: ns.Egress(), Emitter: em,
 		Files: d.Files, Clock: d.Clock,
 		Passive: o.passive, AllowLargeNetblocks: o.allowLarge, Redo: o.redo, Resume: o.resume, NoFsync: d.NoFsync, Abusive: threat.Abusive, Drop: &threat.Drop,
 		StartNotes: borrowed.notes, StartWarnings: borrowed.warnings,
@@ -200,7 +198,7 @@ func runRecon(ctx context.Context, inv *invocation, cmd *cobra.Command, position
 		defer timer.Stop()
 	}
 	res, runErr := runner.Run(runCtx)
-	stop := newReconStop(runErr, relay.String(), session.Down())
+	stop := newReconStop(runErr, relay.String(), ns.Relay().Down())
 
 	// Choose the outcome after Close so state-save failures can be reported before
 	// interpreting signals, run errors or partial results.

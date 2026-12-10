@@ -87,11 +87,9 @@ func setupProcedures(procedures []run.Procedure) []setup.Procedure {
 // sources.base_urls names one. The relay's password is
 // masked in the reason, as the key is.
 func testKey(ctx context.Context, opts egress.Options, source string, key config.Secret, network config.Network) setup.TestResult {
-	rl := newRelay(network.Relay, nil)
-	defer rl.Close()
-	opts = opts.WithDNS(network.DNS).WithSources(network.Sources)
-	opts.Relay = rl
-	r := keycheck.Run(ctx, opts, source, key)
+	ns := openNetwork(opts, network, nil)
+	defer ns.Close()
+	r := keycheck.Run(ctx, ns.Options(), source, key)
 	switch r.Status {
 	case keycheck.Accepted:
 		return setup.TestResult{Status: setup.TestAccepted}
@@ -151,9 +149,10 @@ func (k threatKeeper) UpdateThreatData(ctx context.Context, source string) setup
 		}
 		return out
 	}
-	rl := newRelay(relay, nil)
-	defer rl.Close()
-	res := k.update(ctx, rl, network, relayRedactor(relay), source)
+	red := relayRedactor(relay)
+	ns := k.openNetwork(network, red)
+	defer ns.Close()
+	res := k.update(ctx, ns, red, source)
 	sources := sourcesByName(res)
 	byList := map[string]threatdata.ListResult{}
 	for _, l := range res.Lists {
