@@ -126,12 +126,13 @@ func TestProbe_NonStandardPortDetectedOnce(t *testing.T) {
 		t.Errorf("port 8080 saw %d requests, want 3: detection once via a, then b and c (no duplicates)", s.hits())
 	}
 	keys := x.completedKeys("httpprobe")
-	if !slices.Contains(keys, "port|203.0.113.5:8080") {
+	if !slices.Contains(keys, "port|203.0.113.5:8080|a.example.com") {
 		t.Errorf("detection job missing: %v", keys)
 	}
 	// Ports 80 and 443 belong to the hostname jobs, never the detection job.
 	for _, k := range keys {
-		if strings.HasPrefix(k, "port|") && (strings.HasSuffix(k, ":80") || strings.HasSuffix(k, ":443")) {
+		addr, _, _ := strings.Cut(strings.TrimPrefix(k, "port|"), "|")
+		if strings.HasPrefix(k, "port|") && (strings.HasSuffix(addr, ":80") || strings.HasSuffix(addr, ":443")) {
 			t.Errorf("detection job %s on a standard port", k)
 		}
 	}
@@ -177,13 +178,35 @@ func TestProbe_NameOnTwoAddressesIsDetectedOnce(t *testing.T) {
 	x.mustRun("--crawl-pages", "0")
 
 	keys := x.completedKeys("httpprobe")
-	if !slices.Contains(keys, "port|203.0.113.5:8080") || slices.Contains(keys, "port|203.0.113.6:8080") {
+	if !slices.Contains(keys, "port|203.0.113.5:8080|a.example.com") || slices.Contains(keys, "port|203.0.113.6:8080|a.example.com") {
 		t.Errorf("detection jobs = %v, want one, on the first address", keys)
 	}
 	if n := s5.pageHits() + s6.pageHits(); n != 1 {
 		t.Errorf("a.example.com:8080 was requested %d times, want 1", n)
 	}
 	x.wantServices("http://a.example.com:8080")
+}
+
+func TestProbe_ResumeDetectsAgainWhenTheRepresentativeChanges(t *testing.T) {
+	t.Parallel()
+	x := newWeb(t)
+	x.crtsh(map[string][]string{"example.com": {"b.example.com"}, "example.org": {"a.example.org"}}, nil)
+	x.host("b.example.com", "203.0.113.5")
+	x.host("a.example.org", "203.0.113.5")
+	s := x.plain("203.0.113.5", 8080, page("app"))
+	x.open("203.0.113.5:8080", "")
+	x.mustRun("--crawl-pages", "0")
+	if got := s.hostHeaders(); !slices.Equal(got, []string{"b.example.com:8080"}) {
+		t.Fatalf("Host headers = %v, want b detecting alone", got)
+	}
+
+	// With example.org a root, a.example.org sorts first, so it is the port's representative.
+	x.withRoot("--crawl-pages", "0")
+	got := clitest.QueryStrings(t, x.h.OpenDB(clitest.Engagement),
+		"SELECT attrs FROM observations WHERE kind='http_port' AND job_key=?", "port|203.0.113.5:8080|a.example.org")
+	if len(got) != 1 || !strings.Contains(got[0], `"host":"a.example.org"`) {
+		t.Errorf("http_port from a's detection job = %v: the resumed run kept b's detection", got)
+	}
 }
 
 func TestProbe_DetectionPicksTheNumericallyFirstAddress(t *testing.T) {
@@ -198,7 +221,7 @@ func TestProbe_DetectionPicksTheNumericallyFirstAddress(t *testing.T) {
 	x.mustRun("--crawl-pages", "0")
 
 	keys := x.completedKeys("httpprobe")
-	if !slices.Contains(keys, "port|203.0.113.9:8080") || slices.Contains(keys, "port|203.0.113.10:8080") {
+	if !slices.Contains(keys, "port|203.0.113.9:8080|a.example.com") || slices.Contains(keys, "port|203.0.113.10:8080|a.example.com") {
 		t.Errorf("detection jobs = %v, want one, on 203.0.113.9", keys)
 	}
 	if s9.pageHits() != 1 || s10.pageHits() != 0 {
@@ -254,7 +277,7 @@ func TestProbe_SchemeDetectionAndFallback(t *testing.T) {
 		x.open("203.0.113.5:8080", "") // nothing serves 8080
 		x.mustRun()
 		x.wantServices()
-		if !slices.Contains(x.completedKeys("httpprobe"), "port|203.0.113.5:8080") {
+		if !slices.Contains(x.completedKeys("httpprobe"), "port|203.0.113.5:8080|a.example.com") {
 			t.Error("the detection job must complete")
 		}
 	})
@@ -277,7 +300,7 @@ func TestProbe_BannerAndNonHTTPPortsGetNoVhostRequests(t *testing.T) {
 	if withBanner.hits() != 0 {
 		t.Errorf("a port with a banner was probed %d times", withBanner.hits())
 	}
-	if slices.Contains(x.completedKeys("httpprobe"), "port|203.0.113.5:9999") {
+	if slices.Contains(x.completedKeys("httpprobe"), "port|203.0.113.5:9999|a.example.com") {
 		t.Error("a port with a banner must not get a detection job")
 	}
 	if n := notHTTP.conns.Load(); n < 1 || n > 2 {

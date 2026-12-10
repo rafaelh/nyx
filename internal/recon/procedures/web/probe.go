@@ -150,7 +150,13 @@ func detectionJobs(v run.View, emit probeEmit) bool {
 		case 443:
 			in.scheme = "https"
 		}
-		if !emit("port|"+op.Addr.String(), in) {
+		// The representative is the request's Host and SNI, so a name is in the key: a resumed
+		// run whose first name has changed detects again. An IP literal is the address's own.
+		key := "port|" + op.Addr.String()
+		if isName {
+			key += "|" + rep
+		}
+		if !emit(key, in) {
 			return false
 		}
 	}

@@ -31,8 +31,6 @@ numbers are from the review and may have moved.
 
 Each of these changes stored keys, so a resumed engagement redoes the work or orphans old keys.
 
-- **Port detection.** `web/probe.go:152` keys the job by `addr:port`, but the request uses
-  `hosts[0]` for SNI and Host, which can change between runs.
 - **Sources.** The Chaos key includes `pages=` though Chaos answers in one page
   (`subdomains/subdomains.go:90`), so raising the setting reruns every job. `dnshistory.go:83`
   fetches A and then AAAA in one job, so an AAAA failure pays for the A pages again. Shodan's
