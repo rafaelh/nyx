@@ -33,7 +33,6 @@ import (
 	"github.com/rafaelh/nyx/internal/knowledge/eol"
 	"github.com/rafaelh/nyx/internal/knowledge/provider"
 	"github.com/rafaelh/nyx/internal/recon/analysis/candidates"
-	"github.com/rafaelh/nyx/internal/recon/analysis/findings"
 	"github.com/rafaelh/nyx/internal/recon/engagement"
 	"github.com/rafaelh/nyx/internal/recon/inventory"
 	"github.com/rafaelh/nyx/internal/recon/kinds"
@@ -133,11 +132,10 @@ type Runner struct {
 	guarded sync.Map // deduplicates guard records by value and reason
 	warned  sync.Map // warning texts already emitted this run (see warn)
 
-	analyses    []*analysis                     // derivations in execution order, starting with findings
-	attribution map[string]findings.StorageAttr // storage attribution from the last findings calculation
-	evidencers  map[string]Evidencer            // procedures that describe their candidate evidence
-	historical  map[string]bool                 // the procedures whose addresses come from DNS history
-	families    candidates.Families             // candidate source families supplied by procedures
+	analyses   []*analysis          // derivations in execution order, starting with findings
+	evidencers map[string]Evidencer // procedures that describe their candidate evidence
+	historical map[string]bool      // the procedures whose addresses come from DNS history
+	families   candidates.Families  // candidate source families supplied by procedures
 
 	pub *publisher // compares, writes and saves each render's output
 }
@@ -801,7 +799,7 @@ func (r *Runner) snapshot(b *Built) (output.Snapshot, error) {
 		b = &Built{Scope: sc, Inv: inv, Vis: kinds.NewVisibility(sc, inv)}
 	}
 	snap := output.Snapshot{Today: r.today(), Inputs: inputs, Records: map[string][]store.Record{},
-		Scope: b.Scope, Inv: b.Inv, Vis: b.Vis, ASNNetblocks: b.ASNNetblocks}
+		Scope: b.Scope, Inv: b.Inv, Vis: b.Vis, ASNNetblocks: b.ASNNetblocks, StorageMaxNames: r.cfg.Settings.Storage.MaxNames}
 	for _, k := range kinds.All() {
 		recs, err := r.records(k.Name)
 		if err != nil {
@@ -809,7 +807,6 @@ func (r *Runner) snapshot(b *Built) (output.Snapshot, error) {
 		}
 		snap.Records[k.Name] = recs
 	}
-	snap.Storage = r.attribution // computed with the findings, from the same evidence
 	return snap, nil
 }
 

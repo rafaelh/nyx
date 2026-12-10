@@ -21,7 +21,6 @@ them as pure refactors.
 
 # Too big for a clean-up pass (redesigns):
 
-- Moving storage attribution out of findings.
 - Normalising addresses in one layer.
 
 

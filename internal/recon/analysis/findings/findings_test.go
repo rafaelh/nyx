@@ -64,7 +64,7 @@ func (f *fixture) input(t *testing.T) findings.Input {
 	inv := inventory.New(inventory.Data{Hosts: f.hosts, Resolutions: f.res, Roots: []string{"example.com"}}, provider.Default())
 	sc := fx.Scope(t, "example.com").Netblocks("198.51.100.0/24").Exclude(f.excl...).Inventory(inv).Build()
 	recs := f.recs
-	return findings.Input{Scope: sc, Inv: inv, Settings: f.set, Today: f.today, Roots: []string{"example.com"},
+	return findings.Input{Scope: sc, Inv: inv, Settings: f.set, Today: f.today,
 		Records: func(k kinds.Named) []store.Record { return recs[k.Name()] }}
 }
 
@@ -74,8 +74,7 @@ func (f *fixture) derive(t *testing.T) []findings.Finding {
 }
 
 func derive(in findings.Input) []findings.Finding {
-	fs, _ := findings.DeriveAll(in)
-	return fs
+	return findings.Derive(in)
 }
 
 // types lists "category/type=severity" of the findings, sorted.
@@ -440,7 +439,9 @@ func TestAttributedStorage(t *testing.T) {
 	}
 }
 
-// Attribution by reference; guessed names that are also referenced are attributed.
+// A bucket a reference attributes is a storage finding; an unattributed one is a low
+// storage-unattributed finding only when listable or public, and a reference later makes it a
+// storage finding.
 func TestStorageAttribution(t *testing.T) {
 	t.Parallel()
 	f := newFixture()
@@ -452,37 +453,11 @@ func TestStorageAttribution(t *testing.T) {
 	f.add(rec("storage_object", "gcs|example-dev/x", "bucket", "gcs|example-dev", "public", true))
 	f.add(storageRec("s3", "example-logs", "", "exists", true, "listable", false)) // private guess: not a finding
 	f.add(storageRec("s3", "example-nothing", "", "exists", false))
-	in := f.input(t)
-	got, attr := findings.DeriveAll(in)
-	wantSet(t, got, "storage/listable=high", "storage-unattributed/listable=low", "storage-unattributed/public=low")
-	for _, x := range got {
-		if x.Category == "storage-unattributed" && x.Severity != "low" {
-			t.Errorf("unattributed finding %s is %s", x.Target, x.Severity)
-		}
-	}
-	if a := attr["s3|acme-assets"]; !a.Attributed || len(a.GeneratedFrom) != 0 {
-		t.Errorf("referenced = %+v", a)
-	}
-	if a := attr["s3|example-backup"]; a.Attributed || !slices.Equal(a.GeneratedFrom, []string{"example.com"}) || a.Public != "unknown" || a.Severity != "low" {
-		t.Errorf("guessed = %+v", a)
-	}
-	if a := attr["gcs|example-dev"]; a.Public != "yes" || a.Severity != "low" {
-		t.Errorf("guessed public = %+v", a)
-	}
-	if a := attr["s3|example-logs"]; a.Public != "unknown" || a.Severity != "" {
-		t.Errorf("guessed private = %+v", a) // listed, not a finding
-	}
-	if a := attr["s3|acme-assets"]; a.Severity != "" {
-		t.Errorf("attributed = %+v: severity is only for the unattributed file", a)
-	}
+	wantSet(t, f.derive(t), "storage/listable=high", "storage-unattributed/listable=low", "storage-unattributed/public=low")
 	// References establish attribution even when the resource was also guessed.
 	f.cname("cdn.example.com", "example-backup.s3.amazonaws.com")
 	f.host("cdn.example.com")
-	got, attr = findings.DeriveAll(f.input(t))
-	if a := attr["s3|example-backup"]; !a.Attributed {
-		t.Errorf("now referenced = %+v", a)
-	}
-	wantSet(t, got, "storage/listable=high", "storage/listable=high", "storage-unattributed/public=low")
+	wantSet(t, f.derive(t), "storage/listable=high", "storage/listable=high", "storage-unattributed/public=low")
 }
 
 // Azure references attribute the account's containers.
@@ -725,7 +700,7 @@ func TestDerivationNeverReadsThirdParties(t *testing.T) {
 		}
 		return records(k)
 	}
-	if fs, _ := findings.DeriveAll(in); len(fs) == 0 {
+	if fs := findings.Derive(in); len(fs) == 0 {
 		t.Error("no findings derived")
 	}
 }

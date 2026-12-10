@@ -130,9 +130,6 @@ func TestRowOffers_FindingChangesMatchTheirRiskRows(t *testing.T) {
 		{Category: findings.AbusiveNetwork, Type: "drop-network", Target: "203.0.113.5"},
 	}
 	for _, f := range findings.Files() {
-		if f.Name == "storage-unattributed.csv" {
-			continue
-		}
 		if !slices.ContainsFunc(cases, func(c findings.Finding) bool { return "risk-"+c.Category+".csv" == f.Name }) {
 			t.Errorf("the findings package writes %s, which this test has no finding for: add one", f.Name)
 		}

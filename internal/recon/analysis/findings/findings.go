@@ -14,7 +14,7 @@ import (
 
 	"github.com/rafaelh/nyx/internal/config"
 	"github.com/rafaelh/nyx/internal/input"
-	"github.com/rafaelh/nyx/internal/knowledge/cloudstorage"
+	"github.com/rafaelh/nyx/internal/recon/analysis/attribution"
 	"github.com/rafaelh/nyx/internal/recon/inventory"
 	"github.com/rafaelh/nyx/internal/recon/kinds"
 	"github.com/rafaelh/nyx/internal/recon/store"
@@ -24,14 +24,13 @@ import (
 )
 
 // Input supplies derivation dependencies. Records is called only for needed kinds; derivation
-// uses current records. Roots and Orgs are stored engagement inputs.
+// uses current records.
 type Input struct {
-	Scope       *scope.Scope
-	Inv         *inventory.Inventory
-	Settings    config.Settings
-	Today       string // YYYY-MM-DD
-	Records     func(kinds.Named) []store.Record
-	Roots, Orgs []string
+	Scope    *scope.Scope
+	Inv      *inventory.Inventory
+	Settings config.Settings
+	Today    string // YYYY-MM-DD
+	Records  func(kinds.Named) []store.Record
 	// Abusive is the snapshot of abusive networks and ASNs to check addresses against; nil checks none.
 	Abusive *abusive.Snapshot
 	// Drop is Spamhaus's DROP, DROPv6 and ASN-DROP lists to check addresses against; nil checks
@@ -57,12 +56,8 @@ func newFinding(category, typ, severity, target, detail string, attrs map[string
 	return Finding{Category: category, Type: typ, Severity: severity, Target: target, Detail: detail, Attrs: a}
 }
 
-// DeriveAll computes the findings and the storage Attribution together, so the
-// references, guesses and public states they share are computed once.
-func DeriveAll(in Input) ([]Finding, map[string]StorageAttr) {
-	d := newCalc(in)
-	return d.findings(), d.attribution()
-}
+// Derive computes the findings of in, sorted and unique by key.
+func Derive(in Input) []Finding { return newCalc(in).findings() }
 
 func (d *calc) findings() []Finding {
 	var out []Finding
@@ -98,12 +93,10 @@ func (d *calc) findings() []Finding {
 type calc struct {
 	in   Input
 	vis  *kinds.Visibility
-	refs []cloudstorage.Reference // see references
-	svcs map[string]store.Record  // see services
+	attr *attribution.Storage    // see storageAttr
+	svcs map[string]store.Record // see services
 	// svcAttrs are the decoded attributes of svcs (see serviceAttrs).
 	svcAttrs map[string]kinds.WebServiceAttrs
-
-	public map[string][]bool // see publicStates
 
 	hosts   map[netip.Addr][]string // see hostnamesByIP
 	portIdx *portIndex              // see portIndex

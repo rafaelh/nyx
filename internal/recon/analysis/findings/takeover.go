@@ -113,7 +113,7 @@ func (d *calc) httpTakeovers(ev evidenceSet) {
 // for their hostnames; URL-only references produce a bucket finding, downgraded to low when all
 // are plain links.
 func (d *calc) missingStorage(ev evidenceSet) {
-	refs := d.references()
+	refs := d.storageAttr().References()
 	missing := d.missingResources()
 	if len(missing) == 0 {
 		return

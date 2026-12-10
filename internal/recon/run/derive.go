@@ -68,12 +68,11 @@ func plain(f func(analysisInput) []store.Obs) func(analysisInput) ([]store.Obs, 
 	return func(in analysisInput) ([]store.Obs, func(bool)) { return f(in), nil }
 }
 
-// deriveFindings calculates findings and storage attribution from the same evidence. The store
-// announces new findings. The returned hook also announces severity increases, such as a port
-// confirmed by a handshake, and saves attribution for rendering.
+// deriveFindings calculates findings from the evidence. The store announces new findings. The
+// returned hook also announces severity increases, such as a port confirmed by a handshake.
 func (r *Runner) deriveFindings(in analysisInput) ([]store.Obs, func(bool)) {
-	fs, attribution := findings.DeriveAll(findings.Input{Scope: in.Scope, Inv: in.Inv, Settings: r.cfg.Settings,
-		Today: in.Today, Records: in.Records, Roots: in.Inputs.Roots, Orgs: in.Inputs.Orgs, Vis: in.Vis,
+	fs := findings.Derive(findings.Input{Scope: in.Scope, Inv: in.Inv, Settings: r.cfg.Settings,
+		Today: in.Today, Records: in.Records, Vis: in.Vis,
 		Abusive: r.cfg.Abusive, Drop: r.cfg.Drop, HistoryOnly: r.historyOnly(in.Records)})
 	was := map[string]string{} // the severity of each current finding, by key
 	for _, rec := range in.Records(kinds.Finding) {
@@ -95,7 +94,6 @@ func (r *Runner) deriveFindings(in analysisInput) ([]store.Obs, func(bool)) {
 				r.emit("found", foundFields(kinds.Finding.Name(), f.Key(), f.Attrs))
 			}
 		}
-		r.attribution = attribution
 	}
 }
 

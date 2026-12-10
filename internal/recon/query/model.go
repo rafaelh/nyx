@@ -74,8 +74,7 @@ type Model struct {
 	Settings string
 	// RecordedThrough is the latest last_seen of the current records, "" when there are none.
 	RecordedThrough string
-	// Snapshot is the output snapshot the files' rows were rendered from, with no storage
-	// attribution (its Storage is nil).
+	// Snapshot is the output snapshot the files' rows were rendered from.
 	Snapshot output.Snapshot
 	// Candidates answers whether an item is a candidate.
 	Candidates Candidates
@@ -150,7 +149,7 @@ func Build(r store.Reader, o Options) (*Model, error) {
 func (m *Model) snapshot(src *run.SnapshotSource, o Options) error {
 	b := m.Built
 	m.Snapshot = output.Snapshot{Today: o.Today, Inputs: m.Inputs, Records: map[string][]store.Record{},
-		Scope: b.Scope, Inv: b.Inv, Vis: b.Vis, ASNNetblocks: b.ASNNetblocks}
+		Scope: b.Scope, Inv: b.Inv, Vis: b.Vis, ASNNetblocks: b.ASNNetblocks, StorageMaxNames: o.Settings.Storage.MaxNames}
 	for _, k := range kinds.All() {
 		recs, err := src.Records(k.Name)
 		if err != nil {

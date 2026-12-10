@@ -12,7 +12,7 @@ import (
 func findingsRows(f findings.File) func(Snapshot) []Row {
 	return func(s Snapshot) []Row {
 		var rows []Row
-		for _, r := range f.Rows(findings.Listing{Records: s.Records, Storage: s.Storage}) {
+		for _, r := range f.Rows(findings.Listing{Records: s.Records}) {
 			rows = append(rows, recordRow(r.Record, r.Cells...))
 		}
 		return rows

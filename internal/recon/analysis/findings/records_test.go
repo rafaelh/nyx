@@ -39,7 +39,7 @@ func TestFiles(t *testing.T) {
 	for _, f := range findings.Files() {
 		names = append(names, f.Name)
 	}
-	want := []string{"storage-unattributed.csv", "risk-takeover.csv", "risk-storage.csv", "risk-sensitive-paths.csv",
+	want := []string{"risk-takeover.csv", "risk-storage.csv", "risk-sensitive-paths.csv",
 		"risk-email.csv", "risk-ports.csv", "risk-certificates.csv", "risk-web-posture.csv", "risk-origin-exposure.csv",
 		"risk-eol-software.csv", "risk-abusive-network.csv"}
 	if !slices.Equal(names, want) {
@@ -233,51 +233,5 @@ func TestRiskFileRowFromKey(t *testing.T) {
 				t.Errorf("%s %s = %q, want %q", name, k, got[k], v)
 			}
 		}
-	}
-}
-
-// storage-unattributed.csv lists existing names that no current reference attributes.
-func TestStorageUnattributedFile(t *testing.T) {
-	t.Parallel()
-	st := func(key string, kv ...any) store.Record { return srec("storage", key, true, kv...) }
-	l := findings.Listing{Records: map[string][]store.Record{
-		"storage": {
-			st("s3|example-backup", "provider", "s3", "name", "example-backup", "container", "", "exists", true, "listable", true, "object_count", "1000+", "first_keys", []any{"a", "b"}),
-			st("gcs|example-dev", "provider", "gcs", "name", "example-dev", "container", "", "exists", true, "listable", false),
-			st("s3|acme-assets", "provider", "s3", "name", "acme-assets", "container", "", "exists", true, "listable", true),
-			st("s3|example-gone", "provider", "s3", "name", "example-gone", "container", "", "exists", false),
-			st("azure|exampleacct/media", "provider", "azure", "name", "exampleacct", "container", "media", "exists", true, "listable", false),
-		},
-	}, Storage: map[string]findings.StorageAttr{
-		"s3|example-backup":       {GeneratedFrom: []string{"example.com"}, Public: "unknown", Severity: "low"},
-		"gcs|example-dev":         {GeneratedFrom: []string{"example.com", "Acme"}, Public: "yes", Severity: "low"},
-		"s3|acme-assets":          {Attributed: true, Public: "unknown"},
-		"s3|example-gone":         {GeneratedFrom: []string{"example.com"}, Public: "unknown"},
-		"azure|exampleacct/media": {GeneratedFrom: []string{"example.com"}, Public: "unknown"},
-	}}
-	f := file(t, "storage-unattributed.csv")
-	if !slices.Equal(f.Columns, []string{"provider", "name", "url", "exists", "public", "listable", "object_count", "first_keys", "generated_from", "severity"}) {
-		t.Errorf("columns = %v", f.Columns)
-	}
-	byName := map[string]map[string]string{}
-	for _, r := range f.Rows(l) {
-		m := cellMap(f, r)
-		byName[m["name"]] = m
-	}
-	if len(byName) != 3 || byName["acme-assets"] != nil || byName["example-gone"] != nil {
-		t.Fatalf("rows = %v", byName)
-	}
-	b := byName["example-backup"]
-	if b["url"] != "https://s3.amazonaws.com/example-backup" || b["listable"] != "true" || b["object_count"] != "1000+" || b["first_keys"] != "a;b" ||
-		b["generated_from"] != "example.com" || b["severity"] != "low" || b["public"] != "unknown" || b["exists"] != "true" {
-		t.Errorf("listable = %v", b)
-	}
-	d := byName["example-dev"]
-	if d["public"] != "yes" || d["severity"] != "low" || d["generated_from"] != "example.com;Acme" {
-		t.Errorf("public = %v", d)
-	}
-	// A private bucket is listed, but is not a finding.
-	if p := byName["exampleacct"]; p == nil || p["severity"] != "" || p["url"] != "https://exampleacct.blob.core.windows.net/media" {
-		t.Errorf("private azure = %v", p)
 	}
 }

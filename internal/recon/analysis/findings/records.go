@@ -8,7 +8,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/rafaelh/nyx/internal/knowledge/cloudstorage"
 	"github.com/rafaelh/nyx/internal/recon/kinds"
 	"github.com/rafaelh/nyx/internal/recon/output/schema"
 	"github.com/rafaelh/nyx/internal/recon/store"
@@ -243,11 +242,9 @@ func UnconfirmedRisky(recs []store.Record) int {
 	return n
 }
 
-// Listing provides all finding-file records, including non-current ones, plus attribution
-// calculated with the findings.
+// Listing provides all finding-file records, including non-current ones.
 type Listing struct {
 	Records map[string][]store.Record
-	Storage map[string]StorageAttr
 }
 
 // File is a CSV file of findings. The output package writes it like its own
@@ -270,10 +267,10 @@ func targetAs(col string) func(key, typ, target string) map[string]string {
 	return func(_, _, target string) map[string]string { return map[string]string{col: target} }
 }
 
-// Files are the findings files: storage-unattributed.csv, then the risk file of each category
-// the output schema describes one for, with the schema's columns.
+// Files are the risk file of each category the output schema describes one for, with the
+// schema's columns. The output package lists storage-unattributed.csv from the storage records.
 func Files() []File {
-	files := []File{{Name: "storage-unattributed.csv", Columns: storageUnattributed.Names(), Rows: storageUnattributedRows}}
+	var files []File
 	for _, c := range categories {
 		if f, ok := schema.Lookup(schema.RiskFile(c.name)); ok {
 			files = append(files, riskFile(c.name, f, c.fromKey))
@@ -310,28 +307,6 @@ func riskFile(category string, f schema.File, fromKey func(key, typ, target stri
 		}
 		return rows
 	}}
-}
-
-var storageUnattributed = schema.MustLookup("storage-unattributed.csv")
-
-// storageUnattributedRows lists existing, unreferenced storage that inputs could have guessed.
-// Public/listable storage is a low finding; private storage is listed without a finding.
-func storageUnattributedRows(l Listing) []FileRow {
-	var rows []FileRow
-	for _, r := range l.Records[kinds.Storage.Name()] {
-		a := kinds.Storage.Attrs(r)
-		attr, known := l.Storage[r.Key]
-		if !isTrue(a.Exists) || !known || attr.Attributed || len(attr.GeneratedFrom) == 0 {
-			continue
-		}
-		listable := ""
-		if a.Listable != nil {
-			listable = strconv.FormatBool(*a.Listable)
-		}
-		rows = append(rows, FileRow{Record: r, Cells: []string{a.Provider, a.Name, cloudstorage.Ref{Provider: a.Provider, Name: a.Name, Container: a.Container}.URL(""), "true", attr.Public,
-			listable, a.ObjectCount, storageUnattributed.Join("first_keys", a.FirstKeys), storageUnattributed.Join("generated_from", attr.GeneratedFrom), attr.Severity}})
-	}
-	return rows
 }
 
 // cell renders an attribute for a CSV cell. Numbers come back from the store

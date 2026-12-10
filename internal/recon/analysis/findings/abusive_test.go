@@ -70,7 +70,7 @@ func (w *abusiveWorld) input(t *testing.T) findings.Input {
 	inv := inventory.New(inventory.Data{Hosts: w.hosts, Resolutions: w.res, Wildcards: w.wildcards, Owners: w.owners}, provider.Default())
 	sc := fx.Scope(t, "example.com").Netblocks("198.51.100.0/24").Exclude(w.excl...).Inventory(inv).Build()
 	recs := w.recs
-	return findings.Input{Scope: sc, Inv: inv, Today: "2026-11-01", Roots: []string{"example.com"},
+	return findings.Input{Scope: sc, Inv: inv, Today: "2026-11-01",
 		Records:     func(k kinds.Named) []store.Record { return recs[k.Name()] },
 		Abusive:     w.snap,
 		Drop:        w.drop,

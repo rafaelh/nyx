@@ -53,8 +53,9 @@ type Snapshot struct {
 	// Vis keeps file filtering consistent with caller counts and caches host decisions.
 	// Render creates one from Scope and Inv when nil.
 	Vis *kinds.Visibility
-	// Storage shares attribution from finding derivation with finding-file rendering.
-	Storage map[string]findings.StorageAttr
+	// StorageMaxNames is the storage.max_names setting: how many bucket names each input
+	// guesses, which storage-unattributed.csv credits to the inputs.
+	StorageMaxNames int
 	// Changes compares current output with the run's starting baseline.
 	Changes []Change
 }
@@ -213,24 +214,25 @@ func csvSafe(s string) string { return schema.QuoteFormula(sanitize.Text(s)) }
 // It panics when the schema and the rows disagree, which any test of a run shows.
 func Default() []File {
 	rows := map[string]func(Snapshot) []Row{
-		"scope.csv":             scopeRows,
-		"candidates.csv":        candidateRows,
-		"excluded.csv":          excludedRows,
-		"subdomains.txt":        inScopeHostRows(false),
-		"resolutions.csv":       resolutionRows,
-		"unresolved.txt":        unresolvedRows,
-		"wildcard-excluded.txt": inScopeHostRows(true),
-		"ips.csv":               ipRows,
-		"provider-hosts.csv":    providerHostRows,
-		"web-services.csv":      webServiceRows,
-		"urls.csv":              urlRows,
-		"unfetched-urls.csv":    unfetchedURLRows,
-		"technologies.csv":      technologyRows,
-		"open-ports.csv":        openPortRows,
-		"email-posture.csv":     emailPostureRows,
-		"third-parties.csv":     thirdPartyRows,
-		"code-mentions.csv":     codeMentionRows,
-		"changes.csv":           changeRows,
+		"scope.csv":                scopeRows,
+		"candidates.csv":           candidateRows,
+		"excluded.csv":             excludedRows,
+		"subdomains.txt":           inScopeHostRows(false),
+		"resolutions.csv":          resolutionRows,
+		"unresolved.txt":           unresolvedRows,
+		"wildcard-excluded.txt":    inScopeHostRows(true),
+		"ips.csv":                  ipRows,
+		"provider-hosts.csv":       providerHostRows,
+		"web-services.csv":         webServiceRows,
+		"urls.csv":                 urlRows,
+		"unfetched-urls.csv":       unfetchedURLRows,
+		"technologies.csv":         technologyRows,
+		"open-ports.csv":           openPortRows,
+		"email-posture.csv":        emailPostureRows,
+		"third-parties.csv":        thirdPartyRows,
+		"code-mentions.csv":        codeMentionRows,
+		"storage-unattributed.csv": storageUnattributedRows,
+		"changes.csv":              changeRows,
 	}
 	for _, f := range findings.Files() {
 		rows[f.Name] = findingsRows(f)

@@ -13,7 +13,7 @@ import (
 
 	"github.com/rafaelh/nyx/internal/egress"
 	"github.com/rafaelh/nyx/internal/knowledge/cloudstorage"
-	"github.com/rafaelh/nyx/internal/recon/analysis/findings"
+	"github.com/rafaelh/nyx/internal/recon/analysis/attribution"
 	"github.com/rafaelh/nyx/internal/recon/kinds"
 	"github.com/rafaelh/nyx/internal/recon/run"
 )
@@ -57,7 +57,7 @@ var (
 func (*Storage) Jobs(ctx context.Context, v run.View) iter.Seq2[run.Job, error] {
 	return func(yield func(run.Job, error) bool) {
 		emit := func(key string, in storageInput) bool { return yield(run.Job{Key: key, Input: in}, nil) }
-		refs := findings.References(findings.Input{Scope: v.Scope(), Inv: v.Inventory(), Records: v.Records, Vis: v.Visibility()})
+		refs := attribution.New(attribution.Input{Scope: v.Scope(), Inv: v.Inventory(), Records: v.Records, Vis: v.Visibility()}).References()
 		if !bucketJobs(v, refs, emit) || !containerJobs(v, refs, emit) {
 			return
 		}

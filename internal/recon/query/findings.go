@@ -186,8 +186,8 @@ func (m *Model) findingRows() []findingRow {
 }
 
 // storageFindings are the current stored finding records of the storage-unattributed category:
-// guessed buckets that nothing in scope references. The attribution is made only in a run, so the
-// records are what is left to read.
+// guessed buckets that nothing in scope references, with the severity and detail derivation gave
+// them.
 func (m *Model) storageFindings() []Finding {
 	out := []Finding{}
 	for _, rec := range m.Snapshot.Records[kinds.Finding.Name()] {
