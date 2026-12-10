@@ -19,8 +19,6 @@ Each item is one piece of work. Several output-side items (the showing rule, the
 counting rule, source names) may change what users see, so check before treating
 them as pure refactors.
 
-# Too big for a clean-up pass (redesigns):
-
 
 # Code review follow-ups
 
