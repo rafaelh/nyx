@@ -23,6 +23,7 @@ import (
 
 	"github.com/rafaelh/nyx/internal/clierr"
 	"github.com/rafaelh/nyx/internal/config"
+	"github.com/rafaelh/nyx/internal/console"
 	"github.com/rafaelh/nyx/internal/egress"
 	"github.com/rafaelh/nyx/internal/ghauth"
 	"github.com/rafaelh/nyx/internal/recon/output"
@@ -41,7 +42,6 @@ import (
 	"github.com/rafaelh/nyx/internal/recon/procedures/shodan"
 	"github.com/rafaelh/nyx/internal/recon/procedures/subdomains"
 	"github.com/rafaelh/nyx/internal/recon/procedures/web"
-	"github.com/rafaelh/nyx/internal/recon/report"
 	"github.com/rafaelh/nyx/internal/recon/run"
 	"github.com/rafaelh/nyx/internal/term/layout"
 	"github.com/rafaelh/nyx/internal/term/palette"
@@ -76,7 +76,7 @@ type Deps struct {
 	NoFsync bool
 	// Events receives redacted recon events in tests, including events suppressed from
 	// stdout by --json.
-	Events report.Emitter
+	Events console.Emitter
 	// Stdin supplies lookup input for a lone "-" and terminal input for setup. Nil means
 	// empty input.
 	Stdin io.Reader
@@ -568,28 +568,28 @@ func isRequired(s run.Procedure) bool {
 // newEmitter redacts API keys and optionally copies events to Deps.Events. Human logs go to
 // stderr. In JSON mode it collects warnings for the envelope; --debug additionally prints only
 // debug events to stderr. Recon writes its summary separately.
-func newEmitter(inv *invocation, red *config.Redactor) (report.Emitter, *report.Warnings) {
+func newEmitter(inv *invocation, red *config.Redactor) (console.Emitter, *console.Warnings) {
 	d, sh := inv.d, inv.sh
-	minLevel := report.Info
+	minLevel := console.Info
 	switch {
 	case sh.debug:
-		minLevel = report.Debug
+		minLevel = console.Debug
 	case sh.quiet:
-		minLevel = report.Warn
+		minLevel = console.Warn
 	}
-	console := report.NewConsole(report.ConsoleOptions{Log: d.Stderr, LogStream: inv.st.err,
+	log := console.New(console.Options{Log: d.Stderr, LogStream: inv.st.err,
 		Min: minLevel, Clock: d.Clock, Location: d.Location, Redactor: red})
-	var em report.Emitter = console
-	var warnings *report.Warnings
+	var em console.Emitter = log
+	var warnings *console.Warnings
 	if sh.json {
-		warnings = &report.Warnings{}
+		warnings = &console.Warnings{}
 		em = warnings
 		if sh.debug {
-			em = report.Tee(warnings, report.Only("debug", console))
+			em = console.Tee(warnings, console.Only("debug", log))
 		}
 	}
 	if d.Events != nil {
-		em = report.Tee(em, d.Events)
+		em = console.Tee(em, d.Events)
 	}
-	return report.WithRedactor(em, red), warnings
+	return console.WithRedactor(em, red), warnings
 }

@@ -26,7 +26,7 @@ Check the current code and tests before treating a documented detail as a requir
   only some procedures need an optional capability interface, as `procedure.go` does.
 - Keep SQLite transactions, snapshot retries and write ordering in the concrete `store`. Give a
   consumer with two data sources the smallest interface it uses, like `run.ScopeSource` or
-  `report.Emitter`.
+  `console.Emitter`.
 - Read settings and API keys through `internal/config`. Flags may override settings. Keep
   keys out of flags, environment lookups and output. Use `config.Secret` for redaction.
 - Return command errors to `cli.Execute`, which prints them and selects the exit code.

@@ -19,6 +19,7 @@ flowchart TD
     cli --> setup["setup"]
     cli --> viewer["viewer"]
     cli --> threat["threatdata"]
+    cli --> console["console"]
     procedures --> run
     procedures --> ipsource["ipsource"]
     lookups --> ipsource
@@ -45,6 +46,7 @@ flowchart TD
     run --> inventory["recon/inventory"]
     run --> analysis["recon/analysis/*"]
     run --> report["recon/report"]
+    run --> console["console"]
     run --> output["recon/output"]
     engagement --> store
     engagement --> flock["flock"]
@@ -66,8 +68,9 @@ flowchart TD
   read-only export both use `run.BuildScope`. [Engagement](../internal/recon/engagement/engagement.go) · [Scope construction](../internal/recon/run/scopebuild.go) · [Export](../internal/cli/export.go)
 - **Results.** The runner derives analyses, builds an output snapshot and asks `output` to
   publish CSV and TXT files. It saves the change baseline after the files are written.
-  `report` handles events and summaries for the console and machine-readable output.
-  [Render sequence](../internal/recon/run/runner.go) · [File writer](../internal/recon/output/output.go) · [Event reporting](../internal/recon/report/report.go)
+  `console` carries the progress events every command emits and writes them as log lines.
+  `report` writes recon's closing summary and its JSON envelope.
+  [Render sequence](../internal/recon/run/runner.go) · [File writer](../internal/recon/output/output.go) · [Event log](../internal/console/console.go) · [Summary](../internal/recon/report/summary.go)
 
 ## Read-only queries
 

@@ -13,6 +13,7 @@ import (
 
 	"github.com/rafaelh/nyx/internal/clierr"
 	"github.com/rafaelh/nyx/internal/config"
+	"github.com/rafaelh/nyx/internal/console"
 	"github.com/rafaelh/nyx/internal/egress"
 	"github.com/rafaelh/nyx/internal/ghauth"
 	"github.com/rafaelh/nyx/internal/input"
@@ -280,7 +281,7 @@ func (inv *invocation) writeGHWaitLine() {
 		return
 	}
 	d := inv.d
-	_, _ = fmt.Fprintln(d.Stderr, report.Line(inv.st.err, d.Clock().In(d.Location), report.Info, ghWaitLine))
+	_, _ = fmt.Fprintln(d.Stderr, console.Line(inv.st.err, d.Clock().In(d.Location), console.Info, ghWaitLine))
 }
 
 // reconEngagementName uses -e or the first parsed input. Missing both is a validation problem.
@@ -353,7 +354,7 @@ func reconFailure(ctx context.Context, inv *invocation, runErr, closeErr error, 
 
 // reportRecon writes the summary as text or a JSON envelope, then returns any
 // deadline, relay or job-failure partial error.
-func reportRecon(inv *invocation, o *reconOptions, red *config.Redactor, res run.Result, warnings *report.Warnings, stop reconStop) error {
+func reportRecon(inv *invocation, o *reconOptions, red *config.Redactor, res run.Result, warnings *console.Warnings, stop reconStop) error {
 	d := inv.d
 	env := report.Envelope{Data: res.Summary, Meta: report.Meta{Count: 1, DeadlineExceeded: stop.deadline,
 		JobsCompleted: res.Completed, JobsCancelled: sumCounts(res.Cancelled), Relay: textOrNil(stop.relay)}}

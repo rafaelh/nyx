@@ -12,7 +12,7 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
-	"github.com/rafaelh/nyx/internal/recon/report"
+	"github.com/rafaelh/nyx/internal/console"
 	"github.com/rafaelh/nyx/internal/recon/run"
 	"github.com/rafaelh/nyx/internal/term/layout"
 	"github.com/rafaelh/nyx/internal/term/palette"
@@ -41,8 +41,8 @@ func TestErrorLines(t *testing.T) {
 		{"no human log may follow the error", []string{human, info}, false, []string{human}, true},
 		{"debug may accompany a JSON error", []string{debug, cont, jsonE, debug}, true, []string{jsonE}, false},
 		{"info may not accompany a JSON error", []string{info, jsonE}, true, []string{jsonE}, true},
-		{"a coloured info line may not accompany a JSON error", []string{colourLine(report.Info, "started"), jsonE}, true, []string{jsonE}, true},
-		{"a coloured debug line may accompany a JSON error", []string{colourLine(report.Debug, "first"), jsonE}, true, []string{jsonE}, false},
+		{"a coloured info line may not accompany a JSON error", []string{colourLine(console.Info, "started"), jsonE}, true, []string{jsonE}, true},
+		{"a coloured debug line may accompany a JSON error", []string{colourLine(console.Debug, "first"), jsonE}, true, []string{jsonE}, false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -149,17 +149,17 @@ func TestRelayReplacesOnlyTheSocksSettings(t *testing.T) {
 }
 
 // colourLine is a log line as a 24-bit colour terminal shows it.
-func colourLine(l report.Level, msg string) string {
-	return report.Line(layout.Stream{Terminal: true, Depth: palette.TrueColor, Width: func() int { return 200 }},
+func colourLine(l console.Level, msg string) string {
+	return console.Line(layout.Stream{Terminal: true, Depth: palette.TrueColor, Width: func() int { return 200 }},
 		time.Date(2026, 11, 1, 9, 0, 0, 0, time.UTC), l, msg)
 }
 
 func TestLogLinesReadsBothLayouts(t *testing.T) {
 	t.Parallel()
 	at := time.Date(2026, 11, 1, 9, 0, 0, 0, time.UTC)
-	plain := report.Line(layout.Stream{}, at, report.Warn, "plain\nmore")
+	plain := console.Line(layout.Stream{}, at, console.Warn, "plain\nmore")
 	h := New(t)
-	h.Stderr.WriteString(plain + "\n" + colourLine(report.Crit, "coloured") + "\n" + strings.Repeat(" ", 21) + "wrapped\n")
+	h.Stderr.WriteString(plain + "\n" + colourLine(console.Crit, "coloured") + "\n" + strings.Repeat(" ", 21) + "wrapped\n")
 	want := []LogLine{{"09:00:00", "WARN", "plain more"}, {"09:00:00", "CRIT", "coloured wrapped"}}
 	if got := h.LogLines(); !slices.Equal(got, want) {
 		t.Errorf("LogLines() = %q, want %q\nstderr %q", got, want, h.Stderr.String())

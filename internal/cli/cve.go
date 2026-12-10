@@ -14,10 +14,10 @@ import (
 
 	"github.com/rafaelh/nyx/internal/clierr"
 	"github.com/rafaelh/nyx/internal/config"
+	"github.com/rafaelh/nyx/internal/console"
 	"github.com/rafaelh/nyx/internal/egress"
 	"github.com/rafaelh/nyx/internal/lookup/batch"
 	"github.com/rafaelh/nyx/internal/lookup/cve"
-	"github.com/rafaelh/nyx/internal/recon/report"
 )
 
 // cveOptions are the flags of nyx cve.
@@ -109,7 +109,7 @@ func runCVE(ctx context.Context, inv *invocation, cmd *cobra.Command, args []str
 	defer rl.Close()
 	cfg := cve.Config{HTTP: nvdHTTP(d.Egress, settings, key, red, rl), Keyed: key != "", AuthHint: authHint}
 	if inv.sh.debug {
-		cfg.Debug = report.Say(em, "debug")
+		cfg.Debug = console.Say(em, "debug")
 	}
 	client := cve.NewClient(cfg)
 	results := cveTargets(inputs)
@@ -250,7 +250,7 @@ func nvdHTTP(base egress.Options, s config.Settings, key string, red *config.Red
 // writeCVE applies the selected fields, limits and matches. JSON includes any list-expansion
 // hint in the envelope; human output names the flags for omitted lists and writes nothing for
 // an empty result.
-func writeCVE(inv *invocation, records []cve.Record, metaErrs []*clierr.Error, view cve.View, warnings *report.Warnings, red *config.Redactor) error {
+func writeCVE(inv *invocation, records []cve.Record, metaErrs []*clierr.Error, view cve.View, warnings *console.Warnings, red *config.Redactor) error {
 	projected := make([]cve.Projected, len(records))
 	for i, r := range records {
 		projected[i] = view.Project(r)

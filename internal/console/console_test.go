@@ -1,4 +1,4 @@
-package report_test
+package console_test
 
 import (
 	"bytes"
@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/rafaelh/nyx/internal/config"
-	"github.com/rafaelh/nyx/internal/recon/report"
+	"github.com/rafaelh/nyx/internal/console"
 	"github.com/rafaelh/nyx/internal/term/layout"
 	"github.com/rafaelh/nyx/internal/term/palette"
 	"github.com/rafaelh/nyx/internal/testkit/fixture"
@@ -20,7 +20,7 @@ var (
 
 // cons is a console that writes its log to a buffer.
 type cons struct {
-	*report.Console
+	*console.Console
 	log bytes.Buffer
 }
 
@@ -32,33 +32,33 @@ func termStream(d palette.Depth, width int) layout.Stream {
 	return layout.Stream{Terminal: true, Depth: d, Width: func() int { return width }}
 }
 
-func newCons(log layout.Stream, min report.Level) *cons {
+func newCons(log layout.Stream, min console.Level) *cons {
 	c := &cons{}
-	c.Console = report.NewConsole(report.ConsoleOptions{
+	c.Console = console.New(console.Options{
 		Log: &c.log, LogStream: log,
 		Min: min, Clock: clk, Location: time.UTC,
 	})
 	return c
 }
 
-func plain(min report.Level) *cons { return newCons(plainStream(), min) }
+func plain(min console.Level) *cons { return newCons(plainStream(), min) }
 
-func ev(typ string, f map[string]any) report.Event { return report.Event{Type: typ, Fields: f} }
+func ev(typ string, f map[string]any) console.Event { return console.Event{Type: typ, Fields: f} }
 
 // Plain log prefixes align every message at cell 19 with five-character level padding.
 func TestLinePlain(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct {
-		l    report.Level
+		l    console.Level
 		want string
 	}{
-		{report.Debug, "12:00:00 | DEBUG | hello"},
-		{report.Info, "12:00:00 | INFO  | hello"},
-		{report.Warn, "12:00:00 | WARN  | hello"},
-		{report.Error, "12:00:00 | ERROR | hello"},
-		{report.Crit, "12:00:00 | CRIT  | hello"},
+		{console.Debug, "12:00:00 | DEBUG | hello"},
+		{console.Info, "12:00:00 | INFO  | hello"},
+		{console.Warn, "12:00:00 | WARN  | hello"},
+		{console.Error, "12:00:00 | ERROR | hello"},
+		{console.Crit, "12:00:00 | CRIT  | hello"},
 	} {
-		got := report.Line(plainStream(), noon, c.l, "hello")
+		got := console.Line(plainStream(), noon, c.l, "hello")
 		if got != c.want || got[19:] != "hello" {
 			t.Errorf("level %d: %q, want %q", c.l, got, c.want)
 		}
@@ -72,12 +72,12 @@ func TestLineColoured(t *testing.T) {
 	at := time.Date(2026, 11, 1, 14, 2, 8, 0, time.UTC)
 	want := "\x1b[38;2;124;129;145m14:02:08\x1b[0m\x1b[38;2;74;79;92m │ \x1b[0m" +
 		"\x1b[38;2;236;208;143;48;2;61;52;32m WARN  \x1b[0m\x1b[38;2;74;79;92m │ \x1b[0mrate limited, retrying in 2s"
-	if got := report.Line(termStream(palette.TrueColor, 100), at, report.Warn, "rate limited, retrying in 2s"); got != want {
+	if got := console.Line(termStream(palette.TrueColor, 100), at, console.Warn, "rate limited, retrying in 2s"); got != want {
 		t.Errorf("coloured line\n got %q\nwant %q", got, want)
 	}
 	for _, d := range []palette.Depth{palette.TrueColor, palette.Color256, palette.Color16} {
-		for _, l := range []report.Level{report.Debug, report.Info, report.Warn, report.Error, report.Crit} {
-			cells := []rune(fixture.StripSGR(report.Line(termStream(d, 100), noon, l, "msg")))
+		for _, l := range []console.Level{console.Debug, console.Info, console.Warn, console.Error, console.Crit} {
+			cells := []rune(fixture.StripSGR(console.Line(termStream(d, 100), noon, l, "msg")))
 			if string(cells[21:]) != "msg" || cells[9] != '│' {
 				t.Errorf("depth %d level %d: %q", d, l, string(cells))
 			}
@@ -89,12 +89,12 @@ func TestLineColoured(t *testing.T) {
 // with no timestamp or level.
 func TestLineContinuation(t *testing.T) {
 	t.Parallel()
-	got := report.Line(plainStream(), noon, report.Error, "request failed\nTraceback\n  File x")
+	got := console.Line(plainStream(), noon, console.Error, "request failed\nTraceback\n  File x")
 	want := "12:00:00 | ERROR | request failed\n" + strings.Repeat(" ", 19) + "Traceback\n" + strings.Repeat(" ", 19) + "  File x"
 	if got != want {
 		t.Errorf("plain\n got %q\nwant %q", got, want)
 	}
-	col := strings.Split(report.Line(termStream(palette.TrueColor, 100), noon, report.Error, "a\nb"), "\n")
+	col := strings.Split(console.Line(termStream(palette.TrueColor, 100), noon, console.Error, "a\nb"), "\n")
 	if len(col) != 2 || col[1] != strings.Repeat(" ", 21)+"b" {
 		t.Errorf("coloured continuation = %q", col)
 	}
@@ -103,7 +103,7 @@ func TestLineContinuation(t *testing.T) {
 // Only known events render; final errors belong to the CLI, not an error event.
 func TestConsoleStreams(t *testing.T) {
 	t.Parallel()
-	c := plain(report.Info)
+	c := plain(console.Info)
 	c.Emit(ev("run_start", map[string]any{"engagement": "eng", "scope": "1 roots, 0 orgs, 0 asns, 0 cidrs, 0 exclusions"}))
 	c.Emit(ev("procedure", map[string]any{"name": "asn", "state": "running"}))
 	c.Emit(ev("found", map[string]any{"category": "host", "value": "a.example.com"}))
@@ -120,7 +120,7 @@ func TestConsoleStreams(t *testing.T) {
 // summary or the error line.
 func TestConsoleLevels(t *testing.T) {
 	t.Parallel()
-	events := []report.Event{
+	events := []console.Event{
 		ev("run_start", map[string]any{"engagement": "eng"}),
 		ev("procedure", map[string]any{"name": "asn", "state": "done", "jobs": 2, "failed": 0}),
 		ev("procedure", map[string]any{"name": "dns", "state": "failed", "jobs": 2, "failed": 2}),
@@ -129,7 +129,7 @@ func TestConsoleLevels(t *testing.T) {
 		ev("warning", map[string]any{"message": "w"}),
 		ev("debug", map[string]any{"message": "d"}),
 	}
-	levelOf := func(min report.Level) []string {
+	levelOf := func(min console.Level) []string {
 		c := plain(min)
 		for _, e := range events {
 			c.Emit(e)
@@ -140,13 +140,13 @@ func TestConsoleLevels(t *testing.T) {
 		}
 		return out
 	}
-	if got, want := strings.Join(levelOf(report.Debug), ","), "INFO,INFO,ERROR,INFO,INFO,WARN,DEBUG"; got != want {
+	if got, want := strings.Join(levelOf(console.Debug), ","), "INFO,INFO,ERROR,INFO,INFO,WARN,DEBUG"; got != want {
 		t.Errorf("debug: %s, want %s", got, want)
 	}
-	if got, want := strings.Join(levelOf(report.Info), ","), "INFO,INFO,ERROR,INFO,INFO,WARN"; got != want {
+	if got, want := strings.Join(levelOf(console.Info), ","), "INFO,INFO,ERROR,INFO,INFO,WARN"; got != want {
 		t.Errorf("info: %s, want %s", got, want)
 	}
-	if got, want := strings.Join(levelOf(report.Warn), ","), "ERROR,WARN"; got != want {
+	if got, want := strings.Join(levelOf(console.Warn), ","), "ERROR,WARN"; got != want {
 		t.Errorf("warn: %s, want %s", got, want)
 	}
 }
@@ -154,7 +154,7 @@ func TestConsoleLevels(t *testing.T) {
 // Header, procedure and count messages keep their text, with no colour in them.
 func TestConsoleMessageText(t *testing.T) {
 	t.Parallel()
-	c := plain(report.Info)
+	c := plain(console.Info)
 	c.Emit(ev("run_start", map[string]any{"engagement": "eng", "scope": "1 roots", "passive": true}))
 	c.Emit(ev("procedure", map[string]any{"name": "ports", "state": "not-configured", "reason": "passive-only"}))
 	c.Emit(ev("procedure", map[string]any{"name": "asn", "state": "done", "jobs": 3, "failed": 1}))
@@ -180,7 +180,7 @@ func TestConsoleMessageText(t *testing.T) {
 	}
 
 	// Coloured logs restrict styling to designated chrome, badges and state words.
-	col := newCons(termStream(palette.TrueColor, 100), report.Info)
+	col := newCons(termStream(palette.TrueColor, 100), console.Info)
 	col.Emit(ev("run_start", map[string]any{"engagement": "eng", "scope": "1 roots", "passive": true}))
 	col.Emit(ev("count", map[string]any{"category": "hosts", "n": 12}))
 	for l := range strings.SplitSeq(strings.TrimSpace(col.log.String()), "\n") {
@@ -199,7 +199,7 @@ func TestConsoleFoundLines(t *testing.T) {
 		c.Emit(ev("found", f))
 		return strings.TrimSuffix(c.log.String(), "\n")
 	}
-	p := plain(report.Info)
+	p := plain(console.Info)
 	for _, c := range []struct {
 		f    map[string]any
 		want string
@@ -220,8 +220,8 @@ func TestConsoleFoundLines(t *testing.T) {
 	}
 
 	d := palette.TrueColor
-	col := newCons(termStream(d, 100), report.Info)
-	want := report.Line(termStream(d, 100), noon, report.Info, "") +
+	col := newCons(termStream(d, 100), console.Info)
+	want := console.Line(termStream(d, 100), noon, console.Info, "") +
 		d.Text(palette.Semantic, "success", "+") + " " + d.Value(palette.Severity, "high") + " " + d.Text(palette.Semantic, "info", "finding") + ": x"
 	if got := found(col, map[string]any{"category": "finding", "value": "x", "severity": "high"}); got != want {
 		t.Errorf("coloured high\n got %q\nwant %q", got, want)
@@ -239,7 +239,7 @@ func TestConsoleSanitises(t *testing.T) {
 	t.Parallel()
 	evil := "x\x1b[2J\x1b]0;pwn\x07y\u202ez\nnext\r"
 	long := strings.Repeat("a", 500)
-	events := []report.Event{
+	events := []console.Event{
 		ev("found", map[string]any{"category": "finding", "value": evil, "severity": "high"}),
 		ev("warning", map[string]any{"message": evil}),
 		ev("debug", map[string]any{"message": evil}),
@@ -247,7 +247,7 @@ func TestConsoleSanitises(t *testing.T) {
 		ev("warning", map[string]any{"message": long}),
 	}
 	for _, s := range []layout.Stream{plainStream(), termStream(palette.None, 80), termStream(palette.TrueColor, 80)} {
-		c := newCons(s, report.Debug)
+		c := newCons(s, console.Debug)
 		for _, e := range events {
 			c.Emit(e)
 		}
@@ -273,7 +273,7 @@ func TestConsoleSanitises(t *testing.T) {
 		}
 	}
 	// A message is sanitised before it is split, so an injected newline makes no line of its own.
-	c := plain(report.Info)
+	c := plain(console.Info)
 	c.Emit(ev("warning", map[string]any{"message": "one\ntwo"}))
 	if n := strings.Count(c.log.String(), "\n"); n != 1 {
 		t.Errorf("one event, one line: %q", c.log.String())
@@ -283,8 +283,8 @@ func TestConsoleSanitises(t *testing.T) {
 // The redactor wrapper scrubs every string in an event, including nested ones.
 func TestRedactingEmitter(t *testing.T) {
 	t.Parallel()
-	var w report.Warnings
-	em := report.WithRedactor(&w, config.NewRedactor("SEKRET"))
+	var w console.Warnings
+	em := console.WithRedactor(&w, config.NewRedactor("SEKRET"))
 	em.Emit(ev("warning", map[string]any{"message": "GET /?k=SEKRET failed", "extra": []map[string]any{{"x": "SEKRET"}}}))
 	got := w.List()
 	if len(got) != 1 || strings.Contains(got[0], "SEKRET") || !strings.Contains(got[0], "****") {
@@ -295,10 +295,10 @@ func TestRedactingEmitter(t *testing.T) {
 // Only passes one event type, and Tee sends each event to both emitters.
 func TestOnlyAndTee(t *testing.T) {
 	t.Parallel()
-	var w report.Warnings
+	var w console.Warnings
 	var logb bytes.Buffer
-	console := report.NewConsole(report.ConsoleOptions{Log: &logb, Min: report.Debug, Clock: clk, Location: time.UTC})
-	tee := report.WithRedactor(report.Tee(&w, report.Only("debug", console)), config.NewRedactor("SEKRET"))
+	log := console.New(console.Options{Log: &logb, Min: console.Debug, Clock: clk, Location: time.UTC})
+	tee := console.WithRedactor(console.Tee(&w, console.Only("debug", log)), config.NewRedactor("SEKRET"))
 	tee.Emit(ev("found", map[string]any{"category": "host", "value": "a"}))
 	tee.Emit(ev("warning", map[string]any{"message": "w"}))
 	tee.Emit(ev("debug", map[string]any{"message": "asn job k failed: key=SEKRET"}))
@@ -307,64 +307,5 @@ func TestOnlyAndTee(t *testing.T) {
 	}
 	if want := "12:00:00 | DEBUG | asn job k failed: key=****\n"; logb.String() != want {
 		t.Errorf("stderr = %q, want only the redacted DEBUG line %q", logb.String(), want)
-	}
-}
-
-// Palette sheets include all entries and formatter examples while preserving plain output.
-func TestSheet(t *testing.T) {
-	t.Parallel()
-	for _, d := range []palette.Depth{palette.None, palette.TrueColor} {
-		var buf bytes.Buffer
-		report.Sheet(&buf, layout.Stream{Depth: d}, clk().In(time.UTC))
-		out := buf.String()
-		plainOut := fixture.StripSGR(out)
-		checkSheetEntries(t, d, plainOut)
-		checkSheetLevels(t, d, plainOut)
-		indent := map[palette.Depth]int{palette.None: 19, palette.TrueColor: 21}[d]
-		if !strings.Contains(plainOut, "\n"+strings.Repeat(" ", indent)+"continued") {
-			t.Errorf("depth %d: no continuation line indented %d:\n%s", d, indent, plainOut)
-		}
-		if (d == palette.None) == strings.Contains(out, "\x1b") {
-			t.Errorf("depth %d: escapes = %v", d, strings.Contains(out, "\x1b"))
-		}
-		if strings.Contains(plainOut, "layout") {
-			t.Errorf("depth %d: a sheet off a terminal has the added parts:\n%s", d, plainOut)
-		}
-	}
-}
-
-// checkSheetEntries checks that the sheet, without escapes, has every label of every category
-// and every name of every group.
-func checkSheetEntries(t *testing.T, d palette.Depth, plainOut string) {
-	t.Helper()
-	for _, c := range palette.Categories() {
-		for _, l := range palette.Labels(c) {
-			if !strings.Contains(plainOut, l) {
-				t.Errorf("depth %d: sheet lacks %s %s", d, c, l)
-			}
-		}
-	}
-	for _, g := range palette.Groups() {
-		for _, n := range palette.Names(g) {
-			if !strings.Contains(plainOut, n) {
-				t.Errorf("depth %d: sheet lacks %s %s", d, g, n)
-			}
-		}
-	}
-}
-
-// checkSheetLevels checks that the sheet, without escapes, has a sample line for each level.
-func checkSheetLevels(t *testing.T, d palette.Depth, plainOut string) {
-	t.Helper()
-	for _, l := range []string{"DEBUG", "INFO", "WARN", "ERROR", "CRIT"} {
-		found := false
-		for line := range strings.SplitSeq(plainOut, "\n") {
-			if strings.HasPrefix(line, "12:00:00 ") && strings.Contains(line, l) {
-				found = true
-			}
-		}
-		if !found {
-			t.Errorf("depth %d: no sample %s line", d, l)
-		}
 	}
 }

@@ -8,8 +8,8 @@ import (
 	"time"
 
 	"github.com/rafaelh/nyx/internal/config"
+	"github.com/rafaelh/nyx/internal/console"
 	"github.com/rafaelh/nyx/internal/egress"
-	"github.com/rafaelh/nyx/internal/recon/report"
 	"github.com/rafaelh/nyx/internal/recon/run"
 	"github.com/rafaelh/nyx/internal/testkit"
 )
@@ -29,7 +29,7 @@ type progressGate struct {
 	seen  chan struct{}
 }
 
-func (g *progressGate) Emit(ev report.Event) {
+func (g *progressGate) Emit(ev console.Event) {
 	if ev.Type == "progress" && g.match(ev.Fields) {
 		g.once.Do(func() { close(g.seen) })
 	}

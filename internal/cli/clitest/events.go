@@ -9,6 +9,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/rafaelh/nyx/internal/console"
 	"github.com/rafaelh/nyx/internal/recon/report"
 	"github.com/rafaelh/nyx/internal/testkit/fixture"
 )
@@ -32,7 +33,7 @@ type recorder struct {
 	parsedOK  bool
 }
 
-func (r *recorder) Emit(ev report.Event) {
+func (r *recorder) Emit(ev console.Event) {
 	m := map[string]any{"type": ev.Type}
 	maps.Copy(m, ev.Fields)
 	b, err := json.Marshal(m)

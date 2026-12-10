@@ -1,4 +1,4 @@
-package report_test
+package console_test
 
 import (
 	"strings"
@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/rafaelh/nyx/internal/config"
-	"github.com/rafaelh/nyx/internal/recon/report"
+	"github.com/rafaelh/nyx/internal/console"
 	"github.com/rafaelh/nyx/internal/term/layout"
 	"github.com/rafaelh/nyx/internal/term/palette"
 	"github.com/rafaelh/nyx/internal/testkit"
@@ -15,8 +15,8 @@ import (
 )
 
 // logPrefix builds the stream's timestamp, level and separators.
-func logPrefix(s layout.Stream, l report.Level) string {
-	return report.Line(s, noon, l, "")
+func logPrefix(s layout.Stream, l console.Level) string {
+	return console.Line(s, noon, l, "")
 }
 
 // cells is the width of s in terminal cells.
@@ -42,7 +42,7 @@ func TestLineWrapsOnATerminal(t *testing.T) {
 		{termStream(palette.TrueColor, 80), 21},
 		{termStream(palette.Color16, 100), 21},
 	} {
-		lines := strings.Split(report.Line(c.s, noon, report.Warn, msg), "\n")
+		lines := strings.Split(console.Line(c.s, noon, console.Warn, msg), "\n")
 		if len(lines) < 2 {
 			t.Fatalf("%+v: a message of %d cells did not wrap: %q", c.s.Depth, len(msg), lines)
 		}
@@ -74,7 +74,7 @@ func TestLineNeverWrapsOffATerminal(t *testing.T) {
 	t.Parallel()
 	msg := strings.Repeat("word ", 100) + "end"
 	s := layout.Stream{Width: func() int { return 60 }}
-	if got, want := report.Line(s, noon, report.Info, msg), "12:00:00 | INFO  | "+msg; got != want {
+	if got, want := console.Line(s, noon, console.Info, msg), "12:00:00 | INFO  | "+msg; got != want {
 		t.Errorf("a plain line was changed: %q", got)
 	}
 }
@@ -84,7 +84,7 @@ func TestLineProtectedAndBrokenWords(t *testing.T) {
 	t.Parallel()
 	s := termStream(palette.None, 60)
 	host := strings.Repeat("a", 30) + "." + strings.Repeat("b", 30) + ".example.com"
-	lines := strings.Split(report.Line(s, noon, report.Info, "seen "+host+" twice"), "\n")
+	lines := strings.Split(console.Line(s, noon, console.Info, "seen "+host+" twice"), "\n")
 	if len(lines) != 3 && len(lines) != 2 {
 		t.Fatalf("lines = %q", lines)
 	}
@@ -92,7 +92,7 @@ func TestLineProtectedAndBrokenWords(t *testing.T) {
 		t.Errorf("the hostname was broken: %q", lines)
 	}
 	blob := strings.Repeat("z", 120)
-	lines = strings.Split(report.Line(s, noon, report.Info, blob), "\n")
+	lines = strings.Split(console.Line(s, noon, console.Info, blob), "\n")
 	if len(lines) < 3 {
 		t.Fatalf("a word of 120 cells was not broken: %q", lines)
 	}
@@ -109,7 +109,7 @@ func TestConsoleResize(t *testing.T) {
 	var width atomic.Int32
 	width.Store(80)
 	s := layout.Stream{Terminal: true, Width: func() int { return int(width.Load()) }}
-	c := newCons(s, report.Info)
+	c := newCons(s, console.Info)
 	msg := strings.TrimSpace(strings.Repeat("word ", 40)) // 199 cells
 	c.Emit(ev("warning", map[string]any{"message": msg}))
 	width.Store(120)
@@ -154,7 +154,7 @@ func TestConsoleFoundLineWraps(t *testing.T) {
 		s      layout.Stream
 		indent int
 	}{{termStream(palette.None, 80), 19}, {termStream(palette.TrueColor, 80), 21}} {
-		con := newCons(c.s, report.Info)
+		con := newCons(c.s, console.Info)
 		con.Emit(ev("found", map[string]any{"category": "finding", "value": value, "severity": "high"}))
 		lines := strings.Split(strings.TrimSpace(con.log.String()), "\n")
 		if len(lines) < 3 {
@@ -181,28 +181,28 @@ func TestConsoleStateWords(t *testing.T) {
 		s := termStream(d, 100)
 		for _, c := range []struct {
 			state, reason, tail string
-			level               report.Level
+			level               console.Level
 			style               func(string) string
 		}{
-			{"running", "", "", report.Info, func(x string) string { return d.Text(palette.Semantic, "info", x) }},
-			{"done", "", " (3 jobs, 1 failed)", report.Info, func(x string) string { return d.Text(palette.Semantic, "success", x) }},
-			{"done-previously", "", "", report.Info, func(x string) string { return d.Text(palette.Semantic, "success", x) }},
-			{"failed", "", "", report.Error, func(x string) string { return d.Text(palette.Semantic, "error", x) }},
-			{"not-configured", "passive-only", " (passive-only)", report.Info, func(x string) string { return d.Text(palette.Semantic, "muted", x) }},
+			{"running", "", "", console.Info, func(x string) string { return d.Text(palette.Semantic, "info", x) }},
+			{"done", "", " (3 jobs, 1 failed)", console.Info, func(x string) string { return d.Text(palette.Semantic, "success", x) }},
+			{"done-previously", "", "", console.Info, func(x string) string { return d.Text(palette.Semantic, "success", x) }},
+			{"failed", "", "", console.Error, func(x string) string { return d.Text(palette.Semantic, "error", x) }},
+			{"not-configured", "passive-only", " (passive-only)", console.Info, func(x string) string { return d.Text(palette.Semantic, "muted", x) }},
 		} {
-			con := newCons(s, report.Info)
+			con := newCons(s, console.Info)
 			con.Emit(ev("procedure", map[string]any{"name": "asn", "state": c.state, "reason": c.reason, "jobs": 3, "failed": 1}))
 			want := logPrefix(s, c.level) + "asn           " + " " + c.style(c.state) + c.tail
 			if got := strings.TrimSuffix(con.log.String(), "\n"); got != want {
 				t.Errorf("depth %d %s\n got %q\nwant %q", d, c.state, got, want)
 			}
-			if c.level == report.Info && !strings.Contains(con.log.String(), d.Badge(palette.Level, "INFO")) {
+			if c.level == console.Info && !strings.Contains(con.log.String(), d.Badge(palette.Level, "INFO")) {
 				t.Errorf("depth %d %s: the level badge is not INFO", d, c.state)
 			}
 		}
 		// Uncoloured, the same line has no escape; and not on a terminal the colour is off too.
 		for _, u := range []layout.Stream{termStream(palette.None, 100), plainStream()} {
-			con := newCons(u, report.Info)
+			con := newCons(u, console.Info)
 			con.Emit(ev("procedure", map[string]any{"name": "asn", "state": "running"}))
 			if strings.Contains(con.log.String(), "\x1b") {
 				t.Errorf("an escape in %q", con.log.String())
@@ -227,15 +227,15 @@ func TestConsoleFoundColours(t *testing.T) {
 			{map[string]any{"category": "finding", "value": "x", "severity": "low", "text": "takeover"}, plus + " " + d.Value(palette.Severity, "low") + " takeover"},
 			{map[string]any{"category": "finding", "value": "x", "severity": "weird"}, plus + " " + d.Value(palette.Severity, "weird") + " " + cat("finding") + ": x"},
 		} {
-			con := newCons(s, report.Info)
+			con := newCons(s, console.Info)
 			con.Emit(ev("found", c.f))
-			if got, want := strings.TrimSuffix(con.log.String(), "\n"), logPrefix(s, report.Info)+c.want; got != want {
+			if got, want := strings.TrimSuffix(con.log.String(), "\n"), logPrefix(s, console.Info)+c.want; got != want {
 				t.Errorf("depth %d %v\n got %q\nwant %q", d, c.f, got, want)
 			}
 		}
 	}
 	// Off a terminal and uncoloured nothing is coloured.
-	con := newCons(termStream(palette.None, 100), report.Info)
+	con := newCons(termStream(palette.None, 100), console.Info)
 	con.Emit(ev("found", map[string]any{"category": "host", "value": "a"}))
 	if got := con.log.String(); got != "12:00:00 | INFO  | + host: a\n" {
 		t.Errorf("uncoloured terminal line = %q", got)
@@ -247,7 +247,7 @@ func TestConsoleWritesOnlyPaletteSequences(t *testing.T) {
 	t.Parallel()
 	evil := "x\x1b[2J\x1b]0;pwn\x07y\u202ez\nnext\r"
 	long := strings.Repeat("word ", 50)
-	events := []report.Event{
+	events := []console.Event{
 		ev("run_start", map[string]any{"engagement": "eng", "scope": evil, "passive": true}),
 		ev("procedure", map[string]any{"name": "asn", "state": "running"}),
 		ev("procedure", map[string]any{"name": "asn", "state": "done", "jobs": 3, "failed": 1}),
@@ -261,7 +261,7 @@ func TestConsoleWritesOnlyPaletteSequences(t *testing.T) {
 		ev("debug", map[string]any{"message": evil + long}),
 	}
 	for _, d := range []palette.Depth{palette.None, palette.TrueColor, palette.Color256, palette.Color16} {
-		c := newCons(termStream(d, 70), report.Debug)
+		c := newCons(termStream(d, 70), console.Debug)
 		for _, e := range events {
 			c.Emit(e)
 		}
@@ -275,7 +275,7 @@ func TestConsoleTextAtWrapPoints(t *testing.T) {
 	for _, d := range []palette.Depth{palette.None, palette.TrueColor} {
 		for pad := 30; pad < 70; pad++ {
 			msg := strings.Repeat("a", pad) + " \x1b[31mred\x1b[0m \x1b]0;title\x07 \u202eflip " + strings.Repeat("b", 70)
-			c := newCons(termStream(d, 60), report.Info)
+			c := newCons(termStream(d, 60), console.Info)
 			c.Emit(ev("warning", map[string]any{"message": msg}))
 			testkit.OnlyPaletteEscapes(t, d, c.log.String())
 			if strings.Contains(fixture.StripSGR(c.log.String()), "title") && strings.Contains(c.log.String(), "]0;") {
@@ -318,7 +318,7 @@ func TestConsoleRedactsAfterSanitising(t *testing.T) {
 					f = map[string]any{"name": "asn", "state": "failed", "reason": m}
 				}
 				var sb strings.Builder
-				c := report.NewConsole(report.ConsoleOptions{Log: &sb, LogStream: s, Min: report.Debug, Clock: clk, Location: time.UTC, Redactor: red})
+				c := console.New(console.Options{Log: &sb, LogStream: s, Min: console.Debug, Clock: clk, Location: time.UTC, Redactor: red})
 				c.Emit(ev(typ, f))
 				out := sb.String()
 				joined := strings.ReplaceAll(fixture.StripSGR(out), "\n", "")

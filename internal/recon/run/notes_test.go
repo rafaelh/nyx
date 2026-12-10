@@ -10,10 +10,10 @@ import (
 	"time"
 
 	"github.com/rafaelh/nyx/internal/config"
+	"github.com/rafaelh/nyx/internal/console"
 	"github.com/rafaelh/nyx/internal/egress"
 	"github.com/rafaelh/nyx/internal/input"
 	"github.com/rafaelh/nyx/internal/recon/engagement"
-	"github.com/rafaelh/nyx/internal/recon/report"
 	"github.com/rafaelh/nyx/internal/recon/run"
 	"github.com/rafaelh/nyx/internal/term/layout"
 	"github.com/rafaelh/nyx/internal/testkit"
@@ -22,10 +22,10 @@ import (
 // recorded keeps what a Runner emits, in order.
 type recorded struct {
 	mu  sync.Mutex
-	got []report.Event
+	got []console.Event
 }
 
-func (r *recorded) Emit(ev report.Event) {
+func (r *recorded) Emit(ev console.Event) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.got = append(r.got, ev)
@@ -54,12 +54,12 @@ func runOnce(t *testing.T, cfg run.Config) (*recorded, string) {
 		t.Fatal(err)
 	}
 	rec := &recorded{}
-	var log bytes.Buffer
+	var logb bytes.Buffer
 	clock := func() time.Time { return time.Date(2026, 11, 1, 9, 0, 0, 0, time.UTC) }
-	console := report.NewConsole(report.ConsoleOptions{Log: &log, LogStream: layout.Stream{}, Min: report.Info, Clock: clock, Location: time.UTC})
-	em := report.Tee(rec, console)
+	log := console.New(console.Options{Log: &logb, LogStream: layout.Stream{}, Min: console.Info, Clock: clock, Location: time.UTC})
+	em := console.Tee(rec, log)
 	if cfg.Emitter != nil {
-		em = report.Tee(em, cfg.Emitter)
+		em = console.Tee(em, cfg.Emitter)
 	}
 	cfg.Engagement, cfg.Emitter, cfg.NoFsync, cfg.Clock = eng, em, true, clock
 	cfg.Settings = config.Defaults()
@@ -67,7 +67,7 @@ func runOnce(t *testing.T, cfg run.Config) (*recorded, string) {
 	if _, err := run.New(cfg).Run(context.Background()); err != nil {
 		t.Fatalf("run: %v", err)
 	}
-	return rec, log.String()
+	return rec, logb.String()
 }
 
 // passes is a procedure with one job, so the runner makes a second pass, and a count of the

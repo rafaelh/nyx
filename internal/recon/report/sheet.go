@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/rafaelh/nyx/internal/console"
 	"github.com/rafaelh/nyx/internal/lookup/cve"
 	"github.com/rafaelh/nyx/internal/term/layout"
 	"github.com/rafaelh/nyx/internal/term/palette"
@@ -41,10 +42,10 @@ func Sheet(w io.Writer, s layout.Stream, now time.Time) {
 		}
 	}
 	heading("log lines")
-	for l := Debug; l <= Crit; l++ {
-		fmt.Fprintln(&b, Line(s, now, l, "a sample "+l.Label()+" message"))
+	for l := console.Debug; l <= console.Crit; l++ {
+		fmt.Fprintln(&b, console.Line(s, now, l, "a sample "+l.Label()+" message"))
 	}
-	fmt.Fprintln(&b, Line(s, now, Info, "a message of two lines\ncontinued under the message column"))
+	fmt.Fprintln(&b, console.Line(s, now, console.Info, "a message of two lines\ncontinued under the message column"))
 	if s.Terminal {
 		heading("layout")
 		writeLayoutSamples(&b, s, now)
@@ -67,16 +68,18 @@ func writeLayoutSamples(b *strings.Builder, s layout.Stream, now time.Time) {
 	for _, label := range append(palette.Labels(palette.Severity), "", "NONE") {
 		b.WriteString(cve.Bar(s, "CVE-2021-44228", label, true) + "\n")
 	}
-	for _, c := range []struct {
-		state, reason string
-		level         Level
-	}{
-		{StateRunning, "", Info}, {StateDone, "", Info}, {StateDonePreviously, "", Info},
-		{StateFailed, "", Error}, {StateNotConfigured, "no key", Info},
+	// The procedure and found samples go through a console, so they are the lines a run shows.
+	log := console.New(console.Options{Log: b, LogStream: s, Min: console.Debug,
+		Clock: func() time.Time { return now }, Location: now.Location()})
+	for _, c := range []struct{ state, reason string }{
+		{console.StateRunning, ""}, {console.StateDone, ""}, {console.StateDonePreviously, ""},
+		{console.StateFailed, ""}, {console.StateNotConfigured, "no key"},
 	} {
-		b.WriteString(LineSpans(s, now, c.level, procedureSpans(s, "crtsh", c.state, c.reason, "12", "1")) + "\n")
+		log.Emit(console.Event{Type: "procedure", Fields: map[string]any{
+			"name": "crtsh", "state": c.state, "reason": c.reason, "jobs": "12", "failed": "1"}})
 	}
-	b.WriteString(LineSpans(s, now, Info, foundSpans(s, "finding", "https://app.example.com/admin", "", "high")) + "\n")
-	b.WriteString(LineSpans(s, now, Info, foundSpans(s, "host", "www.example.com", "", "")) + "\n")
-	b.WriteString(Line(s, now, Warn, sampleLong) + "\n")
+	log.Emit(console.Event{Type: "found", Fields: map[string]any{
+		"category": "finding", "value": "https://app.example.com/admin", "severity": "high"}})
+	log.Emit(console.Event{Type: "found", Fields: map[string]any{"category": "host", "value": "www.example.com"}})
+	b.WriteString(console.Line(s, now, console.Warn, sampleLong) + "\n")
 }

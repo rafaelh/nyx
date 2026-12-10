@@ -279,7 +279,7 @@ func findingsTableText(st layout.Stream, rows []FindingRow) string {
 		t.Columns = append(t.Columns, layout.Column{Header: "DETAIL", Wrap: layout.Spaces, Shrink: 1})
 	}
 	for _, r := range rows {
-		row := []layout.Cell{{badgeSpan(st, palette.Severity, r.Severity)}, layout.Plain(r.Category), layout.Plain(r.Target)}
+		row := []layout.Cell{{severitySpan(st, r.Severity)}, layout.Plain(r.Category), layout.Plain(r.Target)}
 		if withDetail {
 			detail := ""
 			if r.Detail != nil {
@@ -290,6 +290,12 @@ func findingsTableText(st layout.Stream, rows []FindingRow) string {
 		t.Rows = append(t.Rows, row)
 	}
 	return t.Render(st)
+}
+
+// severitySpan keeps a padded severity badge whole during wrapping, including its coloured side
+// margins.
+func severitySpan(st layout.Stream, severity string) layout.Span {
+	return layout.Span{Text: severity, Style: func(x string) string { return st.Depth.Value(palette.Severity, x) }, Keep: true}
 }
 
 // candidatesTable displays value, evidence count, sources and promotion input.

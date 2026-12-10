@@ -27,6 +27,7 @@ import (
 	"time"
 
 	"github.com/rafaelh/nyx/internal/config"
+	"github.com/rafaelh/nyx/internal/console"
 	"github.com/rafaelh/nyx/internal/egress"
 	"github.com/rafaelh/nyx/internal/input"
 	"github.com/rafaelh/nyx/internal/knowledge/eol"
@@ -37,7 +38,6 @@ import (
 	"github.com/rafaelh/nyx/internal/recon/inventory"
 	"github.com/rafaelh/nyx/internal/recon/kinds"
 	"github.com/rafaelh/nyx/internal/recon/output"
-	"github.com/rafaelh/nyx/internal/recon/report"
 	"github.com/rafaelh/nyx/internal/recon/store"
 	"github.com/rafaelh/nyx/internal/scope"
 	"github.com/rafaelh/nyx/internal/term/layout"
@@ -65,7 +65,7 @@ type Config struct {
 	Settings            config.Settings
 	Procedures          []Procedure
 	Egress              *egress.Egress
-	Emitter             report.Emitter
+	Emitter             console.Emitter
 	Files               []output.File
 	Clock               func() time.Time
 	Passive             bool
@@ -200,7 +200,7 @@ func New(cfg Config) *Runner {
 }
 
 func (r *Runner) emit(typ string, fields map[string]any) {
-	r.cfg.Emitter.Emit(report.Event{Type: typ, Fields: fields})
+	r.cfg.Emitter.Emit(console.Event{Type: typ, Fields: fields})
 }
 
 // warn emits each distinct warning text once per run. Jobs can report the same warning on
@@ -522,7 +522,7 @@ func (r *Runner) setState(name, state, reason string, jobs, failed int) {
 	if reason != "" {
 		f["reason"] = reason
 	}
-	if state == report.StateDone || state == report.StateFailed {
+	if state == console.StateDone || state == console.StateFailed {
 		f["jobs"], f["failed"] = jobs, failed
 	}
 	r.emit("procedure", f)
@@ -541,7 +541,7 @@ func (r *Runner) runProcedure(ctx context.Context, s Procedure, first bool) (boo
 	name := s.Name()
 	if ok, reason := r.gate(s); !ok {
 		if !unlisted(s, ok, reason) {
-			r.setState(name, report.StateNotConfigured, reason, 0, 0)
+			r.setState(name, console.StateNotConfigured, reason, 0, 0)
 		}
 		return false, nil
 	}
@@ -589,13 +589,13 @@ func (r *Runner) showOutcome(name string, n, spent, deferred int, first, doneBef
 	r.mu.Unlock()
 	switch {
 	case total > 0 && failed == total:
-		r.setState(name, report.StateFailed, "", total, failed)
+		r.setState(name, console.StateFailed, "", total, failed)
 	case total > 0:
-		r.setState(name, report.StateDone, "", total, failed)
+		r.setState(name, console.StateDone, "", total, failed)
 	case first && doneBefore:
-		r.setState(name, report.StateDonePreviously, "", 0, 0)
+		r.setState(name, console.StateDonePreviously, "", 0, 0)
 	case first:
-		r.setState(name, report.StateDone, "", 0, 0)
+		r.setState(name, console.StateDone, "", 0, 0)
 	}
 }
 

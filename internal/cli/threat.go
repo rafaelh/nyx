@@ -13,8 +13,8 @@ import (
 
 	"github.com/rafaelh/nyx/internal/clierr"
 	"github.com/rafaelh/nyx/internal/config"
+	"github.com/rafaelh/nyx/internal/console"
 	"github.com/rafaelh/nyx/internal/egress"
-	"github.com/rafaelh/nyx/internal/recon/report"
 	"github.com/rafaelh/nyx/internal/recon/run"
 	"github.com/rafaelh/nyx/internal/threatdata"
 )
@@ -333,21 +333,21 @@ func writeThreatLines(w io.Writer, res threatdata.Result) error {
 // loadThreat reads active lists once, warning only for sources the command uses. Invalid
 // downloads always emit warnings, including --quiet. Staleness goes to JSON warnings or a
 // deferred human hint printed by Execute.
-func (inv *invocation) loadThreat(em report.Emitter, warnings *report.Warnings, read func(source string) bool) threatdata.Set {
+func (inv *invocation) loadThreat(em console.Emitter, warnings *console.Warnings, read func(source string) bool) threatdata.Set {
 	if !read(threatdata.Spamhaus) && !read(threatdata.Ipapi) {
 		return threatdata.Set{} // nothing would match against the lists, so skip decoding them
 	}
 	set := newThreatKeeper(inv.d).load()
 	for _, w := range set.Warnings {
 		if read(w.Source) {
-			report.Say(em, "warning")(w.Text)
+			console.Say(em, "warning")(w.Text)
 		}
 	}
 	for _, n := range set.Stale {
 		switch {
 		case !read(n.Source):
 		case warnings != nil:
-			warnings.Emit(report.Event{Type: "warning", Fields: map[string]any{"message": n.Text}})
+			warnings.Emit(console.Event{Type: "warning", Fields: map[string]any{"message": n.Text}})
 		default:
 			inv.staleHints = append(inv.staleHints, n.Text)
 		}

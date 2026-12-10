@@ -13,9 +13,9 @@ import (
 
 	"github.com/rafaelh/nyx/internal/clierr"
 	"github.com/rafaelh/nyx/internal/config"
+	"github.com/rafaelh/nyx/internal/console"
 	"github.com/rafaelh/nyx/internal/egress"
 	"github.com/rafaelh/nyx/internal/lookup/iplookup"
-	"github.com/rafaelh/nyx/internal/recon/report"
 	"github.com/rafaelh/nyx/internal/threatdata"
 )
 
@@ -160,7 +160,7 @@ func runIP(ctx context.Context, inv *invocation, cmd *cobra.Command, args []stri
 	threat := inv.loadThreat(em, warnings, func(source string) bool { return ipReadsThreatSource(fields, source) })
 	cfg := ipConfig(d.Egress, fields, red, em, threat, rl, network, noLocal)
 	if inv.sh.debug {
-		cfg.Debug = report.Say(em, "debug")
+		cfg.Debug = console.Say(em, "debug")
 	}
 
 	rctx, cancel := phase(plan.ProvisionalCount())
@@ -201,7 +201,7 @@ func ipReadsThreatSource(fields iplookup.Fields, source string) bool {
 // rl, when not nil, carries every connection. network's dns settings send the lookups to the
 // configured resolvers, and its sources settings send source requests to their brokers. noLocal
 // is noLocalHint's answer: when it is set the config has no local resolver.
-func ipConfig(base egress.Options, fields iplookup.Fields, red *config.Redactor, em report.Emitter, threat threatdata.Set, rl *egress.Relay, network config.Network, noLocal string) iplookup.Config {
+func ipConfig(base egress.Options, fields iplookup.Fields, red *config.Redactor, em console.Emitter, threat threatdata.Set, rl *egress.Relay, network config.Network, noLocal string) iplookup.Config {
 	o := ipEgressOptions(base, red).WithDNS(network.DNS).WithSources(network.Sources)
 	o.Relay = rl
 	e := egress.New(o)
@@ -214,7 +214,7 @@ func ipConfig(base egress.Options, fields iplookup.Fields, red *config.Redactor,
 	if noLocal == "" {
 		cfg.Local = e.Local()
 	}
-	cfg.Warn = report.Say(em, "warning")
+	cfg.Warn = console.Say(em, "warning")
 	return cfg
 }
 
@@ -258,7 +258,7 @@ func ipEgressOptions(base egress.Options, red *config.Redactor) egress.Options {
 
 // writeIP applies field selection and writes an envelope or human records. Empty human results
 // write nothing.
-func writeIP(inv *invocation, records []iplookup.Record, metaErrs []*clierr.Error, fields iplookup.Fields, warnings *report.Warnings, red *config.Redactor) error {
+func writeIP(inv *invocation, records []iplookup.Record, metaErrs []*clierr.Error, fields iplookup.Fields, warnings *console.Warnings, red *config.Redactor) error {
 	d := inv.d
 	projected := make([]iplookup.Projected, len(records))
 	for i, r := range records {

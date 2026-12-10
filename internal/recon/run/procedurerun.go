@@ -8,9 +8,9 @@ import (
 	"sync"
 	"sync/atomic"
 
+	"github.com/rafaelh/nyx/internal/console"
 	"github.com/rafaelh/nyx/internal/egress"
 	"github.com/rafaelh/nyx/internal/fault"
-	"github.com/rafaelh/nyx/internal/recon/report"
 )
 
 // procedureRun manages one procedure pass. The calling goroutine enumerates jobs and queues them
@@ -287,7 +287,7 @@ func (sr *procedureRun) produce() {
 			continue
 		}
 		if !sr.running {
-			sr.r.setState(sr.name, report.StateRunning, "", 0, 0)
+			sr.r.setState(sr.name, console.StateRunning, "", 0, 0)
 			sr.running = true
 		}
 		sr.progress.total.Add(sr.progress.units(c))

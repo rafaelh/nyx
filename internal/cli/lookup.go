@@ -16,7 +16,7 @@ import (
 
 	"github.com/rafaelh/nyx/internal/clierr"
 	"github.com/rafaelh/nyx/internal/config"
-	"github.com/rafaelh/nyx/internal/recon/report"
+	"github.com/rafaelh/nyx/internal/console"
 	"github.com/rafaelh/nyx/internal/term/shellquote"
 )
 
@@ -152,7 +152,7 @@ type lookupMeta struct {
 }
 
 // writeEnvelope emits lookup data, per-input errors, warnings and an optional hint.
-func writeEnvelope[T any](inv *invocation, data []T, metaErrs []*clierr.Error, warnings *report.Warnings, hint string, red *config.Redactor) error {
+func writeEnvelope[T any](inv *invocation, data []T, metaErrs []*clierr.Error, warnings *console.Warnings, hint string, red *config.Redactor) error {
 	env := lookupEnvelope[T]{Data: data,
 		Meta: lookupMeta{Count: len(data), Errors: make([]errorLine, len(metaErrs)), Warnings: warnings.List(), Relay: textOrNil(inv.lookupRelay.String())}}
 	if hint != "" {

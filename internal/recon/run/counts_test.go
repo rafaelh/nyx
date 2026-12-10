@@ -3,20 +3,20 @@ package run
 import (
 	"testing"
 
+	"github.com/rafaelh/nyx/internal/console"
 	"github.com/rafaelh/nyx/internal/knowledge/provider"
 	"github.com/rafaelh/nyx/internal/recon/inventory"
 	"github.com/rafaelh/nyx/internal/recon/kinds"
 	"github.com/rafaelh/nyx/internal/recon/output"
-	"github.com/rafaelh/nyx/internal/recon/report"
 	"github.com/rafaelh/nyx/internal/recon/store"
 	"github.com/rafaelh/nyx/internal/testkit/fixture"
 )
 
 // countEvents are the count events emitted for category, in order.
-func (e *events) countEvents(category string) []report.Event {
+func (e *events) countEvents(category string) []console.Event {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	var out []report.Event
+	var out []console.Event
 	for _, ev := range e.got {
 		if ev.Type == "count" && ev.Fields["category"] == category {
 			out = append(out, ev)

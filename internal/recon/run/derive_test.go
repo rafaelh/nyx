@@ -7,12 +7,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/rafaelh/nyx/internal/console"
 	"github.com/rafaelh/nyx/internal/input"
 	"github.com/rafaelh/nyx/internal/knowledge/provider"
 	"github.com/rafaelh/nyx/internal/recon/engagement"
 	"github.com/rafaelh/nyx/internal/recon/inventory"
 	"github.com/rafaelh/nyx/internal/recon/kinds"
-	"github.com/rafaelh/nyx/internal/recon/report"
 	"github.com/rafaelh/nyx/internal/recon/store"
 	"github.com/rafaelh/nyx/internal/scope"
 	"github.com/rafaelh/nyx/internal/threatdata/abusive"
@@ -23,20 +23,20 @@ import (
 // events records what a Runner emits.
 type events struct {
 	mu  sync.Mutex
-	got []report.Event
+	got []console.Event
 }
 
-func (e *events) Emit(ev report.Event) {
+func (e *events) Emit(ev console.Event) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	e.got = append(e.got, ev)
 }
 
 // found are the found events emitted for the finding target.
-func (e *events) found(target string) []report.Event {
+func (e *events) found(target string) []console.Event {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	var out []report.Event
+	var out []console.Event
 	for _, ev := range e.got {
 		if ev.Type == "found" && ev.Fields["value"] == target {
 			out = append(out, ev)

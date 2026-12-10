@@ -1,5 +1,6 @@
-// Package report formats progress events, final human summaries and JSON envelopes.
-package report
+// Package console carries the events every command emits and writes them as timestamped log
+// lines. The recon summary and JSON envelope live in recon/report.
+package console
 
 import (
 	"fmt"
@@ -111,8 +112,8 @@ func LineSpans(s layout.Stream, t time.Time, l Level, msg []layout.Span) string 
 	return strings.Join(layout.Hang(prefix, msg, width, mode), "\n")
 }
 
-// ConsoleOptions supplies output streams, filtering and redaction.
-type ConsoleOptions struct {
+// Options supplies output streams, filtering and redaction.
+type Options struct {
 	Log       io.Writer // the log lines (stderr)
 	LogStream layout.Stream
 	Min       Level // the lowest level of log line written
@@ -123,15 +124,15 @@ type ConsoleOptions struct {
 	Redactor *config.Redactor
 }
 
-// Console prints events meeting Min level. Summary and final command errors are written
-// separately by WriteSummary and cli.
+// Console prints events meeting Min level. The recon summary and final command errors are
+// written separately by report.WriteSummary and cli.
 type Console struct {
 	mu sync.Mutex
-	o  ConsoleOptions
+	o  Options
 }
 
-// NewConsole defaults nil Clock/Location to time.Now/time.Local.
-func NewConsole(o ConsoleOptions) *Console {
+// New defaults nil Clock/Location to time.Now/time.Local.
+func New(o Options) *Console {
 	if o.Clock == nil {
 		o.Clock = time.Now
 	}

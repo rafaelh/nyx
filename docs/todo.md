@@ -21,7 +21,6 @@ them as pure refactors.
 
 # Too big for a clean-up pass (redesigns):
 
-- Splitting recon/report into a shared console package.
 - Applying the "confirmed port supersedes reported port" rule in one place.
 - One Listed rule shared by the output files and changes.csv.
 - Moving storage attribution out of findings.
@@ -99,7 +98,7 @@ Each of these changes stored keys, so a resumed engagement redoes the work or or
   address shared through another name's CNAME gets no row, though `ProviderServed` is true.
 - **Severity rank.** Should "critical" rank above "high"? `viewer/results/table.go` puts it after
   "low", and tests pin that. See also "One severity rank" above.
-- **Plurals.** Procedure log lines say "(1 jobs, 0 failed)" (`report/report.go:243`, and similar
+- **Plurals.** Procedure log lines say "(1 jobs, 0 failed)" (`console/console.go:244`, and similar
   in `cli/partial.go`); golden files pin it.
 - **`nyx --json --version`** prints plain text (`cli/cli.go:433`).
 

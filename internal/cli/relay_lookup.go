@@ -10,8 +10,8 @@ import (
 
 	"github.com/rafaelh/nyx/internal/clierr"
 	"github.com/rafaelh/nyx/internal/config"
+	"github.com/rafaelh/nyx/internal/console"
 	"github.com/rafaelh/nyx/internal/egress"
-	"github.com/rafaelh/nyx/internal/recon/report"
 )
 
 // The relay, dns and sources settings of the commands that read the config file only for them
@@ -39,8 +39,8 @@ func (inv *invocation) lookupNetworkConfig(fs *pflag.FlagSet, configPath string,
 // startLookupRelay starts the session of a lookup command's relay and registers it for the note
 // and meta.relay the command writes. It returns nil without a relay. Closing the session is the
 // caller's.
-func (inv *invocation) startLookupRelay(r config.Relay, em report.Emitter) *egress.Relay {
-	rl := newRelay(r, func(err error) { report.Say(em, "warning")(err.Error()) })
+func (inv *invocation) startLookupRelay(r config.Relay, em console.Emitter) *egress.Relay {
+	rl := newRelay(r, func(err error) { console.Say(em, "warning")(err.Error()) })
 	inv.lookupRelay = rl
 	return rl
 }
