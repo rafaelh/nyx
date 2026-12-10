@@ -2,11 +2,13 @@ package dns
 
 import (
 	"context"
+	"encoding/json"
 	"iter"
 	"net/netip"
 	"slices"
 	"strings"
 
+	"github.com/rafaelh/nyx/internal/digest"
 	"github.com/rafaelh/nyx/internal/egress"
 	"github.com/rafaelh/nyx/internal/knowledge/dnsname"
 	"github.com/rafaelh/nyx/internal/recon/kinds"
@@ -33,6 +35,55 @@ func (*Resolve) Required() {}
 // source does find it.
 const parentPrefix = "parent|"
 
+// parentKey is the key of a parent job: "parent|<name>", or "parent|<name>|wc=<hash>" in a zone
+// with a wildcard (wildcardParentKey), so that a changed wildcard asks the name again.
+func parentKey(name string, w *kinds.WildcardAttrs) string {
+	if w == nil {
+		return parentPrefix + name
+	}
+	return parentPrefix + wildcardParentKey(name, *w)
+}
+
+// wildcardParentKey is "<name>|wc=<hash>" of the wildcard answer w: the key of the wildcard_parent
+// marker that says name's answer is w's. A marker of an earlier answer does not match a changed one.
+func wildcardParentKey(name string, w kinds.WildcardAttrs) string {
+	b, _ := json.Marshal(w) // a struct of strings always marshals
+	return name + "|wc=" + digest.Short(b, 6)
+}
+
+// zoneWildcards are the current wildcard answers, by zone.
+type zoneWildcards map[string]kinds.WildcardAttrs
+
+func wildcardsOf(v run.View) zoneWildcards {
+	wild := zoneWildcards{}
+	for _, rec := range v.Records(kinds.Wildcard) {
+		wild[rec.Key] = kinds.Wildcard.Attrs(rec)
+	}
+	return wild
+}
+
+// of returns the wildcard answer of name's zone, nil when the zone has none.
+func (z zoneWildcards) of(name string) *kinds.WildcardAttrs {
+	_, zone, _ := strings.Cut(name, ".")
+	if w, ok := z[zone]; ok {
+		return &w
+	}
+	return nil
+}
+
+// wildcardParent reports whether name's parent job found that its answer is its zone's current
+// wildcard's. markers are the keys of the current wildcard_parent records.
+func (z zoneWildcards) wildcardParent(markers map[string]bool, name string) bool {
+	w := z.of(name)
+	return w != nil && markers[wildcardParentKey(name, *w)]
+}
+
+// parentDone reports whether resolve has completed name's parent job for its zone's current
+// wildcard answer.
+func parentDone(v run.View, wild zoneWildcards, name string) bool {
+	return v.DoneBy(NewResolve().Name(), parentKey(name, wild.of(name)))
+}
+
 // Jobs yields one job per resolvable hostname and per in-scope CNAME target only resolve has
 // found, then one per parent name that has no job of its own.
 func (r *Resolve) Jobs(ctx context.Context, v run.View) iter.Seq2[run.Job, error] {
@@ -44,7 +95,7 @@ func (r *Resolve) Jobs(ctx context.Context, v run.View) iter.Seq2[run.Job, error
 			asked[h] = true
 		}
 		for _, h := range append(hosts, cnameTargets(v, asked)...) {
-			if !yield(run.Job{Key: h, Input: resolveInput{sc: sc}}, nil) {
+			if !yield(run.Job{Key: h, Input: resolveInput{name: h, sc: sc}}, nil) {
 				return
 			}
 		}
@@ -52,21 +103,15 @@ func (r *Resolve) Jobs(ctx context.Context, v run.View) iter.Seq2[run.Job, error
 		if len(parents) == 0 {
 			return
 		}
-		zones := wildcardZones(v)
-		wild := map[string]kinds.WildcardAttrs{}
-		for _, rec := range v.Records(kinds.Wildcard) {
-			wild[rec.Key] = kinds.Wildcard.Attrs(rec)
-		}
+		zones, wild := wildcardZones(v), wildcardsOf(v)
 		for _, p := range parents {
 			_, zone, _ := strings.Cut(p, ".")
 			if asked[p] || wildcardPending(v, zones, zone) {
 				continue // asked as a name, or its answer can be told from the wildcard's only once the check is done
 			}
-			in := resolveInput{sc: sc}
-			if w, ok := wild[zone]; ok {
-				in.wildcard = &w
-			}
-			if !yield(run.Job{Key: parentPrefix + p, Input: in}, nil) {
+			w := wild.of(p)
+			in := resolveInput{name: p, sc: sc, parent: true, wildcard: w}
+			if !yield(run.Job{Key: parentKey(p, w), Input: in}, nil) {
 				return
 			}
 		}
@@ -92,10 +137,12 @@ func cnameTargets(v run.View, asked map[string]bool) []string {
 	return out
 }
 
-// resolveInput is a job's input: the scope snapshot, and for a parent job its zone's wildcard,
-// if the zone has one.
+// resolveInput is a job's input: the name, the scope snapshot, and for a parent job its zone's
+// wildcard, if the zone has one.
 type resolveInput struct {
+	name     string
 	sc       *scope.Scope
+	parent   bool
 	wildcard *kinds.WildcardAttrs
 }
 
@@ -107,20 +154,22 @@ func cnameHost(sc *scope.Scope, alias, target string) bool {
 
 // Run resolves the name. NXDOMAIN, NODATA and SERVFAIL are results recorded as
 // kind unresolved; a timeout is an error. A parent name that has an address or a CNAME is
-// recorded as a hostname too; one that has neither, or whose answer only its zone's wildcard
-// gives, records nothing, so it is listed nowhere. The in-scope target of an in-scope alias's
-// CNAME is a hostname.
+// recorded as a hostname too; one that has neither records nothing, so it is listed nowhere. One
+// whose answer is its zone's wildcard's records only a wildcard_parent marker, so that dnsrecords
+// does not write the wildcard's records against a name that does not exist. The in-scope target of
+// an in-scope alias's CNAME is a hostname.
 func (*Resolve) Run(ctx context.Context, c run.Job, e egress.Clients) ([]run.Observation, error) {
-	name, parent := strings.CutPrefix(c.Key, parentPrefix)
 	in := c.Input.(resolveInput)
-	obs, ans, err := resolve(ctx, e, name, in.sc)
-	if err != nil || !parent {
+	obs, ans, err := resolve(ctx, e, in.name, in.sc)
+	switch {
+	case err != nil || !in.parent:
 		return obs, err
-	}
-	if !ans.found() || in.wildcard != nil && ans.matches(*in.wildcard) {
+	case !ans.found():
 		return nil, nil
+	case in.wildcard != nil && ans.matches(*in.wildcard):
+		return []run.Observation{kinds.WildcardParent.Obs(wildcardParentKey(in.name, *in.wildcard))}, nil
 	}
-	return append(obs, kinds.Hostname.Obs(name, kinds.HostnameAttrs{})), nil
+	return append(obs, kinds.Hostname.Obs(in.name, kinds.HostnameAttrs{})), nil
 }
 
 // answer is what the A and AAAA lookups of a name gave: its distinct addresses and CNAME links, in

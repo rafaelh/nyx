@@ -75,9 +75,9 @@ func (p *Permutations) Jobs(ctx context.Context, v run.View) iter.Seq2[run.Job, 
 		// waits until resolve has asked it: only a resolved name puts its zone among those the
 		// wildcard procedure checks, so before then nothing shows whether the zone answers every
 		// name.
-		resolve := NewResolve().Name()
+		resolve, wild := NewResolve().Name(), wildcardsOf(v)
 		for _, seed := range v.Inventory().Seeds(v.Scope(), p.Name()) {
-			if !v.DoneBy(resolve, seed) && !v.DoneBy(resolve, parentPrefix+seed) {
+			if !v.DoneBy(resolve, seed) && !parentDone(v, wild, seed) {
 				continue
 			}
 			if _, zone, _ := strings.Cut(seed, "."); wildcardPending(v, zones, zone) {

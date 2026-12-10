@@ -273,7 +273,7 @@ under `--passive`; nothing is sent to the target's own servers but DNS lookups.
   a CNAME. A parent that does not resolve, and that no source found, is listed in no file
   (`unresolved.txt` included), apart from rows of its own records in `resolutions.csv`, though learning still tries labels under it. A parent is asked once
   its zone's wildcard check has completed, and one that only the wildcard answers counts as not
-  resolving. Parent names are resolved even when learning is skipped or turned off, and they are
+  resolving. A parent is asked again when its zone's wildcard answer changes. Parent names are resolved even when learning is skipped or turned off, and they are
   reported under `resolve`.
 - **Only under input roots.** Learning and parent names apply only to names under an input root: a
   candidate's labels are not learned and its parents are never asked, and the same holds for a
@@ -337,12 +337,13 @@ configured resolvers (the public ones by default), so it runs under `--passive`.
 - **Which names.** Every in-scope hostname below an input root that resolve did not answer
   NXDOMAIN, that is not wildcard-only and that is not an alias (a name with a CNAME, which can own
   no other record), once its zone's wildcard check has completed. A parent name that does not
-  resolve is asked too. A candidate, an excluded name or a name in scope by its address is never
+  resolve is asked too, unless only its zone's wildcard answers it: such a name does not exist, and
+  its records would be the wildcard's. A candidate, an excluded name or a name in scope by its address is never
   asked.
 - **What is asked.** Each name's NS, MX and TXT records, one lookup each. A name with NS records of
   its own is a delegated zone and also gets the SOA and CAA lookups and the SRV service list a root
   gets (16 more lookups); it gets no mail posture. An in-scope domain that an SPF record includes
-  or redirects to is asked for its TXT records only. Only records a name owns are kept: an alias's
+  or redirects to is asked for its TXT records only, and again when its include depth changes. Only records a name owns are kept: an alias's
   target's records are not the alias's, for roots too.
 - **What it finds.** The records are rows of `resolutions.csv`. An in-scope target of an NS, MX or
   SRV record, the in-scope target of an in-scope name's CNAME, and an in-scope name written in a

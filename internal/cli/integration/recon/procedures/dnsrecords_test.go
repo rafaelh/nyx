@@ -242,6 +242,72 @@ func TestDNSRecords_ParentNamesAreAsked(t *testing.T) {
 	}
 }
 
+// A parent name whose answer is its zone's wildcard's does not exist, so it is not asked and the
+// wildcard's MX, TXT and SPF are written against no name; a parent with no address in the same zone
+// is asked. A changed wildcard resolves the parent again.
+func TestDNSRecords_WildcardParentIsNotAsked(t *testing.T) {
+	t.Parallel()
+	w := drWorld(t, "a.p.example.com", "a.q.example.com")
+	w.dns.A("a.p.example.com", drAddr)
+	w.dns.A("a.q.example.com", drAddr)
+	w.dns.Wildcard("example.com", drAddr2)
+	w.dns.WildcardMX("example.com", 10, "mx.wildmail.test")
+	w.dns.WildcardTXT("example.com", "v=spf1 include:_spf.wildvendor.test ip4:192.0.2.0/24 -all")
+	w.dns.TXT("q.example.com", "parent-q-text") // q.example.com exists, with no address: NODATA
+	drRun(t, w)
+
+	drWantCounts(t, w, "p.example.com", 0, "its answer is the wildcard's", drTypes...)
+	drWantCounts(t, w, "q.example.com", 1, "a parent with no address in a wildcard zone", drTypes...)
+	for _, r := range w.table(clitest.Engagement, "resolutions.csv") {
+		if r["name"] == "p.example.com" {
+			t.Errorf("resolutions.csv has a row of the wildcard parent: %v", r)
+		}
+	}
+	for _, mech := range []string{"mx", "spf"} {
+		if rows := tpRows(w, mech); len(rows) != 0 {
+			t.Errorf("%s third parties = %v, want none from the wildcard's records", mech, domains(rows))
+		}
+	}
+	if drRow(w, "q.example.com", "TXT", "parent-q-text") == nil {
+		t.Errorf("resolutions.csv has no TXT row for the parent q.example.com:\n%s", w.file(clitest.Engagement, "resolutions.csv"))
+	}
+	if slices.Contains(w.lines(clitest.Engagement, "subdomains.txt"), "p.example.com") {
+		t.Errorf("subdomains.txt = %v, want no wildcard parent", w.lines(clitest.Engagement, "subdomains.txt"))
+	}
+	parentKeys := func() []string {
+		var out []string
+		for _, k := range w.h.Completed(clitest.Engagement, "resolve") {
+			if strings.HasPrefix(k, "parent|p.example.com|wc=") {
+				out = append(out, k)
+			}
+		}
+		return out
+	}
+	first := parentKeys()
+	if len(first) != 1 {
+		t.Fatalf("resolve's parent jobs for p.example.com = %v, want one keyed by the wildcard's answer", first)
+	}
+
+	// The wildcard now answers another address, and p.example.com is a real name with no address:
+	// the parent's job for the new answer is a new one, and the marker of the old answer no longer
+	// keeps the name from being asked.
+	w.dns.Wildcard("example.com", "203.0.113.12")
+	w.dns.WildcardMX("example.com", 10, "mx.wildmail.test")
+	w.owner("203.0.113.12", 64512, "ACME-NET")
+	w.dns.TXT("p.example.com", "parent-p-text")
+	drRun(t, w, "-e", clitest.Engagement, "--redo", "wildcard")
+	if second := parentKeys(); len(second) != 2 || !slices.Contains(second, first[0]) {
+		t.Errorf("resolve's parent jobs for p.example.com = %v after the wildcard changed, want a new one beside %v", second, first)
+	}
+	if n := w.dns.Count("p.example.com", "A"); n != 2 {
+		t.Errorf("p.example.com asked A %d times, want twice (once for each wildcard answer)", n)
+	}
+	drWantCounts(t, w, "p.example.com", 1, "its answer is no longer the wildcard's", drTypes...)
+	if drRow(w, "p.example.com", "TXT", "parent-p-text") == nil {
+		t.Errorf("resolutions.csv has no TXT row for p.example.com:\n%s", w.file(clitest.Engagement, "resolutions.csv"))
+	}
+}
+
 // A name in a zone whose wildcard check fails is not asked; after a run in which the check
 // succeeds, it is.
 func TestDNSRecords_NameWaitsForItsZonesWildcardCheck(t *testing.T) {
@@ -599,6 +665,9 @@ func TestDNSRecords_DependenciesOutsideScope(t *testing.T) {
 		if r := spf[d]; r == nil || r["root"] != "example.com" || r["depth"] != depth {
 			t.Errorf("spf row for %s = %v, want under example.com at depth %s", d, r, depth)
 		}
+	}
+	if jobs := drJobs(w); !slices.Contains(jobs, "_spf.example.com|TXT|depth=1") {
+		t.Errorf("dnsrecords jobs = %v, want the included domain's TXT job keyed by its depth", jobs)
 	}
 	for _, c := range w.table(clitest.Engagement, "candidates.csv") {
 		if strings.Contains(c["value"], "vendor") || strings.Contains(c["value"], "dnshost") || strings.Contains(c["value"], "mailhost") {

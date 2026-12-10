@@ -89,16 +89,20 @@ type ExcludedAttrs struct {
 
 // DNS and address inventory.
 var (
-	Resolution    = defineJoined(Kind{Name: "resolution", Change: "resolution"}, resolutionFields)
-	IP            = defineBare(Kind{Name: "ip", Singular: "ip", Category: "ips", Change: LabelAddress})
-	Unresolved    = define[UnresolvedAttrs](Kind{Name: "unresolved", HostKey: true, Singular: "unresolved name", Category: "unresolved names", Change: "unresolved name"})
-	Wildcard      = define[WildcardAttrs](Kind{Name: "wildcard"})
-	IPOwner       = define[IPOwnerAttrs](Kind{Name: "ip_owner"})
-	IPGeo         = define[IPGeoAttrs](Kind{Name: "ip_geo"})
-	IPInternetDB  = define[IPInternetDBAttrs](Kind{Name: "ip_internetdb"})
-	NetblockOwner = define[NetblockOwnerAttrs](Kind{Name: "netblock_owner"})
-	IPHostname    = defineJoined(Kind{Name: "ip_hostname"}, ipHostnameFields)
-	ProviderRange = defineJoined(Kind{Name: "provider_range"}, providerRangeFields)
+	Resolution = defineJoined(Kind{Name: "resolution", Change: "resolution"}, resolutionFields)
+	IP         = defineBare(Kind{Name: "ip", Singular: "ip", Category: "ips", Change: LabelAddress})
+	Unresolved = define[UnresolvedAttrs](Kind{Name: "unresolved", HostKey: true, Singular: "unresolved name", Category: "unresolved names", Change: "unresolved name"})
+	Wildcard   = define[WildcardAttrs](Kind{Name: "wildcard"})
+	// WildcardParent marks a parent name whose address answer is its zone's wildcard's: the name
+	// does not exist, so its other records are the wildcard's too. Its key is the name and a hash
+	// of the wildcard answer, "<name>|wc=<hash>".
+	WildcardParent = defineBare(Kind{Name: "wildcard_parent"})
+	IPOwner        = define[IPOwnerAttrs](Kind{Name: "ip_owner"})
+	IPGeo          = define[IPGeoAttrs](Kind{Name: "ip_geo"})
+	IPInternetDB   = define[IPInternetDBAttrs](Kind{Name: "ip_internetdb"})
+	NetblockOwner  = define[NetblockOwnerAttrs](Kind{Name: "netblock_owner"})
+	IPHostname     = defineJoined(Kind{Name: "ip_hostname"}, ipHostnameFields)
+	ProviderRange  = defineJoined(Kind{Name: "provider_range"}, providerRangeFields)
 )
 
 // ResolutionAttrs describes a DNS answer keyed "<name>|<TYPE>|<value>". Types include host

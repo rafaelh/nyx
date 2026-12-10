@@ -31,11 +31,6 @@ numbers are from the review and may have moved.
 
 Each of these changes stored keys, so a resumed engagement redoes the work or orphans old keys.
 
-- **Wildcard parents in dnsrecords (important).** `procedures/dns/records.go:139` asks NS, MX and
-  TXT of a parent that was dropped only because the zone's wildcard answered, so the wildcard's MX,
-  TXT and SPF are written against a name that doesn't exist. It needs a marker record or a key
-  change. Related: the `parent|<name>` key in `resolve.go:69` leaves out the wildcard answer, and
-  the `<name>|TXT` key in `records.go:101` leaves out the SPF depth.
 - **Scope in keys.** `procedures/dns/innetblock.go:78` (`rowsKey`) hashes the stored lookup but not
   the scope, so `--resume` keeps stale CNAME-target rows after the scope changes; resolve and
   dnsroot do the same. `github.go:96` (`<root>|max=<n>`) and `web/jsparse.go:90` also leave out the

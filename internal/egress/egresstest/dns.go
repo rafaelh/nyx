@@ -77,6 +77,8 @@ type anyAnswer struct {
 type wildcard struct {
 	addrs []netip.Addr
 	cname string
+	txt   []string
+	mx    []mxRecord
 }
 
 // NewDNS registers server cleanup with the test.
@@ -283,6 +285,26 @@ func (d *DNS) Wildcard(zone string, addrs ...string) {
 	for _, a := range addrs {
 		w.addrs = append(w.addrs, netip.MustParseAddr(a))
 	}
+	d.wild[dnsname.Normalise(zone)] = w
+}
+
+// WildcardTXT gives zone's address wildcard (Wildcard) a TXT record, which every otherwise unknown
+// direct child of zone answers.
+func (d *DNS) WildcardTXT(zone, text string) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	w := d.wild[dnsname.Normalise(zone)]
+	w.txt = append(w.txt, text)
+	d.wild[dnsname.Normalise(zone)] = w
+}
+
+// WildcardMX gives zone's address wildcard (Wildcard) an MX record, which every otherwise unknown
+// direct child of zone answers.
+func (d *DNS) WildcardMX(zone string, pref int, host string) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	w := d.wild[dnsname.Normalise(zone)]
+	w.mx = append(w.mx, mxRecord{uint16(pref), host})
 	d.wild[dnsname.Normalise(zone)] = w
 }
 
@@ -621,11 +643,19 @@ func (d *DNS) records(cur string, qtype uint16, wild *wildcard) []mdns.RR {
 			rrs = append(rrs, &mdns.PTR{Hdr: h, Ptr: mdns.Fqdn(p)})
 		}
 	case mdns.TypeTXT:
-		for _, t := range d.txt[cur] {
+		txt := d.txt[cur]
+		if wild != nil {
+			txt = wild.txt
+		}
+		for _, t := range txt {
 			rrs = append(rrs, &mdns.TXT{Hdr: h, Txt: []string{t}})
 		}
 	case mdns.TypeMX:
-		for _, x := range d.mx[cur] {
+		mx := d.mx[cur]
+		if wild != nil {
+			mx = wild.mx
+		}
+		for _, x := range mx {
 			rrs = append(rrs, &mdns.MX{Hdr: h, Preference: x.pref, Mx: rootOrFqdn(x.host)})
 		}
 	case mdns.TypeNS:

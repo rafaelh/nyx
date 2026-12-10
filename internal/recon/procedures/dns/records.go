@@ -7,6 +7,7 @@ import (
 	"maps"
 	"net/netip"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/rafaelh/nyx/internal/egress"
@@ -52,10 +53,19 @@ func (recordProcedure) CandidateSources() map[string]string {
 // Evidence gives a TXT job's candidates the source spf and the asked name as the item; any other
 // job is the default.
 func (p recordProcedure) Evidence(jobKey string) (source, item string) {
-	if name, ok := strings.CutSuffix(jobKey, "|TXT"); ok {
+	if name, rest, _ := strings.Cut(jobKey, "|"); rest == "TXT" || strings.HasPrefix(rest, "TXT|") {
 		return spfSource, name
 	}
 	return p.Name(), jobKey
+}
+
+// txtKey is the key of name's TXT job: "<name>|TXT", and "|depth=<n>" for an SPF domain included
+// at depth n, since the depth is written in its spf third parties.
+func txtKey(name string, depth int) string {
+	if depth == 0 {
+		return name + "|TXT"
+	}
+	return name + "|TXT|depth=" + strconv.Itoa(depth)
 }
 
 // recordTypes are the types asked of every listed name; delegatedTypes those asked too of a
@@ -98,7 +108,7 @@ func (d *DNSRecords) Jobs(ctx context.Context, v run.View) iter.Seq2[run.Job, er
 	depths := includedDepths(append(v.InScopeRoots(), names...), txt, sc)
 	for _, n := range slices.Sorted(maps.Keys(depths)) {
 		if sc.RootOf(n) != n { // the roots' TXT is dnsroot's
-			jobs = append(jobs, job(n+"|TXT", n, txtType, depths[n]))
+			jobs = append(jobs, job(txtKey(n, depths[n]), n, txtType, depths[n]))
 		}
 	}
 	return func(yield func(run.Job, error) bool) {
@@ -112,15 +122,16 @@ func (d *DNSRecords) Jobs(ctx context.Context, v run.View) iter.Seq2[run.Job, er
 
 // recordNames lists the names to ask, sorted: the hostnames below the roots that resolve has
 // answered other than NXDOMAIN and whose zone's wildcard check is done, and the parent names that
-// do not resolve.
+// do not resolve. A parent whose answer is its zone's wildcard's (a wildcard_parent) is left out:
+// it does not exist, and its records would be the wildcard's.
 func recordNames(v run.View) []string {
 	resolve := NewResolve().Name()
-	zones := wildcardZones(v)
+	zones, wild := wildcardZones(v), wildcardsOf(v)
 	ready := func(name string) bool {
 		_, zone, _ := strings.Cut(name, ".")
 		return !wildcardPending(v, zones, zone)
 	}
-	nxdomain, hosts := map[string]bool{}, map[string]bool{}
+	nxdomain, hosts, markers := map[string]bool{}, map[string]bool{}, map[string]bool{}
 	for _, rec := range v.Records(kinds.Unresolved) {
 		if kinds.Unresolved.Attrs(rec).RCode == "NXDOMAIN" {
 			nxdomain[rec.Key] = true
@@ -129,15 +140,18 @@ func recordNames(v run.View) []string {
 	for _, rec := range v.Records(kinds.Hostname) {
 		hosts[rec.Key] = true
 	}
+	for _, rec := range v.Records(kinds.WildcardParent) {
+		markers[rec.Key] = true
+	}
 	var out []string
 	for _, n := range v.Inventory().RecordNames(v.Scope()) {
-		if (v.DoneBy(resolve, n) || v.DoneBy(resolve, parentPrefix+n)) && !nxdomain[n] && ready(n) {
+		if (v.DoneBy(resolve, n) || parentDone(v, wild, n)) && !nxdomain[n] && ready(n) {
 			out = append(out, n)
 		}
 	}
 	sc := v.Scope()
 	for _, p := range v.ParentNames(resolve) {
-		if !hosts[p] && sc.HostInScope(p) && v.DoneBy(resolve, parentPrefix+p) && ready(p) {
+		if !hosts[p] && !wild.wildcardParent(markers, p) && sc.HostInScope(p) && parentDone(v, wild, p) && ready(p) {
 			out = append(out, p)
 		}
 	}

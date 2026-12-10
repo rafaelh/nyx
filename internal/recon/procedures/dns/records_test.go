@@ -476,3 +476,26 @@ func TestRecordObservations_AddressTargets(t *testing.T) {
 		}
 	}
 }
+
+// A TXT job's key carries the SPF depth of an included domain, so a changed depth asks it again;
+// every form of the key gives the source spf and the asked name.
+func TestRecordProcedure_TXTKeyAndEvidence(t *testing.T) {
+	t.Parallel()
+	p := NewDNSRecords()
+	for _, c := range []struct {
+		depth int
+		key   string
+	}{{0, "a.example.com|TXT"}, {1, "a.example.com|TXT|depth=1"}, {3, "a.example.com|TXT|depth=3"}} {
+		if got := txtKey("a.example.com", c.depth); got != c.key {
+			t.Errorf("txtKey(depth %d) = %q, want %q", c.depth, got, c.key)
+		}
+		if src, item := p.Evidence(c.key); src != spfSource || item != "a.example.com" {
+			t.Errorf("Evidence(%q) = (%q, %q), want (spf, a.example.com)", c.key, src, item)
+		}
+	}
+	for _, key := range []string{"a.example.com|MX", "a.example.com|TXTX", "a.example.com|SRV|abc"} {
+		if src, item := p.Evidence(key); src != p.Name() || item != key {
+			t.Errorf("Evidence(%q) = (%q, %q), want the default", key, src, item)
+		}
+	}
+}
