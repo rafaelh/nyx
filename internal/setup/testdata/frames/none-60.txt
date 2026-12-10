@@ -168,7 +168,7 @@ nyx setup  …ester/.config/nyx/config.yaml  2 unsaved changes
 enter Edit  t Test  x Clear  ctrl+s Save
 === settings (cursor none) ===
 nyx setup  …ester/.config/nyx/config.yaml  2 unsaved changes
- Keys*!  [Settings!]  Skip!   Threat data        1/9  V View
+ Keys*!  [Settings!]  Skip!   Threat data       1/12  V View
 ────────────────────────────────────────────────────────────
 > output_dir              . (default)
   Relative: resolves against the directory nyx runs from,
@@ -178,18 +178,18 @@ nyx setup  …ester/.config/nyx/config.yaml  2 unsaved changes
   rate.per_source         5 (default)
   rate.dns                0
   ! must be at least 1
+  dns.resolvers           1.1.1.1, 8.8.8.8, 9.9.9.9 (defaul…
+  dns.tcp_only            false (default)
+  dns.local_resolver      this machine's resolver (default)
   wordlist                words.txt
   Relative: resolves against the directory nyx runs from,
   e.g. /work/words.txt
-  sensitive_paths         built-in (40 paths) (default)
-  http.user_agent         nyx/<version> (default)
-  http.user_agent_suffix  none (default)
 
 ↑/↓ Move  ←/→ Switch tab  q/esc Quit
 enter Edit  x Clear  ctrl+s Save
 === settings: editing a setting (cursor 26,3) ===
 nyx setup  …ester/.config/nyx/config.yaml  2 unsaved changes
- Keys*!  [Settings!]  Skip!   Threat data             V View
+ Keys*!  [Settings!]  Skip!   Threat data       1/12  V View
 ────────────────────────────────────────────────────────────
 > output_dir              
   concurrency             8 (default)
@@ -197,20 +197,20 @@ nyx setup  …ester/.config/nyx/config.yaml  2 unsaved changes
   rate.per_source         5 (default)
   rate.dns                0
   ! must be at least 1
+  dns.resolvers           1.1.1.1, 8.8.8.8, 9.9.9.9 (defaul…
+  dns.tcp_only            false (default)
+  dns.local_resolver      this machine's resolver (default)
   wordlist                words.txt
   Relative: resolves against the directory nyx runs from,
   e.g. /work/words.txt
   sensitive_paths         built-in (40 paths) (default)
   http.user_agent         nyx/<version> (default)
-  http.user_agent_suffix  none (default)
-
-  Tab completion: nyx completion zsh > ~/.zfunc/_nyx
 
 enter Accept  esc Cancel
 ←/→ Move  home/end Ends  ctrl+u Clear
 === settings: a setting changed (cursor none) ===
 nyx setup  …ester/.config/nyx/config.yaml  3 unsaved changes
- Keys*!  [Settings*!]  Skip!   Threat data            V View
+ Keys*!  [Settings*!]  Skip!   Threat data      1/12  V View
 ────────────────────────────────────────────────────────────
 >*output_dir              /srv/nyx/out
   concurrency             8 (default)
@@ -218,20 +218,20 @@ nyx setup  …ester/.config/nyx/config.yaml  3 unsaved changes
   rate.per_source         5 (default)
   rate.dns                0
   ! must be at least 1
+  dns.resolvers           1.1.1.1, 8.8.8.8, 9.9.9.9 (defaul…
+  dns.tcp_only            false (default)
+  dns.local_resolver      this machine's resolver (default)
   wordlist                words.txt
   Relative: resolves against the directory nyx runs from,
   e.g. /work/words.txt
   sensitive_paths         built-in (40 paths) (default)
   http.user_agent         nyx/<version> (default)
-  http.user_agent_suffix  none (default)
-
-  Tab completion: nyx completion zsh > ~/.zfunc/_nyx
 
 ↑/↓ Move  ←/→ Switch tab  q/esc Quit
 enter Edit  x Clear  ctrl+s Save
 === settings: a rejected value (cursor 30,4) ===
 nyx setup  …ester/.config/nyx/config.yaml  3 unsaved changes
- Keys*!  [Settings*!]  Skip!   Threat data            V View
+ Keys*!  [Settings*!]  Skip!   Threat data      2/12  V View
 ────────────────────────────────────────────────────────────
  *output_dir              /srv/nyx/out
 > concurrency             many
@@ -239,20 +239,20 @@ nyx setup  …ester/.config/nyx/config.yaml  3 unsaved changes
   rate.per_source         5 (default)
   rate.dns                0
   ! must be at least 1
+  dns.resolvers           1.1.1.1, 8.8.8.8, 9.9.9.9 (defaul…
+  dns.tcp_only            false (default)
+  dns.local_resolver      this machine's resolver (default)
   wordlist                words.txt
   Relative: resolves against the directory nyx runs from,
   e.g. /work/words.txt
   sensitive_paths         built-in (40 paths) (default)
   http.user_agent         nyx/<version> (default)
-  http.user_agent_suffix  none (default)
-
-  Tab completion: nyx completion zsh > ~/.zfunc/_nyx
 "many" is not a whole number
 enter Accept  esc Cancel
 ←/→ Move  home/end Ends  ctrl+u Clear
 === settings: a two-line notice (cursor none) ===
 nyx setup  …ester/.config/nyx/config.yaml  3 unsaved changes
- Keys*!  [Settings*!]  Skip!   Threat data       2/9  V View
+ Keys*!  [Settings*!]  Skip!   Threat data      2/12  V View
 ────────────────────────────────────────────────────────────
  *output_dir              /srv/nyx/out
 > concurrency             8 (default)
@@ -260,35 +260,35 @@ nyx setup  …ester/.config/nyx/config.yaml  3 unsaved changes
   rate.per_source         5 (default)
   rate.dns                0
   ! must be at least 1
+  dns.resolvers           1.1.1.1, 8.8.8.8, 9.9.9.9 (defaul…
+  dns.tcp_only            false (default)
+  dns.local_resolver      this machine's resolver (default)
   wordlist                words.txt
   Relative: resolves against the directory nyx runs from,
   e.g. /work/words.txt
   sensitive_paths         built-in (40 paths) (default)
-  http.user_agent         nyx/<version> (default)
-  http.user_agent_suffix  none (default)
-
 Cannot save while a value is invalid:
 whoisxml: keys.whoisxml and keys.WhoisXML are both set
 ↑/↓ Move  ←/→ Switch tab  q/esc Quit
 enter Edit  x Clear  ctrl+s Save
 === settings: an invalid setting cleared (cursor none) ===
 nyx setup  …ester/.config/nyx/config.yaml  4 unsaved changes
- Keys*!  [Settings*]  Skip!   Threat data             V View
+ Keys*!  [Settings*]  Skip!   Threat data       5/12  V View
 ────────────────────────────────────────────────────────────
  *output_dir              /srv/nyx/out
   concurrency             8 (default)
   rate.per_host           2 (default)
   rate.per_source         5 (default)
 >*rate.dns                50 (default)
+  dns.resolvers           1.1.1.1, 8.8.8.8, 9.9.9.9 (defaul…
+  dns.tcp_only            false (default)
+  dns.local_resolver      this machine's resolver (default)
   wordlist                words.txt
   Relative: resolves against the directory nyx runs from,
   e.g. /work/words.txt
   sensitive_paths         built-in (40 paths) (default)
   http.user_agent         nyx/<version> (default)
   http.user_agent_suffix  none (default)
-
-  Tab completion: nyx completion zsh > ~/.zfunc/_nyx
-
 
 ↑/↓ Move  ←/→ Switch tab  q/esc Quit
 enter Edit  x Clear  ctrl+s Save

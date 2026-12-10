@@ -36,12 +36,14 @@ func newSetupCommand(inv *invocation) *cobra.Command {
 		Use:   "setup [flags]",
 		Short: "Store API keys and common settings in the config file, and test the keys",
 		Long: "setup opens a full-screen editor for the config file: your API keys (each can be tested without being\n" +
-			"saved), the output directory and the common settings, the procedures to skip and those a plain re-run does not\n" +
-			"refresh (no_refresh), and a tab for the threat data nyx checks addresses against. Edits to the config file are\n" +
-			"held until you save. It needs a terminal and takes no arguments. The config file is where every setting and\n" +
-			"key nyx uses is kept. A key test reads the relay (egress.socks5 and its credentials), the dns settings and the\n" +
-			"sources settings from the config file as saved. V, or View at the right of the tabs, switches to nyx view in\n" +
-			"the same window, on the results in the current directory or else in output_dir as saved; S there switches back.\n" +
+			"saved), the output directory, the DNS resolvers and the common settings, the procedures to skip and those\n" +
+			"a plain re-run does not refresh (no_refresh), and a tab for the threat data nyx checks addresses against.\n" +
+			"dns.resolvers is entered on one line, its addresses (IP or IP:port, port 53 by default) separated by\n" +
+			"commas, and saved as a list. Edits to the config file are held until you save. It needs a terminal and\n" +
+			"takes no arguments. The config file is where every setting and key nyx uses is kept. A key test reads the\n" +
+			"relay (egress.socks5 and its credentials), the dns settings and the sources settings from the config file\n" +
+			"as saved. V, or View at the right of the tabs, switches to nyx view in the same window, on the results in\n" +
+			"the current directory or else in output_dir as saved; S there switches back.\n" +
 			"\n" +
 			"setup --update-threat-data is its one use without the editor (u on the Threat data tab runs the same update): it\n" +
 			"downloads Spamhaus's DROP lists and ipapi.is's abuse lists, needs no terminal, reads the config file only for the\n" +

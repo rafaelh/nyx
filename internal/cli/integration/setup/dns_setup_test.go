@@ -10,6 +10,7 @@ import (
 	"github.com/rafaelh/nyx/internal/cli/clitest"
 	"github.com/rafaelh/nyx/internal/cli/clitest/threatfixture"
 	"github.com/rafaelh/nyx/internal/egress/egresstest"
+	"github.com/rafaelh/nyx/internal/setup"
 	"github.com/rafaelh/nyx/internal/threatdata"
 )
 
@@ -185,16 +186,12 @@ func TestDNSSetup_TheGHKeyTestWhoseSourceLookupFailsCouldNotCheck(t *testing.T) 
 	noGHToken(t, h)
 }
 
-// Setup opens a file whose dns settings are valid, invalid or hold an unknown key, shows none of
-// them, and saves another edit with the dns block byte for byte as it was.
+// Setup opens a file whose dns section is valid, not a block of settings or holds an unknown key,
+// and saves another edit with the dns block byte for byte as it was.
 func TestDNSSetup_DNSSettingsOpenAndAreKeptUnchangedOnSave(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct{ name, block string }{
 		{"valid", "dns:\n  # the sandbox's resolvers\n  resolvers:\n    - 10.0.0.53\n    - '[fd00::53]:5353'\n  tcp_only: true\n  local_resolver: 192.168.77.1:5353\n"},
-		{"a hostname among the resolvers", "dns:\n  resolvers:\n    - 10.0.0.53\n    - dns.example\n"},
-		{"several addresses in one string", "dns:\n  resolvers: 10.0.0.53 10.0.0.54\n"},
-		{"a non-boolean for TCP only", "dns:\n  tcp_only: maybe\n"},
-		{"a list for the local resolver", "dns:\n  local_resolver:\n    - 192.168.77.1\n"},
 		{"dns not a mapping", "dns: 10.0.0.53\n"},
 		{"an unknown key under dns", "dns:\n  resolvers: 10.0.0.53\n  bogus: 1\n"},
 	} {
@@ -212,14 +209,8 @@ func TestDNSSetup_DNSSettingsOpenAndAreKeptUnchangedOnSave(t *testing.T) {
 			if !strings.Contains(got, c.block) {
 				t.Errorf("the dns block was not kept byte for byte:\n%s\nwant within it:\n%s", got, c.block)
 			}
-			out := h.Stdout.String()
-			if strings.Contains(out, "Cannot save") {
+			if out := h.Stdout.String(); strings.Contains(out, "Cannot save") {
 				t.Errorf("the dns settings blocked saving:\n%q", out)
-			}
-			for _, v := range []string{"10.0.0.53", "dns.example", "fd00::53", "192.168.77.1", "tcp_only", "local_resolver", "dns.resolvers", "bogus", "maybe"} {
-				if strings.Contains(out, v) {
-					t.Errorf("the screen shows %q", v)
-				}
 			}
 			if n := h.Network(); n != 0 {
 				t.Errorf("the canaries saw %d requests", n)
@@ -228,22 +219,48 @@ func TestDNSSetup_DNSSettingsOpenAndAreKeptUnchangedOnSave(t *testing.T) {
 	}
 }
 
-// Setup shows no dns row on any tab, and no command has a --dns flag.
-func TestDNSSetup_NoRowAndNoFlagSetsTheDNSSettings(t *testing.T) {
+// An invalid dns setting shows on its row with recon's message and blocks saving, as an invalid
+// value of any other setting does; the file is left as it was.
+func TestDNSSetup_AnInvalidDNSSettingBlocksSaving(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct{ name, block, key string }{
+		{"a hostname among the resolvers", "dns:\n  resolvers:\n    - 10.0.0.53\n    - dns.example\n", "dns.resolvers"},
+		{"several addresses in one string", "dns:\n  resolvers: 10.0.0.53 10.0.0.54\n", "dns.resolvers"},
+		{"a non-boolean for TCP only", "dns:\n  tcp_only: maybe\n", "dns.tcp_only"},
+		{"a list for the local resolver", "dns:\n  local_resolver:\n    - 192.168.77.1\n", "dns.local_resolver"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			h := clitest.SetupHarness(t)
+			h.Width = 300
+			body := "concurrency: 7\n" + c.block
+			path := clitest.WriteFile(t, t.TempDir(), "nyx.yaml", body)
+			keys := append(clitest.TypedKey("shodan", relayShodanKey), clitest.KeyCtrlS, "q", "d")
+			runSetupKeys(t, h, path, keys, nil)
+			if got := clitest.ReadFileOrEmpty(t, path); got != body {
+				t.Errorf("the file changed:\n%s", got)
+			}
+			if out := h.Stdout.String(); !strings.Contains(out, "Cannot save while a value is invalid") || !strings.Contains(out, c.key) {
+				t.Errorf("the screen does not say %s blocks saving:\n%q", c.key, out)
+			}
+			if n := h.Network(); n != 0 {
+				t.Errorf("the canaries saw %d requests", n)
+			}
+		})
+	}
+}
+
+// The Settings tab shows the dns settings, and no command has a --dns flag.
+func TestDNSSetup_TheSettingsTabShowsTheDNSSettingsAndNoFlagSetsThem(t *testing.T) {
 	t.Parallel()
 	h := clitest.SetupHarness(t)
 	h.Width = 300
 	path := clitest.WriteFile(t, t.TempDir(), "nyx.yaml", "dns:\n  resolvers:\n    - 10.0.0.53\n  tcp_only: true\n  local_resolver: 192.168.77.1\n")
-	runSetupKeys(t, h, path, []string{clitest.KeyTab, clitest.KeyTab, clitest.KeyTab, clitest.KeyTab, "q"}, nil)
+	runSetupKeys(t, h, path, []string{clitest.KeyTab, "q"}, nil)
 	out := h.Stdout.String()
-	for _, tab := range []string{"Keys", "Settings", "Skip", "Threat data"} {
-		if !strings.Contains(out, tab) {
-			t.Errorf("the %s tab was never drawn", tab)
-		}
-	}
-	for _, v := range []string{"10.0.0.53", "192.168.77.1", "tcp_only", "local_resolver", "dns.resolvers"} {
-		if strings.Contains(out, v) {
-			t.Errorf("the screen shows %q", v)
+	for _, v := range []string{"dns.resolvers", "10.0.0.53", "dns.tcp_only", "dns.local_resolver", "192.168.77.1"} {
+		if !strings.Contains(out, v) {
+			t.Errorf("the Settings tab does not show %q", v)
 		}
 	}
 	for _, args := range [][]string{{"--help"}, {"recon", "--help"}, {"recon", "export", "--help"}, {"cve", "--help"}, {"ip", "--help"}, {"setup", "--help"}} {
@@ -254,6 +271,34 @@ func TestDNSSetup_NoRowAndNoFlagSetsTheDNSSettings(t *testing.T) {
 		if dnsSetupFlag.MatchString(h.Stdout.String()) {
 			t.Errorf("nyx %v lists a --dns flag:\n%s", args, h.Stdout.String())
 		}
+	}
+}
+
+// Resolvers entered on the Settings tab are saved as the list nyx recon reads, and a key test
+// after the save resolves the source's hostname through them.
+func TestDNSSetup_ResolversEnteredInSetupAreSavedAndUsed(t *testing.T) {
+	t.Parallel()
+	h, src := dnsSetupShodan(t, "shodan.test")
+	dns := egresstest.NewDNS(t)
+	dns.A("shodan.test", "127.0.0.1")
+	path := filepath.Join(t.TempDir(), "nyx.yaml")
+	toResolvers := slices.Repeat([]string{clitest.KeyDown}, slices.Index(setup.SettingKeys, setup.ResolversKey))
+	keys := slices.Concat(clitest.TypedKey("shodan", relayShodanKey), []string{clitest.KeyTab}, toResolvers,
+		[]string{clitest.KeyEnter, dns.Addr + ",", clitest.KeyEnter, clitest.KeyCtrlS,
+			clitest.KeyTab, clitest.KeyTab, clitest.KeyTab, "t", "q", "d"})
+	runSetupKeys(t, h, path, keys, map[int]func(){len(keys) - 2: settle(func() bool { return src.count() >= 1 })})
+	got := clitest.ReadFileOrEmpty(t, path)
+	if want := "dns:\n  resolvers:\n    - " + dns.Addr + "\n"; !strings.Contains(got, want) {
+		t.Errorf("the resolvers were not saved as a list:\n%s\nwant within it:\n%s", got, want)
+	}
+	if n := dns.Count("shodan.test", "A"); n == 0 {
+		t.Error("the key test did not ask the resolver entered in setup")
+	}
+	if n := src.count(); n != 1 {
+		t.Errorf("the source saw %d requests, want the one test", n)
+	}
+	if n := h.Network(); n != 0 {
+		t.Errorf("the canaries, the default resolver among them, saw %d requests", n)
 	}
 }
 

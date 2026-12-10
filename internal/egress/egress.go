@@ -99,7 +99,7 @@ func (p *Policy) targetRefusal() (Refused, bool) {
 
 // Options provides rates/timeouts and test routing hooks that preserve policy decisions.
 type Options struct {
-	ResolverAddrs []string // default: 1.1.1.1, 8.8.8.8, 9.9.9.9 on port 53
+	ResolverAddrs []string // default: config.PublicResolvers
 	// SourceBaseURLs checks exact hosts before wildcard source patterns when rebasing
 	// requests.
 	SourceBaseURLs map[string]string
@@ -277,7 +277,9 @@ func New(o Options) *Egress {
 	defr(&o.RatePerHost, 5)
 	defr(&o.RatePerSource, 1)
 	if len(o.ResolverAddrs) == 0 {
-		o.ResolverAddrs = []string{"1.1.1.1:53", "8.8.8.8:53", "9.9.9.9:53"}
+		for _, a := range config.PublicResolvers {
+			o.ResolverAddrs = append(o.ResolverAddrs, a.String())
+		}
 	}
 	if o.Redactor == nil {
 		o.Redactor = config.NewRedactor(config.Settings{Keys: o.Keys}.KeyValues()...)

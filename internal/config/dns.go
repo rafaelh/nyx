@@ -24,6 +24,59 @@ const (
 	defaultDNSPort = 53
 )
 
+// PublicResolvers are the resolvers nyx's own resolver asks while dns.resolvers is not set.
+var PublicResolvers = []netip.AddrPort{
+	netip.MustParseAddrPort("1.1.1.1:53"), netip.MustParseAddrPort("8.8.8.8:53"), netip.MustParseAddrPort("9.9.9.9:53"),
+}
+
+// ResolverText writes a resolver address as ParseResolver reads it back: the IP alone on port 53,
+// and IP:port or [IPv6]:port on any other.
+func ResolverText(a netip.AddrPort) string {
+	if a.Port() == defaultDNSPort {
+		return a.Addr().String()
+	}
+	return a.String()
+}
+
+// resolverList writes resolver addresses as setup shows a list of them.
+func resolverList(addrs []netip.AddrPort) string {
+	out := make([]string, len(addrs))
+	for i, a := range addrs {
+		out[i] = ResolverText(a)
+	}
+	return strings.Join(out, ", ")
+}
+
+// dnsDefaultText is how setup shows the default of a dns setting, and ok is whether key is one.
+func dnsDefaultText(key string) (text string, ok bool) {
+	switch key {
+	case dnsResolversKey:
+		return resolverList(PublicResolvers), true
+	case dnsTCPOnlyKey:
+		return "false", true
+	case dnsLocalKey:
+		return "this machine's resolver", true
+	}
+	return "", false
+}
+
+// dnsSettingText formats a dns setting of d as setup shows it: the resolvers as ResolverText
+// writes them, separated by ", ", and tcp_only as true or false. ok is whether key is one.
+func dnsSettingText(d DNS, key string) (text string, ok bool) {
+	switch key {
+	case dnsResolversKey:
+		return resolverList(d.Resolvers), true
+	case dnsTCPOnlyKey:
+		return strconv.FormatBool(d.TCPOnly), true
+	case dnsLocalKey:
+		if !d.Local.IsValid() {
+			return "", true
+		}
+		return ResolverText(d.Local), true
+	}
+	return "", false
+}
+
 // DNS is the dns settings: the resolvers nyx's own resolver asks, whether every query goes over
 // TCP, and the resolver nyx ip asks for its machine-local lookups. The zero value is the
 // default: the public resolvers, UDP with TCP after a truncated answer, and this machine's

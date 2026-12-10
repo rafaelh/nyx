@@ -15,8 +15,13 @@ import (
 
 // Settings tab keys in display order. API keys use "keys.<source>" on a separate tab; skip has
 // its own tab.
-var SettingKeys = []string{"output_dir", "concurrency", "rate.per_host", "rate.per_source", "rate.dns", "wordlist", "sensitive_paths",
+var SettingKeys = []string{"output_dir", "concurrency", "rate.per_host", "rate.per_source", "rate.dns",
+	ResolversKey, "dns.tcp_only", "dns.local_resolver", "wordlist", "sensitive_paths",
 	"http.user_agent", "http.user_agent_suffix"}
+
+// ResolversKey is the setting key of the resolvers nyx's own resolver asks. The Settings tab
+// shows and edits it as one line, its addresses separated by commas; the file holds a list.
+const ResolversKey = "dns.resolvers"
 
 // SkipKey is the setting key of the skip list.
 const SkipKey = "skip"

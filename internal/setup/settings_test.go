@@ -2,6 +2,7 @@ package setup
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -32,6 +33,31 @@ func TestSettingsTab_ShowsFileValueOrDefaultAndTheRelativeExample(t *testing.T) 
 		"Relative: resolves against the directory nyx runs from, e.g. /work/words.txt")
 }
 
+// The dns settings are rows of the Settings tab: the resolvers as one line, and the defaults that
+// apply while they are not set.
+func TestSettingsTab_ShowsTheResolversAndTheirDefaults(t *testing.T) {
+	t.Parallel()
+	b := newFake()
+	b.snap.Settings[ResolversKey] = Value{Text: "10.0.0.2, 10.0.0.3:5353", Set: true, Default: "1.1.1.1, 8.8.8.8, 9.9.9.9"}
+	h := newTH(t, b)
+	h.press("tab")
+	f := h.view()
+	screentest.MustHave(t, lineFor(f, "dns.resolvers"), "10.0.0.2, 10.0.0.3:5353")
+	screentest.MustNotHave(t, lineFor(f, "dns.resolvers"), "(default)")
+	screentest.MustHave(t, lineFor(f, "dns.tcp_only"), "false", "(default)")
+	screentest.MustHave(t, lineFor(f, "dns.local_resolver"), "this machine's resolver", "(default)")
+
+	h.goTo(1, slices.Index(SettingKeys, ResolversKey))
+	h.press("enter")
+	h.press("ctrl+u")
+	h.typ("10.0.0.4 , 10.0.0.5")
+	h.press("enter")
+	h.press("ctrl+s")
+	if got := b.save(t, 0).Set[ResolversKey]; got != "10.0.0.4 , 10.0.0.5" {
+		t.Fatalf("saved %q: the backend's Check, not the editor, decides how the list is written", got)
+	}
+}
+
 func TestSettingsTab_EditChecksTheValueAndStoresWhatCheckReturns(t *testing.T) {
 	t.Parallel()
 	b := newFake()
@@ -42,7 +68,7 @@ func TestSettingsTab_EditChecksTheValueAndStoresWhatCheckReturns(t *testing.T) {
 		return value, nil
 	}
 	h := newTH(t, b)
-	h.goTo(1, 5)
+	h.goTo(1, slices.Index(SettingKeys, "wordlist"))
 	h.press("enter")
 	h.typ("  words.txt  ")
 	h.press("enter")

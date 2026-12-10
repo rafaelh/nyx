@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"go.yaml.in/yaml/v3"
@@ -146,9 +147,82 @@ func (s *Store) snapshot(data []byte, absent bool) (setup.Snapshot, error) {
 	return snap, nil
 }
 
-// fatal identifies whole-file problems that prevent editing.
+// fatal identifies whole-file problems that prevent editing. A dns section that is not a block of
+// settings, or holds an unknown one, is not among them: its problem is named dns or dns.<key>, the
+// file opens, and key tests say the DNS setting is invalid while it is saved that way.
 func fatal(probs clierr.Problems) bool {
 	return slices.ContainsFunc(probs, func(p clierr.Problem) bool { return p.Name == "config" || p.Name == "" })
+}
+
+// isDNS is whether key is in the dns section.
+func isDNS(key string) bool { return strings.HasPrefix(key, "dns.") }
+
+// resolverItems splits dns.resolvers as the Settings tab shows it, at commas and blanks.
+func resolverItems(text string) []string {
+	return strings.FieldsFunc(text, func(r rune) bool { return r == ',' || unicode.IsSpace(r) })
+}
+
+// listText is a setting's text as the Settings tab shows it: a list's entries separated by ", ",
+// or a single value as DecodedText gives it.
+func listText(n *yaml.Node) (string, bool) {
+	for n != nil && n.Kind == yaml.AliasNode {
+		n = n.Alias
+	}
+	if n == nil || n.Kind != yaml.SequenceNode {
+		return DecodedText(n)
+	}
+	items := make([]string, 0, len(n.Content))
+	for _, c := range n.Content {
+		t, ok := DecodedText(c)
+		if !ok {
+			return "", false
+		}
+		items = append(items, t)
+	}
+	return strings.Join(items, ", "), true
+}
+
+// dnsShown is a dns setting's text from the file as config.SettingText formats the value the
+// loader reads from it, or text itself when it is not valid: the loader's problem then shows.
+func dnsShown(key, text string) string {
+	t := strings.TrimSpace(text)
+	switch key {
+	case "dns.tcp_only":
+		if t == "" {
+			return "false"
+		}
+		if on, err := strconv.ParseBool(t); err == nil {
+			return strconv.FormatBool(on)
+		}
+	case "dns.local_resolver":
+		if text == "" {
+			return ""
+		}
+		if a, why, _ := config.ParseResolver(text); why == "" {
+			return config.ResolverText(a)
+		}
+	case setup.ResolversKey:
+		items := resolverItems(text)
+		out := make([]string, len(items))
+		for i, it := range items {
+			a, why, _ := config.ParseResolver(it)
+			if why != "" {
+				return text
+			}
+			out[i] = config.ResolverText(a)
+		}
+		return strings.Join(out, ", ")
+	}
+	return text
+}
+
+// setValue writes an entered setting: dns.resolvers as a list of its addresses, any other as a
+// single value.
+func setValue(doc *Doc, key, value string) error {
+	if key == setup.ResolversKey {
+		return doc.SetList(key, resolverItems(value))
+	}
+	return doc.SetString(key, value)
 }
 
 // minRedacted avoids exposing keys in decoding errors. Values shorter than this are not masked
@@ -382,11 +456,16 @@ func (s *Store) value(doc *Doc, settings config.Settings, probs clierr.Problems,
 	text, readable := "", true
 	if e.Node != nil {
 		v.Set = true
-		text, readable = DecodedText(e.Node)
+		text, readable = listText(e.Node)
 		v.Text = text
 	}
 	var shown string // normalised YAML text for comparison with loader output
 	switch {
+	case isDNS(key):
+		shown = dnsShown(key, text) // the empty text of an unset setting reads as its default
+		if key == "dns.tcp_only" && v.Set && (shown == "true" || shown == "false") {
+			v.Text = shown // as number does, so that 1 or a YAML boolean shows as true or false
+		}
 	case isPath(key):
 		shown = config.ExpandHome(text, s.env)
 		if !v.Set && key == "output_dir" {
@@ -522,7 +601,10 @@ func (s *Store) Check(key, value string) (string, error) {
 	if err != nil {
 		doc, _ = Parse(nil)
 	}
-	if err := doc.SetString(key, stored); err != nil {
+	if key == setup.ResolversKey {
+		stored = strings.Join(resolverItems(value), ", ")
+	}
+	if err := setValue(doc, key, stored); err != nil {
 		return "", err
 	}
 	// Validate only the edited setting instead of loading unrelated list and CA files.
@@ -653,7 +735,7 @@ func (s *Store) edit(doc *Doc, edits setup.Edits) error {
 	}
 	slices.SortStableFunc(keys, func(a, b string) int { return rank(a) - rank(b) })
 	for _, key := range keys {
-		if err := doc.SetString(key, edits.Set[key]); err != nil {
+		if err := setValue(doc, key, edits.Set[key]); err != nil {
 			return err
 		}
 	}

@@ -494,8 +494,12 @@ func expandHome(p, home string) string {
 func ExpandHome(p string, env Env) string { return expandHome(p, env.home()) }
 
 // DefaultText formats a setting's default as YAML would store it, using the built-in label for a
-// list file or the label of a text setting, and "" for an unknown key.
+// list file or the label of a text setting, and "" for an unknown key. A dns setting's default is
+// as SettingText formats it, or "this machine's resolver" for dns.local_resolver.
 func DefaultText(key string) string {
+	if text, ok := dnsDefaultText(key); ok {
+		return text
+	}
 	sp, ok := lookup(key)
 	switch k := sp.kind.(type) {
 	case pathKind:
@@ -514,8 +518,13 @@ func DefaultText(key string) string {
 }
 
 // SettingText formats a setting as the config file stores it: paths unchanged, numbers in their
-// shortest form and ports as FormatPorts writes them. An unknown key returns "".
+// shortest form and ports as FormatPorts writes them. dns.resolvers is its addresses as
+// ResolverText writes them, separated by ", " (none while it is not set), dns.local_resolver its
+// address and dns.tcp_only true or false. An unknown key returns "".
 func SettingText(s Settings, key string) string {
+	if text, ok := dnsSettingText(s.DNS, key); ok {
+		return text
+	}
 	if sp, ok := lookup(key); ok {
 		return sp.kind.text(s)
 	}
@@ -523,8 +532,8 @@ func SettingText(s Settings, key string) string {
 }
 
 // SetSettingText reads text, as SettingText writes it, into the setting key of s, checking it as
-// the config file's value is checked. An unknown key or an invalid value returns an error and
-// leaves s unchanged.
+// the config file's value is checked. A key outside the settings table, such as a dns setting,
+// or an invalid value returns an error and leaves s unchanged.
 func SetSettingText(s *Settings, key, text string) error {
 	sp, ok := lookup(key)
 	if !ok {
