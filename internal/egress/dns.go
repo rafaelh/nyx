@@ -12,6 +12,7 @@ import (
 
 	"github.com/miekg/dns"
 	"github.com/rafaelh/nyx/internal/knowledge/dnsname"
+	"github.com/rafaelh/nyx/internal/knowledge/ipaddr"
 )
 
 // Expose query types without leaking the DNS library into procedures.
@@ -53,15 +54,15 @@ type DNSResult struct {
 	CNAMEs []CNAME
 }
 
-// Addrs extracts unmapped A/AAAA answers and ignores invalid address values.
+// Addrs extracts normalised A/AAAA answers (ipaddr.Parse) and ignores invalid address values.
 func (r DNSResult) Addrs() []netip.Addr {
 	var out []netip.Addr
 	for _, a := range r.Answers {
 		if a.Type != "A" && a.Type != "AAAA" {
 			continue
 		}
-		if addr, err := netip.ParseAddr(a.Value); err == nil {
-			out = append(out, addr.Unmap())
+		if addr, ok := ipaddr.Parse(a.Value); ok {
+			out = append(out, addr)
 		}
 	}
 	return out

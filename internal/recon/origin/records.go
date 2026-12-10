@@ -1,10 +1,10 @@
 package origin
 
 import (
-	"net/netip"
 	"strings"
 
 	"github.com/rafaelh/nyx/internal/digest"
+	"github.com/rafaelh/nyx/internal/knowledge/ipaddr"
 	"github.com/rafaelh/nyx/internal/knowledge/weburl"
 	"github.com/rafaelh/nyx/internal/recon/inventory"
 	"github.com/rafaelh/nyx/internal/recon/kinds"
@@ -87,7 +87,7 @@ func Pairs(sc *scope.Scope, inv *inventory.Inventory, vis *kinds.Visibility, rec
 			continue
 		}
 		a := kinds.HistoricalAddress.Attrs(r)
-		if addr, err := netip.ParseAddr(a.Addr); err == nil {
+		if addr, ok := ipaddr.Parse(a.Addr); ok {
 			hist = append(hist, HistoricalAddr{Host: a.Host, Addr: addr, LastSeen: a.LastSeen})
 		}
 	}

@@ -4,6 +4,7 @@ import (
 	"net/netip"
 	"slices"
 
+	"github.com/rafaelh/nyx/internal/knowledge/ipaddr"
 	"github.com/rafaelh/nyx/internal/recon/store"
 )
 
@@ -32,14 +33,14 @@ func historyOnly(historical map[string]bool, ips []store.Record) func(netip.Addr
 	}
 	only := map[netip.Addr]bool{}
 	for _, rec := range ips {
-		a, err := netip.ParseAddr(rec.Key)
-		if err != nil || !rec.Current || len(rec.Producers) == 0 {
+		a, ok := ipaddr.Parse(rec.Key)
+		if !ok || !rec.Current || len(rec.Producers) == 0 {
 			continue
 		}
 		if slices.ContainsFunc(rec.Producers, func(s string) bool { return !historical[s] }) {
 			continue
 		}
-		only[a.Unmap()] = true
+		only[a] = true
 	}
-	return func(a netip.Addr) bool { return only[a.Unmap()] }
+	return func(a netip.Addr) bool { return only[a] }
 }

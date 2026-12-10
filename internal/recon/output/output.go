@@ -17,6 +17,7 @@ import (
 
 	"github.com/rafaelh/nyx/internal/atomicfile"
 	"github.com/rafaelh/nyx/internal/knowledge/dnsname"
+	"github.com/rafaelh/nyx/internal/knowledge/ipaddr"
 	"github.com/rafaelh/nyx/internal/recon/analysis/findings"
 	"github.com/rafaelh/nyx/internal/recon/inventory"
 	"github.com/rafaelh/nyx/internal/recon/kinds"
@@ -594,8 +595,8 @@ func ipRows(s Snapshot) []Row {
 func currentByAddr(s Snapshot, k kinds.Named) map[netip.Addr]store.Record {
 	out := map[netip.Addr]store.Record{}
 	for _, r := range s.of(k) {
-		if a, err := netip.ParseAddr(r.Key); err == nil && r.Current {
-			out[a.Unmap()] = r
+		if a, ok := ipaddr.Parse(r.Key); ok && r.Current {
+			out[a] = r
 		}
 	}
 	return out

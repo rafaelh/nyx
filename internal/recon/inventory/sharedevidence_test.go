@@ -34,13 +34,12 @@ func TestCNAMEShared(t *testing.T) {
 	}
 	inv := inventory.New(d, provider.Default())
 	for a, want := range map[string]bool{
-		"203.0.113.30":        true,  // CloudFront by CNAME
-		"::ffff:203.0.113.30": true,  // the same address, IPv4-mapped
-		"203.0.113.40":        true,  // App Service by CNAME, on an Azure AS
-		"203.0.113.10":        false, // a dedicated address
-		"203.0.113.50":        false, // Azure by AS alone
-		"203.0.113.60":        false, // an unlisted third party says nothing of sharing
-		"198.51.100.1":        false, // no record at all
+		"203.0.113.30": true,  // CloudFront by CNAME
+		"203.0.113.40": true,  // App Service by CNAME, on an Azure AS
+		"203.0.113.10": false, // a dedicated address
+		"203.0.113.50": false, // Azure by AS alone
+		"203.0.113.60": false, // an unlisted third party says nothing of sharing
+		"198.51.100.1": false, // no record at all
 	} {
 		if got := inv.CNAMEShared(ip(a)); got != want {
 			t.Errorf("CNAMEShared(%s) = %v, want %v", a, got, want)

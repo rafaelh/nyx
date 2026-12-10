@@ -5,6 +5,7 @@ import (
 	"net/url"
 
 	"github.com/rafaelh/nyx/internal/knowledge/dnsname"
+	"github.com/rafaelh/nyx/internal/knowledge/ipaddr"
 	"github.com/rafaelh/nyx/internal/recon/kinds"
 	"github.com/rafaelh/nyx/internal/recon/run"
 	"github.com/rafaelh/nyx/internal/recon/store"
@@ -50,19 +51,19 @@ func newRecorded(records map[string][]store.Record, b *run.Built, roots []string
 		r.names[n], r.roots[n] = true, true
 	}
 	addr := func(rec store.Record) {
-		if a, err := netip.ParseAddr(rec.Key); err == nil {
-			r.addrs[a.Unmap()] = true
+		if a, ok := ipaddr.Parse(rec.Key); ok {
+			r.addrs[a] = true
 		}
 	}
 	current(kinds.IP, addr)
 	current(kinds.IPOwner, addr)
 	for _, as := range b.Inv.Addrs() {
 		for _, a := range as {
-			r.addrs[a.Unmap()] = true
+			r.addrs[a] = true
 		}
 	}
 	current(kinds.Netblock, func(rec store.Record) {
-		if p, err := netip.ParsePrefix(rec.Key); err == nil {
+		if p, ok := ipaddr.ParsePrefix(rec.Key); ok {
 			r.netblocks[p.Masked()] = true
 		}
 	})

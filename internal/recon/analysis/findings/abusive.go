@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/rafaelh/nyx/internal/knowledge/ipaddr"
 	"github.com/rafaelh/nyx/internal/recon/kinds"
 	"github.com/rafaelh/nyx/internal/threatdata/abusive"
 	"github.com/rafaelh/nyx/internal/threatdata/spamhaus"
@@ -60,16 +61,15 @@ func (d *calc) abusiveAddrs() []netip.Addr {
 	for name, addrs := range inv.Addrs() {
 		if sc.HostInScope(name) {
 			for _, a := range addrs {
-				set[a.Unmap()] = true
+				set[a] = true
 			}
 		}
 	}
 	for _, r := range d.current(kinds.IP) {
-		a, err := netip.ParseAddr(r.Key)
-		if err != nil {
+		a, ok := ipaddr.Parse(r.Key)
+		if !ok {
 			continue
 		}
-		a = a.Unmap()
 		if sc.InScopeIP(a) && (d.in.HistoryOnly == nil || !d.in.HistoryOnly(a)) {
 			set[a] = true
 		}
@@ -88,7 +88,6 @@ func (d *calc) abusiveHostnames() map[netip.Addr][]string {
 	sc := d.in.Scope
 	set := map[netip.Addr]map[string]bool{}
 	add := func(a netip.Addr, name string) {
-		a = a.Unmap()
 		if set[a] == nil {
 			set[a] = map[string]bool{}
 		}

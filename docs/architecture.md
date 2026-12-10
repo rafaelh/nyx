@@ -66,6 +66,12 @@ flowchart TD
   transactions, completed jobs and observations. `kinds` interprets stored records, while
   `inventory` and `scope` determine how assets relate to the engagement. The live run and
   read-only export both use `run.BuildScope`. [Engagement](../internal/recon/engagement/engagement.go) · [Scope construction](../internal/recon/run/scopebuild.go) · [Export](../internal/cli/export.go)
+- **Addresses.** An address, prefix or address/port pair has one form: an IPv4-mapped address
+  is its IPv4 address and a zone is dropped. `knowledge/ipaddr` normalises it once, where it
+  enters nyx: an input, a stored record read by `run.BuildScope` or a reader, a source's answer
+  or a DNS reply. `scope`, `inventory`, `contact` and `query` take normalised addresses and do
+  not unmap them again. Egress normalises an address it is asked to dial before it checks
+  scope. [Address forms](../internal/knowledge/ipaddr/ipaddr.go)
 - **Results.** The runner derives analyses, builds an output snapshot and asks `output` to
   publish CSV and TXT files. It saves the change baseline after the files are written.
   `console` carries the progress events every command emits and writes them as log lines.

@@ -92,7 +92,7 @@ func sameAsset(name string, it query.Item) bool {
 	}
 	switch it.Type {
 	case query.TypeAddress:
-		return n.Addr.Unmap() == it.Addr.Unmap()
+		return n.Addr == it.Addr
 	case query.TypeURL:
 		return n.URL == it.URL
 	}

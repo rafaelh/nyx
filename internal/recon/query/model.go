@@ -215,8 +215,9 @@ func procedureNames(ps []run.Procedure) []string {
 // unresolved name, or has it as an input root.
 func (m *Model) HostRecorded(host string) bool { return m.rec.names[dnsname.Normalise(host)] }
 
-// AddrRecorded reports whether the engagement holds a current record of the address.
-func (m *Model) AddrRecorded(a netip.Addr) bool { return m.rec.addrs[a.Unmap()] }
+// AddrRecorded reports whether the engagement holds a current record of the address, which is
+// normalised (package ipaddr) as ParseItem leaves an Item's.
+func (m *Model) AddrRecorded(a netip.Addr) bool { return m.rec.addrs[a] }
 
 // Table is the named CSV file as nyx writes it: its header, with the columns every CSV ends with,
 // then a row of cleaned cells for each row of Rows, in the order they are written. A cell is

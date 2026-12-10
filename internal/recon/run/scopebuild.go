@@ -6,6 +6,7 @@ import (
 	"github.com/rafaelh/nyx/internal/config"
 	"github.com/rafaelh/nyx/internal/input"
 	"github.com/rafaelh/nyx/internal/knowledge/dnsname"
+	"github.com/rafaelh/nyx/internal/knowledge/ipaddr"
 	"github.com/rafaelh/nyx/internal/knowledge/provider"
 	"github.com/rafaelh/nyx/internal/recon/inventory"
 	"github.com/rafaelh/nyx/internal/recon/kinds"
@@ -122,7 +123,7 @@ func BuildScope(in input.Parsed, procedures []Procedure, src ScopeSource) (*Buil
 		}
 	}
 	for k := range b.asnBlocks {
-		if p, err := netip.ParsePrefix(k); err == nil {
+		if p, ok := ipaddr.ParsePrefix(k); ok {
 			blocks = append(blocks, p.Masked())
 		}
 	}
@@ -224,17 +225,14 @@ func wildcardOf(rec store.Record) (inventory.Wildcard, bool) {
 	a := kinds.Wildcard.Attrs(rec)
 	w := inventory.Wildcard{Zone: rec.Key, CNAME: a.CNAME}
 	for _, s := range a.Addrs {
-		if addr, err := netip.ParseAddr(s); err == nil {
+		if addr, ok := ipaddr.Parse(s); ok {
 			w.Addrs = append(w.Addrs, addr)
 		}
 	}
 	return w, true
 }
 
-func ipOf(rec store.Record) (netip.Addr, bool) {
-	a, err := netip.ParseAddr(rec.Key)
-	return a.Unmap(), err == nil
-}
+func ipOf(rec store.Record) (netip.Addr, bool) { return ipaddr.Parse(rec.Key) }
 
 // ipOwners indexes ip_owner records by address, into a map that is never nil.
 func ipOwners(b *scopeBuild, k kinds.Named) error {
@@ -244,9 +242,9 @@ func ipOwners(b *scopeBuild, k kinds.Named) error {
 	}
 	b.data.Owners = map[netip.Addr]provider.Owner{}
 	for _, rec := range recs {
-		if addr, err := netip.ParseAddr(rec.Key); err == nil {
+		if addr, ok := ipaddr.Parse(rec.Key); ok {
 			a := kinds.IPOwner.Attrs(rec)
-			b.data.Owners[addr.Unmap()] = provider.Owner{ASN: a.ASN, Holder: a.Holder, Known: true}
+			b.data.Owners[addr] = provider.Owner{ASN: a.ASN, Holder: a.Holder, Known: true}
 		}
 	}
 	return nil
@@ -259,28 +257,28 @@ func closedPortOf(rec store.Record) (netip.AddrPort, bool) {
 
 func ipHostnameOf(rec store.Record) (inventory.IPHostname, bool) {
 	a := kinds.IPHostname.Attrs(rec)
-	addr, err := netip.ParseAddr(a.IP)
-	if err != nil {
+	addr, ok := ipaddr.Parse(a.IP)
+	if !ok {
 		return inventory.IPHostname{}, false
 	}
-	return inventory.IPHostname{IP: addr.Unmap(), Hostname: dnsname.Normalise(a.Hostname), Source: a.Source}, true
+	return inventory.IPHostname{IP: addr, Hostname: dnsname.Normalise(a.Hostname), Source: a.Source}, true
 }
 
 func registrationOf(rec store.Record) (inventory.Registration, bool) {
 	a := kinds.Registration.Attrs(rec)
-	start, e1 := netip.ParseAddr(a.Start)
-	end, e2 := netip.ParseAddr(a.End)
-	if e1 != nil || e2 != nil {
+	start, ok1 := ipaddr.Parse(a.Start)
+	end, ok2 := ipaddr.Parse(a.End)
+	if !ok1 || !ok2 {
 		return inventory.Registration{}, false
 	}
-	return inventory.Registration{Key: rec.Key, Start: start.Unmap(), End: end.Unmap(),
+	return inventory.Registration{Key: rec.Key, Start: start, End: end,
 		Registrant: a.Registrant, Registry: a.Registry}, true
 }
 
 func serverAddressOf(rec store.Record) (inventory.ServerAddress, bool) {
 	a := kinds.ServerAddress.Attrs(rec)
-	addr, err := netip.ParseAddr(a.Addr)
-	return inventory.ServerAddress{Host: a.Host, Addr: addr}, err == nil
+	addr, ok := ipaddr.Parse(a.Addr)
+	return inventory.ServerAddress{Host: a.Host, Addr: addr}, ok
 }
 
 // providerRanges reuses a source's cached provider-range index when available.
@@ -303,7 +301,7 @@ func indexRanges(recs []store.Record) *provider.Ranges {
 	var rs []provider.Range
 	for _, rec := range recs {
 		a := kinds.ProviderRange.Attrs(rec)
-		if p, err := netip.ParsePrefix(a.Prefix); err == nil {
+		if p, ok := ipaddr.ParsePrefix(a.Prefix); ok {
 			rs = append(rs, provider.Range{Prefix: p.Masked(), Provider: a.Provider, Service: a.Service, Region: a.Region})
 		}
 	}

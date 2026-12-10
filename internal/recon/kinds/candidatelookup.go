@@ -3,6 +3,7 @@ package kinds
 import (
 	"net/netip"
 
+	"github.com/rafaelh/nyx/internal/knowledge/ipaddr"
 	"github.com/rafaelh/nyx/internal/recon/store"
 	"github.com/rafaelh/nyx/internal/scope"
 )
@@ -25,12 +26,12 @@ type CNAMELink struct {
 	Target string `json:"target"`
 }
 
-// Addresses decodes the lookup's addresses, skipping any that do not parse.
+// Addresses decodes the lookup's addresses, normalised, skipping any that do not parse.
 func (a CandidateLookupAttrs) Addresses() []netip.Addr {
 	var out []netip.Addr
 	for _, s := range a.Addrs {
-		if addr, err := netip.ParseAddr(s); err == nil {
-			out = append(out, addr.Unmap())
+		if addr, ok := ipaddr.Parse(s); ok {
+			out = append(out, addr)
 		}
 	}
 	return out

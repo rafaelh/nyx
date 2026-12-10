@@ -88,7 +88,7 @@ func (m *Model) wasContacted(a netip.Addr) bool {
 			host(kinds.HTTPPort.Attrs(r).Host)
 		}
 	}
-	return m.contacted[a.Unmap()]
+	return m.contacted[a]
 }
 
 // Field is one column of a row as an asset entry shows it.
@@ -240,7 +240,7 @@ func isAsset(n named, it Item) bool {
 	case TypeURL:
 		return n.Type == TypeURL && sameURL(n.Value, it)
 	case TypeAddress:
-		return n.Type == TypeAddress && n.Value == it.Addr.Unmap().String()
+		return n.Type == TypeAddress && n.Value == it.Addr.String()
 	}
 	return n.Type == TypeHostname && n.Value == it.Host
 }

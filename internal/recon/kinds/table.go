@@ -1,9 +1,9 @@
 package kinds
 
 import (
-	"net/netip"
 	"strings"
 
+	"github.com/rafaelh/nyx/internal/knowledge/ipaddr"
 	"github.com/rafaelh/nyx/internal/knowledge/provider"
 	"github.com/rafaelh/nyx/internal/recon/inventory"
 	"github.com/rafaelh/nyx/internal/recon/store"
@@ -52,8 +52,8 @@ func vendorName(name string) bool {
 // CIDRs as candidates. Invalid CIDR keys remain unlisted, and so does a candidate that an
 // in-scope netblock contains: promoting a wider range clears the candidates inside it.
 func placeNetblock(sc *scope.Scope, _ *inventory.Inventory, key string) (scope.Class, bool) {
-	p, err := netip.ParsePrefix(key)
-	if err != nil {
+	p, ok := ipaddr.ParsePrefix(key)
+	if !ok {
 		return 0, false
 	}
 	if sc.HasNetblock(key) {

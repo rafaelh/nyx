@@ -17,6 +17,7 @@ import (
 
 	"github.com/rafaelh/nyx/internal/egress"
 	"github.com/rafaelh/nyx/internal/input"
+	"github.com/rafaelh/nyx/internal/knowledge/ipaddr"
 	"github.com/rafaelh/nyx/internal/knowledge/technology"
 	"github.com/rafaelh/nyx/internal/recon/analysis/candidates"
 	"github.com/rafaelh/nyx/internal/recon/kinds"
@@ -31,11 +32,10 @@ const maxPages = 10
 // invalid addresses. It keeps the date from Shodan's timestamp, and the technologies an HTTP
 // service's banner (its response head) and page show.
 func reportedPort(ip string, port int, transport, banner, timestamp string, page *httpPage) (run.Observation, bool) {
-	addr, err := netip.ParseAddr(ip)
-	if err != nil || port < 1 || port > 65535 || !isTCP(transport) {
+	addr, ok := ipaddr.Parse(ip)
+	if !ok || port < 1 || port > 65535 || !isTCP(transport) {
 		return run.Observation{}, false
 	}
-	addr = addr.Unmap()
 	seen := ""
 	if len(timestamp) >= len(time.DateOnly) {
 		if _, err := time.Parse(time.DateOnly, timestamp[:len(time.DateOnly)]); err == nil {
@@ -122,7 +122,7 @@ func truncated(v run.View) []netip.Prefix {
 	sc := v.Scope()
 	var out []netip.Prefix
 	for _, rec := range v.Records(kinds.ShodanNetblock) {
-		if p, err := netip.ParsePrefix(rec.Key); err == nil && kinds.ShodanNetblock.Attrs(rec).Truncated && sc.HasNetblock(rec.Key) {
+		if p, ok := ipaddr.ParsePrefix(rec.Key); ok && kinds.ShodanNetblock.Attrs(rec).Truncated && sc.HasNetblock(rec.Key) {
 			out = append(out, p)
 		}
 	}

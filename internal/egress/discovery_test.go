@@ -274,6 +274,9 @@ func TestTCPEligibility(t *testing.T) {
 		"203.0.113.20": true,  // only a wildcard-only name resolves here
 		"203.0.113.30": true,  // owner unknown: fail closed
 		"203.0.113.77": true,  // nothing in scope points here
+		// Egress normalises the address before scope sees it, as scope does not.
+		"::ffff:203.0.113.5":  false,
+		"::ffff:203.0.113.77": true,
 	} {
 		if got := env.refused(a); got != wantRefused {
 			t.Errorf("%s: refused=%v, want %v", a, got, wantRefused)
@@ -309,6 +312,12 @@ func TestTCPExcludedHostOnSharedInfra(t *testing.T) {
 	}
 	if !env.refused("198.51.100.200") {
 		t.Error("an excluded CIDR always refuses")
+	}
+	// Egress normalises the address before scope sees it, so a mapped form is excluded too.
+	for _, a := range []string{"::ffff:198.51.100.8", "::ffff:198.51.100.200"} {
+		if !env.refused(a) {
+			t.Errorf("%s, the IPv4-mapped form of an excluded address, is refused", a)
+		}
 	}
 }
 

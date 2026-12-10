@@ -8,6 +8,7 @@ import (
 
 	"github.com/rafaelh/nyx/internal/clierr"
 	"github.com/rafaelh/nyx/internal/input"
+	"github.com/rafaelh/nyx/internal/knowledge/ipaddr"
 )
 
 // MaxAddresses is the most distinct addresses one call holds.
@@ -82,16 +83,13 @@ func classify(raw string, active bool, noLocal, local string) Input {
 	if raw == "" {
 		return invalid(raw, "an input is empty", guide)
 	}
-	if a, err := netip.ParseAddr(raw); err == nil {
-		return Input{Raw: raw, Class: ClassAddress, Addr: a.Unmap().WithZone("")}
+	if a, ok := ipaddr.Parse(raw); ok {
+		return Input{Raw: raw, Class: ClassAddress, Addr: a}
 	}
 	var cidrErr error
 	if strings.Contains(raw, "/") {
-		pfx, err := input.ParseCIDR(raw)
+		pfx, err := input.ParseCIDR(raw) // an IPv4-mapped prefix is the IPv4 range it names
 		if err == nil {
-			if pfx.Addr().Is4In6() && pfx.Bits() >= 96 { // ::ffff:a.b.c.d/n is the IPv4 range
-				pfx = netip.PrefixFrom(pfx.Addr().Unmap(), pfx.Bits()-96).Masked()
-			}
 			return Input{Raw: raw, Class: ClassCIDR, Prefix: pfx}
 		}
 		cidrErr = err
@@ -235,7 +233,7 @@ func (f Found) OnlyPublicDNS() bool { return f == FoundPublicDNS }
 
 // Address is one distinct address of the call.
 type Address struct {
-	Addr netip.Addr
+	Addr netip.Addr // normalised (ipaddr.Of)
 	// Hostnames are the input hostnames that gave the address, in the order given; empty when
 	// none did.
 	Hostnames []string
@@ -280,7 +278,7 @@ func (p Plan) Addresses(resolved map[string]Resolution) ([]Address, error) {
 			add(in.Addr, FoundLiteral, "")
 		case ClassCIDR:
 			for a := in.Prefix.Addr(); in.Prefix.Contains(a); a = a.Next() {
-				add(a.Unmap(), FoundCIDR, "")
+				add(a, FoundCIDR, "")
 			}
 		case ClassInvalid:
 		case ClassHostname:
@@ -302,12 +300,12 @@ func (p Plan) capError(count int, resolved bool) *clierr.Error {
 	return append(p.Problems(), CapProblem(count, resolved)).Usage("")
 }
 
-// canonical copies and unmaps addresses, removing zones and sorting IPv4 before IPv6. It keeps
+// canonical copies and normalises addresses (ipaddr.Of), sorting IPv4 before IPv6. It keeps
 // duplicates, which its callers remove.
 func canonical(addrs []netip.Addr) []netip.Addr {
 	as := make([]netip.Addr, len(addrs))
 	for i, a := range addrs {
-		as[i] = a.Unmap().WithZone("")
+		as[i] = ipaddr.Of(a)
 	}
 	slices.SortFunc(as, netip.Addr.Compare)
 	return as

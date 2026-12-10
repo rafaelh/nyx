@@ -9,6 +9,7 @@ import (
 	"slices"
 
 	"github.com/rafaelh/nyx/internal/knowledge/dnsname"
+	"github.com/rafaelh/nyx/internal/knowledge/ipaddr"
 )
 
 // ErrLocalTimeout is the error of a lookup that this machine's resolver did not answer in time.
@@ -97,7 +98,7 @@ func (l *localResolver) Addrs(ctx context.Context, name string) ([]netip.Addr, e
 	}
 	var out []netip.Addr
 	for _, a := range addrs {
-		if a = a.Unmap(); !slices.Contains(out, a) {
+		if a = ipaddr.Of(a); !slices.Contains(out, a) {
 			out = append(out, a)
 		}
 	}

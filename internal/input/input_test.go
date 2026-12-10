@@ -60,6 +60,12 @@ func TestParseCIDR(t *testing.T) {
 	if err != nil || got != netip.MustParsePrefix("10.0.0.0/24") {
 		t.Errorf("got %v %v", got, err)
 	}
+	// Scope compares normalised prefixes, so an IPv4-mapped one is the IPv4 range it names.
+	for in, want := range map[string]string{"::ffff:198.51.100.7/120": "198.51.100.0/24", "::ffff:0:0/64": "::/64"} {
+		if got, err := input.ParseCIDR(in); err != nil || got.String() != want {
+			t.Errorf("ParseCIDR(%q) = %v, %v; want %s", in, got, err, want)
+		}
+	}
 	for _, bad := range []string{"10.0.0.0/33", "10.0.0.0", "nope", "2001:db8::/129"} {
 		if _, err := input.ParseCIDR(bad); err == nil || !strings.Contains(err.Error(), bad) {
 			t.Errorf("ParseCIDR(%q): %v", bad, err)

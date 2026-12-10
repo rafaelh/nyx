@@ -113,7 +113,7 @@ func TestBuildModel(t *testing.T) {
 	if !m.HostRecorded("WWW.a.com") || !m.HostRecorded("a.com") || m.HostRecorded("other.a.com") {
 		t.Error("HostRecorded: want www.a.com and the input root recorded, other.a.com not")
 	}
-	if !m.AddrRecorded(netip.MustParseAddr("::ffff:198.51.100.5")) || m.AddrRecorded(netip.MustParseAddr("198.51.100.6")) {
+	if !m.AddrRecorded(netip.MustParseAddr("198.51.100.5")) || m.AddrRecorded(netip.MustParseAddr("198.51.100.6")) {
 		t.Error("AddrRecorded: want 198.51.100.5 recorded, .6 not")
 	}
 	if c, ok := m.Candidates.Netblock(netip.MustParsePrefix("203.0.113.64/26")); !ok || c.String() != "203.0.113.0/24" {

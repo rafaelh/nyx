@@ -95,18 +95,13 @@ func (*Procedure) Run(ctx context.Context, c run.Job, e egress.Clients) ([]run.O
 // one would classify every address as that provider's, overriding every other rule.
 const minBits4, minBits6 = 8, 16
 
-// usablePrefix parses a published prefix, writing an IPv4-mapped one as IPv4 (as addresses are
-// unmapped when matched) and refusing one wider than minBits4 or minBits6.
+// usablePrefix parses a published prefix, which input.ParseCIDR writes as IPv4 when it is
+// IPv4-mapped (as addresses are normalised when matched), refusing a mapped prefix of under 96
+// bits and one wider than minBits4 or minBits6.
 func usablePrefix(s string) (netip.Prefix, bool) {
 	p, err := input.ParseCIDR(s)
-	if err != nil {
+	if err != nil || p.Addr().Is4In6() {
 		return netip.Prefix{}, false
-	}
-	if p.Addr().Is4In6() {
-		if p.Bits() < 96 {
-			return netip.Prefix{}, false
-		}
-		p = netip.PrefixFrom(p.Addr().Unmap(), p.Bits()-96)
 	}
 	if p.Addr().Is4() {
 		return p, p.Bits() >= minBits4

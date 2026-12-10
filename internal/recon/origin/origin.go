@@ -25,7 +25,8 @@ var howOrder = []string{historical, siblingCertificate, siblingTitle}
 // Front is an in-scope hostname behind a CDN or WAF: the provider and the title its probe saw.
 type Front struct{ Host, Provider, Title string }
 
-// HistoricalAddr is an address a fronted hostname once resolved to. LastSeen is YYYY-MM-DD or "".
+// HistoricalAddr is an address a fronted hostname once resolved to, normalised (package ipaddr).
+// LastSeen is YYYY-MM-DD or "".
 type HistoricalAddr struct {
 	Host     string
 	Addr     netip.Addr
@@ -162,7 +163,6 @@ type candidateSet struct {
 
 // add records a discovery method only for addresses with known, dedicated ownership.
 func (c *candidateSet) add(a netip.Addr, how string) {
-	a = a.Unmap()
 	if i, ok := c.at[a]; ok {
 		if !slices.Contains(c.found[i].Found, how) {
 			c.found[i].Found = append(c.found[i].Found, how)

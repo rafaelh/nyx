@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/rafaelh/nyx/internal/knowledge/ipaddr"
 	"github.com/rafaelh/nyx/internal/recon/output"
 	"github.com/rafaelh/nyx/internal/recon/output/schema"
 )
@@ -31,7 +32,7 @@ func newCandidates(rows []output.Row) Candidates {
 		v := r.Cells[val]
 		switch r.Cells[typ] {
 		case "netblock":
-			if p, err := netip.ParsePrefix(v); err == nil {
+			if p, ok := ipaddr.ParsePrefix(v); ok {
 				c.netblocks = append(c.netblocks, p.Masked())
 			}
 		case "asn":

@@ -29,9 +29,9 @@ type Item struct {
 	Type string
 	// Host is a hostname, or the host of a URL, lower-case and without a trailing dot.
 	Host string
-	// Addr is an address, or the address a URL's host is.
+	// Addr is an address, or the address a URL's host is, normalised (package ipaddr).
 	Addr netip.Addr
-	// Prefix is a netblock, masked.
+	// Prefix is a netblock, normalised and masked.
 	Prefix netip.Prefix
 	// ASN is an AS number in its canonical "AS<n>" form.
 	ASN string

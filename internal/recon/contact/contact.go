@@ -136,9 +136,8 @@ func (m *Model) resolves(host string) bool {
 	return true
 }
 
-// Address is the verdict for an address.
+// Address is the verdict for an address, which is normalised (package ipaddr).
 func (m *Model) Address(a netip.Addr) Verdict {
-	a = a.Unmap()
 	return Verdict{HTTP: m.web("http", a.String(), 80), Ports: []AddrDecision{m.port(a)}}
 }
 
@@ -345,11 +344,11 @@ func (m *Model) names(a netip.Addr) []string {
 		m.namesByIP = map[netip.Addr][]string{}
 		for n, addrs := range m.Inventory.Addrs() {
 			for _, x := range addrs {
-				m.namesByIP[x.Unmap()] = append(m.namesByIP[x.Unmap()], n)
+				m.namesByIP[x] = append(m.namesByIP[x], n)
 			}
 		}
 	})
-	return m.namesByIP[a.Unmap()]
+	return m.namesByIP[a]
 }
 
 // hostAddrs are the current addresses of a name, without repeats: those the scope resolved it to
@@ -357,7 +356,7 @@ func (m *Model) names(a netip.Addr) []string {
 func (m *Model) hostAddrs(host string) []netip.Addr {
 	var out []netip.Addr
 	for _, a := range append(m.Scope.Addrs(host), m.Inventory.Addrs()[host]...) {
-		if a = a.Unmap(); !slices.Contains(out, a) {
+		if !slices.Contains(out, a) {
 			out = append(out, a)
 		}
 	}

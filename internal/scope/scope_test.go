@@ -240,7 +240,6 @@ func TestOwnerUnit(t *testing.T) {
 		{"2001:db8:3::7", "2001:db8:3::/120"},
 		{"10.1.2.130", "10.1.2.128/25"}, // the smallest netblock holding it
 		{"10.9.9.9", "10.9.9.0/24"},
-		{"::ffff:198.51.100.1", "198.51.100.0/24"},
 		{"8.8.8.8", ""},
 	} {
 		got, ok := sc.OwnerUnit(netip.MustParseAddr(tc.addr))

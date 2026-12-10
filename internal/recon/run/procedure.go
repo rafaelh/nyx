@@ -16,6 +16,7 @@ import (
 	"github.com/rafaelh/nyx/internal/input"
 	"github.com/rafaelh/nyx/internal/knowledge/addrkind"
 	"github.com/rafaelh/nyx/internal/knowledge/dnsname"
+	"github.com/rafaelh/nyx/internal/knowledge/ipaddr"
 	"github.com/rafaelh/nyx/internal/recon/analysis/candidates"
 	"github.com/rafaelh/nyx/internal/recon/inventory"
 	"github.com/rafaelh/nyx/internal/recon/kinds"
@@ -397,13 +398,13 @@ func (v View) TextHostnames() map[string][]string {
 	return m
 }
 
-// IPs filters current IP records after unmapping IPv4-mapped addresses. Invalid keys are
-// skipped; results are sorted. keep receives the unmapped address.
+// IPs filters current IP records by their normalised addresses (ipaddr.Parse). Invalid keys are
+// skipped; results are sorted.
 func (v View) IPs(keep func(netip.Addr) bool) []netip.Addr {
 	var out []netip.Addr
 	for _, rec := range v.Records(kinds.IP) {
-		if a, err := netip.ParseAddr(rec.Key); err == nil && keep(a.Unmap()) {
-			out = append(out, a.Unmap())
+		if a, ok := ipaddr.Parse(rec.Key); ok && keep(a) {
+			out = append(out, a)
 		}
 	}
 	slices.SortFunc(out, netip.Addr.Compare)
@@ -553,7 +554,7 @@ func (v View) HostsFor(a netip.Addr) []string {
 		}
 		v.cache.hosts = idx
 	}
-	return v.cache.hosts[a.Unmap()]
+	return v.cache.hosts[a]
 }
 
 // Historical marks procedures that report past DNS addresses. Addresses observed only by these

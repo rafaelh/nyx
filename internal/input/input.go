@@ -17,6 +17,7 @@ import (
 
 	"github.com/rafaelh/nyx/internal/clierr"
 	"github.com/rafaelh/nyx/internal/knowledge/dnsname"
+	"github.com/rafaelh/nyx/internal/knowledge/ipaddr"
 	"golang.org/x/net/idna"
 	"golang.org/x/net/publicsuffix"
 )
@@ -47,14 +48,14 @@ func (p Parsed) Empty() bool {
 	return len(p.Roots)+len(p.Orgs)+len(p.ASNs)+len(p.CIDRs) == 0
 }
 
-// IPLiteral parses and unmaps a host address. It rejects zone identifiers and URL-style
-// brackets, which egress does not accept as dialable hosts.
+// IPLiteral parses a host address in its normal form (ipaddr.Of). It rejects zone identifiers
+// and URL-style brackets, which egress does not accept as dialable hosts.
 func IPLiteral(host string) (netip.Addr, bool) {
 	a, err := netip.ParseAddr(host)
 	if err != nil || a.Zone() != "" {
 		return netip.Addr{}, false
 	}
-	return a.Unmap(), true
+	return ipaddr.Of(a), true
 }
 
 // CleanName normalises a source-reported hostname to lowercase punycode, removing a trailing
@@ -207,7 +208,7 @@ func ParseASN(s string) (string, error) {
 // RangeCIDRs covers an inclusive address range with the fewest prefixes, in address order.
 // Invalid, mixed-family or reversed endpoints return nil.
 func RangeCIDRs(start, end netip.Addr) []netip.Prefix {
-	start, end = start.Unmap(), end.Unmap()
+	start, end = ipaddr.Of(start), ipaddr.Of(end)
 	if !start.IsValid() || !end.IsValid() || start.Is4() != end.Is4() || start.Compare(end) > 0 {
 		return nil
 	}
@@ -242,13 +243,14 @@ func LastAddr(p netip.Prefix) netip.Addr {
 	return a
 }
 
-// ParseCIDR parses a prefix and masks host bits.
+// ParseCIDR parses a prefix in its normal form (ipaddr.OfPrefix) and masks host bits, so an
+// IPv4-mapped prefix (::ffff:a.b.c.d/n, n >= 96) is the IPv4 range it names.
 func ParseCIDR(s string) (netip.Prefix, error) {
 	p, err := netip.ParsePrefix(strings.TrimSpace(s))
 	if err != nil {
 		return netip.Prefix{}, fmt.Errorf("invalid CIDR %q: %w", s, err)
 	}
-	return p.Masked(), nil
+	return ipaddr.OfPrefix(p).Masked(), nil
 }
 
 // Exclusion represents an excluded hostname, wildcard or network. Entry is normalised; prefix
@@ -264,9 +266,8 @@ func ParseExclusion(s string) (Exclusion, error) {
 	if t == "" {
 		return Exclusion{}, fmt.Errorf("invalid exclusion %q: empty", s)
 	}
-	// Scope compares unmapped addresses, so an IPv4-mapped entry is kept as its IPv4 form.
-	if a, err := netip.ParseAddr(t); err == nil {
-		a = a.Unmap()
+	// Scope compares normalised addresses, so an IPv4-mapped entry is kept as its IPv4 form.
+	if a, ok := ipaddr.Parse(t); ok {
 		p := netip.PrefixFrom(a, a.BitLen())
 		return Exclusion{Entry: p.String(), prefix: p}, nil
 	}
@@ -275,10 +276,7 @@ func ParseExclusion(s string) (Exclusion, error) {
 		if err != nil {
 			return Exclusion{}, fmt.Errorf("invalid exclusion %q: %w", s, err)
 		}
-		if p.Addr().Is4In6() && p.Bits() >= 96 { // ::ffff:a.b.c.d/n is the IPv4 range
-			p = netip.PrefixFrom(p.Addr().Unmap(), p.Bits()-96)
-		}
-		p = p.Masked()
+		p = ipaddr.OfPrefix(p).Masked()
 		return Exclusion{Entry: p.String(), prefix: p}, nil
 	}
 	name := strings.TrimSuffix(t, ".")
@@ -483,7 +481,7 @@ func EngagementName(s string) (string, error) {
 // RangeText formats an inclusive range as one CIDR when possible, otherwise "start-end".
 // Invalid, mixed-family or reversed endpoints return "".
 func RangeText(start, end netip.Addr) string {
-	start, end = start.Unmap(), end.Unmap()
+	start, end = ipaddr.Of(start), ipaddr.Of(end)
 	cidrs := RangeCIDRs(start, end)
 	switch len(cidrs) {
 	case 0:

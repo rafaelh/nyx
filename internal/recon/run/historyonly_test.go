@@ -42,15 +42,14 @@ func TestHistoryOnly(t *testing.T) {
 		t.Fatal("HistoryOnly = nil with a Historical procedure registered")
 	}
 	for a, want := range map[string]bool{
-		"203.0.113.80":        true,
-		"203.0.113.81":        true,
-		"203.0.113.82":        false,
-		"203.0.113.83":        false,
-		"203.0.113.84":        false,
-		"203.0.113.85":        false,
-		"203.0.113.86":        true,
-		"::ffff:203.0.113.80": true,
-		"203.0.113.99":        false, // no record
+		"203.0.113.80": true,
+		"203.0.113.81": true,
+		"203.0.113.82": false,
+		"203.0.113.83": false,
+		"203.0.113.84": false,
+		"203.0.113.85": false,
+		"203.0.113.86": true,
+		"203.0.113.99": false, // no record
 	} {
 		if got := only(netip.MustParseAddr(a)); got != want {
 			t.Errorf("HistoryOnly(%s) = %v, want %v", a, got, want)

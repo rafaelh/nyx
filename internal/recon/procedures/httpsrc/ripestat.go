@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/rafaelh/nyx/internal/egress"
+	"github.com/rafaelh/nyx/internal/knowledge/ipaddr"
 )
 
 // Announced requires a well-formed successful RIPEstat response before returning prefixes. Each
@@ -39,8 +40,8 @@ func Announced(ctx context.Context, e egress.Clients, asn string) ([]string, err
 	var out []string
 	seen := map[netip.Prefix]bool{}
 	for _, p := range body.Data.Prefixes {
-		pfx, err := netip.ParsePrefix(strings.TrimSpace(p.Prefix))
-		if err != nil {
+		pfx, ok := ipaddr.ParsePrefix(strings.TrimSpace(p.Prefix))
+		if !ok {
 			continue
 		}
 		if pfx = pfx.Masked(); !seen[pfx] {

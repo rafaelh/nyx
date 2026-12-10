@@ -70,7 +70,6 @@ func TestPortCheck_SplitsSharedRefusals(t *testing.T) {
 		{"wildcard-only name's address", "203.0.113.20", dedicatedOwner, false, scope.PortOutsideScope},
 		{"candidate name's address", "203.0.113.40", dedicatedOwner, false, scope.PortOutsideScope},
 		{"unrelated dedicated address", "8.8.8.8", dedicatedOwner, false, scope.PortOutsideScope},
-		{"IPv4-mapped form of an in-scope name's address", "::ffff:203.0.113.5", dedicatedOwner, false, scope.PortOK},
 	}
 	for _, c := range cases {
 		owner := func(netip.Addr) scope.Ownership { return c.owner }

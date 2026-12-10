@@ -28,7 +28,6 @@ const (
 // PortCheck is PortEligible's decision as a PortResult. cnameShared reports CNAME evidence that
 // an address is a shared provider's; nil means there is none.
 func (s *Scope) PortCheck(a netip.Addr, owner Owner, cnameShared func(netip.Addr) bool) PortResult {
-	a = a.Unmap()
 	var o Ownership
 	asked := false
 	ownerOf := func() Ownership { // owner is asked at most once

@@ -13,6 +13,7 @@ import (
 	"github.com/rafaelh/nyx/internal/egress"
 	"github.com/rafaelh/nyx/internal/input"
 	"github.com/rafaelh/nyx/internal/knowledge/dnsname"
+	"github.com/rafaelh/nyx/internal/knowledge/ipaddr"
 	"github.com/rafaelh/nyx/internal/recon/analysis/candidates"
 	"github.com/rafaelh/nyx/internal/recon/kinds"
 	"github.com/rafaelh/nyx/internal/recon/procedures/httpsrc"
@@ -61,8 +62,8 @@ func (*Host) Jobs(ctx context.Context, v run.View) iter.Seq2[run.Job, error] {
 		// to avoid redundant host lookups.
 		returned := map[netip.Addr]bool{}
 		for _, rec := range v.Records(kinds.IP) {
-			if a, err := netip.ParseAddr(rec.Key); err == nil && slices.Contains(rec.Producers, "shodan") {
-				returned[a.Unmap()] = true
+			if a, ok := ipaddr.Parse(rec.Key); ok && slices.Contains(rec.Producers, "shodan") {
+				returned[a] = true
 			}
 		}
 		for _, a := range v.KnownAddrs() {

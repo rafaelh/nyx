@@ -2,12 +2,12 @@ package output
 
 import (
 	"cmp"
-	"net/netip"
 	"net/url"
 	"slices"
 	"strconv"
 	"strings"
 
+	"github.com/rafaelh/nyx/internal/knowledge/ipaddr"
 	"github.com/rafaelh/nyx/internal/knowledge/technology"
 	"github.com/rafaelh/nyx/internal/knowledge/weburl"
 	"github.com/rafaelh/nyx/internal/recon/kinds"
@@ -136,8 +136,8 @@ func urlPlace(raw string) (string, int, bool) {
 		}
 	}
 	host := u.Hostname()
-	if a, err := netip.ParseAddr(host); err == nil {
-		host = a.Unmap().String()
+	if a, ok := ipaddr.Parse(host); ok {
+		host = a.String()
 	}
 	return strings.ToLower(host), port, true
 }

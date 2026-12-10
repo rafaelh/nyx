@@ -1,5 +1,6 @@
 // Package scope classifies names and addresses using engagement inputs. Scope values are
-// immutable and classification performs no I/O.
+// immutable and classification performs no I/O. Addresses and prefixes, given in Config or
+// asked about, are normalised (package ipaddr) by the caller: scope does not unmap them.
 package scope
 
 import (
@@ -12,6 +13,7 @@ import (
 
 	"github.com/rafaelh/nyx/internal/input"
 	"github.com/rafaelh/nyx/internal/knowledge/dnsname"
+	"github.com/rafaelh/nyx/internal/knowledge/ipaddr"
 	"github.com/rafaelh/nyx/internal/knowledge/orgname"
 )
 
@@ -356,7 +358,6 @@ func (s *Scope) PortEligible(a netip.Addr, owner Owner) (ok bool, why string, ex
 
 // PortRefusal is the reason PortEligible gives when PortCheck answers r for a; "" for PortOK.
 func (s *Scope) PortRefusal(a netip.Addr, r PortResult) string {
-	a = a.Unmap()
 	switch r {
 	case PortOK:
 		return ""
@@ -420,8 +421,8 @@ func (s *Scope) MatchesOrg(name string) bool {
 
 // HasNetblock reports whether key, a CIDR, is one of the in-scope netblocks.
 func (s *Scope) HasNetblock(key string) bool {
-	p, err := netip.ParsePrefix(key)
-	return err == nil && s.blockSet[p.Masked()]
+	p, ok := ipaddr.ParsePrefix(key)
+	return ok && s.blockSet[p.Masked()]
 }
 
 // InsideNetblock reports whether an in-scope netblock other than p itself contains p.
@@ -491,7 +492,6 @@ func (s *Scope) IPv4Addrs() iter.Seq[netip.Addr] {
 // are filtered from global routing. A narrower in-scope netblock takes precedence. Addresses
 // outside all in-scope netblocks return ok=false.
 func (s *Scope) OwnerUnit(a netip.Addr) (unit netip.Prefix, ok bool) {
-	a = a.Unmap()
 	holder, ok := s.Holder(a)
 	if !ok {
 		return netip.Prefix{}, false

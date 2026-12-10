@@ -7,6 +7,6 @@ import "net/netip"
 // App Service frontend) even where its AS says only that it is a hyperscaler's. It changes no
 // other answer.
 func (i *Inventory) CNAMEShared(a netip.Addr) bool {
-	_, ok := i.cnameShared[a.Unmap()]
+	_, ok := i.cnameShared[a]
 	return ok
 }

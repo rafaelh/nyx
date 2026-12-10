@@ -182,7 +182,7 @@ type Record struct {
 
 // NewRecord records the address and where it came from, leaving lookup data unknown.
 func NewRecord(a Address) Record {
-	addr := a.Addr.Unmap().WithZone("")
+	addr := a.Addr
 	return Record{
 		Address:   addr.String(),
 		Hostnames: append([]string{}, a.Hostnames...),

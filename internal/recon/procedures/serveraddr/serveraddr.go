@@ -9,6 +9,7 @@ import (
 
 	"github.com/rafaelh/nyx/internal/egress"
 	"github.com/rafaelh/nyx/internal/knowledge/dnsname"
+	"github.com/rafaelh/nyx/internal/knowledge/ipaddr"
 	"github.com/rafaelh/nyx/internal/knowledge/provider"
 	"github.com/rafaelh/nyx/internal/recon/inventory"
 	"github.com/rafaelh/nyx/internal/recon/kinds"
@@ -72,8 +73,8 @@ func owned(host string, res egress.DNSResult) []string {
 		if a.Type != "A" && a.Type != "AAAA" || !chain[a.Name] {
 			continue
 		}
-		if addr, err := netip.ParseAddr(a.Value); err == nil {
-			out = append(out, addr.Unmap().String())
+		if addr, ok := ipaddr.Parse(a.Value); ok {
+			out = append(out, addr.String())
 		}
 	}
 	return out

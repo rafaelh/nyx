@@ -7,6 +7,7 @@ import (
 
 	"github.com/rafaelh/nyx/internal/input"
 	"github.com/rafaelh/nyx/internal/knowledge/dnsname"
+	"github.com/rafaelh/nyx/internal/knowledge/ipaddr"
 	"github.com/rafaelh/nyx/internal/knowledge/weburl"
 	"github.com/rafaelh/nyx/internal/recon/output/schema"
 )
@@ -135,14 +136,14 @@ func ipPortKey(text string) (string, bool) {
 	return ap.String(), true
 }
 
-// parseIPPort is text as an IP:port with its address unmapped, or false when it isn't one or its
-// address has a zone.
+// parseIPPort is text as an IP:port with its address normalised (ipaddr.OfPort), or false when
+// it isn't one or its address has a zone.
 func parseIPPort(text string) (netip.AddrPort, bool) {
 	ap, err := netip.ParseAddrPort(text)
 	if err != nil || ap.Addr().Zone() != "" {
 		return netip.AddrPort{}, false
 	}
-	return netip.AddrPortFrom(ap.Addr().Unmap(), ap.Port()), true
+	return ipaddr.OfPort(ap), true
 }
 
 // urlKey is the normalised URL, or the text itself, marked so that it never equals a normalised

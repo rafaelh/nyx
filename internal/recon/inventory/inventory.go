@@ -16,6 +16,7 @@ import (
 
 	"github.com/rafaelh/nyx/internal/input"
 	"github.com/rafaelh/nyx/internal/knowledge/dnsname"
+	"github.com/rafaelh/nyx/internal/knowledge/ipaddr"
 	"github.com/rafaelh/nyx/internal/knowledge/provider"
 	"github.com/rafaelh/nyx/internal/scope"
 )
@@ -70,7 +71,9 @@ type ServerAddress struct {
 	Addr netip.Addr
 }
 
-// Data supplies the records used to build an Inventory.
+// Data supplies the records used to build an Inventory. Its addresses and prefixes are
+// normalised (package ipaddr), as are the addresses given to the Inventory's methods: the
+// Inventory does not unmap them.
 type Data struct {
 	Hosts       []Host
 	Resolutions []Resolution
@@ -133,7 +136,7 @@ type Inventory struct {
 	class map[netip.Addr]provider.Result
 	regOf map[netip.Addr]int // cached regs index, or -1 when no registration matches
 
-	closed map[netip.AddrPort]bool // ports nyx found closed, with unmapped addresses
+	closed map[netip.AddrPort]bool // ports nyx found closed
 
 	// Views derived per scope, guarded by mu: see HostnamesByIP, ProbeHostnames, ProviderHosts
 	// and ParentNames.
@@ -166,13 +169,13 @@ func New(d Data, db *provider.DB) *Inventory {
 	}
 	for _, s := range d.ServerAddresses {
 		host := dnsname.Normalise(s.Host)
-		i.servers[host] = append(i.servers[host], s.Addr.Unmap())
+		i.servers[host] = append(i.servers[host], s.Addr)
 	}
 	for _, r := range d.Resolutions {
 		switch r.Type {
 		case "A", "AAAA":
-			if a, err := netip.ParseAddr(r.Value); err == nil {
-				i.addr[r.Name] = append(i.addr[r.Name], a.Unmap())
+			if a, ok := ipaddr.Parse(r.Value); ok {
+				i.addr[r.Name] = append(i.addr[r.Name], a)
 			}
 		case "CNAME":
 			i.cn[r.Name] = append(i.cn[r.Name], r.Value)
@@ -184,7 +187,7 @@ func New(d Data, db *provider.DB) *Inventory {
 		}
 	}
 	for _, ap := range d.ClosedPorts {
-		i.closed[netip.AddrPortFrom(ap.Addr().Unmap(), ap.Port())] = true
+		i.closed[ap] = true
 	}
 	i.regs = slices.Clone(d.Registrations)
 	slices.SortFunc(i.regs, func(a, b Registration) int {
@@ -331,10 +334,10 @@ func (i *Inventory) matchesWildcard(name string, w Wildcard) bool {
 	if w.CNAME != "" && slices.Contains(i.cn[name], w.CNAME) {
 		return true
 	}
-	return slices.ContainsFunc(w.Addrs, func(wa netip.Addr) bool { return slices.Contains(i.addr[name], wa.Unmap()) })
+	return slices.ContainsFunc(w.Addrs, func(wa netip.Addr) bool { return slices.Contains(i.addr[name], wa) })
 }
 
-// Addrs maps queried names to unmapped A/AAAA addresses. Treat the map as read-only.
+// Addrs maps queried names to normalised A/AAAA addresses. Treat the map as read-only.
 func (i *Inventory) Addrs() map[string][]netip.Addr { return i.addr }
 
 // WildcardOnly is the set of names that resolve only because of a wildcard.
@@ -445,7 +448,6 @@ func (i *Inventory) Learnable(sc *scope.Scope) []string {
 }
 
 func (i *Inventory) result(a netip.Addr) provider.Result {
-	a = a.Unmap()
 	i.mu.Lock()
 	defer i.mu.Unlock()
 	if r, ok := i.class[a]; ok {
@@ -465,7 +467,6 @@ func (i *Inventory) result(a netip.Addr) provider.Result {
 
 // RegistrationOf caches the narrowest registered range containing each address.
 func (i *Inventory) RegistrationOf(a netip.Addr) (Registration, bool) {
-	a = a.Unmap()
 	i.mu.Lock()
 	n, ok := i.regOf[a]
 	if !ok {
@@ -506,7 +507,7 @@ func (i *Inventory) indexRegistrants() {
 	}
 	known := map[netip.Addr]bool{}
 	for _, a := range i.d.IPs {
-		known[a.Unmap()] = true
+		known[a] = true
 	}
 	for _, as := range i.addr {
 		for _, a := range as {
@@ -514,7 +515,7 @@ func (i *Inventory) indexRegistrants() {
 		}
 	}
 	for _, h := range i.d.IPHostnames {
-		known[h.IP.Unmap()] = true
+		known[h.IP] = true
 	}
 	for a := range known {
 		if !i.Shared(a) {
@@ -566,12 +567,12 @@ func (i *Inventory) SharedInfrastructure(a netip.Addr) bool {
 }
 
 // Owner returns origin-AS information from ip_owner; Known is false when no record exists.
-func (i *Inventory) Owner(a netip.Addr) provider.Owner { return i.d.Owners[a.Unmap()] }
+func (i *Inventory) Owner(a netip.Addr) provider.Owner { return i.d.Owners[a] }
 
 // OwnerKnown accepts addresses covered by an in-scope netblock, an owner record or a provider
 // range.
 func (i *Inventory) OwnerKnown(a netip.Addr, sc *scope.Scope) bool {
-	return sc.InScopeIP(a.Unmap()) || i.result(a).Known
+	return sc.InScopeIP(a) || i.result(a).Known
 }
 
 // PortEligible shares the port-checking decision used by the sweep, open-port visibility and
@@ -588,7 +589,7 @@ func (i *Inventory) owner(a netip.Addr) scope.Ownership {
 
 // PortClosed reports whether nyx found the port closed.
 func (i *Inventory) PortClosed(ap netip.AddrPort) bool {
-	return i.closed[netip.AddrPortFrom(ap.Addr().Unmap(), ap.Port())]
+	return i.closed[ap]
 }
 
 // ProbeHostnames returns resolved in-scope names after exclusions, with one representative per
@@ -743,7 +744,6 @@ func (i *Inventory) KnownAddrs(sc *scope.Scope) []netip.Addr {
 func (i *Inventory) namesByIP(sc *scope.Scope) map[netip.Addr]map[string]bool {
 	byIP := map[netip.Addr]map[string]bool{}
 	touch := func(a netip.Addr) map[string]bool {
-		a = a.Unmap()
 		if byIP[a] == nil {
 			byIP[a] = map[string]bool{}
 		}
@@ -821,5 +821,5 @@ func rangeText(start, end netip.Addr) string {
 	if t := input.RangeText(start, end); t != "" {
 		return t
 	}
-	return start.Unmap().String() + "-" + end.Unmap().String() // preserve endpoints when the range is invalid
+	return start.String() + "-" + end.String() // preserve endpoints when the range is invalid
 }

@@ -538,7 +538,7 @@ func (sr sourceRuns) set(src Source, f *Failure) { sr[src] = f }
 // lookupAddress fills selected source data and any eligible active-probe results.
 func (s *state) lookupAddress(ctx context.Context, a Address) AddressResult {
 	rec := NewRecord(a)
-	addr := a.Addr.Unmap()
+	addr := a.Addr
 	runs := sourceRuns{}
 	var prov provider.Result
 	var ownerFailed *Failure

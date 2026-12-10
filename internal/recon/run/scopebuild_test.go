@@ -2,6 +2,7 @@ package run
 
 import (
 	"errors"
+	"net/netip"
 	"slices"
 	"testing"
 
@@ -79,5 +80,54 @@ func TestBuildScopeReturnsMetaReadErrors(t *testing.T) {
 				t.Errorf("BuildScope error = %v, want %v", err, cause)
 			}
 		})
+	}
+}
+
+// recordsSource holds current records by kind, with no observations or meta.
+type recordsSource map[string][]store.Record
+
+func (s recordsSource) CurrentRecords(k kinds.Named) ([]store.Record, error) { return s[k.Name()], nil }
+
+func (recordsSource) Observations(kinds.Named, string) ([]store.ObsRow, error) { return nil, nil }
+
+func (recordsSource) Meta(string) (string, bool, error) { return "", false, nil }
+
+// TestBuildScopeNormalisesStoredAddresses checks that a build is where stored addresses are
+// normalised: records holding an IPv4-mapped address reach the inventory and scope as the IPv4
+// address, which they do not unmap themselves.
+func TestBuildScopeNormalisesStoredAddresses(t *testing.T) {
+	t.Parallel()
+	const mapped = "::ffff:203.0.113.5"
+	rec := func(o store.Obs) store.Record {
+		return store.Record{Kind: o.Kind, Key: o.Key, Attrs: o.Attrs, Current: true}
+	}
+	src := recordsSource{
+		kinds.Hostname.Name(): {rec(kinds.Hostname.Obs("www.example.com", kinds.HostnameAttrs{}))},
+		kinds.Resolution.Name(): {rec(kinds.Resolution.Obs(kinds.ResolutionAttrs{
+			Name: "www.example.com", Type: "AAAA", Value: mapped}))},
+		kinds.IP.Name():      {rec(kinds.IP.Obs(mapped))},
+		kinds.IPOwner.Name(): {rec(kinds.IPOwner.Obs(mapped, kinds.IPOwnerAttrs{ASN: 64500, Holder: "ACME-NET"}))},
+		kinds.PortCheck.Name(): {rec(kinds.PortCheck.Obs("["+mapped+"]:3306",
+			kinds.PortCheckAttrs{Result: kinds.PortClosed}))},
+	}
+	b, err := BuildScope(input.Parsed{Roots: []string{"example.com"}}, nil, src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := netip.MustParseAddr("203.0.113.5")
+	if got := b.Inv.Addrs()["www.example.com"]; !slices.Equal(got, []netip.Addr{a}) {
+		t.Errorf("inventory addresses = %v, want [%s]", got, a)
+	}
+	if !b.Inv.Owner(a).Known {
+		t.Error("the owner of the address is unknown, want ACME-NET's")
+	}
+	if !b.Inv.PortClosed(netip.AddrPortFrom(a, 3306)) {
+		t.Error("port 3306 of the address is not closed")
+	}
+	if got := b.Scope.Addrs("www.example.com"); !slices.Equal(got, []netip.Addr{a}) {
+		t.Errorf("scope addresses = %v, want [%s]", got, a)
+	}
+	if !slices.Contains(b.Inv.KnownAddrs(b.Scope), a) {
+		t.Errorf("known addresses %v lack %s", b.Inv.KnownAddrs(b.Scope), a)
 	}
 }

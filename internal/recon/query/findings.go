@@ -329,7 +329,7 @@ func matches(index results.Findings, it Item, about []aboutRow) bool {
 	case TypeURL:
 		return slices.ContainsFunc(about, func(a aboutRow) bool { return len(index.About(a.sec, a.row)) > 0 })
 	case TypeAddress:
-		return len(index.Of(it.Addr.Unmap().String())) > 0
+		return len(index.Of(it.Addr.String())) > 0
 	}
 	return len(index.Of(it.Host)) > 0
 }

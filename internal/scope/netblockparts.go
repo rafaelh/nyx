@@ -12,16 +12,12 @@ type NetblockParts struct {
 // SplitNetblock names p's in-scope, excluded and outside parts by subtracting prefixes. An
 // excluded CIDR wins over everything else, as it does for a port check. A prefix is split in
 // halves only while a netblock or exclusion lies strictly inside it, so each part is the
-// largest prefix that is wholly one kind. An IPv4-mapped prefix (::ffff:a.b.c.d/n, n >= 96) is
-// split as the IPv4 range it names, as scope compares unmapped addresses. An invalid prefix has
-// no parts.
+// largest prefix that is wholly one kind. p is normalised, as input.ParseCIDR returns it. An
+// invalid prefix has no parts.
 func (s *Scope) SplitNetblock(p netip.Prefix) NetblockParts {
 	var parts NetblockParts
 	if !p.IsValid() {
 		return parts
-	}
-	if p.Addr().Is4In6() && p.Bits() >= 96 {
-		p = netip.PrefixFrom(p.Addr().Unmap(), p.Bits()-96)
 	}
 	p = p.Masked()
 	// Only the prefixes overlapping p can affect a part, so each step scans those alone.

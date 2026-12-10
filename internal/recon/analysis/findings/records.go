@@ -3,11 +3,11 @@ package findings
 import (
 	"cmp"
 	"maps"
-	"net/netip"
 	"slices"
 	"strconv"
 	"strings"
 
+	"github.com/rafaelh/nyx/internal/knowledge/ipaddr"
 	"github.com/rafaelh/nyx/internal/recon/kinds"
 	"github.com/rafaelh/nyx/internal/recon/output/schema"
 	"github.com/rafaelh/nyx/internal/recon/store"
@@ -54,8 +54,8 @@ var categories = []category{
 	{
 		name: Ports,
 		fromKey: func(_, _, target string) map[string]string {
-			ap, err := netip.ParseAddrPort(target)
-			if err != nil {
+			ap, ok := ipaddr.ParsePort(target)
+			if !ok {
 				return nil
 			}
 			return map[string]string{"ip": ap.Addr().String(), "port": strconv.Itoa(int(ap.Port()))}

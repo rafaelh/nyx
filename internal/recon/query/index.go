@@ -8,6 +8,7 @@ import (
 
 	"github.com/rafaelh/nyx/internal/input"
 	"github.com/rafaelh/nyx/internal/knowledge/dnsname"
+	"github.com/rafaelh/nyx/internal/knowledge/ipaddr"
 	"github.com/rafaelh/nyx/internal/knowledge/weburl"
 	"github.com/rafaelh/nyx/internal/recon/output"
 	"github.com/rafaelh/nyx/internal/recon/output/schema"
@@ -132,8 +133,8 @@ func namedURL(item string) named {
 	case schemePrefix.MatchString(item):
 		return named{TypeURL, item}
 	default:
-		if ap, err := netip.ParseAddrPort(item); err == nil {
-			return named{TypeAddress, ap.Addr().Unmap().String()}
+		if ap, ok := ipaddr.ParsePort(item); ok {
+			return named{TypeAddress, ap.Addr().String()}
 		}
 	}
 	return named{}
@@ -157,7 +158,7 @@ func namesAsset(ns []named, it Item) bool {
 				return true
 			}
 		case TypeAddress:
-			if h := hostOf(n); h.Type == TypeAddress && h.Value == it.Addr.Unmap().String() {
+			if h := hostOf(n); h.Type == TypeAddress && h.Value == it.Addr.String() {
 				return true
 			}
 		default:

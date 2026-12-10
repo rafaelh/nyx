@@ -8,7 +8,7 @@ import (
 	"github.com/rafaelh/nyx/internal/recon/inventory"
 )
 
-// Inventory normalises mapped addresses when recording closed ports.
+// PortClosed answers for the ports nyx found closed, by address and port.
 func TestPortClosed(t *testing.T) {
 	t.Parallel()
 	inv := inventory.New(inventory.Data{ClosedPorts: []netip.AddrPort{
@@ -18,7 +18,7 @@ func TestPortClosed(t *testing.T) {
 		ap   string
 		want bool
 	}{
-		{"203.0.113.5:3306", true}, {"[::ffff:203.0.113.5]:3306", true}, {"[2001:db8::1]:22", true},
+		{"203.0.113.5:3306", true}, {"[2001:db8::1]:22", true},
 		{"203.0.113.5:3307", false}, {"203.0.113.6:3306", false},
 	} {
 		if got := inv.PortClosed(netip.MustParseAddrPort(c.ap)); got != c.want {

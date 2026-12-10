@@ -103,7 +103,7 @@ func Resolve(ctx context.Context, cfg Config, plan Plan) (Resolved, error) {
 			out.Inputs[i].Addresses = []string{in.Addr.String()}
 		case ClassCIDR:
 			for a := in.Prefix.Addr(); in.Prefix.Contains(a); a = a.Next() {
-				out.Inputs[i].Addresses = append(out.Inputs[i].Addresses, a.Unmap().String())
+				out.Inputs[i].Addresses = append(out.Inputs[i].Addresses, a.String())
 			}
 		case ClassHostname:
 			if r := byName[in.Hostname]; r.err != nil {

@@ -404,12 +404,9 @@ func TestPortEligibleMatchesIPRows(t *testing.T) {
 			t.Errorf("%s: PortEligible = %v, row = %v, want %v", r.IP, got, r.PortEligible, want[r.IP.String()])
 		}
 	}
-	// An address nothing is known about, an IPv4-mapped form and an in-scope netblock address.
+	// An address nothing is known about and an in-scope netblock address.
 	if inv.PortEligible(ip("192.0.2.77"), sc) {
 		t.Error("an address with no hostname, owner or netblock must not be eligible")
-	}
-	if !inv.PortEligible(ip("::ffff:203.0.113.5"), sc) {
-		t.Error("an IPv4-mapped address must be decided as the IPv4 address")
 	}
 	if !inv.PortEligible(ip("198.51.100.200"), sc) {
 		t.Error("an address inside an in-scope netblock is eligible")

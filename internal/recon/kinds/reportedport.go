@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/rafaelh/nyx/internal/knowledge/ipaddr"
 	"github.com/rafaelh/nyx/internal/knowledge/webpage"
 	"github.com/rafaelh/nyx/internal/recon/store"
 )
@@ -25,21 +26,15 @@ type ReportedPortAttrs struct {
 	Technologies string `json:"technologies,omitempty"`
 }
 
-// ParsePortKey parses an address/port key and unmaps the address so all port kinds compare
-// consistently.
-func ParsePortKey(key string) (netip.AddrPort, bool) {
-	ap, err := netip.ParseAddrPort(key)
-	if err != nil {
-		return netip.AddrPort{}, false
-	}
-	return netip.AddrPortFrom(ap.Addr().Unmap(), ap.Port()), true
-}
+// ParsePortKey parses an address/port key with its address normalised (ipaddr.ParsePort), so
+// all port kinds compare consistently.
+func ParsePortKey(key string) (netip.AddrPort, bool) { return ipaddr.ParsePort(key) }
 
 // portKey formats the canonical address/port key, including brackets for IPv6. The address is
-// unmapped, as ParsePortKey unmaps it, so one port has one key.
+// normalised, as ParsePortKey normalises it, so one port has one key.
 func portKey(ip string, port int) string {
-	if addr, err := netip.ParseAddr(ip); err == nil && port >= 0 && port <= 0xffff {
-		return netip.AddrPortFrom(addr.Unmap(), uint16(port)).String()
+	if addr, ok := ipaddr.Parse(ip); ok && port >= 0 && port <= 0xffff {
+		return netip.AddrPortFrom(addr, uint16(port)).String()
 	}
 	return ip + ":" + strconv.Itoa(port)
 }
