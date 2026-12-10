@@ -2,7 +2,6 @@ package recon_test
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -16,16 +15,13 @@ import (
 // A runner-level check of the abort warning, independent of any source.
 func TestRunner_QuotaAbortWarnsOnce(t *testing.T) {
 	t.Parallel()
-	if !errors.Is(run.ErrQuota, run.ErrAbortProcedure) {
-		t.Error("ErrQuota must be an abort of the procedure")
-	}
 	run.Warnf(context.Background(), "with no warner this does nothing %d", 1)
 
 	st := &testkit.Procedure{ProcedureName: "quota", Kind: run.ThirdParty,
 		JobsFn: func(v run.View) []run.Job { return testkit.Keys("c", 4) },
 		RunFn: func(ctx context.Context, c run.Job, e egress.Clients) ([]run.Observation, error) {
 			run.Warnf(ctx, "inside %s", c.Key)
-			return nil, fmt.Errorf("HTTP 429: %w", run.ErrQuota)
+			return nil, fmt.Errorf("HTTP 429: %w", egress.ErrQuota)
 		}}
 	h := clitest.New(t, st)
 	if f := h.Partial(h.Recon("a.com", "--json", "--concurrency", "1"), true); !f.Transient || f.Message != "4 jobs failed: quota 4" {

@@ -171,7 +171,7 @@ func TestLog_Levels(t *testing.T) {
 	quota := &testkit.Procedure{ProcedureName: "quota", Kind: run.ThirdParty,
 		JobsFn: func(run.View) []run.Job { return testkit.Keys("q", 2) },
 		RunFn: func(context.Context, run.Job, egress.Clients) ([]run.Observation, error) {
-			return nil, fmt.Errorf("429: %w", run.ErrQuota)
+			return nil, fmt.Errorf("429: %w", egress.ErrQuota)
 		}}
 	failing := &testkit.Procedure{ProcedureName: "failing", Kind: run.ThirdParty,
 		JobsFn: func(run.View) []run.Job { return testkit.Keys("f", 2) },

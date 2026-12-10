@@ -43,14 +43,14 @@ func GetQuota(ctx context.Context, c egress.Clients, req egress.ThirdPartyReques
 	return get(ctx, c, req, 429)
 }
 
-// GetCredits additionally maps 402 responses (keyed or not) to run.ErrQuota, stopping
+// GetCredits additionally maps 402 responses (keyed or not) to egress.ErrQuota, stopping
 // credit-exhausted searches until a later run.
 func GetCredits(ctx context.Context, c egress.Clients, req egress.ThirdPartyRequest) ([]byte, error) {
 	return get(ctx, c, req, 402)
 }
 
 // get is Get, with spent (if not 0) the status that means the source's allowance
-// is spent: it returns run.ErrQuota.
+// is spent: it returns egress.ErrQuota.
 func get(ctx context.Context, c egress.Clients, req egress.ThirdPartyRequest, spent int) ([]byte, error) {
 	resp, err := c.ThirdParty.Do(ctx, req)
 	if err != nil {
@@ -71,7 +71,7 @@ func body(req egress.ThirdPartyRequest, resp egress.ThirdPartyResponse, spent in
 	case req.KeySource != "" && resp.Status == 429:
 		return nil, fmt.Errorf("HTTP %d (rate limited or quota exhausted): %w", resp.Status, run.ErrAbortProcedure)
 	case spent != 0 && resp.Status == spent:
-		return nil, fmt.Errorf("HTTP %d: %w", resp.Status, run.ErrQuota)
+		return nil, fmt.Errorf("HTTP %d: %w", resp.Status, egress.ErrQuota)
 	case resp.Status == 404:
 		return nil, ErrNotFound
 	case resp.Status != 200:
@@ -113,29 +113,14 @@ func GetNames(ctx context.Context, c egress.Clients, u string, parse func([]byte
 }
 
 // HackerTargetLines normalises response lines, treats "nothing found" as empty and converts
-// text quota replies to run.ErrQuota, matching GetQuota's 429 handling.
+// text quota replies to egress.ErrQuota, matching GetQuota's 429 handling.
 func HackerTargetLines(body []byte) ([]string, error) {
 	lines, quota := ipsource.HackerTargetLines(body)
 	if quota {
-		return nil, fmt.Errorf("HackerTarget API count exceeded: %w", run.ErrQuota)
+		return nil, fmt.Errorf("HackerTarget API count exceeded: %w", egress.ErrQuota)
 	}
 	return lines, nil
 }
-
-// QuotaError adds run.ErrQuota to ipsource.ErrQuota errors while preserving their message.
-// Other errors pass through unchanged.
-func QuotaError(err error) error {
-	if err == nil || !errors.Is(err, ipsource.ErrQuota) || errors.Is(err, run.ErrQuota) {
-		return err
-	}
-	return &quotaError{err}
-}
-
-type quotaError struct{ err error }
-
-func (e *quotaError) Error() string { return e.err.Error() + ": " + run.ErrQuota.Error() }
-
-func (e *quotaError) Unwrap() []error { return []error{e.err, run.ErrQuota} }
 
 // Sleep waits for d or the context, whichever ends first.
 func Sleep(ctx context.Context, d time.Duration) error {

@@ -74,7 +74,7 @@ func ReverseNames(body []byte) (names []string, quota bool, err error) {
 }
 
 // HackerTargetReverse fetches sorted, unique IPv4 reverse names. Empty/404 replies succeed
-// without names. Text quota replies and 429 match ErrQuota; other statuses, truncation and
+// without names. Text quota replies and 429 match egress.ErrQuota; other statuses, truncation and
 // invalid lists are errors.
 func HackerTargetReverse(ctx context.Context, c egress.ThirdPartyHTTP, addr netip.Addr) ([]string, error) {
 	u := "https://" + HackerTargetHost + "/reverseiplookup/?" + url.Values{"q": {addr.String()}}.Encode()
@@ -96,7 +96,7 @@ func HackerTargetReverse(ctx context.Context, c egress.ThirdPartyHTTP, addr neti
 	case err != nil:
 		return nil, err
 	case quota:
-		return nil, fmt.Errorf("HackerTarget API count exceeded: %w", ErrQuota)
+		return nil, fmt.Errorf("HackerTarget API count exceeded: %w", egress.ErrQuota)
 	}
 	return names, nil
 }

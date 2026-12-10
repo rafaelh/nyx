@@ -30,6 +30,11 @@ const (
 	maxThirdPartyWait = 120 * time.Second
 )
 
+// ErrQuota marks a third-party source's answer that its allowance is spent: a 429, a 402, or a
+// source's own "count exceeded" reply. Recon abandons the procedure's remaining jobs until the
+// next run; nyx ip stops asking that host. Wrapping preserves errors.Is matching.
+var ErrQuota = errors.New("quota spent")
+
 // ThirdPartyRequest is a request to a third-party source.
 type ThirdPartyRequest struct {
 	Method      string // GET, HEAD or POST

@@ -193,7 +193,7 @@ func TestLookup_Failures(t *testing.T) {
 		stub.replies["https://rdap.db.ripe.net/ip/8.8.8.8"] = egress.ThirdPartyResponse{Status: 429}
 		_, found, err := ipsource.Lookup(context.Background(), stub, &ipsource.Bootstrap{}, addr, nil)
 		var rl *ipsource.RateLimitedError
-		if found || !errors.Is(err, ipsource.ErrQuota) || !errors.As(err, &rl) || rl.Host != "rdap.db.ripe.net" {
+		if found || !errors.Is(err, egress.ErrQuota) || !errors.As(err, &rl) || rl.Host != "rdap.db.ripe.net" {
 			t.Errorf("found=%v err=%v", found, err)
 		}
 	})
@@ -202,7 +202,7 @@ func TestLookup_Failures(t *testing.T) {
 		stub := &httpStub{replies: map[string]egress.ThirdPartyResponse{boot4: {Status: 429}}}
 		_, _, err := ipsource.Lookup(context.Background(), stub, &ipsource.Bootstrap{}, addr, nil)
 		var rl *ipsource.RateLimitedError
-		if !errors.Is(err, ipsource.ErrQuota) || !errors.As(err, &rl) || rl.Host != "data.iana.org" || err.Error() != "bootstrap ipv4.json: HTTP 429" {
+		if !errors.Is(err, egress.ErrQuota) || !errors.As(err, &rl) || rl.Host != "data.iana.org" || err.Error() != "bootstrap ipv4.json: HTTP 429" {
 			t.Errorf("err = %v", err)
 		}
 	})
@@ -222,7 +222,7 @@ func TestLookup_Failures(t *testing.T) {
 			stub := newRDAPStub()
 			stub.replies[c.url] = c.resp
 			_, found, err := ipsource.Lookup(context.Background(), stub, &ipsource.Bootstrap{}, addr, nil)
-			if found || err == nil || err.Error() != c.want || errors.Is(err, ipsource.ErrQuota) {
+			if found || err == nil || err.Error() != c.want || errors.Is(err, egress.ErrQuota) {
 				t.Errorf("%s: found=%v err=%v; want %q", name, found, err, c.want)
 			}
 		}

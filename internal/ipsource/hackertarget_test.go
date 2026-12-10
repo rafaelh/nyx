@@ -101,7 +101,7 @@ func TestHackerTargetReverse_Statuses(t *testing.T) {
 				stub.errs = map[string]error{reverseURL: c.err}
 			}
 			names, err := ipsource.HackerTargetReverse(context.Background(), stub, addr)
-			if (err != nil) != c.fail || errors.Is(err, ipsource.ErrQuota) != c.quota || names != nil {
+			if (err != nil) != c.fail || errors.Is(err, egress.ErrQuota) != c.quota || names != nil {
 				t.Errorf("names = %q, err = %v; want fail=%v quota=%v", names, err, c.fail, c.quota)
 			}
 		})

@@ -67,7 +67,7 @@ func TestRunOne_RelayDownIsCancelledNotFailed(t *testing.T) {
 type challengedAbortProcedure struct{ relayJobProcedure }
 
 func (challengedAbortProcedure) Run(context.Context, Job, egress.Clients) ([]Observation, error) {
-	return nil, errors.Join(&Challenged{Provider: "Example"}, ErrQuota)
+	return nil, errors.Join(&Challenged{Provider: "Example"}, egress.ErrQuota)
 }
 
 // A challenge beside an abort does not complete the job: the abort fails it, and the procedure

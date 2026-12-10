@@ -164,12 +164,12 @@ func gather(ctx context.Context, e egress.Clients, in input, f *found) error {
 	return securityTrails(ctx, e, in, f)
 }
 
-// reverseLines validates HackerTarget's name list. Quota replies map to run.ErrQuota even with
+// reverseLines validates HackerTarget's name list. Quota replies map to egress.ErrQuota even with
 // status 200. Invalid name lines fail the job rather than completing an empty result.
 func reverseLines(body []byte) ([]string, error) {
 	lines, quota, err := ipsource.ReverseLines(body)
 	if quota {
-		return nil, fmt.Errorf("HackerTarget API count exceeded: %w", run.ErrQuota)
+		return nil, fmt.Errorf("HackerTarget API count exceeded: %w", egress.ErrQuota)
 	}
 	return lines, err
 }

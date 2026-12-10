@@ -209,7 +209,7 @@ func (sr *procedureRun) runOne(c Job) {
 	// A challenge is an answer, if not to what was asked: the job completes, keeping what it
 	// found before. A relay problem or an abort beside it still fails the job.
 	ch, challenged := errors.AsType[*Challenged](err)
-	challenged = challenged && rerr == nil && !errors.Is(err, ErrAbortProcedure)
+	challenged = challenged && rerr == nil && !aborts(err)
 	if challenged {
 		err = nil
 	}
@@ -220,7 +220,7 @@ func (sr *procedureRun) runOne(c Job) {
 		}
 	})
 	sr.attempted.Add(1)
-	if errors.Is(err, ErrAbortProcedure) {
+	if aborts(err) {
 		r.mu.Lock()
 		if r.aborted[name] == nil {
 			r.aborted[name] = err
@@ -394,4 +394,10 @@ func withRelayError(err, relayErr error) error {
 		return err
 	}
 	return fmt.Errorf("%w; %w", err, relayErr)
+}
+
+// aborts reports whether err abandons the procedure's remaining jobs for this run: an
+// ErrAbortProcedure, or a spent source allowance.
+func aborts(err error) bool {
+	return errors.Is(err, ErrAbortProcedure) || errors.Is(err, egress.ErrQuota)
 }

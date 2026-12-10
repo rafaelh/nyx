@@ -21,8 +21,7 @@ them as pure refactors.
 
 # Too big for a clean-up pass (redesigns):
 
-- Sources: use one quota error instead of two; one table of where each source's key goes; a per-source description for the threat-data lists.
-Config: describe each integer setting in one table instead of seven places.
+- Config: describe each integer setting in one table instead of seven places.
 
 ## Architecture
 

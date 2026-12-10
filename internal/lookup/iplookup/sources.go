@@ -507,7 +507,7 @@ func (s *state) hackerTarget(ctx context.Context, rec *Record, addr netip.Addr) 
 	s.htMu.Lock()
 	names, err := ipsource.HackerTargetReverse(ctx, s.guard, addr) // a latched host is the guard's error
 	var latched *latchedError
-	spent := err != nil && (errors.Is(err, ipsource.ErrQuota) || errors.As(err, &latched))
+	spent := err != nil && (errors.Is(err, egress.ErrQuota) || errors.As(err, &latched))
 	if spent {
 		// Latch before the next address can take the lock, or it would spend another request.
 		s.guard.latch(ipsource.HackerTargetHost)

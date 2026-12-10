@@ -341,7 +341,7 @@ func lookup(ctx context.Context, e egress.Clients, addr netip.Addr) ([]run.Obser
 	}
 	reg, found, err := ipsource.Lookup(ctx, e.ThirdParty, &st.boot, addr, func(s string) { run.Warnf(ctx, "%s", s) })
 	if err != nil {
-		return nil, httpsrc.QuotaError(err)
+		return nil, err
 	}
 	if !found {
 		return nil, nil

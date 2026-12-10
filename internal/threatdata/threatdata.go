@@ -125,23 +125,47 @@ func (b *BuiltIn) Load(dir string, now time.Time) Set {
 	}
 	set.Copyright, set.Terms = credit(useSH, builtSH)
 	if dir != "" {
-		if n, ok := staleNotice(Spamhaus, spViews, readState(dir, stemSpamhaus), now); ok {
+		if n, ok := staleNotice(spamhausSource, spViews, readState(dir, spamhausSource.stem), now); ok {
 			set.Stale = append(set.Stale, n)
 		}
-		if n, ok := staleNotice(Ipapi, ipViews, readState(dir, stemIpapi), now); ok {
+		if n, ok := staleNotice(ipapiSource, ipViews, readState(dir, ipapiSource.stem), now); ok {
 			set.Stale = append(set.Stale, n)
 		}
 	}
 	return set
 }
 
-// Source files share a stem: data, state JSON, lock and temporary update files.
-const (
-	stemSpamhaus = "spamhaus"
-	stemIpapi    = "ipapi"
+// source describes one threat-data source: what it is called, where its downloaded copy is
+// kept and where its lists come from. It is the one place a source's details are written.
+type source struct {
+	name string // Spamhaus or Ipapi, as output names the source
+	data string // what notices call its data
+	// file holds the downloaded bundle. The source's other files (state JSON, lock and temporary
+	// update files) are named from stem.
+	file, stem string
+	lists      []string // in output order
+	urls       []string // each list's download, by index
+}
 
-	fileSpamhaus = "spamhaus.jsonl"
-	fileIpapi    = "ipapi.json"
+// The two sources, in output order.
+var (
+	spamhausSource = source{
+		name: Spamhaus, data: "Spamhaus DROP", file: "spamhaus.jsonl", stem: "spamhaus",
+		lists: []string{spamhaus.ListV4, spamhaus.ListV6, spamhaus.ListASN},
+		urls: []string{
+			"https://" + SpamhausHost + "/drop/drop_v4.json",
+			"https://" + SpamhausHost + "/drop/drop_v6.json",
+			"https://" + SpamhausHost + "/drop/asndrop.json",
+		},
+	}
+	ipapiSource = source{
+		name: Ipapi, data: "ipapi.is abuse", file: "ipapi.json", stem: "ipapi",
+		lists: []string{ListNetworks, ListASNs},
+		urls: []string{
+			"https://" + IpapiHost + "/most-abusive-networks.html",
+			"https://" + IpapiHost + "/most-abusive-asn.html",
+		},
+	}
 )
 
 // staleAfter requires both old list data and an old successful check before warning.
@@ -186,7 +210,7 @@ func readState(dir, stem string) state {
 // readSpamhaus distinguishes absent downloads from unreadable ones, returning a notice only for
 // the latter.
 func readSpamhaus(dir string) (*spamhaus.Lists, *Notice) {
-	l, err := parseSpamhausFile(filepath.Join(dir, fileSpamhaus))
+	l, err := parseSpamhausFile(filepath.Join(dir, spamhausSource.file))
 	if err != nil {
 		return nil, unreadable(Spamhaus, dir, err)
 	}
@@ -211,7 +235,7 @@ func parseSpamhausFile(path string) (*spamhaus.Lists, error) {
 
 // readIpapi reads the downloaded ipapi.is copy, as readSpamhaus does.
 func readIpapi(dir string) (*abusive.Snapshot, *Notice) {
-	s, err := parseIpapiFile(filepath.Join(dir, fileIpapi))
+	s, err := parseIpapiFile(filepath.Join(dir, ipapiSource.file))
 	if err != nil {
 		return nil, unreadable(Ipapi, dir, err)
 	}
@@ -358,7 +382,7 @@ func ipapiViews(s abusive.Snapshot, from [2]bool) []view {
 }
 
 // staleNotice explains when both active data and successful checks exceed 30 days.
-func staleNotice(source string, views []view, st state, now time.Time) (Notice, bool) {
+func staleNotice(src source, views []view, st state, now time.Time) (Notice, bool) {
 	oldest := views[0].date
 	for _, v := range views[1:] {
 		if v.date.Before(oldest) {
@@ -372,9 +396,5 @@ func staleNotice(source string, views []view, st state, now time.Time) (Notice, 
 	if st.LastChecked != nil && !st.LastChecked.After(now) && now.Sub(*st.LastChecked) <= staleAfter {
 		return Notice{}, false
 	}
-	name := "Spamhaus DROP"
-	if source == Ipapi {
-		name = "ipapi.is abuse"
-	}
-	return Notice{Source: source, Text: fmt.Sprintf("%s data is from %s; run nyx setup --update-threat-data", name, oldest.UTC().Format(time.DateOnly))}, true
+	return Notice{Source: src.name, Text: fmt.Sprintf("%s data is from %s; run nyx setup --update-threat-data", src.data, oldest.UTC().Format(time.DateOnly))}, true
 }

@@ -56,12 +56,9 @@ type Job struct {
 type Observation = store.Obs
 
 // ErrAbortProcedure marks an error that fails the current job and abandons the procedure's
-// remaining jobs for this run.
+// remaining jobs for this run. A spent source allowance, egress.ErrQuota, aborts the same way,
+// so its pending jobs fail and can be retried next run.
 var ErrAbortProcedure = errors.New("abort procedure")
-
-// ErrQuota signals that a source's quota is exhausted. It wraps ErrAbortProcedure, so pending
-// jobs fail and can be retried next run.
-var ErrQuota = fmt.Errorf("quota spent: %w", ErrAbortProcedure)
 
 // ErrKeyRejected signals a refused API key and aborts the procedure. These failures are counted
 // separately because retrying later cannot fix the key.

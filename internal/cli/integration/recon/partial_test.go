@@ -80,7 +80,7 @@ func TestPartial_TransientByCause(t *testing.T) {
 			return []run.Procedure{testkit.Erring("limited", 2, fmt.Errorf("HTTP 429: %w", run.ErrAbortProcedure))}
 		}, true},
 		{"a spent quota", func() []run.Procedure {
-			return []run.Procedure{testkit.Erring("spent", 2, fmt.Errorf("HTTP 429: %w", run.ErrQuota))}
+			return []run.Procedure{testkit.Erring("spent", 2, fmt.Errorf("HTTP 429: %w", egress.ErrQuota))}
 		}, true},
 		{"a server error", func() []run.Procedure { return []run.Procedure{testkit.Erring("flaky", 2, errors.New("HTTP 500"))} }, true},
 		{"a panic", func() []run.Procedure { return []run.Procedure{panicking("boom")} }, true},

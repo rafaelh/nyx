@@ -3,6 +3,8 @@ package run
 import (
 	"fmt"
 	"testing"
+
+	"github.com/rafaelh/nyx/internal/egress"
 )
 
 // admitAll offers n budgeted jobs of cost one, keyed j0 to j<n-1>, and returns how many were
@@ -57,7 +59,7 @@ func TestAdmit_DeferredKeysKeptForSweep(t *testing.T) {
 func TestAdmit_AbortDefersBacklogOverBudget(t *testing.T) {
 	t.Parallel()
 	r, _, _ := doneByRunner(t)
-	r.aborted = map[string]error{"p": ErrQuota}
+	r.aborted = map[string]error{"p": egress.ErrQuota}
 	r.failed, r.stats = map[string]map[string]bool{}, map[string]*procedureStats{}
 	sr := &procedureRun{r: r, name: "p", done: map[string]struct{}{}, all: map[string]struct{}{}, budget: 3}
 	if n := admitAll(sr, 1000); n != 0 {

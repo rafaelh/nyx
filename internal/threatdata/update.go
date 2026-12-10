@@ -154,32 +154,6 @@ type sourceRun struct {
 	lists  []ListResult
 }
 
-// source holds provider metadata, file names and list URLs.
-type source struct {
-	name, stem, file string
-	lists, urls      []string
-}
-
-var (
-	spamhausSource = source{
-		name: Spamhaus, stem: stemSpamhaus, file: fileSpamhaus,
-		lists: []string{spamhaus.ListV4, spamhaus.ListV6, spamhaus.ListASN},
-		urls: []string{
-			"https://" + SpamhausHost + "/drop/drop_v4.json",
-			"https://" + SpamhausHost + "/drop/drop_v6.json",
-			"https://" + SpamhausHost + "/drop/asndrop.json",
-		},
-	}
-	ipapiSource = source{
-		name: Ipapi, stem: stemIpapi, file: fileIpapi,
-		lists: []string{ListNetworks, ListASNs},
-		urls: []string{
-			"https://" + IpapiHost + "/most-abusive-networks.html",
-			"https://" + IpapiHost + "/most-abusive-asn.html",
-		},
-	}
-)
-
 // sourceOps abstracts source-specific parsing and bundle storage.
 type sourceOps interface {
 	// prepare reads the previous downloaded copy, once.
@@ -488,7 +462,7 @@ func (s *spamhausOps) prepare(dir string) {
 		return
 	}
 	s.prepared = true
-	l, err := parseSpamhausFile(filepath.Join(dir, fileSpamhaus))
+	l, err := parseSpamhausFile(filepath.Join(dir, spamhausSource.file))
 	s.prev, s.prevBad = l, err != nil
 }
 
@@ -554,7 +528,7 @@ func (s *ipapiOps) prepare(dir string) {
 		return
 	}
 	s.prepared = true
-	l, err := parseIpapiFile(filepath.Join(dir, fileIpapi))
+	l, err := parseIpapiFile(filepath.Join(dir, ipapiSource.file))
 	s.prev, s.prevBad = l, err != nil
 }
 
