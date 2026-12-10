@@ -40,6 +40,19 @@ func TestRecord(t *testing.T) {
 	}
 }
 
+// Records gives every SPF record, trimmed and in order, so a caller can count them; a string with
+// a longer version or a ';' straight after it is not one.
+func TestRecords(t *testing.T) {
+	t.Parallel()
+	got := spf.Records([]string{" v=spf1 -all", "MS=ms12345", "v=spf1;", "v=spf10 -all", "V=SPF1 ~all"})
+	if want := []string{"v=spf1 -all", "V=SPF1 ~all"}; !slices.Equal(got, want) {
+		t.Errorf("Records = %q, want %q", got, want)
+	}
+	if got := spf.Records([]string{"google-site-verification=abc123"}); len(got) != 0 {
+		t.Errorf("Records with no SPF record = %q, want none", got)
+	}
+}
+
 // Surrounding white space does not stop a string being the record.
 func TestRecord_SurroundingSpace(t *testing.T) {
 	t.Parallel()
@@ -230,12 +243,12 @@ func TestTerm_Domain(t *testing.T) {
 		{"a", ""},
 		{"mx", ""},
 		{"include", ""},
-		{"include", "localhost"},                              // a single label
-		{"include", "spf..example.com"},                       // an empty label
-		{"include", "-spf.example.com"},                       // a label starting with a hyphen
-		{"include", "spf-.example.com"},                       // a label ending with a hyphen
-		{"include", "sp*f.example.com"},                       // a character no name has
-		{"include", strings.Repeat("a", 64) + ".example.com"}, // a label over 63 characters
+		{"include", "localhost"},                                      // a single label
+		{"include", "spf..example.com"},                               // an empty label
+		{"include", "-spf.example.com"},                               // a label starting with a hyphen
+		{"include", "spf-.example.com"},                               // a label ending with a hyphen
+		{"include", "sp*f.example.com"},                               // a character no name has
+		{"include", strings.Repeat("a", 64) + ".example.com"},         // a label over 63 characters
 		{"include", strings.Repeat("abcdefghi.", 25) + "example.com"}, // over 253 characters
 		{"ip4", "192.0.3.0/24"},
 		{"ip6", "2a00:1450::/32"},

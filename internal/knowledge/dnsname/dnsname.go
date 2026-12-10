@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math"
 	"net/netip"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -173,6 +174,20 @@ func IsHostname(s string) bool {
 		}
 	}
 	return true
+}
+
+// lookupable matches dot-separated labels of lower-case letters, digits, "-" and "_", none
+// starting or ending with "-".
+var lookupable = regexp.MustCompile(`^[a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9_])?(?:\.[a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9_])?)+$`)
+
+// Lookupable reports whether a normalised name is a domain a record can name for lookup: two or
+// more labels of letters, digits, "-" and "_" (so service names such as _spf.example.com count),
+// at most MaxNameLen bytes, and not an address literal. A macro's % fails it too.
+func Lookupable(name string) bool {
+	if _, err := netip.ParseAddr(name); err == nil {
+		return false
+	}
+	return len(name) <= MaxNameLen && lookupable.MatchString(name)
 }
 
 // LearnableForms returns the forms of a label that name guessing learns: the label itself and,

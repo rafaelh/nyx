@@ -5,7 +5,6 @@ package spf
 
 import (
 	"net/netip"
-	"regexp"
 	"strings"
 
 	"github.com/rafaelh/nyx/internal/knowledge/dnsname"
@@ -14,10 +13,9 @@ import (
 // version opens every SPF record.
 const version = "v=spf1"
 
-// Record returns a name's SPF record: the one TXT string that starts with v=spf1 (in any case)
-// followed by a space or nothing. A name with none, or with more than one, has no usable record
-// (RFC 7208 section 4.5).
-func Record(txts []string) (string, bool) {
+// Records returns the SPF records among a name's TXT strings, without surrounding white space:
+// each string that starts with v=spf1 (in any case) followed by a space or nothing.
+func Records(txts []string) []string {
 	var found []string
 	for _, r := range txts {
 		t := strings.TrimSpace(r)
@@ -26,10 +24,16 @@ func Record(txts []string) (string, bool) {
 			found = append(found, t)
 		}
 	}
-	if len(found) != 1 {
-		return "", false
+	return found
+}
+
+// Record returns a name's SPF record: its one string that Records gives. A name with none, or with
+// more than one, has no usable record (RFC 7208 section 4.5).
+func Record(txts []string) (string, bool) {
+	if found := Records(txts); len(found) == 1 {
+		return found[0], true
 	}
-	return found[0], true
+	return "", false
 }
 
 // Policy is a parsed SPF record.
@@ -104,10 +108,6 @@ func (t Term) Network() (netip.Prefix, bool) {
 	return p, true
 }
 
-// lookupable matches a domain that can be looked up: dot-separated labels of letters, digits, "-"
-// and "_".
-var lookupable = regexp.MustCompile(`^[a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9_])?(?:\.[a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9_])?)+$`)
-
 // Domain returns the domain an include, redirect, a, mx or exists term names, normalised and
 // without a /bits suffix. It is false for any other term, and for a macro, an address literal or
 // a name that cannot be looked up.
@@ -119,8 +119,8 @@ func (t Term) Domain() (string, bool) {
 	}
 	host, _, _ := strings.Cut(t.Value, "/")
 	host = dnsname.Normalise(host)
-	if _, err := netip.ParseAddr(host); err == nil || len(host) > 253 || !lookupable.MatchString(host) {
-		return "", false // a macro's % fails the pattern too
+	if !dnsname.Lookupable(host) {
+		return "", false
 	}
 	return host, true
 }

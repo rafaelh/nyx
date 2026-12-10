@@ -21,16 +21,6 @@ them as pure refactors.
 
 # Too big for a clean-up pass (redesigns):
 
-## Architecture
-
-- **`email` could read SPF with `internal/knowledge/spf`.** `email.go`'s `walk` and `lookupable`
-  parse SPF terms by hand; the `spf` package (`Record`, `Parse`, `Term.Network`, `Term.Domain`)
-  that `dnsrecords` uses now does the same, and `email` could use it. They already differ in two
-  places: `email`'s `withPrefix` accepts `v=spf1;` (a `;` straight after the version) as an SPF
-  record, and `spf.Record` does not, so for such a value `email` sees a record and `dnsrecords`
-  none. And `email` still reads mechanisms written after `all`, which RFC 7208 section 5.1 says are
-  never evaluated and `spf.Policy.Applies` leaves out.
-
 
 # Code review follow-ups
 

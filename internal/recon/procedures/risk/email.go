@@ -5,8 +5,6 @@ import (
 	"fmt"
 	"iter"
 	"maps"
-	"net/netip"
-	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -14,6 +12,7 @@ import (
 	"github.com/rafaelh/nyx/internal/config"
 	"github.com/rafaelh/nyx/internal/egress"
 	"github.com/rafaelh/nyx/internal/knowledge/dnsname"
+	"github.com/rafaelh/nyx/internal/knowledge/spf"
 	"github.com/rafaelh/nyx/internal/recon/kinds"
 	"github.com/rafaelh/nyx/internal/recon/procedures/serveraddr"
 	"github.com/rafaelh/nyx/internal/recon/run"
@@ -75,26 +74,14 @@ func txt(ctx context.Context, e egress.Clients, name string) ([]string, error) {
 	return out, nil
 }
 
-// withPrefix requires a case-insensitive tag prefix followed by whitespace or end of text.
+// withPrefix gives the tag-list records (DMARC, MTA-STS) that start with a case-insensitive
+// version tag followed by a space, a ';' or the end of the text.
 func withPrefix(records []string, prefix string) []string {
 	var out []string
 	for _, r := range records {
 		t := strings.TrimSpace(r)
 		if len(t) >= len(prefix) && strings.EqualFold(t[:len(prefix)], prefix) && (len(t) == len(prefix) || t[len(prefix)] == ' ' || t[len(prefix)] == ';') {
 			out = append(out, t)
-		}
-	}
-	return out
-}
-
-// spfRecords are the SPF records among records: "v=spf1" followed by a space or the end of the
-// text, as RFC 7208 section 4.5 requires.
-func spfRecords(records []string) []string {
-	const prefix = "v=spf1"
-	var out []string
-	for _, r := range withPrefix(records, prefix) {
-		if len(r) == len(prefix) || r[len(prefix)] == ' ' {
-			out = append(out, r)
 		}
 	}
 	return out
@@ -185,7 +172,7 @@ func readSPF(ctx context.Context, e egress.Clients, root string, tp *thirdPartie
 	if err != nil {
 		return err
 	}
-	spfs := spfRecords(rootTXT)
+	spfs := spf.Records(rootTXT)
 	attrs.SPFRecords = len(spfs)
 	if len(spfs) > 0 {
 		attrs.SPF = spfs[0]
@@ -317,7 +304,7 @@ type thirdParties struct {
 // address literals.
 func (t *thirdParties) add(mechanism, domain string, depth int) {
 	domain = dnsname.Normalise(domain)
-	if !lookupable(domain) || sameRegistrable(domain, t.root) {
+	if !dnsname.Lookupable(domain) || sameRegistrable(domain, t.root) {
 		return
 	}
 	k := mechanism + "|" + domain
@@ -434,64 +421,46 @@ func (s *spfEval) fail(msg string) {
 	}
 }
 
-// name records a domain a record at depth names.
-func (s *spfEval) name(domain string, depth int) { s.tp.add(kinds.MechanismSPF, domain, depth) }
+// name records the domain a term at depth names, if it names one that can be looked up; a bare
+// a or mx names the record's own domain, which is not a third party.
+func (s *spfEval) name(t spf.Term, depth int) {
+	if domain, ok := t.Domain(); ok {
+		s.tp.add(kinds.MechanismSPF, domain, depth)
+	}
+}
 
-// walk evaluates one SPF record and returns its qualified all mechanism, if any.
+// walk evaluates one SPF record and returns its qualified all mechanism, if any. Terms that never
+// take effect (mechanisms after all, a redirect beside all) are left out, as spf.Policy.Applies
+// says.
 func (s *spfEval) walk(record string, path map[string]bool, depth int) string {
-	all, redirect := "", ""
-	for _, term := range strings.Fields(record)[1:] {
-		q := byte('+')
-		if strings.ContainsRune("+-~?", rune(term[0])) {
-			q, term = term[0], term[1:]
+	p := spf.Parse(record)
+	all, redirect := "", spf.Term{}
+	for _, t := range p.Terms {
+		if !p.Applies(t) {
+			continue
 		}
-		name, arg, _ := strings.Cut(term, ":")
-		if n, a, ok := strings.Cut(term, "="); ok && strings.EqualFold(n, "redirect") {
-			name, arg = "redirect", a
-		}
-		name = strings.ToLower(strings.SplitN(name, "/", 2)[0])
-		switch name {
+		switch t.Name {
 		case "all":
-			all = string(q) + "all"
+			all = string(t.Qualifier) + "all"
 		case "include":
 			s.lookups++
-			s.name(arg, depth)
-			s.follow(arg, path, depth+1)
+			s.name(t, depth)
+			s.follow(t.Value, path, depth+1)
 		case "redirect":
-			redirect = arg
+			redirect = t
 		case "a", "mx", "exists":
 			s.lookups++
-			// Strip CIDR suffixes from lookup arguments; bare a/mx refers to the
-			// root.
-			host, _, _ := strings.Cut(arg, "/")
-			s.name(host, depth)
+			s.name(t, depth)
 		case "ptr":
 			s.lookups++
 		}
-		if all != "" {
-			break // terms after all are never evaluated, per RFC 7208 section 5.1
-		}
 	}
-	// An all mechanism suppresses redirect evaluation, per RFC 7208 section 6.1.
-	if redirect != "" && all == "" {
-		s.lookups++
-		s.name(redirect, depth)
-		return s.follow(redirect, path, depth+1)
+	if redirect.Name == "" {
+		return all
 	}
-	return all
-}
-
-// spfDomain matches a domain that can be looked up: dot-separated labels of
-// letters, digits, "-" and "_".
-var spfDomain = regexp.MustCompile(`^[a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9_])?(?:\.[a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9_])?)+$`)
-
-// lookupable requires a normalised domain matching spfDomain, at most 253 characters, with
-// neither macros nor address literals.
-func lookupable(domain string) bool {
-	if _, err := netip.ParseAddr(domain); err == nil {
-		return false
-	}
-	return len(domain) <= 253 && spfDomain.MatchString(domain)
+	s.lookups++
+	s.name(redirect, depth)
+	return s.follow(redirect.Value, path, depth+1)
 }
 
 // follow fetches and evaluates the SPF record of an included or redirected domain.
@@ -505,7 +474,7 @@ func (s *spfEval) follow(domain string, path map[string]bool, depth int) string 
 		return ""
 	case strings.Contains(domain, "%"):
 		return "" // a macro expands per message, so it cannot be followed here
-	case len(domain) > 253 || !spfDomain.MatchString(domain):
+	case !dnsname.Lookupable(domain):
 		s.fail(fmt.Sprintf("include %q is not a domain name", domain))
 		return ""
 	case path[domain]:
@@ -521,7 +490,7 @@ func (s *spfEval) follow(domain string, path map[string]bool, depth int) string 
 		s.tempErr = fmt.Errorf("SPF include %s: %w", domain, err)
 		return ""
 	}
-	spfs := spfRecords(recs)
+	spfs := spf.Records(recs)
 	if len(spfs) != 1 {
 		s.fail(fmt.Sprintf("include %s: %d SPF records", domain, len(spfs)))
 		return ""
