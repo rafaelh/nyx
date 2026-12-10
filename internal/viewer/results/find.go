@@ -5,6 +5,8 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+
+	"github.com/rafaelh/nyx/internal/recon/output/schema"
 )
 
 // reason is the underlying cause of a file system error, without the path it names.
@@ -56,7 +58,7 @@ func Find(dir string) (Found, error) {
 // hasStateDB reports whether dir has a state database, a regular file, which is only ever
 // stat-ed.
 func hasStateDB(dir string) bool {
-	return isRegular(filepath.Join(dir, ".nyx", "state.db"))
+	return isRegular(schema.StatePath(dir))
 }
 
 // holdsKnownFile reports whether dir, listed as entries, has a known output file that is a

@@ -23,7 +23,6 @@ them as pure refactors.
 
 ## Architecture
 
-- Share the `.nyx/state.db` path used by engagement storage and viewer directory detection.
 - **nyx view refactors left for its tests to change.** Embed `screen.Options` in `viewer.Options`
   and `setup.Options`; rename setup's `viewCursor`/`update`/`scrub` to the `screen.Model` names;
   unexport `screen.Safe`, `Err` and `Profile` and fold `guard` into `Root`; move `roleColumns()`

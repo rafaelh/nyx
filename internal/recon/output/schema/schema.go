@@ -3,6 +3,8 @@
 // list column, and the column its rows are grouped by. The output package writes the files it
 // describes and nyx view reads them by it, so the writer and the viewer cannot disagree.
 //
+// It also names the state database an engagement keeps (StatePath).
+//
 // It is a leaf: it imports nothing of nyx's, so the viewer can read it without the store.
 package schema
 

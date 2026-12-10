@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/rafaelh/nyx/internal/recon/output/schema"
 	_ "modernc.org/sqlite"
 )
 
@@ -31,7 +32,7 @@ func (h *Harness) ReadOut(name, file string) string {
 // retain the run lock.
 func (h *Harness) OpenDB(name string) *sql.DB {
 	h.T.Helper()
-	path := filepath.Join(h.OutputDir, name, ".nyx", "state.db")
+	path := schema.StatePath(h.Engagement(name))
 	h.dbMu.Lock()
 	defer h.dbMu.Unlock()
 	if db, ok := h.dbs[path]; ok {

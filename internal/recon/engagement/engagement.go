@@ -15,6 +15,7 @@ import (
 	"github.com/rafaelh/nyx/internal/config"
 	"github.com/rafaelh/nyx/internal/flock"
 	"github.com/rafaelh/nyx/internal/input"
+	"github.com/rafaelh/nyx/internal/recon/output/schema"
 	"github.com/rafaelh/nyx/internal/recon/store"
 )
 
@@ -75,7 +76,7 @@ func Open(dir string, o Options) (*Engagement, error) {
 		_ = lock.Release()
 		return nil, err
 	}
-	st, err := store.Open(statePath(dir), store.Options{Clock: o.Clock, Redactor: o.Redactor})
+	st, err := store.Open(schema.StatePath(dir), store.Options{Clock: o.Clock, Redactor: o.Redactor})
 	if err != nil {
 		_ = running.Release()
 		_ = lock.Release()
@@ -104,7 +105,7 @@ func OpenReadOnly(dir string) (*store.ReadOnly, error) {
 	if fi, err := os.Stat(filepath.Join(dir, ".nyx")); err == nil && !fi.IsDir() {
 		return nil, fmt.Errorf("%s is not a nyx engagement (no .nyx/state.db)", dir)
 	}
-	st, err := store.OpenReadOnly(statePath(dir))
+	st, err := store.OpenReadOnly(schema.StatePath(dir))
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, fmt.Errorf("%s is not a nyx engagement (no .nyx/state.db)", dir)
 	}
@@ -154,7 +155,7 @@ func Probe(dir string) (State, error) {
 		// A .nyx that is not a directory holds no state; stat'ing through it would fail.
 		return Foreign, nil
 	case err == nil:
-		if _, err := os.Stat(statePath(dir)); err == nil {
+		if _, err := os.Stat(schema.StatePath(dir)); err == nil {
 			return Exists, nil
 		} else if !errors.Is(err, os.ErrNotExist) {
 			return Absent, err
@@ -188,15 +189,13 @@ func List(outputDir string) []string {
 	}
 	var names []string
 	for _, e := range entries {
-		if _, err := os.Stat(statePath(filepath.Join(outputDir, e.Name()))); err == nil {
+		if _, err := os.Stat(schema.StatePath(filepath.Join(outputDir, e.Name()))); err == nil {
 			names = append(names, e.Name())
 		}
 	}
 	slices.Sort(names)
 	return names
 }
-
-func statePath(dir string) string { return filepath.Join(dir, ".nyx", "state.db") }
 
 // Dir is the engagement directory.
 func (e *Engagement) Dir() string { return e.dir }
