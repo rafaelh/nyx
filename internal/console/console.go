@@ -1,5 +1,6 @@
 // Package console carries the events every command emits and writes them as timestamped log
-// lines. The recon summary and JSON envelope live in recon/report.
+// lines, or as JSON Lines for a program following a run. The recon summary and JSON envelope live
+// in recon/report.
 package console
 
 import (

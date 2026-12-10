@@ -41,7 +41,9 @@ nyx ip 1.1.1.1                         # who runs an address, and what is known 
 Results are written to `./<engagement>/` (this is configurable). `nyx --help` lists the
 commands and help topics, and `nyx <command> --help` prints a command's usage, examples and flags.
 `nyx` is agent friendly, but you probably don't want your agent running full recon passes that
-take 35 mins or more.
+take 35 mins or more. A program that runs them can follow each run with `--progress=jsonl`, which
+writes one JSON object per event to stderr (see
+[Following a run from a program](docs/output.md#following-a-run-from-a-program)).
 
 `nyx recon list|scope|asset|findings` read an engagement's stored results without a network, a lock or
 any write, so they work during a run. `scope` and `asset` name the rule that refuses a kind of contact, and

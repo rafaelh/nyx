@@ -33,6 +33,7 @@ Flags:
       --redo string                                 Re-perform every job of one procedure (see nyx help procedures)
       --resume                                      Do only new or unfinished work; keep earlier results instead of refreshing them
       --timeout duration                            Stop by this deadline, e.g. 30m or 2h, and exit 7; run again to carry on (default: none)
+      --progress format                             How stderr reports the run, as a format: text (log lines) or jsonl (one JSON object per event) (default "text")
       --config string                               Config file (default $XDG_CONFIG_HOME/nyx/config.yaml, else ~/.config/nyx/config.yaml)
       --socks5 host:port                            Send all traffic through the SOCKS5 relay at host:port for this run (overrides egress.socks5)
       --ports ports                                 TCP ports to check, separated by commas (e.g.: 37,53,79-81,443)

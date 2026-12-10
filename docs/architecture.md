@@ -74,7 +74,8 @@ flowchart TD
   scope. [Address forms](../internal/knowledge/ipaddr/ipaddr.go)
 - **Results.** The runner derives analyses, builds an output snapshot and asks `output` to
   publish CSV and TXT files. It saves the change baseline after the files are written.
-  `console` carries the progress events every command emits and writes them as log lines.
+  `console` carries the progress events every command emits and writes them as log lines, or
+  as JSON Lines under `nyx recon --progress=jsonl`.
   `report` writes recon's closing summary and its JSON envelope.
   [Render sequence](../internal/recon/run/runner.go) · [File writer](../internal/recon/output/output.go) · [Event log](../internal/console/console.go) · [Summary](../internal/recon/report/summary.go)
 

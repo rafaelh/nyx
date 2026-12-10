@@ -27,8 +27,17 @@ type reconOptions struct {
 	domainsFile, excludeFile, engagement, redo, configPath string
 	orgs, asns, cidrs, exclude                             []string
 	passive, allowLarge, resume, palette                   bool
-	timeout                                                string
+	timeout, progress                                      string
 }
+
+// The formats --progress takes: log lines, or one JSON object per event.
+const (
+	progressText  = "text"
+	progressJSONL = "jsonl"
+)
+
+// progressFormats are --progress's values, the default first.
+var progressFormats = []string{progressText, progressJSONL}
 
 // configFlagUsage shares config-path guidance between recon and export.
 const configFlagUsage = "Config file " + configDefaultText
@@ -75,6 +84,7 @@ func newReconCommand(inv *invocation) *cobra.Command {
 	f.StringVar(&o.redo, "redo", "", "Re-perform every job of one procedure (see nyx help procedures)")
 	f.BoolVar(&o.resume, "resume", false, "Do only new or unfinished work; keep earlier results instead of refreshing them")
 	f.Var(timeoutFlag(&o.timeout), "timeout", "Stop by this deadline, e.g. 30m or 2h, and exit 7; run again to carry on (default: none)")
+	f.StringVar(&o.progress, "progress", progressText, "How stderr reports the run, as a `format`: text (log lines) or jsonl (one JSON object per event)")
 	f.BoolVar(&o.palette, "palette", false, "Print the colour palette sheet and exit")
 	_ = f.MarkHidden("palette") // only fails for an unknown flag
 	f.StringVar(&o.configPath, "config", "", configFlagUsage)
@@ -105,6 +115,14 @@ func runRecon(ctx context.Context, inv *invocation, cmd *cobra.Command, position
 	}
 	inv.noteNoConfig(o.configPath)
 	probs := inv.problems()
+	// Switch stderr first, so even a usage error is an event a consumer can read.
+	switch strings.ToLower(o.progress) {
+	case progressJSONL:
+		inv.startEvents()
+	case progressText:
+	default:
+		probs.Add("progress", o.progress, fmt.Sprintf("unknown --progress format %q", o.progress), "valid formats: "+strings.Join(progressFormats, ", "))
+	}
 	settings, red := inv.loadSettings(cmd.Flags(), o.configPath, probs)
 	relay := effectiveRelay(cmd.Flags(), settings.Relay, probs)
 	sourceProblems(settings.Sources, declaredSources(d.Procedures), relay.Set(), probs)
@@ -272,9 +290,13 @@ func borrowGHToken(ctx context.Context, inv *invocation, settings *config.Settin
 }
 
 // writeGHWaitLine writes the line that says nyx is asking gh, as a console line of the log
-// layout. It is left out under --json and --quiet. It holds no secret, and gh runs before the
-// emitter exists, so it is written directly.
+// layout or a note event. It is left out under --quiet, and under --json unless stderr has
+// events. It holds no secret, and gh runs before the emitter exists, so it is written directly.
 func (inv *invocation) writeGHWaitLine() {
+	if ev := inv.eventStream(); ev != nil {
+		ev.Emit(console.Event{Type: "note", Fields: map[string]any{"name": "gh", "text": ghWaitLine}})
+		return
+	}
 	if inv.sh.json || inv.sh.quiet {
 		return
 	}

@@ -263,6 +263,9 @@ type invocation struct {
 
 	mu            sync.Mutex
 	interruptHint string // command-specific interruption handler
+	// events replaces stderr's log lines with JSON Lines events under recon --progress=jsonl;
+	// nil otherwise.
+	events *console.JSONL
 	// beforeHardExit restores command-owned terminal state before a second signal
 	// terminates the process.
 	beforeHardExit func()
@@ -334,12 +337,19 @@ func Execute(ctx context.Context, args []string, d Deps) int {
 		if wrote := inv.fw.write(inv.interruptError(s)); wrote != clierr.Interrupted {
 			code = clierr.ExitCode(wrote)
 		}
+		inv.endEvents(code)
 		inv.mg.close()
 		os.Exit(code)
 	})
 	defer sigs.stop()
 
-	err := inv.execute(runCtx)
+	code := inv.finish(ctx, inv.execute(runCtx), sigs)
+	inv.endEvents(code)
+	return code
+}
+
+// finish writes the hints and err, and returns the exit code.
+func (inv *invocation) finish(ctx context.Context, err error, sigs *signals) int {
 	var e *clierr.Error
 	if err != nil {
 		e = inv.toError(err)
@@ -360,10 +370,52 @@ func Execute(ctx context.Context, args []string, d Deps) int {
 	}
 	var pe *clierr.PanicError
 	if errors.As(err, &pe) && inv.raw.debug {
-		_, _ = inv.d.Stderr.Write(pe.Stack) // before the error, which stays the last line
+		// Before the error, which stays the last line.
+		if ev := inv.eventStream(); ev != nil {
+			ev.Write("debug", map[string]any{"message": string(pe.Stack)})
+		} else {
+			_, _ = inv.d.Stderr.Write(pe.Stack)
+		}
 	}
 	inv.fw.write(e)
 	return clierr.ExitCode(e.Code)
+}
+
+// startEvents switches stderr to JSON Lines events for the rest of the invocation: the command's
+// events, its error as an error event and, once Execute has its exit code, run_end.
+func (inv *invocation) startEvents() *console.JSONL {
+	ev := console.NewJSONL(inv.d.Stderr, inv.logLevel(), inv.d.Clock)
+	inv.mu.Lock()
+	inv.events = ev
+	inv.mu.Unlock()
+	inv.fw.setEvents(ev)
+	return ev
+}
+
+// logLevel is the lowest level of event stderr shows: debug under --debug, warnings and above
+// under --quiet, otherwise info.
+func (inv *invocation) logLevel() console.Level {
+	switch {
+	case inv.sh.debug:
+		return console.Debug
+	case inv.sh.quiet:
+		return console.Warn
+	}
+	return console.Info
+}
+
+// eventStream is the JSON Lines event stream, or nil while stderr has log lines.
+func (inv *invocation) eventStream() *console.JSONL {
+	inv.mu.Lock()
+	defer inv.mu.Unlock()
+	return inv.events
+}
+
+// endEvents writes run_end with the exit code when stderr has JSON Lines events.
+func (inv *invocation) endEvents(code int) {
+	if ev := inv.eventStream(); ev != nil {
+		ev.End(code)
+	}
 }
 
 // noConfigHint suggests setup for a missing default config path.
@@ -388,11 +440,11 @@ func (inv *invocation) noteNoConfig(configPath string) {
 
 // writeHints prints config and stale-data hints, and the note of a lookup that went through a
 // relay, after command execution and before errors.
-// Usage errors, --json and --quiet suppress these lines. They are not events; JSON receives
-// stale notices as warnings instead.
+// Usage errors, --json, --quiet and JSON Lines events suppress these lines. They are not events;
+// JSON receives stale notices as warnings instead.
 func (inv *invocation) writeHints(e *clierr.Error) {
 	note := inv.relayNote()
-	if (inv.hintNoConfig == "" && len(inv.staleHints) == 0 && note == "") || inv.sh.json || inv.sh.quiet {
+	if (inv.hintNoConfig == "" && len(inv.staleHints) == 0 && note == "") || inv.sh.json || inv.sh.quiet || inv.eventStream() != nil {
 		return
 	}
 	if e != nil && e.Code == clierr.InvalidInput {
@@ -561,23 +613,25 @@ func isRequired(s run.Procedure) bool {
 	return ok
 }
 
-// newEmitter redacts API keys and optionally copies events to Deps.Events. Human logs go to
-// stderr. In JSON mode it collects warnings for the envelope; --debug additionally prints only
-// debug events to stderr. Recon writes its summary separately.
+// newEmitter redacts API keys and optionally copies events to Deps.Events. Human logs, or JSON
+// Lines events once startEvents has run, go to stderr. In JSON mode it collects warnings for the
+// envelope; --debug additionally prints only debug events to stderr, while JSON Lines events
+// keep every event. Recon writes its summary separately.
 func newEmitter(inv *invocation, red *config.Redactor) (console.Emitter, *console.Warnings) {
 	d, sh := inv.d, inv.sh
-	minLevel := console.Info
-	switch {
-	case sh.debug:
-		minLevel = console.Debug
-	case sh.quiet:
-		minLevel = console.Warn
+	var log console.Emitter = console.New(console.Options{Log: d.Stderr, LogStream: inv.st.err,
+		Min: inv.logLevel(), Clock: d.Clock, Location: d.Location, Redactor: red})
+	events := inv.eventStream()
+	if events != nil {
+		log = events // the same events at the same levels, as JSON Lines
 	}
-	log := console.New(console.Options{Log: d.Stderr, LogStream: inv.st.err,
-		Min: minLevel, Clock: d.Clock, Location: d.Location, Redactor: red})
-	var em console.Emitter = log
+	em := log
 	var warnings *console.Warnings
-	if sh.json {
+	switch {
+	case sh.json && events != nil:
+		warnings = &console.Warnings{}
+		em = console.Tee(warnings, events)
+	case sh.json:
 		warnings = &console.Warnings{}
 		em = warnings
 		if sh.debug {

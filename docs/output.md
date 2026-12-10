@@ -3,7 +3,8 @@
 `nyx recon` writes each engagement's results to `<output-dir>/<engagement>/`.
 To browse them in a terminal, open that directory with [`nyx view`](#viewing-the-results).
 To review a repeat run, start with [`changes.csv`](#what-changed-since-the-last-run).
-For scripts, use the [JSON Lines export](#exporting-an-engagement).
+For scripts, use the [JSON Lines export](#exporting-an-engagement). To follow a run from a
+program, use [`--progress=jsonl`](#following-a-run-from-a-program).
 To ask what an engagement may contact, what it records about an asset or what it found, use the
 [query commands](#querying-an-engagement).
 
@@ -228,6 +229,31 @@ about the page it stands in for, so:
   the target to allowlist your address, or a User-Agent made distinct with
   `http.user_agent_suffix`. A lower `rate.per_host` or `concurrency` also helps: the rate is per
   address nyx dials, so a site served from several CDN addresses receives more than it.
+
+## Following a run from a program
+
+`nyx recon --progress=jsonl` writes the run's events to stderr as JSON Lines in place of its log
+lines, one object per event, so a program can tell a slow run from a stuck one without parsing
+text. Stdout is unchanged: the text summary, or the envelope under `--json`. `--quiet` and
+`--debug` choose events as they choose log lines. Every line starts with `event` and `time` (UTC,
+RFC 3339), followed by the event's fields:
+
+| `event` | Fields | Written |
+|---|---|---|
+| `run_start` | `engagement`, `scope`, `passive`, and `relay` when a relay is set | Once the inputs are read. |
+| `procedure` | `name`, `state`, `reason` for some states, and `jobs` and `failed` when `done` or `failed` | When a procedure starts (`running`), ends (`done` or `failed`), or is passed over (`done-previously` or `not-configured`). A procedure with new work in a later pass starts and ends again; `jobs` and `failed` count the whole run. |
+| `progress` | `name`, `unit`, `done`, `total`, `listed` | Every 30 seconds while a procedure with work runs. `done` of `total` units are finished; `total` can still grow until `listed` is `true`. |
+| `found` | `category`, `value`, and `text` or `severity` for some | For each new result. |
+| `count` | `category`, `n` | The run's totals, after each pass. |
+| `note` | `name`, `text` | A note, such as the github procedure using gh's sign-in. |
+| `warning` | `message` | Each warning, also in the envelope's `meta.warnings` under `--json`. |
+| `debug` | `message` | Under `--debug`: each failed job, and the stack of an unexpected failure. |
+| `error` | `error`, `code`, `hint`, `input`, `transient` | When the command fails, with the fields of the `--json` error line. |
+| `run_end` | `exit_code` | Always, and always last. |
+
+A usage error found once `--progress=jsonl` has been read is an `error` event too, followed by
+`run_end`. An unknown `--progress` value is reported as an ordinary usage error. A procedure
+whose jobs are quick shows no `progress` events, only its `procedure` events.
 
 ## Running an engagement again
 

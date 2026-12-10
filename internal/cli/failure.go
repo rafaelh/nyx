@@ -11,6 +11,7 @@ import (
 
 	"github.com/rafaelh/nyx/internal/clierr"
 	"github.com/rafaelh/nyx/internal/config"
+	"github.com/rafaelh/nyx/internal/console"
 	"github.com/rafaelh/nyx/internal/term/palette"
 	"github.com/rafaelh/nyx/internal/term/sanitize"
 )
@@ -26,6 +27,8 @@ type failureWriter struct {
 	wrote clierr.Code // the code of the error written, set inside once
 	mu    sync.Mutex
 	red   *config.Redactor
+	// events writes the error as an error event in place of a line of its own; nil otherwise.
+	events *console.JSONL
 }
 
 func newFailureWriter(w io.Writer, jsonMode bool, depth palette.Depth, red *config.Redactor) *failureWriter {
@@ -37,6 +40,14 @@ func newFailureWriter(w io.Writer, jsonMode bool, depth palette.Depth, red *conf
 func (f *failureWriter) setRedactor(r *config.Redactor) {
 	f.mu.Lock()
 	f.red = r
+	f.mu.Unlock()
+}
+
+// setEvents writes the error as an event of ev, once a command has switched stderr to JSON Lines
+// events.
+func (f *failureWriter) setEvents(ev *console.JSONL) {
+	f.mu.Lock()
+	f.events = ev
 	f.mu.Unlock()
 }
 
@@ -65,8 +76,12 @@ func (f *failureWriter) write(e *clierr.Error) clierr.Code {
 	f.once.Do(func() {
 		f.wrote = e.Code
 		f.mu.Lock()
-		red := f.red
+		red, events := f.red, f.events
 		f.mu.Unlock()
+		if events != nil {
+			events.Write("error", newErrorLine(e, red))
+			return
+		}
 		var b bytes.Buffer
 		if f.json {
 			l := newErrorLine(e, red)
