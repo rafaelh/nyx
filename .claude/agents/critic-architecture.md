@@ -3,8 +3,8 @@ name: critic-architecture
 description: >
   Adversarial review of a proposed structure before it is built or recorded: a settled
   /spec-design plan, a shortlist of deepening candidates, an interface design, or a draft ADR.
-  Checks it against this repo's ADRs and layers and asks whether it is needed at all, looking for
-  over-engineering, missed requirements and simpler alternatives. Read-only.
+  Checks it against this repo's ADRs and architecture rules and asks whether it is needed at all,
+  looking for over-engineering, missed requirements and simpler alternatives. Read-only.
 tools: Read, Glob, Grep, Bash, LSP
 model: opus
 color: red
@@ -21,16 +21,16 @@ proposal with no Blocker or High findings is a valid result.
 ## What to check
 
 - **This repo's decisions.** The ADRs in `docs/adr/` that bear on the proposal (their filenames
-  name their subject). A responsibility in the wrong layer, a raw dict crossing an API boundary, or
-  a choice an ADR rules out is a finding; cite the ADR or layer row. An ADR wins over a doc when
-  they disagree.
+  name their subject) and the Architecture section of `CLAUDE.md`. A responsibility in the wrong
+  package, network I/O that bypasses the egress boundary, or a choice an ADR or one of those rules
+  rules out is a finding; cite the ADR or rule. An ADR wins over a doc when they disagree.
 - **Whether each seam is real.** Does every new module, layer boundary or interface match a real
   domain seam, or one caller's mental model? Is there an abstraction with exactly one
   implementation and no second use in sight?
 - **The simplest design that meets the stated requirements**, and how the proposal compares.
-- **Failure.** Trace one failure end to end: a vendor API that is down, slow or returns an error.
-  What does the operator or the next scheduled run see? Is the error handling meaningful or
-  ceremonial?
+- **Failure.** Trace one failure end to end: a source that is down, slow or returns an error.
+  What does the operator see in the console and the output files, and what does a resumed run
+  retry? Is the error handling meaningful or ceremonial?
 - **Tests.** Do the planned tests pin behaviour, or only exercise code paths?
 
 Facts about the tools that change what you can claim:
@@ -39,7 +39,7 @@ Facts about the tools that change what you can claim:
   `findReferences` for every use of a type or field. "Exactly one implementation" and "nothing else
   calls this" are findings only once one of these has shown it.
 - To trace a failure mode, follow `outgoingCalls` down from the entry point one level at a time.
- `hover` gives a symbol's type, signature and doc comment where it is used, and `documentSymbol`
+- `hover` gives a symbol's type, signature and doc comment where it is used, and `documentSymbol`
   outlines a large file so you read only the functions that matter.
 - Grep is still for strings, flags, config keys and docs.
 

@@ -6,7 +6,7 @@ description: >
 argument-hint: What are you trying to achieve? Write your goal and any desired behaviours.
 model: opus
 metadata:
-  version: "1.7"
+  version: "1.8"
 ---
 
 Interview the user to establish what their goal is and help them write into a document a
@@ -15,11 +15,10 @@ that goal. A specification doesn't have to be long, 2 lines is sufficient for a 
 observable behaviour, meaning what a user or test would see, and leave mechanisms such as
 class, event, file and field names to `/spec-design`, including when they come from the critic.
 
-When a behaviour depends on what the code does today (what a command prints in a case, whether a
-feature already exists, which flags or settings touch it), ask a `spec-code-explorer` agent a
-specific question rather than reading widely yourself, and say how thorough to be. Launch
-independent questions in one message so they run in parallel. Don't ask the user what the code can
-answer.
+Don't ask the user what the code can answer: what a command prints in a case, whether a feature
+already exists, which flags or settings touch it. When answering means reading many files you
+won't need afterwards, a `spec-code-explorer` agent can answer a specific question and keep your
+context for the interview; say how thorough to be, and launch independent questions together.
 
 
 # Workflow
@@ -34,20 +33,21 @@ answer.
    follows from another, restates what the code already does, or doesn't serve the goal. Stop when
    the goal is covered or the user asks you to stop.
 
-3. Launch the `critic-specification` agent with the goal and the agreed behaviours pasted verbatim
-   into its prompt. Don't summarise them; the critic reviews exactly what will be written. It labels
-   each finding an improvement or a decision; check each label against these definitions:
+3. Get a cold read from the `critic-specification` agent, which isn't anchored on the interview the
+   way you are. It earns its cost once a spec has several behaviours or the goal took negotiating;
+   for a goal and one or two behaviours, skip it, say so, and go to step 4. Paste the goal and the
+   agreed behaviours verbatim into its prompt. Don't summarise them; the critic reviews exactly what
+   will be written. It labels each finding an improvement or a decision; check each label against
+   these definitions:
      - **Improvements** keep what the user chose and make it clearer, for example rewording a vague
        behaviour, making a behaviour testable, or defining how an edge case should be handled. Apply
        these without asking, then list each one with the change you made so the user can challenge
        it. If the user challenges one, undo it or settle it with them.
      - **Decisions** depart significantly from what the user chose: they change the goal, add or
        remove a behaviour, change what a behaviour does, or choose between alternatives the user
-       hasn't assessed. Present each with its proposed rewrite or question, in groups as large as
-       the question tool allows, so the user can weigh related choices side by side; never merge two
-       decisions into one question. Put the most critical decisions first, along with any whose
-       answer could change other decisions. Apply only the ones the user accepts. Go back to step 2
-       to agree any new behaviours they need.
+       hasn't assessed. Put each to the user as its own question with its proposed rewrite, most
+       consequential first. Apply only the ones the user accepts. Go back to step 2 to agree any new
+       behaviours they need.
 
    If a label doesn't fit its definition, or you can't tell which a finding is, treat it as a
    decision. Run the critic a
@@ -97,7 +97,6 @@ adds a section puts it before `# Follow-ups`.
 # Implementation                (spec-develop)
 ## Develop
 ## Known limitations
-## Simplify                     (spec-simplify)
 # Verification                  (spec-verify)
 ## Result
 ## Code review

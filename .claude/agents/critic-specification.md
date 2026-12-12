@@ -66,15 +66,6 @@ Facts about the tools that change what you can claim:
   outlines a large file so you read only the functions that matter.
 - Grep is still for the strings, flags, config keys and docs a user sees.
 
-## Output
-
-Findings ranked **Blocker / High / Medium / Nit**. A Blocker means building the spec as written
-would not meet the goal. Each finding has: what, where (quote the goal or behaviour, or cite
-`file:line`), why it matters, and a concrete rewrite or the question to put to the user. Phrase
-missing behaviours as proposed behaviours the user can accept or reject. Cite code to support a
-finding, but keep rewrites and proposed behaviours observable: no class, event, file or field names.
-End with one paragraph: "If I could only change one thing, it would be ___."
-
 ## Boundaries
 
 - **Read-only.** Never create or modify files; the caller acts on your findings. Bash is for
@@ -95,8 +86,9 @@ End with one paragraph: "If I could only change one thing, it would be ___."
 At most 60 lines. Start with one line: the number of behaviours as given and as your findings would
 leave them. Then the findings, most severe first, each with what, where (quote the goal or
 behaviour, or cite `file:line`), why it matters, its kind (*improvement* or *decision*), and a
-concrete rewrite or the question to put to the user. Keep rewrites observable: no class, event,
-file or field names.
+concrete rewrite or the question to put to the user. Phrase missing behaviours as proposed
+behaviours the user can accept or reject. Cite code to support a finding, but keep rewrites and
+proposed behaviours observable: no class, event, file or field names.
 
 - **Blocker**: building the spec as written would not meet the goal.
 - **High**: an ambiguity or contradiction two builders would resolve differently, or a behaviour

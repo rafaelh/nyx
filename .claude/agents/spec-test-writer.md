@@ -63,21 +63,13 @@ gets built, so they must pin what each behaviour says: no less, and nothing it d
 - **Every test must fail on an assertion against the stubs.** A build error, a panic or a timeout
   is not a failure that counts. A test that pins existing behaviour may pass already; say which,
   and why that is expected.
-- **Run the edit hook's checks on your own files.** `.claude/hooks/go-check.sh` runs them after
-  each edit; run them once more over the finished files:
-
-  ```bash
-  gofmt -l <your files>                                  # must print nothing
-  go vet <your packages>
-  go tool -modfile=tools/go.mod golangci-lint run --new-from-rev=HEAD <your packages>
-  go test <your packages> -run '<your test regex>' -count=1    # must fail, on assertions
-  ```
-
-  Pipe the last three through `2>&1 | grep -vE '^(ok |\? |PASS$)'; echo "exit ${PIPESTATUS[0]}"`,
-  so passing packages print nothing but every failure message still shows. Don't add `-v` unless
-  a failure message doesn't say what the test checked.
-
-  Errors in files you don't own are someone else's unfinished work: leave them out of your report.
+- **The failing run is the finish line.** `.claude/hooks/go-check.sh` already formats, vets and
+  lints each file you edit, and blocks the edit until they are clean. What it doesn't run is the
+  tests: `go test <your packages> -run '<your test regex>' -count=1` must fail on assertions. Keep
+  passing output out of your context: filter it to what failed and the exit code, as
+  `.claude/skills/spec-develop/SKILL.md` shows, and add `-v` only when a failure message doesn't
+  say what the test checked. Errors in files you don't own are someone else's unfinished work:
+  leave them out of your report.
 - **Don't claim what you haven't checked.** Before you call a behaviour untestable or a spec fact
   wrong, run something that shows it, and say what you ran.
 

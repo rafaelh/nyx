@@ -7,7 +7,7 @@ description: >
 argument-hint: Which spec.md are we making a plan for?
 model: opus
 metadata:
-  version: "1.7"
+  version: "1.8"
 ---
 
 Create a technical implementation plan for a user's specification, supplied in a markdown file. If a
@@ -18,12 +18,11 @@ every real decision in the plan has an explicit answer. If you can answer your q
 the codebase, do so in preference to asking the user. Don't manufacture questions; if there is a
 clear best approach, use it.
 
-Keep your context for the decisions and free of irrelevant information. A search that sweeps many
-files or directories (where something lives, how an existing feature does it, what calls a module)
-should be given to a `spec-code-explorer` agent, which returns its conclusion and the file paths it
-is based on. Ask it a specific question and say how thorough to be. Launch
-independent searches in one message so they run in parallel. Read a file yourself when you already
-know which one you need.
+Keep your context for the decisions. When a question would sweep many files you won't need
+afterwards (where something lives, how an existing feature does it, what calls a module), a
+`spec-code-explorer` agent can answer it and return only its conclusion and the file paths it rests
+on; ask it a specific question, say how thorough to be, and launch independent questions together.
+When you know which file you need, read it yourself.
 
 ## Process
 
@@ -49,10 +48,9 @@ know which one you need.
    create, ask for it now rather than leaving it for `/spec-develop`. Facts that still can't be
    confirmed keep their tag.
 
-4. **Ask.** Use `AskUserQuestion` and put every decision whose answer doesn't depend on another open
-   decision into one call (up to four). Hold dependent decisions back until their roots are
-   answered; they go in the next batch. A decision that changes what a behaviour says is always
-   the user's to make.
+4. **Ask.** Put the open decisions to the user with `AskUserQuestion`. Ask a decision only once the
+   decisions it depends on are answered, since their answers can change its options. A decision
+   that changes what a behaviour says is always the user's to make.
 
 5. **After each answer, re-scan for new branches** the answer opened up and add them to the queue.
 

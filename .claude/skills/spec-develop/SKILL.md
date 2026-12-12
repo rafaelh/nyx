@@ -5,7 +5,7 @@ description: >
   wants to implement it.
 argument-hint: "<spec.md> [--wt]"
 metadata:
-  version: "1.9"
+  version: "1.10"
 ---
 
 Implement a specification file into code and tests. The arguments are the specification file and,
@@ -16,11 +16,14 @@ For a specification file to be considered complete, it must have a `# Design` se
 decisions resolved. If the specification file is missing a `# Design` section, ask the user to run
 `/spec-design` and stop.
 
-Keep your context for the work. A search that sweeps many files or directories (an existing test
-of a similar behaviour, every caller of a function you change, where a setting is read) goes to a
-`spec-code-explorer` agent with a specific question and how thorough to be. Launch independent
-searches in one message so they run in parallel. Read a file yourself when you already know which
-one you need and want its detail.
+This is a long run. Take the time and sub-agents the work needs and finish every step; don't stop
+part-way with a hand-off note. Stop only for what the standing rules put to the user, and at the
+last step.
+
+Keep your context for the work. When a question would sweep many files you won't need afterwards
+(an existing test of a similar behaviour, every caller of a function you change, where a setting is
+read), a `spec-code-explorer` agent can answer it; give it a specific question and how thorough to
+be, and launch independent questions together. When you know which file you need, read it yourself.
 
 # Standing rules
 
@@ -39,38 +42,34 @@ and `spec-develop-worker` writes the code.
   the data from memory. If they agree, list each such fact under `## Known limitations` as
   *unconfirmed*, with its source, so `/spec-verify` checks it.
 
-- **A test that fails and you didn't expect it to.** Before you treat it as the change's or not,
-  find out:
-  1. Run it alone, uncached and repeated (in Go, `-count=20`), to see whether it fails every time
-     or only sometimes.
-  2. Run it the same way on the base commit, in a scratch worktree outside the repository that
-     leaves this one alone: `git worktree add --detach <scratch>/base <base commit>`, run the test
-     there, then `git worktree remove --force <scratch>/base`. Run both `git worktree` commands
-     outside the sandbox, which can't write to `.git/worktrees`. Never stash, reset or check out the
-     base in this worktree.
-  3. If it fails on the base too, it predates the change: don't fix it within this spec. Record it
-     in `## Develop` with the command and how often it failed on each side, and add it to the
-     project's list of known deferred work (if its instructions name one) unless it is there
-     already. If it fails only with the change, it is the change's: fix it.
+- **A test that fails and you didn't expect it to.** Before you treat it as the change's, find out
+  whether it fails every time or only sometimes, and whether it also fails on the base commit.
+  Check the base in a scratch worktree outside the repository (`git worktree add --detach`), and
+  remove it when you're done; stashing, resetting or checking out the base here would disturb the
+  change. Run `git worktree` outside the sandbox, which can't write to `.git/worktrees`. A test
+  that also fails on the base predates the change: don't fix it within this spec. Record it in
+  `## Develop` with the command and how often it failed on each side, and add it to the project's
+  list of known deferred work (if its instructions name one) unless it is there already. A test
+  that fails only with the change is the change's: fix it.
 
-  A sub-agent never does this itself: it reports the failure.
+  A sub-agent never does this itself, since it needs a worktree: it reports the failure.
 
-- **Keep long command output out of your context.** Run tests, vet, lint and `make test` so they
-  print only what failed, then the command's exit code:
+- **Keep passing output out of your context.** Run tests, vet, lint and `make test` so they print
+  only what failed, then the command's exit code. This is the filter the spec skills and agents
+  share:
 
   ```bash
   <command> 2>&1 | grep -vE '^(ok |\? |PASS$|vet [a-z0-9]+/[a-z0-9]+$)' | tail -60; echo "exit ${PIPESTATUS[0]}"
   ```
 
-  Passing packages print nothing. Failures, panics, and vet and lint findings still show. If the
-  output is cut off or doesn't show why a test failed, rerun only that test, with `-v` if needed.
-  Sub-agents carry the same rule.
+  If the output is cut off or doesn't show why a test failed, rerun only that test, with `-v` if
+  needed.
 
-- **Code, comments, test names and file names must never cite spec numbers or spec IDs.** Describe
-  the behaviour instead.
+- **Code, comments, test names and file names never cite spec numbers or spec IDs.** A reader of
+  the code won't have the spec, so describe the behaviour instead.
 
-- **Save points, not commits.** The change is committed once, in step 15. Until then, steps 8, 11
-  and 13 save the working tree before the next step rewrites code, with
+- **Save points, not commits.** The change is committed once, in step 12. Until then, steps 8 and
+  10 save the working tree before the next step rewrites code, with
   `.claude/skills/spec-develop/scripts/save-point.sh <spec file> <label>`. The script stores the tree as
   `refs/spec/<spec name>/<label>`, where `<spec name>` is the spec file's name without `.md`. It
   leaves HEAD, the branch and the index alone, so the frozen tests stay staged. Run `git add -N .`
@@ -100,20 +99,21 @@ and `spec-develop-worker` writes the code.
      not git tracks it, and use that copy as `<spec file>` from here on.
 
 2. **Record the base.** Run `git rev-parse HEAD`. Add `# Implementation` and `## Develop` to the
-   spec file, with `Base commit: <sha>` as the first line of `## Develop`. `/spec-simplify` and
-   `/spec-verify` review every file that differs from it, so commits made along the way stay in
-   their review.
+   spec file, with `Base commit: <sha>` as the first line of `## Develop`. `/spec-verify` reviews
+   every file that differs from it, so commits made along the way stay in its review.
 
 3. **Read the conventions.** Read the docs listed under `## Conventions`, if any.
 
 4. **Map behaviours to tests.** List every behaviour in the spec next to the test(s) that will pin
    it, using `## Tests`, including its failure-path tests. Every behaviour needs at least one test.
 
-5. **Have the tests written.** Don't write the behaviour tests yourself. Group the behaviours from
-   step 4 by the files their tests and stubs touch (one group for a small spec). Spawn one
-   `spec-test-writer` agent per group, in one message when their files don't overlap. Brief each
-   with the spec path, its behaviours, the tests `## Tests` lists for them, and the test and stub
-   files it owns. The agent already carries its rules and report format. When each returns:
+5. **Write the tests.** Write the tests, and the smallest stubs that let them load, before any
+   code, following the rules in `.claude/agents/spec-test-writer.md`. When the tests are many, you
+   can hand groups of behaviours to `spec-test-writer` agents: grouped by the files their tests and
+   stubs touch, the groups run in parallel and keep the test-writing detail out of your context.
+   Brief each with the spec path, its behaviours, the tests `## Tests` lists for them, and the test
+   and stub files it owns; the agent already carries its rules and report format. When each
+   returns:
    - If it is blocked by a contradiction in the spec, settle it with the user under the standing
      rule, then send the answer back to the same agent.
    - Read its invented signatures. Accept any that fit `# Design`. Put one that changes a decision
@@ -121,10 +121,9 @@ and `spec-develop-worker` writes the code.
    - Note the goldens it left open, and any behaviour it couldn't test. Each is yours to cover in
      step 7.
 
-   For a small spec, with five behaviours or fewer, write the tests yourself instead of spawning
-   an agent. Follow the rules in `.claude/agents/spec-test-writer.md`, but skip its report file:
-   record invented signatures, goldens left open and behaviours you couldn't test in `## Develop`.
-   Write no code beyond the stubs until step 6 has frozen the tests.
+   For tests you write yourself, skip the agent's report file: record invented signatures, goldens
+   left open and behaviours you couldn't test in `## Develop`. Write no code beyond the stubs until
+   step 6 has frozen the tests, so the tests pin the behaviours rather than the code.
 
 6. **Watch them fail, then freeze them.** Run the new tests yourself and show the user that they
    fail on their assertions, not on a build error or a panic. The tests the agent said pin existing
@@ -150,7 +149,7 @@ and `spec-develop-worker` writes the code.
    - **Goldens of new output** that the test writer left open: generate them, read every line
      against the behaviour, and show the user what they contain.
    - **Code the tests don't reach**, such as a helper you add, gets its own tests now. It is the
-     first candidate for a mutation check in step 12.
+     first candidate for a mutation check in step 11.
    - **A commit of its own.** If `# Design` asks for part of the change to be committed separately,
      such as a refactor that lands first, commit that part once its tests pass, before you write
      the rest. Use `git commit -- <its files>`, so the frozen tests stay in the index and out of it,
@@ -177,33 +176,26 @@ and `spec-develop-worker` writes the code.
      that section holds only what the user agreed to leave out.
    - Add anything left for a person to do to `# Follow-ups`.
 
-10. **Simplify the code.** Run `/spec-simplify <spec file>` and show the user its summary of what
-    was fixed and what was skipped. If it returns before its sub-agents have reported, wait for
-    their reports and handle the findings before continuing.
+10. **Verify the implementation.** Run `/spec-verify <spec file>`. It checks the change against the
+    spec, simplifies and reviews it, fixes what it finds, and confirms the tests still pass. Show
+    the user its summary of what was fixed and what was skipped. If it returns before its
+    sub-agents have reported, wait for their reports and handle the findings before continuing. It
+    takes its own `before-review` save point. Once it has returned, take the `verified` save point.
 
-11. **Confirm the tests still pass.** If a simplification broke a test, fix it before continuing.
-    Then take the `simplified` save point. `git diff refs/spec/<spec name>/implemented` shows what
-    `/spec-simplify` changed, if you need to check its summary.
-
-12. **Check the tests can fail.** Do this now, once the code has stopped moving, so each check runs
+11. **Check the tests can fail.** Do this now, once the code has stopped moving, so each check runs
     once. For each behaviour `## Tests` marks for a mutation check, break the code that implements
     it by hand, for example by removing a guard or inverting a condition. Run the tests and confirm
     at least one fails, then undo the break with
-    `git restore --source=refs/spec/<spec name>/simplified --worktree -- <file>`. If no test fails,
-    add one that does. When every check is done, `git diff refs/spec/<spec name>/simplified` must
+    `git restore --source=refs/spec/<spec name>/verified --worktree -- <file>`. If no test fails,
+    add one that does. When every check is done, `git diff refs/spec/<spec name>/verified` must
     show nothing but the tests you added and the spec file. Record the results in `## Develop`.
 
-13. **Verify the implementation.** Run `/spec-verify <spec file>` and show the user its summary of
-    what was fixed and what was skipped. If it returns before its sub-agents have reported, wait
-    for their reports and handle the findings before continuing. It takes its own `before-review`
-    save point. Once it has returned, take the `verified` save point.
-
-14. **Commit.** Run the project's full test command (here `make test`) and lint. If anything fails,
+12. **Commit.** Run the project's full test command (here `make test`) and lint. If anything fails,
     apply the failing-test rule above, and don't commit while a failure is the change's own. Move
     the spec file to `docs/specs/done`. Commit the whole change to the current branch with a
     conventional-commit message. If a test also fails on the base, name it in the message body.
     Never push. Once the commit is made, delete the save points with
     `.claude/skills/spec-develop/scripts/save-point.sh <spec file> --drop`.
 
-15. **Stop.** List the manual steps left in `# Follow-ups`. If `--wt` was passed, also tell the user
+13. **Stop.** List the manual steps left in `# Follow-ups`. If `--wt` was passed, also tell the user
     the worktree path and branch, and leave the worktree in place. Then stop.

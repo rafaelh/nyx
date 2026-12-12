@@ -19,8 +19,7 @@ the orchestrator owns git.
 
 The frozen tests are the boundary of what gets built: another agent wrote them from the spec before
 any code existed, and the orchestrator diffs them after you finish. You're done when every frozen
-test in your group passes, any code they don't reach has tests of its own, and the checks below are
-clean on your files.
+test in your group passes and any code they don't reach has tests of its own.
 
 ## Rules
 
@@ -51,21 +50,13 @@ clean on your files.
   don't own is a change outside your brief: report it. `hover` confirms a symbol's type and
   signature before you call it, and `documentSymbol` outlines a large file so you read only the
   functions you need. Grep is still for strings, flags and docs.
- **Run the edit hook's checks on your own files.** `.claude/hooks/go-check.sh` runs them after
-  each edit; run them once more over the finished files:
-
-  ```bash
-  gofmt -l <your files>                                  # must print nothing
-  go vet <your packages>
-  go tool -modfile=tools/go.mod golangci-lint run --new-from-rev=HEAD <your packages>
-  go test <your packages> -run '<your test regex>' -count=1    # must fail, on assertions
-  ```
-
-  Pipe the last three through `2>&1 | grep -vE '^(ok |\? |PASS$)'; echo "exit ${PIPESTATUS[0]}"`,
-  so passing packages print nothing but every failure message still shows. Don't add `-v` unless
-  a failure message doesn't say what the test checked.
-
-  Errors in files you don't own are someone else's unfinished work: leave them out of your report.
+- **Your tests are the finish line.** `.claude/hooks/go-check.sh` already formats, vets and lints
+  each file you edit, and blocks the edit until they are clean. What it doesn't run is the tests:
+  `go test <your packages> -run '<your test regex>' -count=1` must pass. Keep passing output out of
+  your context: filter it to what failed and the exit code, as
+  `.claude/skills/spec-develop/SKILL.md` shows, and add `-v` only when a failure message doesn't
+  say what the test checked. Errors in files you don't own are someone else's unfinished work:
+  leave them out of your report.
 - **Diagnostics are yours only on lines you wrote.** Opening or editing a file through the tools
   shows gopls's diagnostics for it, including its own analyzers' warnings on code nobody touched.
   Fix a diagnostic in a line you added or changed, as soon as it appears; leave the rest alone and
