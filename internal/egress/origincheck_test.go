@@ -3,7 +3,6 @@ package egress_test
 import (
 	"context"
 	"crypto/tls"
-	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
@@ -13,6 +12,7 @@ import (
 	"time"
 
 	"github.com/rafaelh/nyx/internal/egress"
+	"github.com/rafaelh/nyx/internal/egress/egresstest"
 	"github.com/rafaelh/nyx/internal/testkit/fixture"
 )
 
@@ -217,14 +217,8 @@ func TestOriginCheck_NoServiceReasons(t *testing.T) {
 	}
 }
 
-// closedAddr is a loopback address and port nothing listens on.
+// closedAddr is a loopback address and port that refuses connections.
 func closedAddr(t *testing.T) string {
 	t.Helper()
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	a := ln.Addr().String()
-	ln.Close()
-	return a
+	return egresstest.ClosedAddr(t)
 }

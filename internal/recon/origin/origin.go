@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/rafaelh/nyx/internal/recon/inventory"
+	"github.com/rafaelh/nyx/internal/recon/kinds"
 	"github.com/rafaelh/nyx/internal/scope"
 )
 
@@ -26,27 +27,33 @@ var howOrder = []string{historical, siblingCertificate, siblingTitle}
 type Front struct{ Host, Provider, Title string }
 
 // HistoricalAddr is an address a fronted hostname once resolved to, normalised (package ipaddr).
-// LastSeen is YYYY-MM-DD or "".
+// LastSeen is YYYY-MM-DD or "". Key is the key of its historical_address record, when it has one.
 type HistoricalAddr struct {
 	Host     string
 	Addr     netip.Addr
 	LastSeen string
+	Key      string
 }
 
-// Service supplies a probed title and certificate names for sibling matching.
+// Service supplies a probed title and certificate names for sibling matching. Key is the key of
+// its web_service record, when it has one.
 type Service struct {
 	Host, Title string
 	Names       []string
+	Key         string
 }
 
 // Candidate pairs a fronted host with a possible origin address and discovery method. Contact
 // requires port eligibility and no exclusion: an in-scope netblock or a known dedicated address
-// used by an in-scope host.
+// used by an in-scope host. Evidence names the records that made the address a candidate: the
+// historical_address records that gave it and the web_service records of the siblings that
+// matched.
 type Candidate struct {
 	Host, Provider string
 	Addr           netip.Addr
 	Found          []string
 	Contactable    bool
+	Evidence       []kinds.Ref
 }
 
 // Candidates returns up to max addresses per fronted hostname in name order. Recent historical
@@ -70,7 +77,7 @@ func Candidates(fronts []Front, hist []HistoricalAddr, services []Service, inv *
 			return cmp.Or(cmp.Compare(b.LastSeen, a.LastSeen), a.Addr.Compare(b.Addr))
 		})
 		for _, h := range mine {
-			c.add(h.Addr, historical)
+			c.add(h.Addr, historical, ref(kinds.HistoricalAddress, h.Key))
 		}
 		match := sibs.matches(f)
 		for _, i := range slices.Sorted(maps.Keys(match)) {
@@ -79,11 +86,11 @@ func Candidates(fronts []Front, hist []HistoricalAddr, services []Service, inv *
 				if sc.InScopeByAddress(name) && !sc.InScopeIP(a) {
 					continue // a name in scope by address is the organisation's only inside its netblocks
 				}
-				if match[i]&byCert != 0 {
-					c.add(a, siblingCertificate)
+				if match[i].how&byCert != 0 {
+					c.add(a, siblingCertificate, match[i].cert...)
 				}
-				if match[i]&byTitl != 0 {
-					c.add(a, siblingTitle)
+				if match[i].how&byTitl != 0 {
+					c.add(a, siblingTitle, match[i].title...)
 				}
 			}
 		}
@@ -104,11 +111,18 @@ const byCert, byTitl = 1, 2
 // preserve name order for deterministic candidate selection.
 type siblings struct {
 	names          []string
-	bySAN, byTitle map[string][]int
+	bySAN, byTitle map[string][]sibling
+}
+
+// sibling is the index of a host in siblings.names and the web_service record that gave the name or
+// title, or the zero ref when the service has no key.
+type sibling struct {
+	host int
+	ref  kinds.Ref
 }
 
 func newSiblings(addrs map[string][]netip.Addr, services []Service, inv *inventory.Inventory, sc *scope.Scope) *siblings {
-	s := &siblings{bySAN: map[string][]int{}, byTitle: map[string][]int{}}
+	s := &siblings{bySAN: map[string][]sibling{}, byTitle: map[string][]sibling{}}
 	for _, name := range slices.Sorted(maps.Keys(addrs)) {
 		if inv.WildcardOnly()[name] || !sc.HostInScope(name) {
 			continue
@@ -126,29 +140,63 @@ func newSiblings(addrs map[string][]netip.Addr, services []Service, inv *invento
 		if !ok {
 			continue
 		}
+		sib := sibling{host: i, ref: ref(kinds.WebService, svc.Key)}
 		for _, n := range svc.Names {
-			s.bySAN[strings.ToLower(n)] = append(s.bySAN[strings.ToLower(n)], i)
+			s.bySAN[strings.ToLower(n)] = append(s.bySAN[strings.ToLower(n)], sib)
 		}
-		s.byTitle[svc.Title] = append(s.byTitle[svc.Title], i)
+		s.byTitle[svc.Title] = append(s.byTitle[svc.Title], sib)
 	}
 	return s
 }
 
+// match is how one sibling matches a fronted host, as the bits byCert and byTitl, with the
+// records behind each way.
+type match struct {
+	how         int
+	cert, title []kinds.Ref
+}
+
 // matches identifies siblings whose certificates name the fronted host or whose meaningful
 // titles match it.
-func (s *siblings) matches(f Front) map[int]int {
-	match := map[int]int{}
+func (s *siblings) matches(f Front) map[int]*match {
+	out := map[int]*match{}
+	at := func(i int) *match {
+		if out[i] == nil {
+			out[i] = &match{}
+		}
+		return out[i]
+	}
 	for _, n := range CertNames(f.Host) {
-		for _, i := range s.bySAN[n] {
-			match[i] |= byCert
+		for _, sib := range s.bySAN[n] {
+			m := at(sib.host)
+			m.how |= byCert
+			m.cert = appendRef(m.cert, sib.ref)
 		}
 	}
 	if f.Title != "" && !DefaultTitle(f.Title) {
-		for _, i := range s.byTitle[f.Title] {
-			match[i] |= byTitl
+		for _, sib := range s.byTitle[f.Title] {
+			m := at(sib.host)
+			m.how |= byTitl
+			m.title = appendRef(m.title, sib.ref)
 		}
 	}
-	return match
+	return out
+}
+
+// ref names the record of kind k with key, or is the zero Ref for an empty key.
+func ref(k kinds.Named, key string) kinds.Ref {
+	if key == "" {
+		return kinds.Ref{}
+	}
+	return kinds.RefTo(k, key)
+}
+
+// appendRef adds r to refs unless it is the zero Ref or already there.
+func appendRef(refs []kinds.Ref, r kinds.Ref) []kinds.Ref {
+	if r == (kinds.Ref{}) || slices.Contains(refs, r) {
+		return refs
+	}
+	return append(refs, r)
 }
 
 // candidateSet collects the candidates of one fronted host, in the order they were found.
@@ -161,20 +209,27 @@ type candidateSet struct {
 	at    map[netip.Addr]int // the index in found of each address
 }
 
-// add records a discovery method only for addresses with known, dedicated ownership.
-func (c *candidateSet) add(a netip.Addr, how string) {
-	if i, ok := c.at[a]; ok {
+// add records a discovery method, and the records that showed it, only for addresses with known,
+// dedicated ownership.
+func (c *candidateSet) add(a netip.Addr, how string, refs ...kinds.Ref) {
+	i, ok := c.at[a]
+	switch {
+	case ok:
 		if !slices.Contains(c.found[i].Found, how) {
 			c.found[i].Found = append(c.found[i].Found, how)
 		}
-		return
-	}
 	// After the cap, existing candidates can gain evidence but new addresses are dropped.
-	if len(c.found) >= c.max || !c.inv.OwnerKnown(a, c.sc) || c.inv.Shared(a) {
+	case len(c.found) >= c.max || !c.inv.OwnerKnown(a, c.sc) || c.inv.Shared(a):
 		return
+	default:
+		i = len(c.found)
+		c.at[a] = i
+		c.found = append(c.found, Candidate{Host: c.front.Host, Provider: c.front.Provider, Addr: a, Found: []string{how},
+			Contactable: c.inv.PortEligible(a, c.sc)})
 	}
-	c.at[a] = len(c.found)
-	c.found = append(c.found, Candidate{Host: c.front.Host, Provider: c.front.Provider, Addr: a, Found: []string{how}, Contactable: c.inv.PortEligible(a, c.sc)})
+	for _, r := range refs {
+		c.found[i].Evidence = appendRef(c.found[i].Evidence, r)
+	}
 }
 
 // Probe holds the fronted site's status, title and body length for comparison.

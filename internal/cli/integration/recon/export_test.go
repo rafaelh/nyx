@@ -319,6 +319,36 @@ func TestExport_FieldOrder(t *testing.T) {
 			t.Errorf("unexpected line %q", raw)
 		}
 	}
+
+	// A finding line adds references after the fields every record line has, and the marker
+	// after them. A finding whose evidence came from requests has no marker; one whose evidence
+	// came from a job that made no request is marked as having none.
+	findingFields := []string{"kind", "key", "attrs", "current", "first_seen", "last_seen", "procedures", "analysis", "shown", "references"}
+	refs := newRefsWorld(t)
+	refs.mustRun()
+	producers := newProducersWorld(t)
+	for _, c := range []struct {
+		h    *clitest.Harness
+		want []string
+	}{
+		{refs.h, findingFields},
+		{producers.h, append(slices.Clone(findingFields), "unreferenced")},
+	} {
+		e := clitest.Export(c.h, "-e", "a.com", "--kind", "finding", "--current")
+		if e.Code != 0 {
+			t.Fatalf("exit %d: %s", e.Code, e.Stderr)
+		}
+		n := 0
+		for raw := range strings.SplitSeq(strings.TrimSpace(e.Stdout), "\n") {
+			n++
+			if got := clitest.KeysOf(t, []byte(raw)); !slices.Equal(got, c.want) {
+				t.Errorf("a finding line has the fields %v, want %v: %s", got, c.want, raw)
+			}
+		}
+		if n == 0 || e.Stdout == "" {
+			t.Fatal("precondition: the export has no current finding")
+		}
+	}
 }
 
 // Merged attributes follow the registry's procedure order, as a run's do.

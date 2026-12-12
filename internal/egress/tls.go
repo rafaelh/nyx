@@ -137,7 +137,7 @@ func (t *targetTLS) Handshake(ctx context.Context, addr netip.Addr, port int, se
 func (e *Egress) handshake(ctx context.Context, addr netip.Addr, port int, serverName string) (TLSResult, error) {
 	hctx, cancel := context.WithTimeout(ctx, e.opts.HTTPTimeout)
 	defer cancel()
-	raw, err := e.dialTCP(hctx, targetDest(addr, port))
+	raw, err := e.dialTCP(hctx, targetDest(addr, port), nil)
 	if err != nil {
 		return handshakeFailure(ctx, hctx, err, classify)
 	}

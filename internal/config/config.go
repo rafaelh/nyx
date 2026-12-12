@@ -44,6 +44,9 @@ type HTTP struct {
 	// or nyx/<version>), so a target's WAF can allowlist the run or its logs can tie the requests to
 	// it. Empty adds nothing.
 	UserAgentSuffix string
+	// RequestIDHeader names a header that every target HTTP request of a recon run carries with a
+	// value no other request shares. Empty sends no extra header.
+	RequestIDHeader string
 }
 
 // JSParse holds the settings of the jsparse procedure.

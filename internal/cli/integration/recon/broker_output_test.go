@@ -62,6 +62,9 @@ func reconBrokerCapture(t *testing.T, h *clitest.Harness) reconBrokerOutcome {
 	o.export = norm(ex.Stdout)
 	db := h.OpenDB("a.com")
 	for _, table := range clitest.QueryStrings(t, db, "SELECT name FROM sqlite_master WHERE type='table'") {
+		if table == "attempts" {
+			continue // the requests behind the evidence name the broker and the local socket by design
+		}
 		o.rows[table] = reconBrokerTableRows(t, db, table, norm)
 	}
 	return o
@@ -90,7 +93,10 @@ func reconBrokerTableRows(t *testing.T, db *sql.DB, table string, norm func(stri
 			t.Fatal(err)
 		}
 		var cells []string
-		for _, v := range vals {
+		for i, v := range vals {
+			if table == "observations" && cols[i] == "attempt" {
+				continue // which attempt row an observation points to follows the order jobs finish
+			}
 			if b, ok := v.([]byte); ok {
 				v = string(b)
 			}

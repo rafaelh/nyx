@@ -3,7 +3,6 @@ package setup_test
 import (
 	"io"
 	"maps"
-	"net"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -484,13 +483,7 @@ func TestSetupBroker_TheUpdateSendsAMappedSourceToTheBroker(t *testing.T) { // m
 // setupBrokerClosedAddr is a loopback host:port nothing listens on.
 func setupBrokerClosedAddr(t *testing.T) string {
 	t.Helper()
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	addr := ln.Addr().String()
-	ln.Close()
-	return addr
+	return egresstest.ClosedAddr(t)
 }
 
 // An invalid sources value, or an unknown key under sources, stops the update with INVALID_INPUT

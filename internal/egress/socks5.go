@@ -119,8 +119,9 @@ type relayDialer func(ctx context.Context, relay netip.AddrPort, timeout time.Du
 // greeting and authentication) and the CONNECT phase each get timeout. A failure in the relay
 // phase is a *RelayError wrapping ErrRelayUnusable (ErrRelayAuth for rejected credentials); a
 // CONNECT that doesn't succeed is a *connectFailure. Cancellation gives ctx.Err(). The username
-// and password are written only to the relay's socket.
-func socksOpen(ctx context.Context, relay config.Relay, d socksDest, timeout time.Duration, dial relayDialer) (net.Conn, error) {
+// and password are written only to the relay's socket. n, if not nil, learns the address of nyx's
+// socket to the relay.
+func socksOpen(ctx context.Context, relay config.Relay, d socksDest, timeout time.Duration, dial relayDialer, n *connNote) (net.Conn, error) {
 	phaseEnd := time.Now().Add(timeout)
 	unusable := func(why string, err error) error {
 		if ctx.Err() != nil {
@@ -135,6 +136,7 @@ func socksOpen(ctx context.Context, relay config.Relay, d socksDest, timeout tim
 		}
 		return nil, unusable("it can't be reached", err)
 	}
+	n.setLocal(conn.LocalAddr())
 	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
 	fail := func(err error) (net.Conn, error) {
 		stop()

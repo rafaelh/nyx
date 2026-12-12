@@ -629,8 +629,8 @@ func TestNoSourcesSettingsLeaveTheTransportAsToday(t *testing.T) {
 				t.Errorf("DialContext set %v and ForceAttemptHTTP2 %v; without the overlay %v and %v",
 					after.DialContext != nil, after.ForceAttemptHTTP2, before.DialContext != nil, before.ForceAttemptHTTP2)
 			}
-			if name == "plain" && (after.DialContext != nil || after.ForceAttemptHTTP2) {
-				t.Errorf("plain mode: DialContext set %v, ForceAttemptHTTP2 %v; want neither", after.DialContext != nil, after.ForceAttemptHTTP2)
+			if name == "plain" && (after.DialContext == nil || !after.ForceAttemptHTTP2) {
+				t.Errorf("plain mode: DialContext set %v, ForceAttemptHTTP2 %v; want the recording dialler with HTTP/2 kept", after.DialContext != nil, after.ForceAttemptHTTP2)
 			}
 		})
 	}

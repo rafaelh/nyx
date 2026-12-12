@@ -125,10 +125,12 @@ type Inventory struct {
 	db    *provider.DB
 	roots []string                // the input roots, normalised
 	addr  map[string][]netip.Addr // queried name -> addresses
-	cn    map[string][]string     // alias -> targets
-	srv   map[string][]uint16     // SRV target -> advertised ports
-	wo    map[string]bool
-	zone  map[string]bool // zones with a current wildcard record
+	// answers are the A and AAAA answers behind each address, in the order of the data.
+	answers map[netip.Addr][]Resolution
+	cn      map[string][]string // alias -> targets
+	srv     map[string][]uint16 // SRV target -> advertised ports
+	wo      map[string]bool
+	zone    map[string]bool // zones with a current wildcard record
 	// cnameShared marks addresses whose hostnames lead to a known provider through CNAMEs.
 	cnameShared map[netip.Addr]provider.Entry
 
@@ -159,7 +161,7 @@ type registrantInfo struct {
 }
 
 func New(d Data, db *provider.DB) *Inventory {
-	i := &Inventory{d: d, db: db, addr: map[string][]netip.Addr{}, cn: map[string][]string{}, srv: map[string][]uint16{},
+	i := &Inventory{d: d, db: db, addr: map[string][]netip.Addr{}, answers: map[netip.Addr][]Resolution{}, cn: map[string][]string{}, srv: map[string][]uint16{},
 		wo: map[string]bool{}, zone: map[string]bool{}, closed: map[netip.AddrPort]bool{},
 		class: map[netip.Addr]provider.Result{}, regOf: map[netip.Addr]int{}, cnameShared: map[netip.Addr]provider.Entry{}, servers: map[string][]netip.Addr{},
 		hosts: map[*scope.Scope]map[netip.Addr][]string{}, probe: map[*scope.Scope][]string{}, provider: map[*scope.Scope][]ProviderHost{},
@@ -176,6 +178,7 @@ func New(d Data, db *provider.DB) *Inventory {
 		case "A", "AAAA":
 			if a, ok := ipaddr.Parse(r.Value); ok {
 				i.addr[r.Name] = append(i.addr[r.Name], a)
+				i.answers[a] = append(i.answers[a], r)
 			}
 		case "CNAME":
 			i.cn[r.Name] = append(i.cn[r.Name], r.Value)
@@ -217,6 +220,10 @@ func New(d Data, db *provider.DB) *Inventory {
 	return i
 }
 
+// maxChainHops bounds every walk along a CNAME chain. chainEntries, ChainTo and leaves share it, so
+// the evidence ChainTo gives is the chain the others matched on.
+const maxChainHops = 8
+
 // chainProviders follows the first CNAME target for up to eight hops, yielding provider suffix
 // matches until the callback stops. Where the chain of a name under an input root first reaches a
 // target under none, and no entry matches that target, its registrable domain is yielded as a
@@ -230,7 +237,7 @@ func (i *Inventory) chainProviders(name string, yield func(target string, e prov
 // chainEntries is chainProviders, with the unlisted third party left out unless unlisted is set.
 func (i *Inventory) chainEntries(name string, unlisted bool, yield func(target string, e provider.Entry) bool) {
 	cur, ours := name, unlisted && i.underRoot(name)
-	for range 8 {
+	for range maxChainHops {
 		targets := i.cn[cur]
 		if len(targets) == 0 {
 			return
@@ -251,6 +258,30 @@ func (i *Inventory) chainEntries(name string, unlisted bool, yield func(target s
 		cur = targets[0]
 	}
 }
+
+// ChainTo returns the CNAME answers that lead from name to target: one per hop, following the
+// first target of each hop as chainEntries does, and ending at the hop that names target. It is
+// nil when the chain does not reach target within eight hops.
+func (i *Inventory) ChainTo(name, target string) []Resolution {
+	var path []Resolution
+	cur := name
+	for range maxChainHops {
+		targets := i.cn[cur]
+		if len(targets) == 0 {
+			return nil
+		}
+		if slices.Contains(targets, target) {
+			return append(path, Resolution{Name: cur, Type: "CNAME", Value: target})
+		}
+		path = append(path, Resolution{Name: cur, Type: "CNAME", Value: targets[0]})
+		cur = targets[0]
+	}
+	return nil
+}
+
+// AnswersFor returns the A and AAAA answers that gave the address, in the order of the data.
+// Treat the slice as read-only.
+func (i *Inventory) AnswersFor(a netip.Addr) []Resolution { return i.answers[a] }
 
 // chainProvider finds the first listed provider along a name's CNAME chain. An unlisted third
 // party is not one: nothing says its addresses are shared, so they stay port-eligible.
@@ -310,7 +341,7 @@ func (i *Inventory) DanglingAliases(sc *scope.Scope) []Alias {
 // it checks every target of a hop and follows the first.
 func (i *Inventory) leaves(name string) (string, bool) {
 	cur := name
-	for range 8 {
+	for range maxChainHops {
 		targets := i.cn[cur]
 		if len(targets) == 0 {
 			return "", false

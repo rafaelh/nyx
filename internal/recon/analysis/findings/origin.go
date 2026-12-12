@@ -2,8 +2,10 @@ package findings
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
+	"github.com/rafaelh/nyx/internal/recon/kinds"
 	"github.com/rafaelh/nyx/internal/recon/origin"
 )
 
@@ -33,8 +35,13 @@ func (d *calc) originExposure() []Finding {
 	for _, p := range pairs {
 		addr := p.Addr.String()
 		by, confirmed := "", false
+		evidence := slices.Clone(p.Evidence)
+		if p.ProbeKey != "" {
+			evidence = append(evidence, kinds.RefTo(kinds.WebService, p.ProbeKey))
+		}
 		if a, ok := answers[p.Key()]; ok {
 			by, confirmed = origin.Confirmed(p.Probe, a)
+			evidence = append(evidence, kinds.RefTo(kinds.OriginCheck, p.Key()))
 		}
 		found := strings.Join(p.Found, ";")
 		typ, confirmedCol := "possible", "no"
@@ -50,7 +57,7 @@ func (d *calc) originExposure() []Finding {
 		}
 		out = append(out, newFinding(OriginExposure, typ, Severity(OriginExposure, typ), originTarget(p.Host, addr), detail,
 			map[string]any{"hostname": p.Host, "provider": p.Provider, "address": addr, "found_by": found,
-				"confirmed_by": by, "confirmed": confirmedCol}))
+				"confirmed_by": by, "confirmed": confirmedCol}, evidence...))
 	}
 	return out
 }

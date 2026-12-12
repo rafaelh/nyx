@@ -21,6 +21,9 @@ type Pair struct {
 	Candidate
 	Probe       Probe
 	CertSubject string // the subject of the certificate the probe saw
+	// ProbeKey is the key of the web_service record the probe is read from, or "" when the host
+	// has no probe.
+	ProbeKey string
 }
 
 // Probed requires a 2xx HTTPS baseline before checking candidate origins.
@@ -60,7 +63,11 @@ func Pairs(sc *scope.Scope, inv *inventory.Inventory, vis *kinds.Visibility, rec
 		return nil
 	}
 	var services []Service
-	probes := map[string]kinds.WebServiceAttrs{} // the https service of each host
+	type probe struct {
+		attrs kinds.WebServiceAttrs
+		key   string
+	}
+	probes := map[string]probe{} // the https service of each host
 	for _, r := range records(kinds.WebService) {
 		if !r.Current || !vis.Shown(kinds.WebService, r) {
 			continue
@@ -72,13 +79,13 @@ func Pairs(sc *scope.Scope, inv *inventory.Inventory, vis *kinds.Visibility, rec
 				names = append(names, n)
 			}
 		}
-		services = append(services, Service{Host: a.Host, Title: ownTitle(a), Names: names})
+		services = append(services, Service{Host: a.Host, Title: ownTitle(a), Names: names, Key: r.Key})
 		if a.Scheme == "https" && a.Port == 443 {
-			probes[a.Host] = a
+			probes[a.Host] = probe{a, r.Key}
 		}
 	}
 	for i := range fronts {
-		fronts[i].Title = ownTitle(probes[fronts[i].Host])
+		fronts[i].Title = ownTitle(probes[fronts[i].Host].attrs)
 	}
 	// Only fronted in-scope hosts need history for candidate selection.
 	var hist []HistoricalAddr
@@ -88,14 +95,15 @@ func Pairs(sc *scope.Scope, inv *inventory.Inventory, vis *kinds.Visibility, rec
 		}
 		a := kinds.HistoricalAddress.Attrs(r)
 		if addr, ok := ipaddr.Parse(a.Addr); ok {
-			hist = append(hist, HistoricalAddr{Host: a.Host, Addr: addr, LastSeen: a.LastSeen})
+			hist = append(hist, HistoricalAddr{Host: a.Host, Addr: addr, LastSeen: a.LastSeen, Key: r.Key})
 		}
 	}
 	cands := Candidates(fronts, hist, services, inv, sc, max)
 	out := make([]Pair, len(cands))
 	for i, c := range cands {
 		p := probes[c.Host]
-		out[i] = Pair{Candidate: c, Probe: Probe{Status: p.Status, Title: p.Title, BodyLen: p.BodyLen}, CertSubject: p.TLSSubject}
+		out[i] = Pair{Candidate: c, Probe: Probe{Status: p.attrs.Status, Title: p.attrs.Title, BodyLen: p.attrs.BodyLen},
+			CertSubject: p.attrs.TLSSubject, ProbeKey: p.key}
 	}
 	return out
 }

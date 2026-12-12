@@ -135,6 +135,26 @@ func TestPublic(t *testing.T) {
 	}
 }
 
+// PublicObjects are the objects that decide Public: the ones that answered when any did, every
+// current one when none did, and none without one.
+func TestPublicObjects(t *testing.T) {
+	t.Parallel()
+	obj := func(bucket, key string, public, current bool) store.Record {
+		return rec("storage_object", bucket+"/"+key, current, "bucket", bucket, "public", public)
+	}
+	s := world(t,
+		obj("s3|open", "a", false, true), obj("s3|open", "b", true, true),
+		obj("s3|shut", "a", false, true), obj("s3|shut", "b", false, true),
+		obj("s3|stale", "a", true, false))
+	for key, want := range map[string][]string{
+		"s3|open": {"s3|open/b"}, "s3|shut": {"s3|shut/a", "s3|shut/b"}, "s3|stale": nil, "s3|none": nil,
+	} {
+		if got := s.PublicObjects(key); !slices.Equal(got, want) {
+			t.Errorf("PublicObjects(%s) = %v, want %v", key, got, want)
+		}
+	}
+}
+
 func TestExposure(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct {

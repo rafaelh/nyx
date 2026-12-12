@@ -197,6 +197,7 @@ func runRecon(ctx context.Context, inv *invocation, cmd *cobra.Command, position
 	runCtx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
 	eopts := d.Egress.WithSettings(settings, red)
+	eopts.RequestIDHeader = settings.HTTP.RequestIDHeader // recon only: nyx cve and nyx ip send none
 	if eopts.Now == nil {
 		eopts.Now = d.Clock
 	}

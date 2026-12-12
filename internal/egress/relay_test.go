@@ -2,9 +2,16 @@ package egress_test
 
 import (
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"errors"
+	"net"
+	"net/http"
+	"net/http/httptest"
 	"slices"
+	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -212,17 +219,44 @@ func TestRelayThirdPartyKeepsHTTP2(t *testing.T) {
 	}
 }
 
-// Without a relay, the third-party transport dials as it always has: no dial function of its
-// own and no forced HTTP/2.
+// Without a relay, the third-party transport dials as it always has: straight to the source, with
+// no proxy, looking its hostname up through this machine's resolver, and keeping HTTP/2 when the
+// source offers it.
 func TestThirdPartyTransportWithoutRelayIsUnchanged(t *testing.T) {
 	t.Parallel()
-	tr := egress.ThirdPartyTransport(egress.New(egress.Options{}))
+	ca := egresstest.NewCA(t)
+	var mu sync.Mutex
+	var protos []int
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		protos = append(protos, r.ProtoMajor)
+		mu.Unlock()
+		_, _ = w.Write([]byte("ok"))
+	}))
+	srv.EnableHTTP2 = true
+	srv.TLS = &tls.Config{Certificates: []tls.Certificate{ca.Leaf(t, []string{"localhost"}, net.IPv4(127, 0, 0, 1), net.IPv6loopback)}}
+	srv.StartTLS()
+	t.Cleanup(srv.Close)
+	e := egress.New(egress.Options{RatePerSource: 1000,
+		SourceBaseURLs: map[string]string{"api.source.test": "https://localhost:" + strconv.Itoa(portOf(t, srv.Listener.Addr().String()))}})
+	tr := egress.ThirdPartyTransport(e)
 	if tr == nil {
 		t.Fatal("the third-party client has no *http.Transport")
 	}
-	if tr.DialContext != nil || tr.ForceAttemptHTTP2 || tr.Proxy != nil {
-		t.Errorf("without a relay: DialContext set %v, ForceAttemptHTTP2 %v, Proxy set %v; want none",
-			tr.DialContext != nil, tr.ForceAttemptHTTP2, tr.Proxy != nil)
+	if tr.Proxy != nil {
+		t.Error("without a relay, the third-party transport has a proxy")
+	}
+	pool := x509.NewCertPool()
+	pool.AddCert(ca.Cert)
+	tr.TLSClientConfig = &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12}
+	resp, err := e.Clients(false, []string{"api.source.test"}).ThirdParty.Do(context.Background(), sourceGet("api.source.test", "/"))
+	if err != nil || string(resp.Body) != "ok" {
+		t.Fatalf("third-party call: %+v, %v; want the source's answer", resp, err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(protos) != 1 || protos[0] != 2 {
+		t.Errorf("the source saw HTTP major versions %v, want [2]", protos)
 	}
 }
 

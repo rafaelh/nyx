@@ -29,8 +29,9 @@ func TestLocalhostAsIP(t *testing.T) {
 	}
 }
 
-// In plain mode a localhost broker installs the dial function that takes localhost as 127.0.0.1
-// without a lookup; a broker elsewhere leaves the transport's own dialling, as without brokers.
+// In plain mode every broker gets the dial function that records the connection, with HTTP/2 kept;
+// for a localhost broker it takes localhost as 127.0.0.1 without a lookup (see
+// TestMapLocalhostDialsTheLoopbackAddress).
 func TestPlainModeDialsLocalhostBrokersWithoutALookup(t *testing.T) {
 	t.Parallel()
 	for name, c := range map[string]struct {
@@ -38,8 +39,8 @@ func TestPlainModeDialsLocalhostBrokersWithoutALookup(t *testing.T) {
 		dial   bool
 	}{
 		"localhost broker": {"https://localhost:8443", true},
-		"named broker":     {"https://broker.example", false},
-		"address broker":   {"https://127.0.0.1:8443", false},
+		"named broker":     {"https://broker.example", true},
+		"address broker":   {"https://127.0.0.1:8443", true},
 	} {
 		u, _ := url.Parse(c.broker)
 		e := New(Options{Brokers: map[string]*url.URL{"api.shodan.io": u}})
@@ -58,12 +59,12 @@ func TestPlainModeDialsLocalhostBrokersWithoutALookup(t *testing.T) {
 func TestMapLocalhostDialsTheLoopbackAddress(t *testing.T) {
 	t.Parallel()
 	var got []string
-	dial := mapLocalhost(func(_ context.Context, _, hostport string) (net.Conn, error) {
+	dial := mapLocalhost(func(_ context.Context, _, hostport string, _ *connNote) (net.Conn, error) {
 		got = append(got, hostport)
 		return nil, errors.New("not dialled")
 	})
 	for _, hp := range []string{"localhost:8443", "Localhost.:443", "broker.example:443"} {
-		_, _ = dial(context.Background(), "tcp", hp)
+		_, _ = dial(context.Background(), "tcp", hp, nil)
 	}
 	want := []string{"127.0.0.1:8443", "127.0.0.1:443", "broker.example:443"}
 	if !slices.Equal(got, want) {

@@ -130,6 +130,10 @@ type Options struct {
 
 	// UserAgent identifies source and target HTTP requests, defaulting to DefaultUserAgent.
 	UserAgent string
+	// RequestIDHeader, when set, names a header sent with a unique value on every target HTTP
+	// request. NewRequestID makes each value, defaulting to 128 random bits as hex.
+	RequestIDHeader string
+	NewRequestID    func() string
 
 	Keys     map[string]config.Secret
 	Redactor *config.Redactor // default: built from Keys
@@ -148,13 +152,14 @@ type Options struct {
 }
 
 // dialSource is the third-party transport's dial function under a relay, and dials a resolver
-// through it: the relay is sent the source's hostname, or the broker's.
-func (e *Egress) dialSource(ctx context.Context, _, hostport string) (net.Conn, error) {
+// through it: the relay is sent the source's hostname, or the broker's. It tells n, if it is not
+// nil, about the attempt.
+func (e *Egress) dialSource(ctx context.Context, _, hostport string, n *connNote) (net.Conn, error) {
 	d, err := hostPortDest(hostport)
 	if err != nil {
 		return nil, err
 	}
-	return e.dialTCP(ctx, d)
+	return e.dialTCP(ctx, d, n)
 }
 
 // WithSettings overlays configured rates, credentials, redaction and User-Agent.
@@ -297,22 +302,22 @@ func New(o Options) *Egress {
 		// A transport with its own TLS config doesn't try HTTP/2 unless told to either.
 		tr.TLSClientConfig, tr.ForceAttemptHTTP2 = &tls.Config{RootCAs: o.SourceRoots}, true
 	}
-	var dial dialFunc
+	// Every dial is logged (see loggedDial), and one that may meet a localhost broker dials it as
+	// 127.0.0.1, never looked up. The transport doesn't try HTTP/2 with a dial function of its own
+	// unless told to.
+	var dial noteDial
 	switch {
 	case o.Relay != nil:
-		dial = e.dialSource
+		dial = mapLocalhost(e.dialSource)
 	case o.ConfiguredResolvers || o.DNSTCPOnly:
 		// The source's hostname goes to nyx's resolver, not this machine's.
-		dial = e.dialSourceResolved
+		dial = mapLocalhost(e.dialSourceResolved)
 	case hasLocalhostBroker(o.Brokers):
-		var d net.Dialer
-		dial = d.DialContext
+		dial = mapLocalhost(dialPlain)
+	default:
+		dial = dialPlain
 	}
-	if dial != nil {
-		// A transport with its own dial function doesn't try HTTP/2 unless told to. A localhost
-		// broker is 127.0.0.1, never looked up.
-		tr.DialContext, tr.ForceAttemptHTTP2 = mapLocalhost(dial), true
-	}
+	tr.DialContext, tr.ForceAttemptHTTP2 = e.loggedDial(dial), true
 	if o.Relay == nil && o.DNSTCPOnly {
 		e.dnsPool = newDNSPool()
 	}

@@ -84,6 +84,7 @@ func (r *Runner) deriveFindings(in analysisInput) ([]store.Obs, func(bool)) {
 	var risen []findings.Finding
 	for i, f := range fs {
 		obs[i] = kinds.Finding.Obs(f.Key(), f.Attrs)
+		obs[i].Evidence = f.Evidence
 		if old, ok := was[f.Key()]; ok && findings.Higher(f.Severity, old) {
 			risen = append(risen, f)
 		}

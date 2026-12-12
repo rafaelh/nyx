@@ -37,7 +37,13 @@ type Storage struct {
 
 	by      map[string][]string // see ReferencedBy
 	guessed map[string][]string // see GeneratedFrom
-	public  map[string][]bool   // see Public
+	objects map[string][]object // see Public and PublicObjects
+}
+
+// object is a current storage_object record: its key and whether its anonymous HEAD succeeded.
+type object struct {
+	key    string
+	public bool
 }
 
 // New returns the attribution of in.
@@ -119,19 +125,46 @@ func (s *Storage) GeneratedFrom(provider, name string) []string {
 	return s.guessed[bucketKey(provider, name)]
 }
 
+// index reads the current storage_object records once, by the bucket each belongs to.
+func (s *Storage) index() {
+	if s.objects != nil {
+		return
+	}
+	s.objects = map[string][]object{}
+	for _, r := range s.in.Records(kinds.StorageObject) {
+		if r.Current {
+			a := kinds.StorageObject.Attrs(r)
+			s.objects[a.Bucket] = append(s.objects[a.Bucket], object{key: r.Key, public: a.Public})
+		}
+	}
+}
+
 // Public is the cloudstorage.PublicState of the storage record keyed key, from the anonymous
 // HEADs of its known objects (the current storage_object records).
 func (s *Storage) Public(key string) string {
-	if s.public == nil {
-		s.public = map[string][]bool{}
-		for _, r := range s.in.Records(kinds.StorageObject) {
-			if r.Current {
-				a := kinds.StorageObject.Attrs(r)
-				s.public[a.Bucket] = append(s.public[a.Bucket], a.Public)
-			}
+	s.index()
+	var public []bool
+	for _, o := range s.objects[key] {
+		public = append(public, o.public)
+	}
+	return cloudstorage.PublicState(public)
+}
+
+// PublicObjects are the keys of the storage_object records that decide Public(key): the objects
+// that answered anonymously, or, when none did, every object checked.
+func (s *Storage) PublicObjects(key string) []string {
+	s.index()
+	var open, all []string
+	for _, o := range s.objects[key] {
+		all = append(all, o.key)
+		if o.public {
+			open = append(open, o.key)
 		}
 	}
-	return cloudstorage.PublicState(s.public[key])
+	if len(open) > 0 {
+		return open
+	}
+	return all
 }
 
 // Exposure is what an existing bucket shows to anyone: "listable", "public" (an object is

@@ -49,9 +49,54 @@ func (d *calc) abusiveNetworks() []Finding {
 		if names == nil {
 			names = d.abusiveHostnames()
 		}
-		out = append(out, abusiveFinding(a, names[a], m))
+		out = append(out, abusiveFinding(a, names[a], m, d.addressRefs(a, m.asnMatched())))
 	}
 	return out
+}
+
+// addressRefs are the records the match on an address reads: its ip record, or the resolutions
+// of the in-scope names that gave it when it has none; and, when an AS matched, the record that
+// gave the AS.
+func (d *calc) addressRefs(a netip.Addr, asn bool) []kinds.Ref {
+	var refs []kinds.Ref
+	if key, ok := d.addrKeys(kinds.IP)[a]; ok {
+		refs = append(refs, kinds.RefTo(kinds.IP, key))
+	} else {
+		for _, x := range d.in.Inv.AnswersFor(a) {
+			if d.in.Scope.HostInScope(x.Name) {
+				refs = append(refs, resolutionRef(x))
+			}
+		}
+	}
+	if !asn {
+		return refs
+	}
+	if unit, ok := d.in.Scope.OwnerUnit(a); ok {
+		return append(refs, kinds.RefTo(kinds.NetblockOwner, unit.String()))
+	}
+	if key, ok := d.addrKeys(kinds.IPOwner)[a]; ok {
+		refs = append(refs, kinds.RefTo(kinds.IPOwner, key))
+	}
+	return refs
+}
+
+// addrKeys maps each address to the key of the current record of kind k that names it, built
+// once per kind.
+func (d *calc) addrKeys(k kinds.Named) map[netip.Addr]string {
+	if m, ok := d.keysOf[k.Name()]; ok {
+		return m
+	}
+	m := map[netip.Addr]string{}
+	for _, r := range d.current(k) {
+		if a, ok := ipaddr.Parse(r.Key); ok {
+			m[a] = r.Key
+		}
+	}
+	if d.keysOf == nil {
+		d.keysOf = map[string]map[netip.Addr]string{}
+	}
+	d.keysOf[k.Name()] = m
+	return m
 }
 
 // abusiveAddrs are the addresses the check applies to, in address order.
@@ -140,6 +185,9 @@ type abusiveMatches struct {
 	asn      []abusive.ASNMatch
 }
 
+// asnMatched reports whether an AS, rather than only a network, matched.
+func (m abusiveMatches) asnMatched() bool { return len(m.dropASN) > 0 || len(m.asn) > 0 }
+
 func (m abusiveMatches) none() bool {
 	return len(m.dropNets) == 0 && len(m.dropASN) == 0 && len(m.nets) == 0 && len(m.asn) == 0
 }
@@ -147,7 +195,7 @@ func (m abusiveMatches) none() bool {
 // abusiveFinding uses the strongest match to name one finding per address. Its stable key lets
 // severity changes update the same finding. Match text is already sanitised; list rank is
 // omitted because it does not describe this address.
-func abusiveFinding(a netip.Addr, hostnames []string, m abusiveMatches) Finding {
+func abusiveFinding(a netip.Addr, hostnames []string, m abusiveMatches, evidence []kinds.Ref) Finding {
 	dropNetworks, dropASNs := make([]string, 0, len(m.dropNets)), make([]string, 0, len(m.dropASN))
 	networks, asns := make([]string, 0, len(m.nets)), make([]string, 0, len(m.asn))
 	var parts []string
@@ -191,7 +239,8 @@ func abusiveFinding(a netip.Addr, hostnames []string, m abusiveMatches) Finding 
 		map[string]any{"ip": addr, "hostnames": strings.Join(hostnames, ";"),
 			"drop_networks": dropNetworks, "drop_asn": dropASNs, "networks": networks, "asn": asns,
 			"drop_networks_updated": dropNetDate, "drop_asn_updated": dropASNDate,
-			"networks_updated": netDate, "asns_updated": asnDate, "entry": entry, "org": org})
+			"networks_updated": netDate, "asns_updated": asnDate, "entry": entry, "org": org},
+		evidence...)
 }
 
 // rirText formats an optional registry (or other field) in parentheses without empty punctuation.

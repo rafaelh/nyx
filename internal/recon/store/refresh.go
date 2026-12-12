@@ -86,7 +86,7 @@ func (s *Store) FinishRun(backlog []string) error {
 				return nil, err
 			}
 		}
-		return nil, nil
+		return nil, sweepAttempts(tx)
 	})
 }
 

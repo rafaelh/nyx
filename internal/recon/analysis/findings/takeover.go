@@ -16,17 +16,20 @@ type evidence struct {
 	types   map[string]bool
 	details []string
 	attrs   map[string]any
+	refs    []kinds.Ref // the records the signals read
 }
 
 type evidenceSet map[string]*evidence
 
-func (s evidenceSet) add(target, typ, detail string, attrs map[string]any) {
+// add folds a signal into the target's finding. refs are the records that establish it.
+func (s evidenceSet) add(target, typ, detail string, attrs map[string]any, refs ...kinds.Ref) {
 	e := s[target]
 	if e == nil {
 		e = &evidence{types: map[string]bool{}, attrs: map[string]any{}}
 		s[target] = e
 	}
 	e.types[typ] = true
+	e.refs = append(e.refs, refs...)
 	if !slices.Contains(e.details, detail) {
 		e.details = append(e.details, detail)
 	}
@@ -51,7 +54,7 @@ func (d *calc) takeovers() []Finding {
 	var out []Finding
 	for target, e := range ev {
 		typ := strings.Join(slices.Sorted(maps.Keys(e.types)), ";")
-		out = append(out, newFinding(Takeover, typ, Severity(Takeover, typ), target, strings.Join(e.details, "; "), e.attrs))
+		out = append(out, newFinding(Takeover, typ, Severity(Takeover, typ), target, strings.Join(e.details, "; "), e.attrs, e.refs...))
 	}
 	return out
 }
@@ -71,8 +74,19 @@ func (d *calc) dnsTakeovers(ev evidenceSet) {
 		}
 		ev.add(ph.Hostname, "dns-nxdomain",
 			fmt.Sprintf("%s is an alias of %s (%s %s), which does not exist and can be claimed", ph.Hostname, ph.CNAME, ph.Provider, ph.Service),
-			map[string]any{"service": ph.Service, "cname": ph.CNAME, "provider": ph.Provider})
+			map[string]any{"service": ph.Service, "cname": ph.CNAME, "provider": ph.Provider},
+			d.chainRefs(ph.Hostname, ph.CNAME)...)
 	}
+}
+
+// chainRefs names the unresolved record of the name and the resolution records of its CNAME chain
+// to target.
+func (d *calc) chainRefs(name, target string) []kinds.Ref {
+	refs := []kinds.Ref{kinds.RefTo(kinds.Unresolved, name)}
+	for _, r := range d.in.Inv.ChainTo(name, target) {
+		refs = append(refs, resolutionRef(r))
+	}
+	return refs
 }
 
 // danglingAliases: a name whose alias leaves the input roots and leads to no address, once
@@ -91,7 +105,8 @@ func (d *calc) danglingAliases(ev evidenceSet) {
 		}
 		ev.add(a.Hostname, "dangling-alias",
 			fmt.Sprintf("%s is an alias of %s, which leads to no address", a.Hostname, a.Target),
-			map[string]any{"cname": a.Target, "provider": dnsname.Registrable(a.Target)})
+			map[string]any{"cname": a.Target, "provider": dnsname.Registrable(a.Target)},
+			d.chainRefs(a.Hostname, a.Target)...)
 	}
 }
 
@@ -105,7 +120,8 @@ func (d *calc) httpTakeovers(ev evidenceSet) {
 		}
 		ev.add(a.Host, "http-fingerprint",
 			fmt.Sprintf("%s serves the page of an unclaimed %s resource (HTTP %d)", a.Service, a.ProviderService, a.Status),
-			map[string]any{"service": a.ProviderService, "cname": a.CNAME, "provider": a.Provider})
+			map[string]any{"service": a.ProviderService, "cname": a.CNAME, "provider": a.Provider},
+			kinds.RefTo(kinds.TakeoverHTTP, r.Key))
 	}
 }
 
@@ -125,7 +141,7 @@ func (d *calc) missingStorage(ev evidenceSet) {
 	uses := map[string]*use{}
 	for _, ref := range refs {
 		key := refKey(ref)
-		if !missing[key] {
+		if _, ok := missing[key]; !ok {
 			continue
 		}
 		u := uses[key]
@@ -146,7 +162,7 @@ func (d *calc) missingStorage(ev evidenceSet) {
 		label := strings.Replace(key, "|", ":", 1)
 		if len(u.cname) > 0 {
 			for _, h := range u.cname {
-				ev.add(h, "storage-missing", fmt.Sprintf("%s is an alias of %s, which does not exist and can be claimed", h, label), nil)
+				ev.add(h, "storage-missing", fmt.Sprintf("%s is an alias of %s, which does not exist and can be claimed", h, label), nil, missing[key])
 			}
 			continue
 		}
@@ -155,7 +171,7 @@ func (d *calc) missingStorage(ev evidenceSet) {
 		if !u.asset {
 			typ = "storage-missing-link"
 		}
-		ev.add(label, typ, detail, nil)
+		ev.add(label, typ, detail, nil, missing[key])
 	}
 }
 
@@ -169,17 +185,17 @@ func refKey(ref cloudstorage.Reference) string {
 }
 
 // missingResources are the storage keys known not to exist: a bucket, a
-// container, or an Azure account (cloudstorage.AccountKey).
-func (d *calc) missingResources() map[string]bool {
-	out := map[string]bool{}
+// container, or an Azure account (cloudstorage.AccountKey). Each maps to the record that says so.
+func (d *calc) missingResources() map[string]kinds.Ref {
+	out := map[string]kinds.Ref{}
 	for _, r := range d.current(kinds.Storage) {
 		if e := kinds.Storage.Attrs(r).Exists; e != nil && !*e { // known not to exist, not merely unknown
-			out[r.Key] = true
+			out[r.Key] = kinds.RefTo(kinds.Storage, r.Key)
 		}
 	}
 	for _, r := range d.current(kinds.StorageAccount) {
 		if e := kinds.StorageAccount.Attrs(r).Exists; e != nil && !*e { // known not to exist
-			out[cloudstorage.AccountKey(r.Key)] = true
+			out[cloudstorage.AccountKey(r.Key)] = kinds.RefTo(kinds.StorageAccount, r.Key)
 		}
 	}
 	return out

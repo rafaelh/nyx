@@ -182,40 +182,62 @@ func (e *Egress) ask(ctx context.Context, m *dns.Msg, addr string, timeout time.
 	if e.dnsPool != nil {
 		return e.askDirectTCP(ctx, m, addr, timeout)
 	}
-	resp, err := exchange(ctx, &dns.Client{Timeout: timeout}, m, addr)
+	resp, err := e.exchange(ctx, &dns.Client{Timeout: timeout}, m, addr)
 	if err == nil && resp.Truncated {
-		resp, err = exchange(ctx, &dns.Client{Net: "tcp", Timeout: timeout}, m, addr)
+		resp, err = e.exchange(ctx, &dns.Client{Net: "tcp", Timeout: timeout}, m, addr)
 	}
 	return resp, err
 }
 
 // exchange closes the connection on cancellation to interrupt blocked DNS reads immediately.
 // The library otherwise uses context only to shorten deadlines and would wait until its
-// timeout.
-func exchange(ctx context.Context, c *dns.Client, m *dns.Msg, addr string) (*dns.Msg, error) {
+// timeout. It records the query when ctx records DNS queries.
+func (e *Egress) exchange(ctx context.Context, c *dns.Client, m *dns.Msg, addr string) (*dns.Msg, error) {
+	logging := sinkOf(ctx) != nil
+	tcp := c.Net == "tcp"
+	var rec RequestRecord
+	if logging {
+		rec = e.dnsQuery(m, addr, cmp.Or(c.Net, "udp"))
+	}
+	start := e.opts.Now()
 	conn, err := c.DialContext(ctx, addr)
 	if err != nil {
+		if logging && tcp {
+			rec.SentAt, rec.Outcome = start, connectOutcome(err)
+			recordDNS(ctx, rec, nil)
+		}
 		return nil, err
 	}
 	defer conn.Close()
 	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
 	defer stop()
+	if logging {
+		rec.Local = conn.LocalAddr().String()
+		if tcp {
+			rec.OpenedAt = e.opts.Now()
+		}
+		rec.SentAt = e.opts.Now()
+	}
 	resp, _, err := c.ExchangeWithConnContext(ctx, m, conn)
+	if logging {
+		recordDNS(ctx, rec, err)
+	}
 	return resp, err
 }
 
 // askViaRelay asks the resolver at addr over a TCP connection through the relay: an idle one
 // the session holds for that resolver or a new one. See askPooled.
 func (e *Egress) askViaRelay(ctx context.Context, m *dns.Msg, addr string, timeout time.Duration) (*dns.Msg, error) {
-	return askPooled(ctx, e.opts.Relay.pool, m, addr, timeout, func(ctx context.Context) (net.Conn, error) {
-		return e.dialSource(ctx, "", addr)
+	return e.askPooled(ctx, e.opts.Relay.pool, m, addr, timeout, func(ctx context.Context, n *connNote) (net.Conn, error) {
+		return e.dialSource(ctx, "", addr, n)
 	})
 }
 
 // askDirectTCP asks the resolver at addr over a TCP connection dialled directly: an idle one the
 // Egress holds for that resolver or a new one. See askPooled.
 func (e *Egress) askDirectTCP(ctx context.Context, m *dns.Msg, addr string, timeout time.Duration) (*dns.Msg, error) {
-	return askPooled(ctx, e.dnsPool, m, addr, timeout, func(ctx context.Context) (net.Conn, error) {
+	return e.askPooled(ctx, e.dnsPool, m, addr, timeout, func(ctx context.Context, n *connNote) (net.Conn, error) {
+		n.setTried()
 		return e.dialDirect(ctx, "tcp", addr)
 	})
 }
@@ -224,9 +246,9 @@ func (e *Egress) askDirectTCP(ctx context.Context, m *dns.Msg, addr string, time
 // opens. A connection that gave a clean answer goes back to the pool; one that failed is closed.
 // When a reused connection fails, other than by running out of time, the query is retried once
 // on a new one, as the resolver may simply have closed it while it was idle. Only that new
-// connection's failure is the resolver's.
-func askPooled(ctx context.Context, pool *dnsPool, m *dns.Msg, addr string, timeout time.Duration,
-	dial func(context.Context) (net.Conn, error),
+// connection's failure is the resolver's. Each attempt is a recorded query.
+func (e *Egress) askPooled(ctx context.Context, pool *dnsPool, m *dns.Msg, addr string, timeout time.Duration,
+	dial func(context.Context, *connNote) (net.Conn, error),
 ) (*dns.Msg, error) {
 	c := &dns.Client{Net: "tcp", Timeout: timeout}
 	idle, err := pool.checkout(addr)
@@ -234,7 +256,7 @@ func askPooled(ctx context.Context, pool *dnsPool, m *dns.Msg, addr string, time
 		return nil, err
 	}
 	if idle != nil {
-		resp, err := exchangeConn(ctx, c, m, idle)
+		resp, err := e.exchangeConn(ctx, c, m, idle, addr)
 		if err == nil {
 			pool.checkin(addr, idle)
 			return resp, nil
@@ -247,11 +269,19 @@ func askPooled(ctx context.Context, pool *dnsPool, m *dns.Msg, addr string, time
 			return nil, err
 		}
 	}
-	conn, err := dial(ctx)
+	var note connNote
+	start := e.opts.Now()
+	raw, err := dial(ctx, &note)
 	if err != nil {
+		if note.tried && sinkOf(ctx) != nil {
+			rec := e.dnsQuery(m, addr, "tcp")
+			rec.Local, rec.SentAt, rec.Outcome = note.local, start, connectOutcome(err)
+			recordDNS(ctx, rec, nil)
+		}
 		return nil, err
 	}
-	resp, err := exchangeConn(ctx, c, m, conn)
+	conn := &openedConn{Conn: raw, openedAt: e.opts.Now()}
+	resp, err := e.exchangeConn(ctx, c, m, conn, addr)
 	if err != nil {
 		_ = conn.Close()
 		return nil, err
@@ -260,13 +290,26 @@ func askPooled(ctx context.Context, pool *dnsPool, m *dns.Msg, addr string, time
 	return resp, nil
 }
 
-// exchangeConn asks one question on conn. Cancelling ctx closes conn, which ends a blocked read
-// at once and gives ctx's error.
-func exchangeConn(ctx context.Context, c *dns.Client, m *dns.Msg, conn net.Conn) (*dns.Msg, error) {
+// exchangeConn asks one question on conn, a TCP connection to the resolver at addr, and records
+// the query. Cancelling ctx closes conn, which ends a blocked read at once and gives ctx's error.
+func (e *Egress) exchangeConn(ctx context.Context, c *dns.Client, m *dns.Msg, conn net.Conn, addr string) (*dns.Msg, error) {
+	logging := sinkOf(ctx) != nil
+	var rec RequestRecord
+	if logging {
+		rec = e.dnsQuery(m, addr, "tcp")
+		rec.Local, rec.OpenedAt, rec.SentAt = conn.LocalAddr().String(), openedAtOf(conn), e.opts.Now()
+	}
 	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
 	resp, _, err := c.ExchangeWithConnContext(ctx, m, &dns.Conn{Conn: conn})
-	if !stop() {
-		return nil, ctx.Err()
+	ended := !stop()
+	if ended {
+		resp, err = nil, ctx.Err()
+	}
+	if logging {
+		recordDNS(ctx, rec, err) // a query its deadline ended is no answer; a cancelled one is not recorded
+	}
+	if ended {
+		return nil, err
 	}
 	return resp, err
 }

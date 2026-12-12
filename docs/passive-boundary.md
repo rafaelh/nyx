@@ -52,6 +52,19 @@ separated by a space. `http.user_agent_suffix` (or `--user-agent-suffix`) follow
 when it is set. Use the suffix to give a run ID or contact that the target can allowlist or find in
 its logs. `nyx recon` and `nyx cve` read both; `nyx ip` reads neither. A target request also carries a browser's `Accept` and `Accept-Language`.
 
+`http.request_id_header` (or `--request-id-header`) names a header that `nyx recon` adds to every
+HTTP request it makes to a target, each with a value of its own: 32 random hexadecimal digits,
+new for every address tried and every redirect hop. The export records the value in the reference
+to that request, so a target can find in its own logs the request that a finding's evidence came
+from (see [Exporting an engagement](output.md#exporting-an-engagement)). It is off by default, and
+nyx sends no extra header until it is set. Requests to third parties, DNS queries, TCP port checks
+and TLS-only handshakes never carry it, and neither does anything `nyx cve` or `nyx ip` sends. nyx
+refuses, before it makes any request, a name that is not a valid HTTP header field name or that
+matches, whatever the case, a header it already sets on a target request (`User-Agent`, `Accept`
+and `Accept-Language`), `Host`, `Connection`, `Content-Length`, `Transfer-Encoding`, `TE`,
+`Upgrade`, `Cookie`, `Authorization` or any `Proxy-` header. Under `--passive` nyx makes no target
+request, so none carries it.
+
 It never sends credentials, submits forms, uses other HTTP methods, puts payloads in parameters or
 headers, or requests paths beyond those listed. UDP is not used. Candidate hosts (found but not in
 scope) and excluded hosts are never contacted, except that a candidate that is the host of one of

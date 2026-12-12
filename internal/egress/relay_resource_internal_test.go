@@ -46,7 +46,7 @@ func TestRelayDialResourceFailureDoesNotLatch(t *testing.T) {
 		syscall.EADDRNOTAVAIL, syscall.EADDRINUSE} {
 		rl := NewRelay(cfg, nil)
 		rl.dialTCP = failWith(e)
-		_, err := rl.dial(context.Background(), time.Second, dest)
+		_, err := rl.dial(context.Background(), time.Second, dest, nil)
 		if !errors.Is(err, e) || IsRelayError(err) {
 			t.Errorf("%v: error %v, want it returned as it is, not as a relay error", e, err)
 		}
@@ -56,7 +56,7 @@ func TestRelayDialResourceFailureDoesNotLatch(t *testing.T) {
 	}
 	rl := NewRelay(cfg, nil)
 	rl.dialTCP = failWith(syscall.ECONNREFUSED)
-	_, err := rl.dial(context.Background(), time.Second, dest)
+	_, err := rl.dial(context.Background(), time.Second, dest, nil)
 	if !errors.Is(err, ErrRelayUnusable) || rl.Down() == nil {
 		t.Errorf("a refused dial to the relay: error %v, down %v; want the relay latched unusable", err, rl.Down())
 	}

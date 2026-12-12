@@ -54,6 +54,8 @@ var table = []spec{
 		textKind{max: maxUserAgent, label: "nyx/<version>", check: userAgentProblem, field: func(s *Settings) *string { return &s.HTTP.UserAgent }}},
 	{"http.user_agent_suffix", "user-agent-suffix", "Text added to the User-Agent of every HTTP request, such as a run ID or contact for the target's WAF allowlist",
 		textKind{max: maxUserAgentSuffix, label: "none", field: func(s *Settings) *string { return &s.HTTP.UserAgentSuffix }}},
+	{"http.request_id_header", "request-id-header", "Header sent on every HTTP request to the target with an ID of its own, so its logs can be matched to the export's references (default: none)",
+		textKind{max: maxRequestIDHeader, label: "none", check: requestIDHeaderProblem, field: func(s *Settings) *string { return &s.HTTP.RequestIDHeader }}},
 	{"crawl.max_depth", "crawl-depth", "Maximum crawl depth",
 		intKind{def: 2, min: 0, field: func(s *Settings) *int { return &s.Crawl.MaxDepth }}},
 	{"crawl.max_pages", "crawl-pages", "Maximum pages crawled per web service (0 disables the crawl)",
@@ -297,11 +299,12 @@ func loadSensitivePaths(c settingChecker, key string, s *Settings) {
 	}
 }
 
-// maxUserAgent and maxUserAgentSuffix bound http.user_agent and http.user_agent_suffix, well
-// inside what servers accept in a header.
+// maxUserAgent, maxUserAgentSuffix and maxRequestIDHeader bound http.user_agent,
+// http.user_agent_suffix and http.request_id_header, well inside what servers accept in a header.
 const (
 	maxUserAgent       = 512
 	maxUserAgentSuffix = 200
+	maxRequestIDHeader = 100
 )
 
 // textKind is a single line of printable ASCII, at most max characters after surrounding spaces

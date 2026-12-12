@@ -20,12 +20,13 @@ import (
 	_ "modernc.org/sqlite"
 
 	"github.com/rafaelh/nyx/internal/config"
+	"github.com/rafaelh/nyx/internal/egress"
 	"github.com/rafaelh/nyx/internal/fault"
 )
 
 const (
 	applicationID = 0x52454331 // "REC1"
-	schemaVersion = 1
+	schemaVersion = 2
 	maxBatch      = 200
 	maxBatchWait  = 100 * time.Millisecond
 )
@@ -37,9 +38,23 @@ CREATE TABLE jobs(procedure TEXT NOT NULL, key TEXT NOT NULL, completed_at TEXT 
 CREATE TABLE records(kind TEXT NOT NULL, key TEXT NOT NULL, first_seen TEXT NOT NULL, last_seen TEXT NOT NULL,
                      current INTEGER NOT NULL, PRIMARY KEY(kind, key));
 CREATE TABLE observations(kind TEXT NOT NULL, key TEXT NOT NULL, producer TEXT NOT NULL, job_key TEXT NOT NULL,
-                          attrs TEXT NOT NULL, seen TEXT NOT NULL, PRIMARY KEY(kind, key, producer, job_key));
+                          attrs TEXT NOT NULL, seen TEXT NOT NULL, attempt INTEGER, evidence TEXT,
+                          PRIMARY KEY(kind, key, producer, job_key));
 CREATE INDEX observations_job ON observations(producer, job_key);
+CREATE TABLE attempts(id INTEGER PRIMARY KEY, requests TEXT NOT NULL);
+CREATE INDEX observations_attempt ON observations(attempt);
 `
+
+// migrateV2 upgrades a version 1 database: observations gain the attempt that made them and the
+// evidence of an analysis's, and attempts holds the requests of each attempt. Observations made
+// before have neither. The columns come last in the table, as they do in a database created at
+// version 2, which the schema above gives.
+var migrateV2 = []string{
+	"ALTER TABLE observations ADD COLUMN attempt INTEGER",
+	"ALTER TABLE observations ADD COLUMN evidence TEXT",
+	"CREATE TABLE attempts(id INTEGER PRIMARY KEY, requests TEXT NOT NULL)",
+	"CREATE INDEX observations_attempt ON observations(attempt)",
+}
 
 // Options configure a Store.
 type Options struct {
@@ -55,6 +70,21 @@ type Obs struct {
 	// asked for, such as a bot challenge. It is stored only when its job has not observed the
 	// record before, so it never replaces what an earlier answer showed.
 	Provisional bool
+	// Evidence names the records an analysis observation was derived from. It is stored with the
+	// observation, sorted and unique, and nil stores none.
+	Evidence []Ref
+}
+
+// Ref names a record by kind and key. Its JSON names are those stored in an observation's evidence.
+type Ref struct {
+	Kind string `json:"kind"`
+	Key  string `json:"key"`
+}
+
+// SortRefs sorts refs by kind, then key, in place, and returns them without repeats.
+func SortRefs(refs []Ref) []Ref {
+	slices.SortFunc(refs, func(a, b Ref) int { return cmp.Or(cmp.Compare(a.Kind, b.Kind), cmp.Compare(a.Key, b.Key)) })
+	return slices.Compact(refs)
 }
 
 // Record combines an entity's metadata with attributes merged from its current observations.
@@ -80,8 +110,9 @@ type Input struct{ Kind, Value, AddedAt string }
 type op struct {
 	producer, job string
 	obs           []Obs
-	noJob         bool // a Put: no row in jobs
-	keep          bool // CompleteKeeping: the job's earlier observations stay
+	noJob         bool   // a Put: no row in jobs
+	keep          bool   // CompleteKeeping: the job's earlier observations stay
+	reqs          string // the job's requests as stored, a JSON array; empty for a Put or a job with no observations
 	done          chan error
 	changed       *bool // PutNow: set to whether the op changed any stored row
 }
@@ -123,7 +154,7 @@ type Store struct {
 // writeStmts keeps prepared statements for repeated observation writes, avoiding SQL parsing on
 // every commit.
 type writeStmts struct {
-	insertRecord, touchRecord, upsertObs, jobObs, deleteObs, refresh, complete, hasObs *sql.Stmt
+	insertRecord, touchRecord, upsertObs, jobObs, deleteObs, refresh, complete, hasObs, insertAttempt *sql.Stmt
 }
 
 var writeSQL = []string{
@@ -132,18 +163,23 @@ var writeSQL = []string{
 	// The touch and the upsert change no row when nothing differs, so apply can tell an
 	// unchanged observation by the rows they affect.
 	"UPDATE records SET last_seen=?1, current=1 WHERE kind=?2 AND key=?3 AND (last_seen<>?1 OR current<>1)",
-	`INSERT INTO observations(kind,key,producer,job_key,attrs,seen) VALUES(?,?,?,?,?,?)
-		ON CONFLICT(kind,key,producer,job_key) DO UPDATE SET attrs=excluded.attrs, seen=excluded.seen
-		WHERE attrs<>excluded.attrs OR seen<>excluded.seen`,
+	// An observation also changes when it takes another attempt, so a re-run on the same day that
+	// found the same thing references its own requests.
+	`INSERT INTO observations(kind,key,producer,job_key,attrs,seen,attempt,evidence) VALUES(?,?,?,?,?,?,?,?)
+		ON CONFLICT(kind,key,producer,job_key) DO UPDATE SET attrs=excluded.attrs, seen=excluded.seen,
+		attempt=excluded.attempt, evidence=excluded.evidence
+		WHERE attrs<>excluded.attrs OR seen<>excluded.seen OR attempt IS NOT excluded.attempt
+		OR evidence IS NOT excluded.evidence`,
 	"SELECT kind,key FROM observations WHERE producer=? AND job_key=?",
 	"DELETE FROM observations WHERE kind=? AND key=? AND producer=? AND job_key=?",
 	refreshSQL,
 	"INSERT OR REPLACE INTO jobs(procedure,key,completed_at) VALUES(?,?,?)",
 	"SELECT EXISTS(SELECT 1 FROM observations WHERE kind=? AND key=? AND producer=? AND job_key=?)",
+	"INSERT INTO attempts(requests) VALUES(?)",
 }
 
 func (w *writeStmts) prepare(db *sql.DB) error {
-	ptrs := []**sql.Stmt{&w.insertRecord, &w.touchRecord, &w.upsertObs, &w.jobObs, &w.deleteObs, &w.refresh, &w.complete, &w.hasObs}
+	ptrs := []**sql.Stmt{&w.insertRecord, &w.touchRecord, &w.upsertObs, &w.jobObs, &w.deleteObs, &w.refresh, &w.complete, &w.hasObs, &w.insertAttempt}
 	for i, q := range writeSQL {
 		st, err := db.Prepare(q)
 		if err != nil {
@@ -156,7 +192,7 @@ func (w *writeStmts) prepare(db *sql.DB) error {
 }
 
 func (w *writeStmts) close() {
-	for _, st := range []*sql.Stmt{w.insertRecord, w.touchRecord, w.upsertObs, w.jobObs, w.deleteObs, w.refresh, w.complete, w.hasObs} {
+	for _, st := range []*sql.Stmt{w.insertRecord, w.touchRecord, w.upsertObs, w.jobObs, w.deleteObs, w.refresh, w.complete, w.hasObs, w.insertAttempt} {
 		if st != nil {
 			_ = st.Close()
 		}
@@ -165,12 +201,12 @@ func (w *writeStmts) close() {
 
 // txStmts binds the prepared writer statements to one transaction.
 type txStmts struct {
-	insertRecord, touchRecord, upsertObs, jobObs, deleteObs, refresh, complete, hasObs *sql.Stmt
+	insertRecord, touchRecord, upsertObs, jobObs, deleteObs, refresh, complete, hasObs, insertAttempt *sql.Stmt
 }
 
 func (w *writeStmts) in(tx *sql.Tx) txStmts {
 	return txStmts{tx.Stmt(w.insertRecord), tx.Stmt(w.touchRecord), tx.Stmt(w.upsertObs), tx.Stmt(w.jobObs),
-		tx.Stmt(w.deleteObs), tx.Stmt(w.refresh), tx.Stmt(w.complete), tx.Stmt(w.hasObs)}
+		tx.Stmt(w.deleteObs), tx.Stmt(w.refresh), tx.Stmt(w.complete), tx.Stmt(w.hasObs), tx.Stmt(w.insertAttempt)}
 }
 
 // Open opens or initialises the state database at path.
@@ -363,11 +399,42 @@ func initDB(db *sql.DB) error {
 		}
 		return tx.Commit()
 	}
-	if err := checkIDs(appID, version); err != nil { // future migrations go after it, keyed on user_version
+	if err := checkIDs(appID, version); err != nil { // migrations go after it, keyed on user_version
 		return err
+	}
+	if version < schemaVersion {
+		if err := migrate(db); err != nil {
+			return err
+		}
 	}
 	_, err = db.Exec(shownSchema)
 	return err
+}
+
+// migrate upgrades a version 1 database to version 2 in one transaction. It reads the version again
+// inside the transaction, so a concurrent open that migrated first leaves nothing to do.
+func migrate(db *sql.DB) error {
+	tx, err := db.Begin()
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }() // a no-op after Commit
+	var version int
+	if err := tx.QueryRow("PRAGMA user_version").Scan(&version); err != nil {
+		return err
+	}
+	if version >= schemaVersion {
+		return nil
+	}
+	for _, q := range migrateV2 {
+		if _, err := tx.Exec(q); err != nil {
+			return err
+		}
+	}
+	if _, err := tx.Exec(fmt.Sprintf("PRAGMA user_version=%d", schemaVersion)); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 func (s *Store) today() string { return s.clock().UTC().Format(time.DateOnly) }
@@ -394,17 +461,18 @@ func (s *Store) send(o op) bool {
 // or passing valid keys to FinishRedo.
 func (s *Store) JobKey(job string) string { return s.red.Redact(job) }
 
-// Complete queues the completion of a job with its observations.
-func (s *Store) Complete(procedure, job string, obs []Obs) {
-	s.send(op{producer: procedure, job: s.JobKey(job), obs: obs})
+// Complete queues the completion of a job with its observations and the requests of the attempt
+// that made them. The observations it writes take that attempt; see CompleteKeeping.
+func (s *Store) Complete(procedure, job string, obs []Obs, reqs ...egress.RequestRecord) {
+	s.send(op{producer: procedure, job: s.JobKey(job), obs: obs, reqs: s.encodeRequests(obs, reqs)})
 }
 
 // CompleteKeeping queues the completion of a job whose answer was in part no answer, such as a
 // bot challenge: it stores obs as Complete does, but keeps the observations the job made before
 // and did not make again, and a provisional one never replaces the job's earlier observation of
 // its record.
-func (s *Store) CompleteKeeping(procedure, job string, obs []Obs) {
-	s.send(op{producer: procedure, job: s.JobKey(job), obs: obs, keep: true})
+func (s *Store) CompleteKeeping(procedure, job string, obs []Obs, reqs ...egress.RequestRecord) {
+	s.send(op{producer: procedure, job: s.JobKey(job), obs: obs, keep: true, reqs: s.encodeRequests(obs, reqs)})
 }
 
 // Put queues the observations an analysis or the guard produces under (producer, key), without
@@ -609,13 +677,16 @@ func (s *Store) apply(st txStmts, o op, today string, ch changes, pending map[pu
 		touched = true
 	}
 	var news []Obs
+	var attempt any // the job's attempt, stored when it first writes an observation; a Put has none
 	for _, k := range order {
 		ob := made[k]
-		attrs, blob, err := s.encode(ob)
+		attrs, blob, evidence, err := s.encode(ob)
 		if err != nil {
 			return nil, err
 		}
-		old, known, stands, err := earlierStands(st, o, last, ob, blob)
+		// What a Put stored last is compared as attributes and evidence together.
+		cmpBlob := blob + "\x00" + evidence
+		old, known, stands, err := earlierStands(st, o, last, ob, cmpBlob)
 		if err != nil {
 			return nil, err
 		}
@@ -627,7 +698,16 @@ func (s *Store) apply(st txStmts, o op, today string, ch changes, pending map[pu
 			unknown = unknown || !known
 			continue
 		}
-		added, changed, err := writeObs(st, o, k, blob, today)
+		if attempt == nil && !o.noJob {
+			if attempt, err = insertAttempt(st, o); err != nil {
+				return nil, err
+			}
+		}
+		var ev any
+		if evidence != "" {
+			ev = evidence
+		}
+		added, changed, err := writeObs(st, o, k, obsRow{blob, ev, attempt}, today)
 		if err != nil {
 			return nil, err
 		}
@@ -637,7 +717,7 @@ func (s *Store) apply(st txStmts, o op, today string, ch changes, pending map[pu
 		if changed || !o.noJob {
 			touch(k)
 		}
-		next.blobs[k] = blob
+		next.blobs[k] = cmpBlob
 	}
 	stored, err := storedObs(st, o, last)
 	if err != nil {
@@ -701,8 +781,9 @@ func (s *Store) dedupe(obs []Obs) (map[rk]Obs, []rk) {
 }
 
 // encode redacts ob's attributes and encodes them as stored. This is the only encoding an
-// observation's attributes get.
-func (s *Store) encode(ob Obs) (attrs map[string]any, blob string, err error) {
+// observation's attributes get. evidence is ob's evidence, redacted like the keys of the records it
+// names, sorted and unique, encoded as stored; it is empty when ob has none.
+func (s *Store) encode(ob Obs) (attrs map[string]any, blob, evidence string, err error) {
 	attrs = ob.Attrs
 	if attrs == nil {
 		attrs = map[string]any{}
@@ -710,14 +791,32 @@ func (s *Store) encode(ob Obs) (attrs map[string]any, blob string, err error) {
 	attrs, _ = s.red.Any(attrs).(map[string]any)
 	b, err := json.Marshal(attrs)
 	if err != nil {
-		return nil, "", fmt.Errorf("observation %s/%s attrs: %w", ob.Kind, ob.Key, err)
+		return nil, "", "", fmt.Errorf("observation %s/%s attrs: %w", ob.Kind, ob.Key, err)
 	}
-	return attrs, string(b), nil
+	if len(ob.Evidence) > 0 {
+		refs := make([]Ref, len(ob.Evidence))
+		for i, r := range ob.Evidence {
+			refs[i] = Ref{s.red.Redact(r.Kind), s.red.Redact(r.Key)}
+		}
+		eb, err := json.Marshal(SortRefs(refs))
+		if err != nil {
+			return nil, "", "", fmt.Errorf("observation %s/%s evidence: %w", ob.Kind, ob.Key, err)
+		}
+		evidence = string(eb)
+	}
+	return attrs, string(b), evidence, nil
+}
+
+// obsRow is what an observation stores besides its record, producer and job: its attributes as
+// encoded, and its evidence and attempt, nil where it has none.
+type obsRow struct {
+	attrs             string
+	evidence, attempt any
 }
 
 // writeObs stores o's observation of record k, seen today. added reports a first sighting of
 // the record, and changed any change to the record or the observation.
-func writeObs(st txStmts, o op, k rk, blob, today string) (added, changed bool, err error) {
+func writeObs(st txStmts, o op, k rk, row obsRow, today string) (added, changed bool, err error) {
 	if added, err = affected(st.insertRecord.Exec(k.kind, k.key, today, today)); err != nil {
 		return false, false, err
 	}
@@ -727,7 +826,7 @@ func writeObs(st txStmts, o op, k rk, blob, today string) (added, changed bool, 
 			return false, false, err
 		}
 	}
-	upserted, err := affected(st.upsertObs.Exec(k.kind, k.key, o.producer, o.job, blob, today))
+	upserted, err := affected(st.upsertObs.Exec(k.kind, k.key, o.producer, o.job, row.attrs, today, row.attempt, row.evidence))
 	return added, changed || upserted, err
 }
 
@@ -1121,8 +1220,10 @@ func (s *Store) FinishRedo(procedure string, valid map[string]struct{}) (changed
 			return nil, err
 		}
 		changed = len(ch) > 0
-		_, err = tx.Exec("DELETE FROM meta WHERE key=?", "redo:"+procedure)
-		return ch, err
+		if _, err = tx.Exec("DELETE FROM meta WHERE key=?", "redo:"+procedure); err != nil {
+			return nil, err
+		}
+		return ch, sweepAttempts(tx)
 	})
 	return changed && err == nil, err
 }
@@ -1142,7 +1243,7 @@ func (s *Store) Retire(procedure string, valid map[string]struct{}) (changed boo
 			return nil, err
 		}
 		changed = len(ch) > 0
-		return ch, nil
+		return ch, sweepAttempts(tx)
 	})
 	return changed && err == nil, err
 }

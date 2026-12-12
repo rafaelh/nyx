@@ -51,13 +51,17 @@ func (d *calc) storage() []Finding {
 		if a.Listable != nil {
 			listableCell = strconv.FormatBool(*a.Listable)
 		}
+		evidence := []kinds.Ref{kinds.RefTo(kinds.Storage, r.Key)}
+		for _, key := range at.PublicObjects(r.Key) {
+			evidence = append(evidence, kinds.RefTo(kinds.StorageObject, key))
+		}
 		out = append(out, newFinding(category, typ, Severity(category, typ), url,
 			fmt.Sprintf("%s bucket %s is %s", provider, url, typ),
 			map[string]any{
 				"provider": provider, "name": name, "url": url, "exists": "true", "public": pub, "listable": listableCell,
 				"object_count": a.ObjectCount, "first_keys": storageRisk.Join("first_keys", a.FirstKeys),
 				"referenced_by": storageRisk.Join("referenced_by", by),
-			}))
+			}, evidence...))
 	}
 	return out
 }

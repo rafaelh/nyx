@@ -144,14 +144,7 @@ func reconBrokerArgs(extra ...string) []string {
 // reconBrokerClosedPort is a loopback port that refuses connections.
 func reconBrokerClosedPort(t *testing.T) string {
 	t.Helper()
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, port, _ := net.SplitHostPort(ln.Addr().String())
-	if err := ln.Close(); err != nil {
-		t.Fatal(err)
-	}
+	_, port, _ := net.SplitHostPort(egresstest.ClosedAddr(t))
 	return port
 }
 

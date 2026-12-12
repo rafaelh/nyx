@@ -236,10 +236,10 @@ func (sr *procedureRun) runOne(c Job) {
 	}
 	if challenged {
 		sr.challenge(ch.Provider)
-		r.st.CompleteKeeping(name, c.Key, obs)
+		r.st.CompleteKeeping(name, c.Key, obs, rec.Requests()...)
 		return
 	}
-	r.st.Complete(name, c.Key, obs)
+	r.st.Complete(name, c.Key, obs, rec.Requests()...)
 }
 
 // challenge counts a job answered with provider's bot challenge.

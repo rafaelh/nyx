@@ -24,7 +24,8 @@ func (d *calc) webPosture() []Finding {
 		}
 		url := r.Key
 		add := func(typ, detail string) {
-			out = append(out, newFinding(WebPosture, typ, Severity(WebPosture, typ), url, detail, map[string]any{"url": url}))
+			out = append(out, newFinding(WebPosture, typ, Severity(WebPosture, typ), url, detail, map[string]any{"url": url},
+				kinds.RefTo(kinds.WebPosture, r.Key)))
 		}
 		https := strings.HasPrefix(url, "https://")
 		if a.HSTS != nil && !*a.HSTS { // unset for an HTTP service

@@ -139,6 +139,20 @@ func relayOutcome(err error) (connOutcome, bool) {
 	return 0, false
 }
 
+// replyOutcome is what the CONNECT reply rep says about the target: ok is false for a reply that
+// says nothing about it.
+func replyOutcome(rep byte) (connOutcome, bool) {
+	switch rep {
+	case repRefused:
+		return outcomeRefused, true
+	case repTTLExpired:
+		return outcomeTimeout, true
+	case repNetUnreachable, repHostUnreachable:
+		return outcomeUnreachable, true
+	}
+	return 0, false
+}
+
 // noServiceReason is the NoService reason an outcome reports for HTTP and TLS: what a direct
 // refusal, timeout and remote host-unreachable report.
 func (o connOutcome) noServiceReason() string {
@@ -264,11 +278,14 @@ func (r *Relay) latched(d socksDest) error {
 // dial opens a connection to d through the relay. Nothing is sent once the relay is down, or,
 // for an IPv6 target, once the relay has said it doesn't support IPv6. A relay that proves
 // unusable goes down with the error returned.
-func (r *Relay) dial(ctx context.Context, timeout time.Duration, d socksDest) (net.Conn, error) {
+//
+// It tells n, if it is not nil, whether it tried a connection and from which of nyx's addresses.
+func (r *Relay) dial(ctx context.Context, timeout time.Duration, d socksDest, n *connNote) (net.Conn, error) {
 	if err := r.latched(d); err != nil {
 		return nil, err
 	}
-	conn, err := socksOpen(ctx, r.cfg, d, timeout, r.dialTCP)
+	n.setTried()
+	conn, err := socksOpen(ctx, r.cfg, d, timeout, r.dialTCP, n)
 	if err == nil {
 		return conn, nil
 	}
@@ -308,13 +325,10 @@ func (r *Relay) connectError(d socksDest, cf *connectFailure) error {
 	case !d.target:
 		return fail(ErrRelayFailed)
 	}
+	if o, ok := replyOutcome(cf.rep); ok {
+		return verdict(o)
+	}
 	switch cf.rep {
-	case repRefused:
-		return verdict(outcomeRefused)
-	case repTTLExpired:
-		return verdict(outcomeTimeout)
-	case repNetUnreachable, repHostUnreachable:
-		return verdict(outcomeUnreachable)
 	case repNotAllowed:
 		return fail(ErrRelayRefused)
 	case repAddrNotSupported:
@@ -326,17 +340,21 @@ func (r *Relay) connectError(d socksDest, cf *connectFailure) error {
 	return fail(ErrRelayFailed)
 }
 
-// RelayRecorder collects the relay errors egress returns while serving one job.
+// RelayRecorder collects the relay errors egress returns while serving one job, and the requests
+// it makes.
 type RelayRecorder struct {
 	mu    sync.Mutex
 	first error // the first relay error
 	other error // the first relay error that doesn't wrap ErrRelayNoIPv6
+
+	reqs   []RequestRecord // the requests made, in order (see Requests)
+	reqIDs map[string]bool
 }
 
 type recorderKey struct{}
 
-// WithRelayRecorder returns a context whose egress calls record relay errors in the returned
-// recorder.
+// WithRelayRecorder returns a context whose egress calls record relay errors, and the requests
+// they make, in the returned recorder.
 func WithRelayRecorder(ctx context.Context) (context.Context, *RelayRecorder) {
 	rec := &RelayRecorder{}
 	return context.WithValue(ctx, recorderKey{}, rec), rec

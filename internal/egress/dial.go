@@ -2,6 +2,7 @@ package egress
 
 import (
 	"context"
+	"errors"
 	"net"
 	"net/netip"
 	"strconv"
@@ -16,10 +17,14 @@ import (
 // and a routing failure that this machine's own routing table reproduces is marked as local.
 // With a relay it dials only the relay, which is sent the real destination; DialMap, the local
 // resolver and the route lookup play no part.
-func (e *Egress) dialTCP(ctx context.Context, d socksDest) (net.Conn, error) {
+//
+// It tells n, if it is not nil, whether it tried a connection and, under a relay, from which of
+// nyx's addresses.
+func (e *Egress) dialTCP(ctx context.Context, d socksDest, n *connNote) (net.Conn, error) {
 	if r := e.opts.Relay; r != nil {
-		return r.dial(ctx, e.opts.ConnectTimeout, d)
+		return r.dial(ctx, e.opts.ConnectTimeout, d, n)
 	}
+	n.setTried()
 	nd := net.Dialer{Timeout: e.opts.ConnectTimeout}
 	if !d.addr.IsValid() {
 		return nd.DialContext(ctx, "tcp", d.String())
@@ -38,6 +43,19 @@ func (e *Egress) dialTCP(ctx context.Context, d socksDest) (net.Conn, error) {
 func (e *Egress) dialDirect(ctx context.Context, network, hostport string) (net.Conn, error) {
 	d := net.Dialer{Timeout: e.opts.ConnectTimeout}
 	return d.DialContext(ctx, network, hostport)
+}
+
+// dialPlain connects to hostport as the standard library does without a dial function, which
+// is with this machine's own resolver and no timeout, keep-alive aside. The third-party transport
+// uses it when nothing else says how to dial, and so can log its connections. A dial whose
+// lookup failed tried no connection.
+func dialPlain(ctx context.Context, network, hostport string, n *connNote) (net.Conn, error) {
+	var d net.Dialer
+	conn, err := d.DialContext(ctx, network, hostport)
+	if _, lookupFailed := errors.AsType[*net.DNSError](err); !lookupFailed {
+		n.setTried()
+	}
+	return conn, err
 }
 
 // relayLatched is the error that says a send to d would go nowhere through the relay (see

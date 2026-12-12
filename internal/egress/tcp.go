@@ -88,7 +88,10 @@ func (e *Egress) dialAddr(addr netip.Addr, port int) string {
 const MaxBanner = 1024
 
 func (e *Egress) dialAndRead(ctx context.Context, addr netip.Addr, port int) (TCPResult, error) {
-	conn, err := e.dialTCP(ctx, targetDest(addr, port))
+	var note connNote
+	start := e.opts.Now()
+	conn, err := e.dialTCP(ctx, targetDest(addr, port), &note)
+	e.recordPortCheck(ctx, addr, port, start, conn, err, &note)
 	if err != nil {
 		if ctx.Err() != nil {
 			return nil, ctx.Err()

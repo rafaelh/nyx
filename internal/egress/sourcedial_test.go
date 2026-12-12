@@ -337,9 +337,9 @@ func TestSourceHostnameKeepsHTTP2(t *testing.T) {
 	}
 }
 
-// Without dns.resolvers and dns.tcp_only, the third-party transport dials as it always has, with
-// the system resolver: no dial function of its own and no forced HTTP/2, whatever resolver or
-// local resolver addresses the Options carry.
+// Without dns.resolvers and dns.tcp_only, the third-party transport dials with the system
+// resolver through the plain dialler that records each connection, with HTTP/2 kept, whatever
+// resolver or local resolver addresses the Options carry.
 func TestThirdPartyTransportWithoutDNSSettingsIsUnchanged(t *testing.T) {
 	t.Parallel()
 	for name, o := range map[string]egress.Options{
@@ -350,8 +350,8 @@ func TestThirdPartyTransportWithoutDNSSettingsIsUnchanged(t *testing.T) {
 		if tr == nil {
 			t.Fatalf("%s: the third-party client has no *http.Transport", name)
 		}
-		if tr.DialContext != nil || tr.ForceAttemptHTTP2 {
-			t.Errorf("%s: DialContext set %v, ForceAttemptHTTP2 %v; want neither", name, tr.DialContext != nil, tr.ForceAttemptHTTP2)
+		if tr.DialContext == nil || !tr.ForceAttemptHTTP2 {
+			t.Errorf("%s: DialContext set %v, ForceAttemptHTTP2 %v; want the recording dialler with HTTP/2 kept", name, tr.DialContext != nil, tr.ForceAttemptHTTP2)
 		}
 	}
 }

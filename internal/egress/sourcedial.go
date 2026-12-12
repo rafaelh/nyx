@@ -19,12 +19,13 @@ import (
 // through nyx's resolver (the DNS rate, the rotation, TCP-only and the refusal rule all apply)
 // instead of this machine's. Third-party addresses get no guard: there is no non-public check
 // and no DialMap.
-func (e *Egress) dialSourceResolved(ctx context.Context, network, hostport string) (net.Conn, error) {
+func (e *Egress) dialSourceResolved(ctx context.Context, network, hostport string, n *connNote) (net.Conn, error) {
 	host, port, err := net.SplitHostPort(hostport)
 	if err != nil {
 		return nil, err
 	}
 	if _, err := netip.ParseAddr(host); err == nil {
+		n.setTried()
 		return e.dialDirect(ctx, network, hostport)
 	}
 	addrs, err := e.lookupSource(ctx, host)
@@ -33,14 +34,17 @@ func (e *Egress) dialSourceResolved(ctx context.Context, network, hostport strin
 	}
 	var lastErr error
 	for _, a := range addrs {
+		n.setTried()
+		start := e.opts.Now()
 		conn, err := e.dialDirect(ctx, network, net.JoinHostPort(a.String(), port))
 		if err == nil {
 			return conn, nil
 		}
+		lastErr = err
+		n.failed = append(n.failed, dialFailure{start: start, err: err})
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
-		lastErr = err
 	}
 	return nil, lastErr
 }
@@ -50,9 +54,9 @@ type dialFunc func(ctx context.Context, network, hostport string) (net.Conn, err
 
 // mapLocalhost is dial with a host of localhost dialled as 127.0.0.1, which a broker's localhost
 // stands for without a lookup.
-func mapLocalhost(dial dialFunc) dialFunc {
-	return func(ctx context.Context, network, hostport string) (net.Conn, error) {
-		return dial(ctx, network, localhostAsIP(hostport))
+func mapLocalhost(dial noteDial) noteDial {
+	return func(ctx context.Context, network, hostport string, n *connNote) (net.Conn, error) {
+		return dial(ctx, network, localhostAsIP(hostport), n)
 	}
 }
 

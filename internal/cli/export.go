@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -10,12 +11,14 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 
 	"github.com/rafaelh/nyx/internal/atomicfile"
 	"github.com/rafaelh/nyx/internal/config"
+	"github.com/rafaelh/nyx/internal/egress"
 	"github.com/rafaelh/nyx/internal/input"
 	"github.com/rafaelh/nyx/internal/recon/engagement"
 	"github.com/rafaelh/nyx/internal/recon/kinds"
@@ -104,7 +107,8 @@ func replacingKinds() map[string]bool {
 
 // exportLine defines ordered export fields. Procedures lists the procedures observing the record
 // now, and Analysis names the analysis that produces it now, if any. Entities carry Scope; other
-// kinds carry Shown.
+// kinds carry Shown. A current finding also carries References, the requests behind its evidence,
+// and Unreferenced when some or all of its evidence has none recorded.
 type exportLine struct {
 	Kind       string         `json:"kind"`
 	Key        string         `json:"key"`
@@ -116,7 +120,41 @@ type exportLine struct {
 	Analysis   string         `json:"analysis,omitempty"`
 	Scope      string         `json:"scope,omitempty"`
 	Shown      *bool          `json:"shown,omitempty"`
+	// References is a pointer so that a current finding with none still writes an empty list,
+	// while every other line omits the field.
+	References   *[]exportReference `json:"references,omitempty"`
+	Unreferenced string             `json:"unreferenced,omitempty"`
 }
+
+// exportReference is one request a finding's evidence came from, as the platform's services would
+// log it. A field with no value is omitted.
+type exportReference struct {
+	Type       string `json:"type"`
+	Address    string `json:"address,omitempty"`
+	Host       string `json:"host,omitempty"`
+	Port       int    `json:"port,omitempty"`
+	URL        string `json:"url,omitempty"`
+	ServerName string `json:"server_name,omitempty"`
+	Transport  string `json:"transport,omitempty"`
+	Name       string `json:"name,omitempty"`
+	RecordType string `json:"record_type,omitempty"`
+	Route      string `json:"route,omitempty"`
+	BrokerURL  string `json:"broker_url,omitempty"`
+	Local      string `json:"local,omitempty"`
+	OpenedAt   string `json:"opened_at,omitempty"`
+	SentAt     string `json:"sent_at,omitempty"`
+	Outcome    string `json:"outcome,omitempty"`
+	RequestID  string `json:"request_id,omitempty"`
+}
+
+// Values of the unreferenced marker.
+const (
+	unreferencedAll  = "all"
+	unreferencedSome = "some"
+)
+
+// exportTimeLayout is a reference time: UTC to the millisecond.
+const exportTimeLayout = "2006-01-02T15:04:05.000Z"
 
 // exportInputLine is an input (its Type is root, org, asn or cidr) or an
 // exclusion (which has no type).
@@ -261,6 +299,12 @@ func (x *exporter) records(r store.Reader, rows []store.Input) error {
 		return err
 	}
 	for _, k := range wanted {
+		var evidence map[string][]store.Ref // nil on a database that stores none
+		if k.Name == kinds.Finding.Name() {
+			if evidence, err = r.Evidence(k.Name); err != nil {
+				return err
+			}
+		}
 		recs, err := src.Records(k.Name)
 		if err != nil {
 			return err
@@ -274,15 +318,16 @@ func (x *exporter) records(r store.Reader, rows []store.Input) error {
 			src.Forget(k.SupersededBy)
 			recs = kinds.MergeSuperseded(recs, replacement)
 		}
-		if err := x.kind(k, recs, built.Vis); err != nil {
+		if err := x.kind(r, k, recs, built.Vis, evidence); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-// kind encodes the records of one kind, skipping any not current under --current.
-func (x *exporter) kind(k kinds.Kind, recs []store.Record, vis *kinds.Visibility) error {
+// kind encodes the records of one kind, skipping any not current under --current. evidence is the
+// stored evidence of each finding, which a database without any gives as nil.
+func (x *exporter) kind(r store.Reader, k kinds.Kind, recs []store.Record, vis *kinds.Visibility, evidence map[string][]store.Ref) error {
 	for _, rec := range recs {
 		if x.o.current && !rec.Current {
 			continue
@@ -300,11 +345,104 @@ func (x *exporter) kind(k kinds.Kind, recs []store.Record, vis *kinds.Visibility
 			shown := !k.Entity() && vis.Shown(h, rec)
 			l.Shown = &shown
 		}
+		if k.Name == kinds.Finding.Name() && rec.Current {
+			if err := x.references(r, rec.Key, evidence, &l); err != nil {
+				return err
+			}
+		}
 		if err := x.enc.Encode(l); err != nil { // Encode ends the line
 			return err
 		}
 	}
 	return nil
+}
+
+// references fills a current finding's references and marker from what its evidence records were
+// made by. A finding with no evidence stored was derived by a version of nyx that did not store
+// any (and a database with no evidence column, a version 1 one, has none for any finding): it has
+// no references and is marked as having none.
+func (x *exporter) references(r store.Reader, key string, evidence map[string][]store.Ref, l *exportLine) error {
+	refs := []exportReference{}
+	l.References = &refs
+	pieces, ok := evidence[key]
+	if !ok {
+		l.Unreferenced = unreferencedAll
+		return nil
+	}
+	reqs, unreferenced, err := r.References(pieces)
+	if err != nil {
+		return err
+	}
+	switch {
+	case len(reqs) == 0: // whatever the cause, no request is named
+		l.Unreferenced = unreferencedAll
+	case unreferenced:
+		l.Unreferenced = unreferencedSome
+	}
+	refs = x.exportReferences(reqs) // l.References points at refs
+	return nil
+}
+
+// exportReferences encodes requests, which Reader.References lists once each, cleaned like other
+// text from the target, ordered by the time each was sent, then by destination, then by the
+// reference's JSON. The order uses the stored time at full precision, so requests sent within
+// the same millisecond, such as a redirect's hops, keep the order they were sent in.
+func (x *exporter) exportReferences(reqs []egress.RequestRecord) []exportReference {
+	type sentRef struct {
+		sent time.Time
+		ref  exportReference
+	}
+	sorted := make([]sentRef, len(reqs))
+	for i, q := range reqs {
+		sorted[i] = sentRef{q.SentAt, x.reference(q)}
+	}
+	slices.SortStableFunc(sorted, func(p, q sentRef) int {
+		if c := p.sent.Compare(q.sent); c != 0 {
+			return c
+		}
+		a, b := p.ref, q.ref
+		if c := cmp.Or(
+			cmp.Compare(a.Type, b.Type),
+			cmp.Compare(a.Address+a.Host, b.Address+b.Host),
+			cmp.Compare(a.Port, b.Port),
+			cmp.Compare(a.URL+a.Name, b.URL+b.Name),
+		); c != 0 {
+			return c
+		}
+		return cmp.Compare(referenceJSON(a), referenceJSON(b)) // only on a tie, which is rare
+	})
+	out := make([]exportReference, len(sorted))
+	for i, s := range sorted {
+		out[i] = s.ref
+	}
+	return out
+}
+
+// referenceJSON is ref as exported.
+func referenceJSON(ref exportReference) string {
+	b, _ := json.Marshal(ref) // a struct of strings and an int
+	return string(b)
+}
+
+// reference encodes q, cleaning every string and cutting its times to milliseconds. The request's
+// internal ID is not exported.
+func (x *exporter) reference(q egress.RequestRecord) exportReference {
+	c := func(s string) string { return cleanText(s, x.red) }
+	return exportReference{
+		Type: c(q.Type), Address: c(q.Address), Host: c(q.Host), Port: q.Port, URL: c(q.URL),
+		ServerName: c(q.ServerName), Transport: c(q.Transport), Name: c(q.Name), RecordType: c(q.RecordType),
+		Route: c(q.Route), BrokerURL: c(q.BrokerURL), Local: c(q.Local),
+		OpenedAt: exportTime(q.OpenedAt), SentAt: exportTime(q.SentAt),
+		Outcome: c(q.Outcome), RequestID: c(q.RequestID),
+	}
+}
+
+// exportTime is t in UTC, cut to the millisecond, or empty for a time that is not set.
+func exportTime(t time.Time) string {
+	if t.IsZero() {
+		return ""
+	}
+	return t.UTC().Truncate(time.Millisecond).Format(exportTimeLayout)
 }
 
 // splitProducers divides a record's producers into the registry's procedures and the analysis

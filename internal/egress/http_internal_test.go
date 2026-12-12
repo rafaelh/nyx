@@ -48,7 +48,7 @@ func TestDialFirstLimiterPastTheDeadlineIsATimeout(t *testing.T) {
 	e.hostLimiter(a).Allow() // spend the one token
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	_, err := e.dialFirst([]netip.Addr{a}, 80, func() *time.Timer { return nil })(ctx, "tcp", "")
+	_, err := e.dialFirst([]netip.Addr{a}, 80, func() *time.Timer { return nil }, nil)(ctx, "tcp", "")
 	if !errors.Is(err, context.DeadlineExceeded) || classify(err) != NoServiceTimeout {
 		t.Errorf("error %v (%s), want a deadline exceeded classified as %s", err, classify(err), NoServiceTimeout)
 	}

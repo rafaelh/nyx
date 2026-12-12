@@ -467,6 +467,264 @@ T9's header scoping (B8).
 - [docs/output.md](../output.md#exporting-an-engagement) for the export's stability promises.
 - [docs/architecture.md](../architecture.md) for the store, run and egress layering.
 
+# Implementation
+
+## Develop
+
+Base commit: 1046176a81f14ac1bdcc24fcee75882e441b33e4
+
+Five test writers and five workers (egress; setting, wiring and docs; store; finding evidence;
+run and export) built it against shared type stubs. Signatures the design left open:
+- `egress.RequestRecord` is the design's "request" (`egress.Request` was already taken), read
+  through the existing recorder as `(*RelayRecorder).Requests()`.
+- `store.Ref{Kind, Key}`, with `kinds.Ref` an alias; `Store.Complete`/`CompleteKeeping` take the
+  requests as a trailing variadic.
+- Export reads `Reader.Evidence(kind)` and `Reader.References(refs)`, plus `egress.maskURL`.
+
+Deviations from the design:
+- Masked values are a literal `****`, inserted after `q.Encode()` (which would give
+  `%2A%2A%2A%2A`); parameter order and presence still match what was sent.
+- Export does not read `user_version`: `Reader.Evidence` checks for the `evidence` column in the
+  same snapshot and returns nil on a version 1 database, giving every current finding `"all"`.
+- An observation is a procedure's, for the marker, when it has an attempt, its producer has any
+  `jobs` row, or its producer has an attempt-bearing observation; analyses match none of these.
+- Every address a target fetch tries records its own `request_id`. Only the one that connects
+  sends it; a refused address's value is never sent. `server_name` is recorded once the
+  handshake starts, so a failed handshake keeps it.
+- Plain third-party mode installs a recording `net.Dialer` with `ForceAttemptHTTP2`. Three more
+  existing tests asserted a nil dialer and now assert the new transport:
+  `TestPlainModeDialsLocalhostBrokersWithoutALookup`, `TestThirdPartyTransportWithoutDNSSettingsIsUnchanged`,
+  `TestNoSourcesSettingsLeaveTheTransportAsToday`.
+- Findings: a storage exposure also names the `storage_object` records that decide "public"; an
+  origin exposure found through a sibling names that sibling's `web_service`; a link-only
+  missing bucket names the `storage` record alone, as D4's table and its test say.
+- The setting's value is capped at 100 characters, like the other text settings.
+- `TestReconBroker_OutputIsTheSameAsADirectRun` leaves the `attempts` table and the
+  `observations.attempt` column out of its brokered-vs-direct comparison (with the user's consent).
+- Closed-port fixtures (`egresstest.ClosedAddr`, used by `closedAddr`, `reconBrokerClosedPort`,
+  `setupBrokerClosedAddr`, `tdClosedURL`) hold the port with a bound, non-listening socket on
+  Linux, as iplookup's helper already did. Under full-suite load, a freed port was reused or
+  self-connected, so "refused" became a connection or `no-answer`.
+
+Behaviours and the tests that pin them:
+- B1: `TestReferences_ActiveExport`, `TestReferences_SourceLookupsThroughConfiguredResolvers`, `TestRequestLogLocalResolverIsNotRecorded`.
+- B2: `TestReferences_ActiveExport`, `TestReferences_RelayRoute`, `TestReferences_BrokerRoute`, the `TestRequestLog*` egress tests, `TestMaskURL*`.
+- B3: `TestEvidence_*` (ten generators), `TestReferences_MergeRequestsByID`, `TestReferences_ExportIsStable`, `TestReferences_SecondRunReplacesTheRequests`, `TestRefreshReferences_FailedLaterAttemptKeepsReferences`, `TestRefreshReferences_ExportDuringARun`.
+- B4: `TestReferences_ActiveExport`, `TestReferences_PassiveRun`, `TestEvidence_*`.
+- B5: `TestRefreshReferences_OldEngagementExportsUnreferenced`, `_ResumeWithoutWorkKeepsTheMarker`, `_PlainRerunGainsReferences`, `_RedoOneProcedureIsPartlyReferenced`, `_KeptWorkKeepsTheMarker`, `_UnregisteredProcedureStaysUnreferenced`; store `TestComplete_*`, `TestCompleteKeeping_*`, `TestOpen_MigratesAVersion1Database`.
+- B6: `TestRefreshReferences_NonCurrentFindingHasNeither`.
+- B7: `TestReferences_NoSecrets`, `TestComplete_RedactsKeysFromStoredRequests`, `TestRequestLogHoldsNoRelayCredentialsOrKeys`, `TestRequestLogMasksTargetURL`.
+- B8: `TestReferences_RequestIDHeader`, `_RequestIDHeaderUnset`, `_RequestIDHeaderRefused`, `TestRequestIDHeader*` (config and egress).
+- B9: `TestExport_FieldOrder`, `TestReferences_OtherLinesUnchanged`.
+- B10: docs, checked by review.
+
+Frozen test fixed: `TestRequestLogTargetHTTPOutcomes` expected no `server_name` on a TLS handshake
+that failed, although B2 asks for "the server name sent for a TLS handshake" and the ClientHello
+sent one. The case now expects `www.example.com`.
+
+Added tests for code the frozen tests don't reach: `internal/recon/store/attempts_reader_test.go`
+(added by the orchestrator: a worker's edit to the frozen file was refused),
+`internal/egress/requestlog_more_test.go`, `requestlog_internal_test.go`,
+`internal/recon/inventory/chain_test.go`, `internal/recon/origin/evidence_test.go`,
+`internal/recon/analysis/findings/evidence_extra_test.go`, `internal/cli/export_references_internal_test.go`.
+
+Mutation checks (each undone from the `simplified` save point):
+- Secrets, name masking: `maskURL` returning its input failed `TestReferences_NoSecrets`,
+  `TestRequestLogMasksTargetURL` and the four `TestMaskURL*` tests.
+- Secrets, store redaction: storing requests unredacted failed `TestComplete_RedactsKeysFromStoredRequests`.
+- Secrets, egress redaction: dropping the Redactor from recorded URLs failed nothing, so
+  `TestRequestLogRedactsConfiguredKeysAnywhereInTheURL` (`requestlog_redact_test.go`) was added. It
+  fails under that mutation.
+- Migration: `DELETE FROM jobs`, or blanking observation attrs, in the migration failed
+  `TestOpen_MigratesAVersion1Database` and `TestRefreshReferences_ResumeWithoutWorkKeepsTheMarker`.
+- Header scoping: sending the header on third-party requests failed `TestRequestIDHeaderOnlyOnTargetHTTP`
+  and `TestReferences_RequestIDHeader`. Sending it when unset failed `TestRequestIDHeaderUnsetSendsNothing`,
+  `TestReferences_RequestIDHeaderUnset` and `TestRequestIDHeaderRefusesEveryHeaderTargetRequestsCarry`.
+
+Fails on the base too: `go test ./internal/cli/integration/docs/ -run
+'^TestDNSDocs_LocalLookupsGoToTheLocalResolver$' -count=20` failed 20/20 on the base and 20/20 with
+the change (it reads `docs/nyx-changes.md`, which the base no longer has).
+
+Frozen test files: `internal/egress/requestlog_test.go`, `requestlog_source_test.go`,
+`requestlog_header_test.go`, `requestlog_mask_test.go`, `requestlog_export_test.go`, `relay_test.go`;
+`internal/config/requestidheader_test.go`; `internal/recon/store/attempts_test.go`,
+`attempts_migrate_test.go`, `attempts_crash_test.go` (re-executes its own test binary with
+`NYX_FAULT`; kept in the store package as it takes no engagement lock, like
+`internal/setup/configedit/save_test.go`); `internal/recon/analysis/findings/evidence_test.go`;
+`internal/cli/integration/recon/references_test.go`, `references_secrets_test.go`,
+`references_header_test.go`, `references_helpers_test.go`, `references_refresh_test.go`,
+`export_test.go` (`TestExport_FieldOrder`).
+
+## Known limitations
+
+- B5: during a `--redo` of a procedure, before any of its jobs completes again, its migrated
+  (attempt-less) observations count as an analysis's. A finding is then `"all"` if nothing else
+  is referenced, but shows no `"some"` when other evidence is referenced.
+- B5: a finding with no stored evidence (derived by an older nyx) is `"all"` even if its evidence
+  records have attempts, until the next derive rewrites its evidence.
+- B2: a response whose body then fails to read is recorded with no outcome. A transport-level
+  retry's earlier attempt is marked `no-answer`. A request cut short by cancelling the run is not
+  recorded.
+- B2: on a direct connect that failed before a socket existed, `local` is absent.
+- B8: TLS-only handshakes are not recorded (only `nyx ip` makes them, and it records nothing).
+- B3: a resolution record stored under a differently written name than the inventory's normalised
+  one would give an evidence ref that matches no record (resolvers store normalised names).
+- `docs/output.md`'s masked-parameter list and the list in `internal/egress/requestlog.go` are
+  kept in step by hand.
+
+## Simplify
+
+Fixed:
+- egress: folded the `dialTCPNoted`, `dialFirstLogged`, `Relay.dialNoted`, `dialSourceNoted` and `mapLocalhostNoted` twins into the originals, which take the note or log (nil when unused). Removed the dead `dialSource` wrapper, and the transport's dial switch no longer repeats its own cases.
+- requestlog: one `attemptOutcome` for the outcome ladder `httpLog` and `sourceCall` shared, `cmp.Or` instead of `cmpTime`/`timedOutErr` and the nested zero-time checks, a shared `replyOutcome` for the SOCKS5 reply table in `connectOutcome` and `Relay.connectError`, `connNote` fields instead of nil-safe getters, and `cmp.Or(c.Net, "udp")` in `exchange`.
+- store: `Ref` carries the stored JSON names, which replaces `storedRef`/`encodeRefs`. One `store.SortRefs` replaces four copies of the sort-and-compact (including `findings.refSet`). A job with no observations no longer encodes its requests.
+- export: dropped the second dedupe by ID (`Reader.References` already lists each request once), marshalled a reference only to break a tie, and removed a redundant `l.References` assignment. The internal test no longer feeds it duplicates.
+- findings/origin/attribution: `portIndex` keeps each banner with its record ref instead of parallel key maps and a two-bool selector. Added a `resolutionRef` helper, wrote `candidateSet.add`'s ref loop once, merged `probes`/`probeKeys`, and derived `Public` from the object index.
+
+Skipped:
+- Embedding a shared attempt tracker in `httpLog`/`sourceCall`, and moving connect bookkeeping into the dials: larger restructures. `attemptOutcome` covers the drift risk.
+- Batching `References` across findings, caching decoded attempts, and checking the schema once per export: these change the `Reader` API that the frozen store tests drive.
+- Encoding requests once without the JSON redaction walk: the walk is how every field gets redacted. Sweeping attempts only in `FinishRun`: D8 asks for all three sweeps.
+- The store's request order, which export then replaces: the store tests assert it. Filtering procedures by registry name in `attemptsOfSQL`: it changes the marker for removed procedures.
+- A per-kind decorator for `exporter.kind`, and not keying the URL again in `newSourceCall`: little gain for the indirection they add.
+
+# Verification
+
+## Result
+
+Run on 2026-12-12 against base 1046176 (21 non-spec files changed in review; see below). `make test`
+and `make lint` pass apart from `TestDNSDocs_LocalLookupsGoToTheLocalResolver`, which fails on the
+base too. Frozen tests: the only change since freezing is the recorded `server_name` fix to
+`TestRequestLogTargetHTTPOutcomes`, which tightens the case, so every frozen test still pins its
+behaviour.
+
+The goal is largely met. Every current exported finding names the requests behind its evidence or is
+marked, and the request-ID header works as asked. The gaps are failed third-party connects that go
+unrecorded, and two cases where the marker is missing or the references vanish.
+
+- **B1 met.** Recon makes no TLS-only handshakes (only `internal/lookup/iplookup` does), so the
+  B8 limitation on them leaves nothing out for `nyx recon`. Lookups through the system resolver
+  are left out, as D1 amended.
+- **B2 mostly met.** Fields, routes, times and masking match D15/D3. Partly met, as Known
+  limitations say: no outcome when a response body fails, no `local` on a direct connect that
+  failed before a socket existed, and no record of a request cut short by cancelling the run.
+  Discrepancy found in review and left unfixed: when the transport retries on a new connection
+  whose TLS handshake fails, the first attempt gets that TLS error (`failed`) and the new
+  connection is not recorded.
+- **B3 partly met.** Hops, pages, chains, retries and DNS are referenced, and order is
+  deterministic. Review fixed the order within one millisecond, and target dials and DNS queries
+  cut short by a timeout. Discrepancy left unfixed: a third-party request that times out while
+  its TCP connect is still running leaves no record. The dial outlives the request and fails
+  after the job's requests are read, which breaks "requests … that failed". The Known limitation
+  on differently written resolution names also stands.
+- **B4 met for every generator tested.** Discrepancy: a job answered from a per-run cache (D13)
+  stores an attempt with no requests. That replaces the observation's earlier attempt, so a
+  finding resting only on such evidence exports `"all"`.
+- **B5 mostly met.** The `--redo` Known limitation was fixed in review: `attemptsOfSQL` now counts
+  a producer marked for redo. A finding with no stored evidence is still `"all"` until the next
+  derive, which every run performs. Not covered: an evidence record that has no observation at all
+  (for example, cut short by an interrupted run) is skipped without setting `"some"` when other
+  evidence is referenced.
+- **B6, B7 and B9 met.** B7 is pinned by mutation-checked tests, including the raw database scan.
+- **B8 met.** The refused names are exactly the spec's. The Go source confirms (see below) that the
+  transport retries only on a reused connection, and a target fetch never reuses one, so no two
+  requests share a value. Review raised names the spec allows but that break fetches (see
+  Follow-ups).
+- **B10 met.** docs/passive-boundary.md describes the header beside the User-Agent paragraph, and
+  docs/output.md describes the references, marker, outcomes, masked names and the `dns.resolvers` note.
+
+External facts:
+- *Confirmed*: Go's transport retries an idempotent request only on a reused connection
+  (`shouldRetryRequest`, `net/http/transport.go:844-888`, go1.27.4, read 2026-12-12).
+- *Unconfirmed*: that the platform's relay, resolver and broker log the local address and port,
+  destination and a millisecond timestamp. Their source is not in this repository (see Manual steps).
+
+## Code review
+
+Twelve batches ran `/code-review high --fix`. Three forked reviewers edited files outside their
+batch (a frozen test, docs/passive-boundary.md and `requestlog.go`), and their batch agents or the
+verifier undid those edits.
+- B3, failed requests: `httpLog.dialFailed` records `timeout` for a target connect cut short by
+  the HTTP timeout. `fetch` cancels the dial and waits for it (`dialWait`), so the record lands
+  before the job's requests are read.
+- B2/B3, DNS outcomes: a query ended by its deadline is recorded as `no-answer`, including on a
+  pooled TCP connection, which was previously not recorded at all.
+- B2, fields: the trailing dot is trimmed from `server_name`, and a root query is named `.`.
+- B1/B2: `dialPlain` no longer records a source request when the system resolver's lookup failed
+  and nothing was sent. `dialSourceResolved` notes the attempt the context ended.
+- B5: `attemptsOfSQL` treats a producer marked for redo as a procedure, so migrated evidence
+  shows `"some"` during a `--redo`.
+- B3 order: export sorts by full-precision `sent_at`, so requests in the same millisecond keep
+  the order they were sent.
+- B3/B4, D4: an EOL finding whose distribution build comes from the posture headers also cites
+  `web_posture`.
+- Nits: a shared `maxChainHops` in inventory, `ClosedAddr` made close-on-exec, the header refusal
+  message, and comments.
+- Verifier: made `TestDialSourceResolvedNotesTheAttemptTheContextEnded` retry when its port is
+  busy on 127.0.0.1 (it failed 1 in 10 under `-race -count=10`).
+- New tests: `requestlog_review_internal_test.go`, `http_dialwait_test.go`,
+  `dialnote_internal_test.go`, `TestReferences_MigratedObservationOfAProcedureBeingRedone`,
+  `TestExportReferences_SameMillisecond` and `TestEvidence_EOLSoftwareDistributionBuildFromPostureHeaders`.
+- Left unfixed: the third-party connect timeout and TLS retry misattribution (they need a
+  redesign of `sourceCall`), cached-job attempts, the missing marker for unobserved evidence, and
+  further refused header names (all are spec decisions), plus local failures recorded as requests
+  and export speed. See Follow-ups.
+
 # Follow-ups
 
-None.
+**Decisions:**
+1. Refuse more header names for `http.request_id_header`. A random value in `Expect` makes the
+   target answer 417. `Range`, `If-Range`, `If-Match`, `If-None-Match`, `If-Modified-Since` and
+   `If-Unmodified-Since` can produce 412/416 or cached answers. `Trailer` is never sent, and
+   `Keep-Alive` is hop-by-hop, so the export would record IDs the target never received. Options:
+   (a) keep B8's list; (b) refuse those nine too, by amending B8/D20. Option (b) changes
+   `requestIDHeaderDenied` in `internal/config/requestidheader.go`, the refused-name sentence in
+   docs/passive-boundary.md, and adds cases next to `internal/config/requestidheader_test.go`.
+   Recommendation: (b). Leave `X-Original-URL`-style override headers and underscore names
+   (which nginx drops by default) as a docs note at most.
+2. A job answered from a per-run cache (IPOwner, RDAP bootstrap, collinfo.json) replaces the
+   observation's earlier attempt with an empty one. Options: (a) accept it under D13; (b) store no
+   attempt when a job recorded no requests, so the observation keeps its earlier attempt, or NULL,
+   which shows as unreferenced, in `Store.apply`/`insertAttempt` (`internal/recon/store/store.go`,
+   `attempts.go`); (c) copy the cached fetch's requests into each attempt, which D13 rejects.
+   Recommendation: (b).
+3. An evidence record with no observation at all gives no marker when other evidence is
+   referenced. Options: (a) leave it; (b) in `Reader.References`
+   (`internal/recon/store/attempts.go`), count a ref that returns no rows as unreferenced, unless
+   only an analysis observes the record. Recommendation: (b). docs/output.md promises the marker
+   is left out only when every piece has a request.
+4. Decide whether `nyx setup`'s Settings tab should list `http.request_id_header`
+   (`SettingKeys` in `internal/setup/backend.go`, and `isText` in
+   `internal/setup/configedit/store.go`). Adding it changes the frame goldens.
+
+**Deferred work:**
+1. Third-party request log (`sourceCall` and `loggedDial` in `internal/egress/requestlog.go`):
+   - Record a connect still running when the request times out, as `dialWait` does for target
+     fetches.
+   - Reset the attempt on a transport retry's `GetConn`, so that a failed TLS handshake on the
+     new connection is recorded against it.
+   - Decide whether a dial that a pooled connection made redundant should be recorded at all.
+   - `dialPlain` has no connect timeout (pre-existing), which makes the first gap worse.
+2. Connects that fail locally before any packet leaves (`errLocalRoute`, EPERM, EADDRNOTAVAIL) are
+   recorded as requests, though docs/output.md says a failure inside nyx records none. A
+   `connNote.sent(err)` check in `httpLog.dialFailed`, `recordPortCheck` and `loggedDial` would
+   cover it. `httpLog.finish` and `sourceCall.finish` also record during a cancelled run, which
+   is harmless because those requests are never stored.
+3. Export speed: `Reader.References` runs a column check and one query per evidence record for
+   each finding, and decodes shared attempts again. Consider a bulk reader, a per-attempt cache,
+   or an index on `observations(producer, attempt)`.
+4. Evidence bounds (D4): a storage exposure with no anonymously answered object cites every
+   checked `storage_object`, with no limit. A missing-storage takeover cites only the
+   `storage`/`storage_account` record, not the alias or the linking page.
+5. `TestDNSDocs_LocalLookupsGoToTheLocalResolver` fails on the base: it reads
+   `docs/nyx-changes.md`, which was removed.
+
+**Manual steps:**
+1. Confirm that the platform's relay, resolver and broker logs carry the local address and port,
+   the destination and a millisecond timestamp. Run `./nyx recon <root> --output-dir /tmp/nyx-ref`
+   through them, then `./nyx recon export -e <root> --output-dir /tmp/nyx-ref --kind finding --current --json`,
+   and match a few `local`/`sent_at`/`url` values to the services' log entries.
+2. Against a target whose access logs you can read, run
+   `./nyx recon <root> --request-id-header X-Nyx-Request-Id --output-dir /tmp/nyx-rid`.
+   Check that the target's logs hold each exported `request_id`, and that a CDN in front passes
+   the header through.

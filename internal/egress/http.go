@@ -10,6 +10,7 @@ import (
 	"mime"
 	"net"
 	"net/http"
+	"net/http/httptrace"
 	"net/netip"
 	"net/url"
 	"slices"
@@ -478,6 +479,15 @@ func (e *Egress) fetch(ctx context.Context, method string, tg target, pl httpPla
 	hreq.Header.Set("User-Agent", e.opts.UserAgent)
 	hreq.Header.Set("Accept", targetAccept)
 	hreq.Header.Set("Accept-Language", targetAcceptLanguage)
+	var rid string
+	if name := e.opts.RequestIDHeader; name != "" {
+		rid = e.requestID()
+		hreq.Header.Set(name, rid)
+	}
+	lg := e.newHTTPLog(parent, ctx, tg, pl.host, reqURL, rid)
+	if tr := lg.trace(); tr != nil {
+		hreq = hreq.WithContext(httptrace.WithClientTrace(hreq.Context(), tr))
+	}
 
 	tr := &http.Transport{
 		Proxy:              nil,
@@ -487,11 +497,23 @@ func (e *Egress) fetch(ctx context.Context, method string, tg target, pl httpPla
 		// transport's 10 MiB default.
 		MaxResponseHeaderBytes: MaxTargetBody,
 		TLSClientConfig:        targetTLSConfig(pl.host),
-		DialContext:            e.dialFirst(pl.addrs, tg.port, deadline),
+		DialContext:            e.dialFirst(pl.addrs, tg.port, deadline, lg),
+	}
+	var dials *dialWait
+	if lg != nil {
+		dials = &dialWait{}
+		tr.DialContext = dials.wrap(tr.DialContext)
 	}
 	defer tr.CloseIdleConnections()
 	client := &http.Client{Transport: tr, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	resp, err := client.Do(hreq)
+	if err != nil && dials != nil {
+		// A request that ended during its dial leaves the dial running: cancel it and wait, so
+		// that the addresses it tried are recorded before the job's requests are read.
+		tr.CloseIdleConnections()
+		dials.stop()
+	}
+	lg.finish(err, errors.Is(context.Cause(ctx), ErrHTTPTimeout))
 	if err != nil {
 		return requestFailure(parent, ctx, err)
 	}
@@ -520,7 +542,9 @@ func (e *Egress) fetch(ctx context.Context, method string, tg target, pl httpPla
 // failure by the relay, and the IPv6 latch, move on to the next address as a refused connect
 // does; when no address connected, the first of those is returned in preference to what the
 // last address gave. A relay that is unusable ends it at once.
-func (e *Egress) dialFirst(addrs []netip.Addr, port int, deadline func() *time.Timer) func(context.Context, string, string) (net.Conn, error) {
+//
+// It tells lg, if it is not nil, about each address it tries.
+func (e *Egress) dialFirst(addrs []netip.Addr, port int, deadline func() *time.Timer, lg *httpLog) func(context.Context, string, string) (net.Conn, error) {
 	return func(ctx context.Context, _, _ string) (net.Conn, error) {
 		var last, relayErr error
 		for _, a := range addrs {
@@ -532,9 +556,13 @@ func (e *Egress) dialFirst(addrs []netip.Addr, port int, deadline func() *time.T
 				}
 				deadline()
 				var c net.Conn
-				if c, err = e.dialTCP(ctx, d); err == nil {
+				var n connNote
+				start := e.opts.Now()
+				if c, err = e.dialTCP(ctx, d, &n); err == nil {
+					lg.connected(a, c)
 					return c, nil
 				}
+				lg.dialFailed(a, start, err, &n)
 			}
 			last = err
 			if f := relayFault(err); f != nil {
@@ -551,6 +579,38 @@ func (e *Egress) dialFirst(addrs []netip.Addr, port int, deadline func() *time.T
 		}
 		return nil, last
 	}
+}
+
+// dialWait lets a fetch wait for its transport's dial. The transport keeps dialling after a
+// request ends, so without it a dial cut short by the HTTP timeout could record the addresses
+// it tried after the job's requests had been read.
+type dialWait struct {
+	mu      sync.Mutex
+	stopped bool // the fetch has returned: no request wants a connection
+	active  sync.WaitGroup
+}
+
+// wrap is dial, refused once the fetch has stopped waiting for it and counted while it runs.
+func (w *dialWait) wrap(dial func(context.Context, string, string) (net.Conn, error)) func(context.Context, string, string) (net.Conn, error) {
+	return func(ctx context.Context, network, addr string) (net.Conn, error) {
+		w.mu.Lock()
+		if w.stopped {
+			w.mu.Unlock()
+			return nil, context.Canceled
+		}
+		w.active.Add(1)
+		w.mu.Unlock()
+		defer w.active.Done()
+		return dial(ctx, network, addr)
+	}
+}
+
+// stop refuses further dials and waits for those in progress, which the caller has cancelled.
+func (w *dialWait) stop() {
+	w.mu.Lock()
+	w.stopped = true
+	w.mu.Unlock()
+	w.active.Wait()
 }
 
 // requestFailure preserves cancellation/local errors; other failures mean no HTTP service

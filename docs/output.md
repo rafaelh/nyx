@@ -693,6 +693,7 @@ and an `added` timestamp. The remaining lines are records, sorted by kind and th
 | `procedures` | Sorted list of procedures that currently observe the record. The field is always present. An empty list (`[]`) means no procedure currently observes it. |
 | `analysis` | Present when nyx currently derives the record. The value identifies the analysis that produced it. |
 | `scope` or `shown` | The record's scope classification, or a boolean indicating whether the engagement's scope makes the record visible in the output. |
+| `references`, `unreferenced` | On a current `finding` only: the requests behind its evidence, and a marker when some have none. [References to the requests behind a finding](#references-to-the-requests-behind-a-finding) |
 
 **Scope.** Hostnames, roots, netblocks, autonomous systems, organisations and excluded items
 can have `scope` set to `in-scope`, `candidate` or `excluded`. A value of `candidate` corresponds
@@ -716,6 +717,103 @@ nyx merges analysis attributes first, then procedure attributes in registry orde
 producers set the same field, the later value wins. The CSV files use the same rule.
 The `--redo` option applies only to procedures.
 
+### References to the requests behind a finding
+
+Each current `finding` line ends with `references`, an array of the requests nyx made to gather
+the evidence the finding rests on. Use it to find those requests in the logs of your relay,
+resolver or source broker, or, with `http.request_id_header` set, in the target's own logs. The
+fields before it keep their names, types and order, and lines of other kinds are unchanged. A
+finding that is no longer current has neither `references` nor `unreferenced`.
+
+A request is any request nyx made through its egress: a connection to the target (an HTTP
+request, a TLS handshake or a TCP port check), a DNS query nyx sent to a resolver, or a request to
+a third-party source. A finding lists every request of the attempt that produced each piece of
+its evidence, including each redirect hop, each page, each query of a chain, each request that was
+retried or failed, and the DNS queries nyx made to reach the attempt's other requests. A request
+behind several pieces of evidence is listed once. References are ordered by `sent_at`, then by
+destination, and the same engagement gives the same order each time. An attempt that a later
+attempt replaced is not kept: a finding lists the requests of the attempt behind the evidence it
+holds now.
+
+Each reference is an object. A field that has no value for a request is left out.
+
+| Field | Meaning |
+| --- | --- |
+| `type` | `http` (a target HTTP or HTTPS request), `tcp` (a port check), `dns` (a query nyx sent to a resolver) or `source` (a request to a third party). |
+| `address`, `port` | For `http` and `tcp`, the target's address and port. For `dns`, the resolver's address and port. |
+| `host`, `port` | For `source`, the hostname and port as nyx asked for them. |
+| `url` | The URL requested, for `http` and `source`. |
+| `server_name` | The server name an HTTPS target request sent in its TLS handshake. Left out when the host is an IP address. |
+| `transport`, `name`, `record_type` | For `dns`, `udp` or `tcp`, and the name and record type queried. |
+| `route` | `direct`, `relay` (through the SOCKS5 relay), `broker` (through the source broker) or `relay-broker` (an https broker reached through the relay). |
+| `broker_url` | Through a broker, the URL the broker received. |
+| `local` | The `ip:port` that nyx's connection came from. Through a relay or broker, this is nyx's connection to it. |
+| `opened_at`, `sent_at` | When the connection was established and when the request left nyx, in UTC as RFC 3339 with milliseconds and a `Z`, such as `2026-03-02T01:02:03.456Z`. |
+| `outcome` | Left out when the request succeeded. Otherwise one of the outcomes below. |
+| `request_id` | The value of the request-ID header the request carried, when `http.request_id_header` was set. An address that refused the connection, or a request that ended before it was written, still has a value of its own, which the target never received. |
+
+Every request has `sent_at`: the moment nyx wrote it, or, for a port check or a connection that
+failed before anything was written, the moment the connection started. `opened_at` is left out for
+a UDP query and for a connection that never opened. A DNS reply of any response code is a reply and
+has no outcome. A failure inside nyx that sends nothing, such as a refusal by the passive policy or
+an exclusion, makes no request and leaves no reference.
+
+| `outcome` | Meaning |
+| --- | --- |
+| `refused` | The destination refused the connection, or the relay reported that it was refused. |
+| `timeout` | The connection timed out, or the relay reported a timeout or gave no reply in time. |
+| `unreachable` | The host or network was unreachable, or the relay said so. |
+| `no-answer` | nyx sent the request but got no reply before the deadline, or the connection closed without one. This includes an unanswered UDP query. |
+| `failed` | Any other failure after nyx sent something, such as a TLS handshake failure, a reset, another relay failure or a malformed reply. |
+
+**Unreferenced findings.** `unreferenced` is `"all"` or `"some"`, and is left out when every piece
+of the finding's evidence has a recorded request. `"all"` means none has one, and `"some"` means
+the finding lists the requests it has and others are missing. It appears when the evidence was
+gathered by a version of nyx that did not record requests. A finding also shows `"all"` when none
+of its evidence has a request on record for any other reason, for example while a run that was
+cut short has not yet observed the evidence again.
+
+A finding gains references when the procedures behind its evidence perform that work again: in a
+plain re-run that refreshes them, or in a run with `--redo` naming them. Work that a run keeps
+instead of repeating keeps its marker. That covers `--resume`, a procedure turned off by
+`--skip` or listed in `no_refresh`, and a job kept for the day under a key (see
+[Running an engagement again](#running-an-engagement-again)). Evidence from a procedure that
+nyx no longer has stays unreferenced for as long as the finding is current. nyx does not
+reconstruct references for earlier evidence without doing its work again.
+
+Export still reads an engagement recorded by a version of nyx without references: every current
+finding in it has `"references": []` and `"unreferenced": "all"`. nyx records references in a
+newer version of the state database. A command that opens an engagement to write to it upgrades the
+database, and an older nyx then refuses that engagement.
+
+**What a reference never holds.** Your API keys, tokens and relay credentials are not in a
+reference, whether or not the key is still configured, and the engagement does not store them.
+Each configured key that appears in a recorded URL is replaced by `****`. So is the value of any
+query parameter whose name, ignoring case, is one of these, and any password in the URL's user
+information:
+
+`key`, `apikey`, `api_key`, `api-key`, `token`, `access_token`, `refresh_token`, `id_token`,
+`auth`, `authorization`, `password`, `passwd`, `pwd`, `secret`, `client_secret`, `sig`,
+`signature`, `session`, `sessionid`, `session_id`, `sid`, `jsessionid`, `phpsessid`,
+`x-amz-signature`, `x-amz-credential`, `x-amz-security-token`, `x-goog-signature` and
+`x-goog-credential`.
+
+This holds for every recorded URL, whether of the target, a third-party source or a broker. A
+relay shows as `"route": "relay"`, and `local` is nyx's own socket. Target-supplied text in a
+reference, such as a URL path, is sanitised as it is elsewhere in the export.
+
+**DNS lookups.** A reference names a DNS query only when nyx sent it. With none of `dns.resolvers`,
+`dns.tcp_only` or a relay set, nyx resolves a third party's hostname through the machine's own
+resolver, which it cannot see, so that lookup is not referenced. Under a relay, the relay resolves
+the hostname and nyx makes no query. Setting `dns.resolvers` makes nyx send those lookups itself,
+and they are referenced.
+
+**The target's logs.** `http.request_id_header` (or `--request-id-header`) names a header that
+every HTTP request of `nyx recon` to the target carries, each with a value of its own, recorded
+in that request's `request_id`. Search the target's logs for the value to find the request.
+See [the passive boundary](passive-boundary.md) for what the header may not name and where it is
+sent.
+
 ### Code mentions from older engagements
 
 Use `--kind code_mention` to select all exported GitHub matches. A `code_mention` recorded
@@ -730,7 +828,8 @@ its record stays in the export with `current` set to `false`.
 Export reads one consistent snapshot, including during a run. It takes no lock, leaves the
 engagement untouched and makes no network requests, so it takes no `--timeout`. It omits
 settings and netblock approval, sanitises target-supplied text such as titles and banners,
-and replaces configured API key values with `****`.
+and replaces configured API key values with `****`. A reference's URLs are masked as described in
+[References to the requests behind a finding](#references-to-the-requests-behind-a-finding).
 
 | Exit | Cause |
 | --- | --- |

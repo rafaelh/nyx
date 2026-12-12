@@ -48,12 +48,29 @@ type Input struct {
 type Finding struct {
 	Category, Type, Severity, Target, Detail string
 	Attrs                                    map[string]any
+	// Evidence names the records whose attributes the finding states.
+	Evidence []kinds.Ref
 }
 
-func newFinding(category, typ, severity, target, detail string, attrs map[string]any) Finding {
+// newFinding is a finding that names the records its attributes state as evidence, sorted and
+// without repeats.
+func newFinding(category, typ, severity, target, detail string, attrs map[string]any, evidence ...kinds.Ref) Finding {
 	a := map[string]any{"category": category, "type": typ, "severity": severity, "target": target, "detail": detail}
 	maps.Copy(a, attrs)
-	return Finding{Category: category, Type: typ, Severity: severity, Target: target, Detail: detail, Attrs: a}
+	return Finding{Category: category, Type: typ, Severity: severity, Target: target, Detail: detail, Attrs: a, Evidence: refSet(evidence)}
+}
+
+// refSet is refs sorted by kind then key and without repeats. It is nil for no refs.
+func refSet(refs []kinds.Ref) []kinds.Ref {
+	if len(refs) == 0 {
+		return nil
+	}
+	return store.SortRefs(slices.Clone(refs))
+}
+
+// resolutionRef names the resolution record of r.
+func resolutionRef(r inventory.Resolution) kinds.Ref {
+	return kinds.RefTo(kinds.Resolution, kinds.Resolution.Key(kinds.ResolutionAttrs{Name: r.Name, Type: r.Type, Value: r.Value}))
 }
 
 // Derive computes the findings of in, sorted and unique by key.
@@ -98,8 +115,9 @@ type calc struct {
 	// svcAttrs are the decoded attributes of svcs (see serviceAttrs).
 	svcAttrs map[string]kinds.WebServiceAttrs
 
-	hosts   map[netip.Addr][]string // see hostnamesByIP
-	portIdx *portIndex              // see portIndex
+	hosts   map[netip.Addr][]string          // see hostnamesByIP
+	keysOf  map[string]map[netip.Addr]string // see addrKeys
+	portIdx *portIndex                       // see portIndex
 }
 
 func newCalc(in Input) *calc {
@@ -158,9 +176,26 @@ func (d *calc) hostnamesByIP() map[netip.Addr][]string {
 
 // portIndex holds the ports the risky-port and end-of-life findings read.
 type portIndex struct {
-	open        map[netip.AddrPort]string // the banner of each shown open port
-	confirmed   map[netip.AddrPort]string // the banner of each shown report of a port nyx found open
-	unconfirmed map[netip.AddrPort]string // the banner of each shown report nyx has not confirmed
+	open        map[netip.AddrPort]portRecord // each shown open port
+	confirmed   map[netip.AddrPort]portRecord // each shown report of a port nyx found open
+	unconfirmed map[netip.AddrPort]portRecord // each shown report nyx has not confirmed
+}
+
+// portRecord is a port's banner and the record that holds it.
+type portRecord struct {
+	banner string
+	ref    kinds.Ref
+}
+
+// reportRefs names the shown reported_port record of the port, if there is one.
+func (p *portIndex) reportRefs(addr netip.AddrPort) []kinds.Ref {
+	if r, ok := p.confirmed[addr]; ok {
+		return []kinds.Ref{r.ref}
+	}
+	if r, ok := p.unconfirmed[addr]; ok {
+		return []kinds.Ref{r.ref}
+	}
+	return nil
 }
 
 // portIndex indexes the current ports, computed once.
@@ -169,20 +204,21 @@ func (d *calc) portIndex() *portIndex {
 		return d.portIdx
 	}
 	opens := d.current(kinds.OpenPort)
-	d.portIdx = &portIndex{open: map[netip.AddrPort]string{}, confirmed: map[netip.AddrPort]string{},
-		unconfirmed: map[netip.AddrPort]string{}}
+	d.portIdx = &portIndex{open: map[netip.AddrPort]portRecord{}, confirmed: map[netip.AddrPort]portRecord{},
+		unconfirmed: map[netip.AddrPort]portRecord{}}
 	for _, r := range opens {
 		if addr, ok := kinds.ParsePortKey(r.Key); ok && d.vis.Shown(kinds.OpenPort, r) {
-			d.portIdx.open[addr] = kinds.OpenPort.Attrs(r).Banner
+			d.portIdx.open[addr] = portRecord{kinds.OpenPort.Attrs(r).Banner, kinds.RefTo(kinds.OpenPort, r.Key)}
 		}
 	}
 	reports := d.vis.PortReports(opens)
 	for _, r := range d.current(kinds.ReportedPort) {
+		rec := portRecord{kinds.ReportedPort.Attrs(r).Banner, kinds.RefTo(kinds.ReportedPort, r.Key)}
 		switch addr, status := reports.Of(r); status {
 		case kinds.ReportConfirmed:
-			d.portIdx.confirmed[addr] = kinds.ReportedPort.Attrs(r).Banner
+			d.portIdx.confirmed[addr] = rec
 		case kinds.ReportUnconfirmed:
-			d.portIdx.unconfirmed[addr] = kinds.ReportedPort.Attrs(r).Banner
+			d.portIdx.unconfirmed[addr] = rec
 		case kinds.ReportHidden:
 		}
 	}
@@ -221,11 +257,16 @@ func (d *calc) sensitivePaths() []Finding {
 		sev := cmp.Or(severity[a.Path+"|"+a.Hash], Medium)
 		f := newFinding(SensitivePaths, a.Path, sev, a.URL,
 			fmt.Sprintf("%s answered %d with %q", a.URL, a.Status, a.Signature),
-			map[string]any{"url": a.URL, "path": a.Path, "status": a.Status, "size": a.Size, "signature": a.Signature})
+			map[string]any{"url": a.URL, "path": a.Path, "status": a.Status, "size": a.Size, "signature": a.Signature},
+			kinds.RefTo(kinds.SensitiveHit, r.Key))
 		k := f.Key()
 		if i, ok := at[k]; ok {
+			// Both hits are evidence of the finding, whichever one gives its severity.
+			f.Evidence = refSet(append(slices.Clone(out[i].Evidence), f.Evidence...))
 			if Higher(sev, out[i].Severity) {
 				out[i] = f
+			} else {
+				out[i].Evidence = f.Evidence
 			}
 			continue
 		}
@@ -243,7 +284,7 @@ func (d *calc) email() []Finding {
 		}
 		root := r.Key
 		add := func(typ, detail string) {
-			out = append(out, newFinding(Email, typ, Severity(Email, typ), root, detail, map[string]any{"root": root}))
+			out = append(out, newFinding(Email, typ, Severity(Email, typ), root, detail, map[string]any{"root": root}, kinds.RefTo(kinds.EmailPosture, r.Key)))
 		}
 		a := kinds.EmailPosture.Attrs(r)
 		spf := a.SPF
@@ -291,23 +332,24 @@ func (d *calc) ports() []Finding {
 		risky[p] = true
 	}
 	var out []Finding
-	add := func(addr netip.AddrPort, severity, banner, detail, confirmed string) {
+	add := func(addr netip.AddrPort, severity, banner, detail, confirmed string, evidence ...kinds.Ref) {
 		hostnames := d.hostnamesByIP()
 		out = append(out, newFinding(Ports, "risky-port", severity, addr.String(), detail,
 			map[string]any{"ip": addr.Addr().String(), "port": int(addr.Port()), "banner": banner,
-				"hostnames": strings.Join(hostnames[addr.Addr()], ";"), "confirmed": confirmed}))
+				"hostnames": strings.Join(hostnames[addr.Addr()], ";"), "confirmed": confirmed}, evidence...))
 	}
 	p := d.portIndex()
-	for addr, banner := range p.open {
+	for addr, o := range p.open {
 		if risky[int(addr.Port())] {
-			add(addr, Severity(Ports, "risky-port"), banner,
-				fmt.Sprintf("port %d is open on %s", addr.Port(), addr.Addr()), "yes")
+			add(addr, Severity(Ports, "risky-port"), o.banner,
+				fmt.Sprintf("port %d is open on %s", addr.Port(), addr.Addr()), "yes", append(p.reportRefs(addr), o.ref)...)
 		}
 	}
-	for addr, banner := range p.unconfirmed {
+	for addr, u := range p.unconfirmed {
 		if risky[int(addr.Port())] {
-			add(addr, StepDown(Severity(Ports, "risky-port")), banner,
-				fmt.Sprintf("port %d is reported open on %s by Shodan; nyx has not confirmed it", addr.Port(), addr.Addr()), "no")
+			add(addr, StepDown(Severity(Ports, "risky-port")), u.banner,
+				fmt.Sprintf("port %d is reported open on %s by Shodan; nyx has not confirmed it", addr.Port(), addr.Addr()), "no",
+				u.ref)
 		}
 	}
 	return out
@@ -348,7 +390,8 @@ func (d *calc) certificates() []Finding {
 			detail += ", negotiated " + a.TLSVersion
 		}
 		out = append(out, newFinding(Certificates, typ, Severity(Certificates, typ), key, detail,
-			map[string]any{"url": key, "tls_subject": a.TLSSubject, "tls_issuer": a.TLSIssuer, "tls_expiry": expiry}))
+			map[string]any{"url": key, "tls_subject": a.TLSSubject, "tls_issuer": a.TLSIssuer, "tls_expiry": expiry},
+			kinds.RefTo(kinds.WebService, key)))
 	}
 	return out
 }

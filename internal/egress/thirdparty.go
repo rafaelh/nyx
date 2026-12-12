@@ -12,6 +12,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/http/httptrace"
 	"net/netip"
 	"net/url"
 	"slices"
@@ -130,11 +131,19 @@ func (t *thirdParty) Do(ctx context.Context, r ThirdPartyRequest) (res ThirdPart
 	}
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
+	call := t.newSourceCall(ctx, r, u, via != nil)
+	if call != nil {
+		ctx = context.WithValue(ctx, sourceCallKey{}, call)
+	}
 	hreq, err := t.newRequest(ctx, r, u, key, pl)
 	if err != nil {
 		return ThirdPartyResponse{}, t.scrub(err)
 	}
+	if call != nil {
+		hreq = hreq.WithContext(httptrace.WithClientTrace(hreq.Context(), call.trace()))
+	}
 	resp, err := e.thirdParty.Do(hreq)
+	call.finish(err)
 	if err != nil {
 		return ThirdPartyResponse{}, t.scrub(err)
 	}

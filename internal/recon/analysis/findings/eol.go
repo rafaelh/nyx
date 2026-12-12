@@ -35,8 +35,9 @@ type eolAssessor struct {
 }
 
 // add evaluates a product/version on a service URL or port. A zero port denotes a web service;
-// third-party-only sightings are unconfirmed.
-func (a *eolAssessor) add(target string, port netip.AddrPort, product, version string, distro, unconfirmed bool) {
+// third-party-only sightings are unconfirmed. Evidence is the records that gave the product and
+// version.
+func (a *eolAssessor) add(target string, port netip.AddrPort, product, version string, distro, unconfirmed bool, evidence ...kinds.Ref) {
 	cycle, end, ok := eol.Lookup(product, version)
 	if !ok {
 		return
@@ -63,7 +64,8 @@ func (a *eolAssessor) add(target string, port netip.AddrPort, product, version s
 		confirmed = "no"
 	}
 	a.out = append(a.out, newFinding(EOLSoftware, typ, severity, target, eolDetail(typ, product, version, cycle, end, distro, unconfirmed),
-		map[string]any{"hostnames": hostnames, "product": product, "version": version, "end_date": end, "seen": seen, "confirmed": confirmed}))
+		map[string]any{"hostnames": hostnames, "product": product, "version": version, "end_date": end, "seen": seen, "confirmed": confirmed},
+		evidence...))
 }
 
 // webServices assesses the versioned technologies of each shown web service.
@@ -78,11 +80,19 @@ func (a *eolAssessor) webServices() {
 		}
 	}
 	for key, attrs := range d.serviceAttrs() {
-		values := append([]string{attrs.Server}, headers[key]...)
+		server := []string{attrs.Server}
 		for _, tech := range technology.Parse(attrs.Technologies) {
-			if name, version := technology.Split(tech); version != "" {
-				a.add(key, netip.AddrPort{}, name, version, banner.Distro(version) || headerDistro(version, values), false)
+			name, version := technology.Split(tech)
+			if version == "" {
+				continue
 			}
+			evidence := []kinds.Ref{kinds.RefTo(kinds.WebService, key)}
+			distro := banner.Distro(version) || headerDistro(version, server)
+			if !distro && headerDistro(version, headers[key]) { // the web_posture headers say so
+				distro = true
+				evidence = append(evidence, kinds.RefTo(kinds.WebPosture, key))
+			}
+			a.add(key, netip.AddrPort{}, name, version, distro, false, evidence...)
 		}
 	}
 }
@@ -91,26 +101,26 @@ func (a *eolAssessor) webServices() {
 // version nyx did not capture. Shodan-only versions remain unconfirmed.
 func (a *eolAssessor) ports() {
 	p := a.d.portIndex()
-	for addr, banner := range p.open {
-		if !a.portBanner(addr, banner, false) {
+	for addr, o := range p.open {
+		if !a.portBanner(addr, o.banner, false, []kinds.Ref{o.ref}) {
 			if rep, ok := p.confirmed[addr]; ok {
-				a.portBanner(addr, rep, true)
+				a.portBanner(addr, rep.banner, true, []kinds.Ref{rep.ref})
 			}
 		}
 	}
-	for addr, banner := range p.unconfirmed {
-		a.portBanner(addr, banner, true)
+	for addr, u := range p.unconfirmed {
+		a.portBanner(addr, u.banner, true, []kinds.Ref{u.ref})
 	}
 }
 
 // portBanner assesses the product and version a stored banner names, and reports
-// whether it named both.
-func (a *eolAssessor) portBanner(addr netip.AddrPort, stored string, unconfirmed bool) bool {
+// whether it named both. Evidence is the record the banner came from.
+func (a *eolAssessor) portBanner(addr netip.AddrPort, stored string, unconfirmed bool, evidence []kinds.Ref) bool {
 	product, version, distro := banner.Parse(kinds.DecodeBanner(stored))
 	if product == "" || version == "" {
 		return false
 	}
-	a.add(addr.String(), addr, product, version, distro, unconfirmed)
+	a.add(addr.String(), addr, product, version, distro, unconfirmed, evidence...)
 	return true
 }
 
