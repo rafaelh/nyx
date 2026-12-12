@@ -4,8 +4,9 @@ description: >
   Writes a specification for a code change which clarifies the goal and desired behaviours. Use
   before making a significant change.
 argument-hint: What are you trying to achieve? Write your goal and any desired behaviours.
+model: opus
 metadata:
-  version: "1.6"
+  version: "1.7"
 ---
 
 Interview the user to establish what their goal is and help them write into a document a
@@ -24,12 +25,18 @@ answer.
 # Workflow
 
 1. Ask the user what their goal is if it wasn't included in the prompt. Interview them until a
-   shared understanding of that goal and its supporting behaviours is reached. Optimize for fewer
-   questions and a simple aim whilst ensuring the goal is clearly defined.
+   shared understanding of that goal is reached.
 
-2. Launch the `critic-specification` agent with the goal and the agreed behaviours pasted verbatim
-   into its prompt. Don't summarise them; the critic reviews exactly what will be written. Sort its
-   findings into two groups:
+2. Agree the behaviours with the user. Propose the fewest that meet the goal, or start from the
+   user's own. Every behaviour becomes tests and code, so propose one only when the goal can't be
+   met without it; something worth saying that the goal doesn't need is a line for
+   `## Out of scope` instead. Before moving on, propose cutting or merging any behaviour that
+   follows from another, restates what the code already does, or doesn't serve the goal. Stop when
+   the goal is covered or the user asks you to stop.
+
+3. Launch the `critic-specification` agent with the goal and the agreed behaviours pasted verbatim
+   into its prompt. Don't summarise them; the critic reviews exactly what will be written. It labels
+   each finding an improvement or a decision; check each label against these definitions:
      - **Improvements** keep what the user chose and make it clearer, for example rewording a vague
        behaviour, making a behaviour testable, or defining how an edge case should be handled. Apply
        these without asking, then list each one with the change you made so the user can challenge
@@ -39,10 +46,11 @@ answer.
        hasn't assessed. Present each with its proposed rewrite or question, in groups as large as
        the question tool allows, so the user can weigh related choices side by side; never merge two
        decisions into one question. Put the most critical decisions first, along with any whose
-       answer could change other decisions. Apply only the ones the user accepts. Go back to step 1
+       answer could change other decisions. Apply only the ones the user accepts. Go back to step 2
        to agree any new behaviours they need.
 
-   If you can't tell which group a finding belongs in, treat it as a decision. Run the critic a
+   If a label doesn't fit its definition, or you can't tell which a finding is, treat it as a
+   decision. Run the critic a
    second time only if an accepted decision changed the goal or added a behaviour. Improvements
    never cause a second pass. On every pass after the first, also give the critic each decision the
    user declined and each improvement they challenged, with their reason when they gave one, and
@@ -50,9 +58,9 @@ answer.
    don't ask the user any questions: apply the improvements, and list each decision in one line
    without applying it, so the user can raise any they want. Don't run more than two passes unless
    requested by the user. After the last pass, apply the improvements and accepted decisions and
-   move on to step 3.
+   move on to step 4.
 
-3. Write the goal, the agreed behaviours and `## Out of scope` using the skeleton below.
+4. Write the goal, the agreed behaviours and `## Out of scope` using the skeleton below.
    `## Out of scope` lists what was agreed to leave out, including each critic decision the user
    declined with a one-line reason, so later steps don't raise it again.
 
@@ -67,14 +75,12 @@ answer.
    other specs, plus a line naming the specs it depends on. A goal for the whole series can be
    stated in the first spec, but it never replaces a spec's own goal.
 
-4. Tell the user that the next step is to run `/spec-design` and stop.
+5. Tell the user that the next step is to run `/spec-design` and stop.
 
 # Skeleton
 
 Every step writes only its own sections, with exactly these headings, in this order. A step that
-adds a section puts it before `# Follow-ups`. The exceptions: `/spec-design` and `/spec-develop`
-amend a behaviour that an agreed decision changes, ending it with `(amended by Dn)`, and
-`/spec-develop` adds each decision it settles with the user to `## Decisions`.
+adds a section puts it before `# Follow-ups`.
 
 ```markdown
 # Spec: <title>                 (in a series: # Spec <n> of <m>: <title>)
@@ -89,13 +95,13 @@ amend a behaviour that an agreed decision changes, ending it with `(amended by D
 ## Conventions
 ## Handed to later specs        (series only)
 # Implementation                (spec-develop)
-## Develop                      (first line: Base commit: <sha>)
+## Develop
 ## Known limitations
 ## Simplify                     (spec-simplify)
 # Verification                  (spec-verify)
 ## Result
 ## Code review
-# Follow-ups                    (any step adds; spec-verify sorts; spec-develop settles)
+# Follow-ups                    (any step adds; spec-verify finalises)
 ```
 
 `## Out of scope` holds only what the user agreed to leave out. Gaps found while building go in

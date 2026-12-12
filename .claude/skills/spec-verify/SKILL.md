@@ -8,13 +8,11 @@ context: fork
 background: false
 model: opus
 metadata:
-  version: "1.6"
+  version: "1.7"
 ---
 
 Check that the specification file at $ARGUMENTS has been implemented correctly. If no complete
-specification file was supplied, say which file is missing and stop. Don't stash, reset or commit,
-and don't move the file: `/spec-develop` settles the follow-ups with the user and commits. Your
-only git writes are `git add -N` and the save point below.
+specification file was supplied, say which file is missing and stop. Don't stash, reset or commit.
 Don't return until every sub-agent you, or a skill you run, started has reported and its findings
 are handled; a status line is not a result.
 

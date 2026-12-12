@@ -45,7 +45,8 @@ and `spec-develop-worker` writes the code.
      or only sometimes.
   2. Run it the same way on the base commit, in a scratch worktree outside the repository that
      leaves this one alone: `git worktree add --detach <scratch>/base <base commit>`, run the test
-     there, then `git worktree remove --force <scratch>/base`. Never stash, reset or check out the
+     there, then `git worktree remove --force <scratch>/base`. Run both `git worktree` commands
+     outside the sandbox, which can't write to `.git/worktrees`. Never stash, reset or check out the
      base in this worktree.
   3. If it fails on the base too, it predates the change: don't fix it within this spec. Record it
      in `## Develop` with the command and how often it failed on each side, and add it to the
