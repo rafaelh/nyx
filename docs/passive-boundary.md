@@ -1,316 +1,184 @@
 # Passive boundary
 
-## Passive boundary
-
-nyx limits what target-owned systems can receive. It sends only:
-
-- **DNS lookups.** Zone transfers are never attempted.
-- **TCP handshakes** to the configured port list. It reads only what the service sends
-  unprompted and sends nothing.
-- **HTTP(S) GET and HEAD requests** to in-scope, non-excluded hosts, to same-host links found
-  while crawling, to each service's `/robots.txt` and `/sitemap.xml` and the same-host URLs they
-  list (robots.txt is read, not obeyed), to the pages web archives list on a current service
-  (each once, without its query, up to `archived_pages.max_per_origin` per origin), to the paths on
-  the sensitive-path list, to same-site
-  script files referenced by crawled pages (the URLs found inside a script are recorded, never
-  requested), and to one favicon per web
-  service: the same-host `<link rel="icon">` URL of its page, or `/favicon.ico`.
-
-- **One GET of `/` to an address it is already allowed to contact, with an in-scope hostname as
-  the server name and the Host header.** The `origincheck` procedure sends it to see whether a
-  hostname behind a CDN or WAF is also served directly by its origin server. The address is one that may be port-checked: inside an
-  in-scope netblock, or dedicated to the organisation, known, not excluded, and the current address
-  of an in-scope hostname. It is asked in place of the CDN, so that the answer says what that address
-  serves for the hostname; it is never an address nyx would not already handshake. One GET goes over
-  HTTPS on 443 and, only if nothing answers there, one over HTTP on 80; a redirect is not followed.
-
-In-scope hostnames are read from the responses and banners already received, and reading them
-sends nothing (see [Hostnames in responses](sources.md#hostnames-in-responses)).
-
-Candidate hostnames and roots are looked up through the configured resolvers (the public ones by
-default) and never contacted. A
-candidate whose lookup gives an address inside an in-scope netblock enters scope by that address
-(see [Names on in-scope addresses](sources.md#names-on-in-scope-addresses)), and is contacted only
-at its addresses inside the in-scope netblocks, under the same rules as any in-scope hostname.
-
-A hostname is contacted only at its public addresses. A target can point one of its names at any
-address, and can redirect an in-scope page to that name, so an address the configured resolvers gave
-that is not public (loopback such as 127.0.0.1, link-local such as a cloud metadata service at
-169.254.169.254, or a private range such as 10.0.0.0/8) is never dialled for a hostname, a redirect
-or an `origincheck` request: otherwise a hostile target could aim requests at your own machine, your
-cloud's metadata service or your internal network. An address inside a netblock that is in scope
-(given with `--cidr`, or one of an `--asn`'s netblocks) is contacted whatever its kind.
-
-`nyx recon scope` reports these rules for an engagement's items and never widens them: it asks the
-same policy a run would, makes no network request, and its verdict is what a run without `--passive`
-may contact, not permission to contact anything else (see [the contact verdict](output.md#the-contact-verdict)).
-
-Every HTTP request, to a target or a third party, carries the User-Agent `nyx/<version>`, or
-`http.user_agent` (or `--user-agent`) in its place when it is set. nyx refuses a `http.user_agent`
-that is not a valid User-Agent: products such as `name/1.0`, then comments in parentheses, each
-separated by a space. `http.user_agent_suffix` (or `--user-agent-suffix`) follows it after a space
-when it is set. Use the suffix to give a run ID or contact that the target can allowlist or find in
-its logs. `nyx recon` and `nyx cve` read both; `nyx ip` reads neither. A target request also carries a browser's `Accept` and `Accept-Language`.
-
-`http.request_id_header` (or `--request-id-header`) names a header that `nyx recon` adds to every
-HTTP request it makes to a target, each with a value of its own: 32 random hexadecimal digits,
-new for every address tried and every redirect hop. The export records the value in the reference
-to that request, so a target can find in its own logs the request that a finding's evidence came
-from (see [Exporting an engagement](output.md#exporting-an-engagement)). It is off by default, and
-nyx sends no extra header until it is set. Requests to third parties, DNS queries, TCP port checks
-and TLS-only handshakes never carry it, and neither does anything `nyx cve` or `nyx ip` sends. nyx
-refuses, before it makes any request, a name that is not a valid HTTP header field name or that
-matches, whatever the case, a header it already sets on a target request (`User-Agent`, `Accept`
-and `Accept-Language`), `Host`, `Connection`, `Content-Length`, `Transfer-Encoding`, `TE`,
-`Upgrade`, `Cookie`, `Authorization` or any `Proxy-` header. Under `--passive` nyx makes no target
-request, so none carries it.
-
-It never sends credentials, submits forms, uses other HTTP methods, puts payloads in parameters or
-headers, or requests paths beyond those listed. UDP is not used. Candidate hosts (found but not in
-scope) and excluded hosts are never contacted, except that a candidate that is the host of one of
-the third parties below (a cloud-storage account an in-scope page redirected to, say) is still asked
-as that third party; an excluded host never is. Everything else comes from third parties: CT logs
-(crt.sh and Cert Spotter), web archives, passive DNS and search (HackerTarget and urlscan.io),
-GitHub's code search, the configured DNS resolvers (the public ones by default), RDAP/WHOIS, BGP data, geolocation
-(RIPEstat), Shodan's InternetDB, keyed APIs and cloud-storage provider endpoints. Only hostnames are recorded from Cert Spotter, HackerTarget and urlscan.io. When one of these three
-reports that its free quota is spent, its procedure alone stops, the jobs it did not do are failed (the
-run exits 7), and they are retried on the next run. HackerTarget (and SecurityTrails, with its key) also receives the engagement's dedicated
-addresses, for its reverse IP lookup (see [Reverse IP](sources.md#reverse-ip)); RIPEstat and InternetDB receive
-every public address in `ips.csv` that is not shared infrastructure, and the configured resolvers its PTR query
-(see [Address details](sources.md#address-details)); SecurityTrails also receives
-the hostnames behind a CDN or WAF, for their DNS history; the
-target never does. The
-`otx` and `anubis` procedures no longer exist, because neither service answers an unkeyed client any
-more. An engagement that already holds their results keeps them, and a `skip` setting
-that names either is rejected as an unknown procedure.
-
-Common Crawl's index is often overloaded, and its gateway gives up on a slow query with a 502, 503
-or 504. The `commoncrawl` procedure sends such a request again, up to three times, after the wait a
-`Retry-After` of at most 60 seconds asks for, or else after 1, 2 and then 4 seconds; an interrupt
-during a wait ends the run promptly. A fourth such answer fails the root's job, which is retried
-on the next run. Pages of the index are read in turn until it answers that a page is past the last,
-up to 30 pages per root.
-
-The `rdap` procedure contacts only IANA (`data.iana.org`, for the bootstrap file) and the five regional
-registries' RDAP servers; see [RDAP](sources.md#rdap-netblocks-and-registrants).
-
-The `providerranges` procedure fetches the address ranges that seven providers publish: AWS, GCP,
-Cloudflare (IPv4 and IPv6), Fastly, DigitalOcean, Oracle Cloud and Linode. Each list is its own
-job, fetched once and refreshed when a re-run
-[refreshes the engagement](output.md#running-an-engagement-again) or by `--redo providerranges`. A list that fails
-to download, or has no ranges in it, is a failed job (named by `--debug`): the ranges fetched
-before keep applying. Azure is classified by ASN only, because Microsoft publishes its ranges at a
-changing URL.
-
-Shodan is queried per dedicated in-scope address, up to `shodan.max_hosts` a run, and each lookup
-is a request to Shodan, never to the address. Shodan's host lookup is rate-limited rather than
-credited, as far as its documentation says: it lists query credits only for filtered searches and for
-result pages after the first, and does not list the host lookup among them. That was not confirmed
-against Shodan's current terms when this was written, so check your plan before a large run. The
-netblock search pages past the first still cost query credits as before. What Shodan reports is
-shown, never acted on: a port only Shodan names is never connected to, and widens nothing.
-
-Team Cymru, through the configured resolvers (the public ones by default), also receives one query for each /24 (IPv4) or /48 (IPv6)
-that holds an in-scope netblock address nyx knows, or for an in-scope netblock that is smaller. The
-query names the first address of that /24, /48 or netblock, and its answer is the origin AS the
-abusive-network check uses (see [Abusive networks](abusive-networks.md)). It is a third-party lookup,
-so it runs under `--passive`, and the target never receives it.
-
-With `dns.resolvers` set or `dns.tcp_only` true, and no relay, nyx also resolves the hostname of every
-third-party request through the configured resolvers instead of this machine's resolver. That sends
-nothing to a target: the only contact it adds is DNS to the configured resolvers. For a request that
-`sources.base_urls` sends to a broker, the resolvers are asked for the broker's hostname, not the
-source's (see [Sending source requests through a broker](sources.md#sending-source-requests-through-a-broker)).
-
-nyx contacts Spamhaus and ipapi.is only when you ask it for a threat-data update with
-`nyx setup --update-threat-data` (or `u` or enter on the Threat data tab of `nyx setup`). The lists the
-abusive-network check reads (Spamhaus's DROP, DROPv6 and ASN-DROP, and ipapi.is's most-abusive
-networks and ASNs) are built into nyx, and a copy an update downloaded replaces one only when it is
-newer, so recon, `nyx ip`, `nyx cve` and a key test never send either source a request. An update
-sends at most one request per list and no retry, and nothing to any target: a GET to
-`www.spamhaus.org` for each of `/drop/drop_v4.json`, `/drop/drop_v6.json` and `/drop/asndrop.json`,
-and one to `ipapi.is` for each of its most-abusive networks and ASNs pages. It follows no redirect,
-gives up on a request after 30 seconds and sends a source nothing more within an hour of its last
-answer (see [Abusive networks](abusive-networks.md#updating-the-threat-data)).
-
-**`nyx ip`** keeps no engagement and has no scope, so the list above is for recon and is unchanged.
-By default `nyx ip` sends nothing to the address it looks up. It contacts only third parties and DNS
-resolvers: Shodan's InternetDB (`internetdb.shodan.io`), RIPEstat (`stat.ripe.net`), HackerTarget
-(`api.hackertarget.com`), IANA (`data.iana.org`, for the RDAP bootstrap file), the five regional
-registries' RDAP servers (`rdap.arin.net`, `rdap.db.ripe.net`, `rdap.apnic.net`, `rdap.lacnic.net` and
-`rdap.afrinic.net`), and the configured DNS resolvers (the public ones by default), for the Team
-Cymru TXT lookups, PTR names and the A and AAAA records of a hostname. A hostname you give is sent to
-the configured resolvers, except a single-label name, which is never sent to one. An address that is
-not public is never sent to any third party or configured resolver, and a CIDR is looked
-up one address at a time.
-
-`nyx ip --active` also sends the address, and only the address, these requests: a TCP handshake to
-each port on its list, which reads what the service sends unprompted and sends nothing; a TLS
-handshake on each of a few TLS ports, which completes the handshake, sends no application data and
-neither trusts nor rejects the certificate; and one HTTP or HTTPS GET of `/` on each of a few web
-ports, with no redirect followed. It never sends
-credentials, uses another method, or requests another path. It sends them to:
-
-- every public address that is not shared provider infrastructure (a CDN, SaaS, WAF or
-  shared-hosting provider, or an address in a provider range nyx has built in; a cloud provider's
-  address is not shared and is contacted);
-- every non-public address, except an unspecified, this-network, multicast or broadcast address, an
-  IPv6 link-local address (which needs a zone to be dialled), and a non-public address that only the
-  configured resolvers (`dns.resolvers`, the public ones by default) gave for a hostname: a hostile
-  name could otherwise aim the connections at your own machine or your cloud's metadata service. One
-  you gave as an address or in a CIDR, or that this machine's resolver or `dns.local_resolver` gave,
-  is contacted.
-
-`nyx ip` contacts the addresses you gave it only with `--active`. Unlike recon, `nyx ip --active`
-connects to the ports that InternetDB reports for the address, as well as its built-in list.
-
-Under `--active`, three lookups go to this machine's own resolver rather than the configured
-resolvers (the public ones by default): a single-label name, a name the configured resolvers do not
-know (tried again there), and the PTR name of a non-public address. They go wherever that resolver
-sends them, which may be a public resolver that nyx cannot see; nyx never sends a non-public address
-to a configured resolver itself, but your resolver may forward it. When `dns.local_resolver` is set,
-these three lookups go to it instead of this machine's resolver, and they still honour this
-machine's hosts file and search domains. A non-public address's PTR is never asked through
-`dns.resolvers`, only through `dns.local_resolver`, so when `dns.local_resolver` is also in
-`dns.resolvers`, that server receives the PTR queries for private addresses. Without `--active`,
-none of these lookups is made.
-
-`nyx setup` contacts a source only to test a key you ask it to test, with one authenticated request
-to that source alone and never to a target: `api.securitytrails.com`, `api.shodan.io`,
-`www.virustotal.com`, `user.whoisxmlapi.com`, `api.platform.censys.io`, `dns.projectdiscovery.io`,
-`api.github.com`, `api.certspotter.com` and `services.nvd.nist.gov`. A key test may spend a query
-from the source's quota (VirusTotal and Censys do).
-
-The threat-data update is the one other thing `nyx setup` sends: the requests above to
-`www.spamhaus.org` and `ipapi.is`, which carry no key, and never to a target.
-
-When `sources.base_urls` maps one of these hostnames, a key test or update request for it goes to
-that broker instead, as every other third-party request does (see
-[Sending source requests through a broker](sources.md#sending-source-requests-through-a-broker)).
-
-nyx runs one local program, gh, only to read the token it holds for github.com, and only when
-`keys.github` is empty and no SOCKS5 relay is set. gh sends nothing for that, and it is not asked to sign in, refresh a token or
-contact GitHub. The `dns` settings do not apply to gh. Nothing else is run.
-
-All network access goes through one package. On every supported platform, a test fails if any other
-package imports a network package or `syscall`, or uses `golang.org/x/sys/unix` for anything other
-than signals and file locking, and if any package other than the one that runs gh imports `os/exec`.
-
-## SOCKS5 relay
-
-When `egress.socks5` is set in the config file, or `--socks5 host:port` is given, every connection
-nyx opens goes to that SOCKS5 relay, and nothing else leaves the machine. This holds for
-`nyx recon`, `nyx ip`, `nyx cve`, the key tests in `nyx setup` and the threat-data update. What nyx
-contacts, and the passive boundary above, do not change: the relay only carries the same traffic.
-`--passive`, and `nyx ip` without `--active`, still make no target connections, so in those runs the
-relay carries only DNS and third-party traffic.
-
-### What the relay receives
-
-The relay's operator sees all of these:
-
-- every target address and port, for the port checks, the HTTP requests and the TLS handshakes of `nyx ip --active`;
-- every DNS query, in a form the relay can read: the names asked for, including candidate names, and the addresses asked for PTR;
-- every source hostname, though the content of those calls stays encrypted;
-- the username and password, unencrypted, when you set them.
-
-nyx sends the relay a target's IP address, never its hostname, and a third-party source's hostname.
-For a request that `sources.base_urls` sends to a broker, the relay receives the broker's hostname
-instead (`127.0.0.1` for `localhost`), and an `http` broker isn't allowed while a relay is set, as
-the relay would carry the request unencrypted.
-The HTTP Host header and the TLS server name still carry the hostname, inside the connection. DNS
-goes to the configured resolvers (the public ones by default), over TCP through the relay. Run a relay you trust with
-all of this. nyx sends the username and password only to the relay the config file names.
-
-### How nyx reads the relay's replies
-
-Port results come only from the relay's replies to nyx's connect requests. This machine's own routes
-to the target play no part, so the result is only as honest as the relay.
-
-| Reply | Port check | HTTP and TLS |
-|---|---|---|
-| `0x00` success | open, and its banner is still read | the request or handshake goes ahead |
-| `0x05` connection refused | closed | a refused connection |
-| `0x06` TTL expired, or no reply within the connect timeout | filtered (`no-answer` in `nyx ip`) | what a direct connect timeout gives |
-| `0x03` network unreachable, `0x04` host unreachable | filtered (`no-answer` in `nyx ip`) | what a direct host-unreachable gives |
-
-The connect timeout counts from when nyx sends the connect request, so reaching the relay and
-signing in to it use none of it. Other replies are never turned into a port state or a negative answer:
-
-- **`0x02` (not allowed by the relay's ruleset)** is never reported as closed or filtered. In
-  `nyx recon` the job fails and is retried on the next run, with a message that says the relay refused
-  that address and port, and the run exits 7. In `nyx ip --active` the entry is `not-probed`, with a
-  transient failure saying the relay refused it. An HTTP request to a host with several addresses tries
-  the next address first.
-- **`0x08` (address type not supported)** to an IPv6 target stops nyx sending IPv6 target connections
-  for that run, and warns once. In `nyx recon` that work stays pending and the run exits 7. In
-  `nyx ip --active` the remaining IPv6 entries are `not-probed`.
-- **`0x01` (general failure), `0x07` (command not supported)**, a relay that closes the connection
-  without replying, and any other reply fail only that connection, as a relay failure that names the
-  relay and the reply. In `nyx recon` the job is retried on the next run.
-- **A relay that is unusable** cannot be reached, does not accept the connection, fails the SOCKS5
-  handshake, demands a username and password nyx was not given, closes the connection or does not
-  answer before the connect request, or replies `0x08` to a third-party hostname. nyx then stops
-  sending and reports it once, naming the relay by `host:port`. `nyx recon` exits 7 and keeps the
-  remaining work for the next run, `nyx ip` and `nyx cve` report the remaining inputs as transient
-  network failures, the threat-data update fails with `NETWORK_ERROR`, and a setup key test shows
-  `could not check`. A relay that rejects nyx's username and password is the same, except that the
-  error is `AUTH_FAILED` and is not transient.
-- **A relay that refuses every resolver** makes the DNS lookups fail as a transient failure and never
-  as a negative answer. nyx stops sending and says once that the relay refuses the resolvers.
-
-Three kinds of relay give wrong answers, and nyx cannot tell:
-
-- A relay that reports success before it has connected makes every port look open. Some tunnelling
-  tools do this, because they answer the request before they have made the connection.
-- A relay that answers `0x01` to a failed connect leaves those jobs failing, instead of reporting the
-  port closed, as nyx cannot tell a refusal from a fault.
-- A relay that has lost its own route, or is slow to answer connect requests, makes ports look
-  filtered, as the connect timeout runs out.
-
-Check a new relay against an address you know is open and one you know is closed before you trust a
-sweep through it.
-
-### What the relay must allow
-
-- The relay must allow TCP port 53 to the configured resolvers, which are `1.1.1.1`, `8.8.8.8` and
-  `9.9.9.9` by default. A relay that blocks them fails every lookup. `dns.tcp_only` has no effect
-  under a relay, which already carries DNS over TCP only.
-- Loopback and private addresses are those on the relay's network, not on this machine's. A
-  target at `10.0.0.5` is reached from where the relay is, and `127.0.0.1` is the relay's own host.
-  The rules for which addresses nyx contacts do not change.
-
-### Other effects
-
-- **`nyx ip` and the threat-data update read the relay, the `dns` settings and the `sources`
-  settings from the config file** and fail before sending anything when it cannot be read or its
-  relay, a `dns` setting or a `sources` setting is invalid.
-- **`nyx ip` does not use this machine's resolver** while a relay is set. A single-label hostname is
-  rejected, with a hint that says a relay is set, a public lookup that finds no address is not retried
-  on this machine's resolver, and a private address's PTR shows what it shows without `--active`.
-  Setting `dns.local_resolver` does not change that: under a relay these lookups stay refused.
-- **nyx does not use the gh sign-in** while a relay is set, as gh's own traffic cannot go through it.
-  gh is not run. With `keys.github` blank, `nyx recon` warns once that the sign-in is not used, and
-  the `github` procedure is not configured. A `keys.github` key in the file is used as normal, through
-  the relay. `nyx setup` does not check or test gh's sign-in on a blank `github` row, and says why.
-- **Finished work stays finished.** A completed target job is not redone because the relay changed or
-  was set or cleared.
-
-### Seeing the relay
-
-`nyx recon` names the relay by `host:port`, never with its credentials, in the run header
-(`via SOCKS5 relay 127.0.0.1:1080`), in the summary and in the `--json` envelope's `meta.relay`.
-`nyx ip`, `nyx cve` and `nyx setup --update-threat-data` write `note: sent through the SOCKS5 relay
-<relay>` to stderr beside the hint lines, which `--quiet` and `--json` hide, and name it in
-`meta.relay` of their `--json` envelopes. In every envelope `meta.relay` is a string, or `null`
-without a relay, and is always present. The username and password never appear in any output.
+`nyx recon --passive` makes no direct connection to a target. It can still send names and
+addresses to DNS resolvers and third-party sources. A recursive resolver may query the target's
+authoritative DNS servers. A default recon run also permits the limited target contact below.
 
 ## Passive-only mode
 
-Without `--passive`, every recon run includes the procedures that contact target-owned systems;
-nothing else turns them on. `--passive` restricts a run to third-party sources. The procedures that contact target-owned systems
-(`httpprobe`, `crawl`, `archived-pages`, `jsparse`, `sensitive-paths`, `origincheck`, `ports` and `takeover`'s HTTP fingerprinting) are
-shown as `not-configured (passive-only)`. Takeover findings that DNS evidence alone supports are
-still reported. `banner-names` and `text-names` contact nothing and still run, reading the hostnames
-below each root in the banners and web text an earlier active run kept. The restriction applies to that run only; a later run without `--passive` performs
-the skipped jobs.
+`--passive` applies to this run. It skips `httpprobe`, `crawl`, `archived-pages`, `jsparse`,
+`sensitive-paths`, `origincheck`, `ports` and takeover's HTTP fingerprinting. DNS evidence can
+still produce takeover findings. The local `banner-names` and `text-names` procedures can use
+data from an earlier active run. A later run without `--passive` can perform skipped work.
+[Hostnames in responses](sources.md#hostnames-in-responses)
+
+## What a target can receive
+
+| Contact | Limits in a recon run |
+|---|---|
+| DNS | Lookups through the configured resolvers. nyx never attempts a zone transfer. |
+| TCP port check | A handshake on a configured port of an eligible address. nyx reads an unsolicited banner and sends no application data. |
+| HTTP or HTTPS | GET or HEAD to an in-scope, non-excluded host. Requests cover the service probe, same-host crawl links, robots and sitemap entries, archived pages, configured sensitive paths, same-site scripts and one favicon per service. |
+| Origin check | A GET of `/` to an already port-eligible address, with the in-scope hostname in TLS SNI and the HTTP Host header. HTTPS on 443 is tried first. Only if it gets no answer does nyx try HTTP on 80. It does not follow redirects. |
+
+The crawler reads `/robots.txt` for URLs and does not enforce its directives. Archived pages
+are requested once per path, without a query, up to `archived_pages.max_per_origin`. URLs found
+inside scripts are recorded only. The favicon is the page's same-host icon or `/favicon.ico`.
+Target requests exclude credentials, form submissions and injected payloads. Port checks use
+TCP only.
+
+**Address eligibility.** Outside an in-scope netblock, port checks require a known, dedicated
+address of an in-scope hostname. For hostname requests, redirects and origin checks, nyx
+rejects non-public destinations, including loopback, private and link-local addresses, unless
+the address belongs to an in-scope netblock (`--cidr` or an `--asn` expansion). Exclusions
+still apply. This keeps a target-controlled DNS answer from directing requests into your network.
+
+**Candidates.** A candidate can receive a DNS lookup through the configured resolvers. If it
+qualifies as in scope by address, nyx may contact that hostname only at its addresses inside
+in-scope netblocks. A candidate that is itself a recognised third-party endpoint can receive
+a source request in that role. Excluded hosts cannot. `nyx recon scope` reports the active
+contact policy for an engagement without making a request.
+[Names on in-scope addresses](sources.md#names-on-in-scope-addresses)
+
+### Identifying HTTP requests
+
+The default User-Agent is `nyx/<version>`. For `nyx recon` and `nyx cve`, set
+`http.user_agent` (`--user-agent`) to replace it or `http.user_agent_suffix`
+(`--user-agent-suffix`) to append a run ID or contact. The replacement must be a valid HTTP
+User-Agent. `nyx ip` uses its default. Target requests also carry `Accept` and `Accept-Language`.
+
+Set `http.request_id_header` (`--request-id-header`) to correlate recon evidence with target
+HTTP logs. Each address attempt and redirect hop gets a fresh 32-digit hexadecimal value in
+the named header. The export includes the ID in the request reference. The header is off by
+default and applies only to target HTTP requests.
+
+nyx validates the header name before sending requests. It rejects invalid field names,
+`User-Agent`, `Accept`, `Accept-Language`, `Host`, `Connection`, `Content-Length`,
+`Transfer-Encoding`, `TE`, `Upgrade`, `Cookie`, `Authorization` and all `Proxy-` names,
+case-insensitively.
+
+## What third parties receive
+
+| Destination | Data or request |
+|---|---|
+| Configured DNS resolvers | Hostnames, candidate lookups and PTR queries. Team Cymru origin lookups also use these resolvers. |
+| CT logs, archives, passive DNS, code search and keyed APIs | Queries for names or other identifiers within each procedure's scope. SecurityTrails also receives hostnames behind a CDN or WAF for DNS history. |
+| IANA and the five regional registries | RDAP bootstrap, organisation searches and eligible address lookups. [RDAP](sources.md#rdap-netblocks-and-registrants) |
+| HackerTarget and, with a key, SecurityTrails | Eligible recorded addresses for reverse IP. [Reverse IP](sources.md#reverse-ip) |
+| RIPEstat and Shodan InternetDB | Public addresses in `ips.csv` outside shared infrastructure. [Address details](sources.md#address-details) |
+| Shodan's keyed API | Eligible addresses up to `shodan.max_hosts`, and configured netblock searches. A reported port does not expand recon's port list. [Shodan per address](sources.md#shodan-per-address) |
+| Cloud providers | Published address-range requests and supported cloud-storage endpoint checks. |
+| Spamhaus and ipapi.is | Only an explicit threat-data update fetches the lists. Recon's local check can use an origin AS obtained from Team Cymru. [Abusive networks](abusive-networks.md) |
+
+With `dns.resolvers` or `dns.tcp_only` set and no relay, source hostnames also resolve through
+the configured resolvers. A brokered request resolves the broker's hostname.
+[Sending source requests through a broker](sources.md#sending-source-requests-through-a-broker)
+
+**Limits and failures.** The Cert Spotter, HackerTarget and urlscan.io hostname procedures
+record names only. An exhausted free quota stops the affected procedure. Unfinished jobs make
+the run partial (exit 7) and retry next run. Common Crawl reads up to 30 index pages per root.
+On HTTP 502, 503 or 504 it retries up to three times, honouring `Retry-After` up to 60 seconds
+or waiting 1, 2 and 4 seconds. A fourth failure leaves the job for the next run.
+
+**Provider ranges.** `providerranges` fetches separate lists from AWS, GCP, Cloudflare (IPv4
+and IPv6), Fastly, DigitalOcean, Oracle Cloud and Linode. Refresh or `--redo providerranges`
+fetches them again. A failed or empty list leaves its previous ranges in use. Azure uses ASN
+classification. Older engagements retain records from the retired `otx` and `anubis` procedures.
+Their names are invalid in `skip`.
+
+## Standalone IP lookups
+
+`nyx ip` has no engagement scope. By default it sends nothing to the input address. For public
+addresses it can query InternetDB, RIPEstat, HackerTarget, IANA, the regional RDAP servers and
+DNS resolvers (Team Cymru TXT, PTR, and A/AAAA for hostname inputs). It processes a CIDR one
+address at a time. It keeps non-public addresses out of third-party and public DNS lookups.
+
+`nyx ip --active` adds TCP handshakes on its built-in ports and ports reported by InternetDB,
+TLS handshakes on selected TLS ports, and a GET of `/` on selected web ports. TCP banner reads
+and TLS checks send no application data. TLS checks inspect the certificate without validating
+trust. HTTP requests carry no credentials and follow no redirects.
+
+- **Public addresses** qualify if the ownership lookup succeeds and nyx finds no shared provider
+  infrastructure, such as a CDN, SaaS, WAF or shared-hosting network. A cloud provider's ASN
+  alone does not prevent contact.
+- **Non-public addresses** qualify when supplied as an IP or CIDR, or obtained from the local
+  resolver. A non-public answer from the configured public-facing DNS lookup alone cannot
+  authorise contact. Unspecified, this-network, multicast, broadcast and IPv6 link-local
+  addresses are ineligible.
+
+Without a relay, `--active` uses the local resolver for single-label names, a second attempt
+at names the configured resolvers could not resolve, and PTR queries for non-public addresses.
+`dns.local_resolver` overrides the machine resolver for these lookups while preserving hosts-file
+and search-domain handling. The local resolver can forward queries. If the same server is also
+listed in `dns.resolvers`, it can receive private PTRs in its local-resolver role. Passive IP
+lookups skip all three local lookups.
+
+## Setup and local programs
+
+A requested key test sends one authenticated request to the selected source. It can spend quota.
+The endpoints are `api.securitytrails.com`, `api.shodan.io`, `www.virustotal.com`,
+`user.whoisxmlapi.com`, `api.platform.censys.io`, `dns.projectdiscovery.io`, `api.github.com`,
+`api.certspotter.com` and `services.nvd.nist.gov`. The other setup network action is a
+keyless threat-data update. Source broker settings apply to both.
+[Updating the threat data](abusive-networks.md#updating-the-threat-data)
+
+Production network access goes through `internal/egress`. Boundary tests check imports on
+supported platforms and restrict external command execution to the package that reads the
+GitHub CLI's saved token. nyx invokes `gh` only to read an existing token when `keys.github` is
+empty and no relay is set. [GitHub code search](sources.md#github-code-search)
+
+## SOCKS5 relay
+
+Set `egress.socks5` or pass `--socks5 host:port` to route all nyx connections through a relay.
+This includes DNS, third-party requests, permitted target connections, setup key tests and
+threat-data updates. The same scope and passive-mode rules apply.
+
+### What the relay receives
+
+The relay receives target IPs and ports, source hostnames (or broker hostnames), DNS queries
+in readable form, and any relay username and password in cleartext. The destination hostname
+still appears in HTTP Host and TLS SNI where applicable. HTTPS encrypts the request contents.
+A broker named `localhost` is sent as `127.0.0.1`. Broker URLs must use HTTPS under a relay.
+
+### What the relay must allow
+
+DNS uses TCP port 53 through the relay to the configured resolvers (defaults `1.1.1.1`,
+`8.8.8.8`, `9.9.9.9`). Loopback and private destinations refer to the relay's network.
+`dns.tcp_only` adds no restriction here. Refusal of every resolver stops further requests
+and reports a transient DNS failure.
+
+### How nyx reads the relay's replies
+
+The connect timeout starts when nyx sends the SOCKS5 connect request, after relay setup and
+authentication. Port results reflect what the relay reports.
+
+| Reply | Effect |
+|---|---|
+| `0x00` success | Port open. Read the banner or continue the HTTP/TLS exchange. |
+| `0x05` connection refused | Port closed. HTTP/TLS receives a refusal. |
+| `0x03` network unreachable, `0x04` host unreachable, `0x06` TTL expired, or connect timeout | Port filtered (`no-answer` in `nyx ip`). HTTP/TLS receives the corresponding unreachable or timeout error. |
+| `0x02` ruleset refusal | HTTP can try the next address. Refused recon jobs remain pending (exit 7). Active IP lookups report `not-probed` and a transient failure. |
+| `0x08` for an IPv6 target | Warn once and stop IPv6 target connections for this run. Recon leaves work pending (exit 7). Active IP lookups mark remaining IPv6 entries `not-probed`. |
+| `0x01`, `0x07`, unexpected reply or disconnect during connect | The connection fails with a relay error. Recon retries the job on the next run. |
+
+An unreachable relay, failed SOCKS5 negotiation, missing required credentials, or `0x08` for a
+source hostname stops further requests. Recon exits 7, IP and CVE lookups mark remaining inputs
+as transient network failures, threat-data updates report `NETWORK_ERROR`, and key tests show
+`could not check`. Rejected credentials give a non-transient `AUTH_FAILED`.
+
+A relay that acknowledges connections early can make every port appear open. A relay that
+returns general failure for refusals leaves jobs pending. Lost routes or slow replies can
+make ports appear filtered. Check a new relay against known open and closed ports.
+
+### Other effects
+
+With a relay, `nyx ip` disables local resolution, including `dns.local_resolver`. It rejects
+single-label names, skips local retries and omits private PTR lookups. GitHub searches require
+`keys.github` because nyx skips `gh`. Changing the relay alone does not repeat completed jobs.
+Invalid relay, DNS or source settings stop IP lookups and threat-data updates before network use.
+
+### Seeing the relay
+
+Recon shows the relay's `host:port` in its header and summary. IP and CVE lookups and threat-data
+updates write a relay note to stderr unless `--quiet` or `--json` is set. Their JSON envelopes
+and recon's always include `meta.relay`, either `host:port` or `null`. Credentials are omitted.

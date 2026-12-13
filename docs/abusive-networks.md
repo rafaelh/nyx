@@ -1,256 +1,165 @@
 # Abusive networks
 
-nyx flags an address that two sets of threat data name as abusive or criminal:
-
-- **Spamhaus's Don't Route Or Peer (DROP) lists**: DROP (IPv4 netblocks) and DROPv6 (IPv6
-  netblocks), which name netblocks that have been hijacked or are run by criminals, and ASN-DROP,
-  which names the ASNs that are. nyx flags an address that a DROP or DROPv6 netblock holds, or whose
-  origin AS ASN-DROP lists. Each entry has an SBL ID (Spamhaus's record of the listing) and the
-  regional registry (RIR) that allocated it, and an ASN-DROP entry has the AS name, country and
-  domain too.
-- **ipapi.is's two lists of the most abusive on the internet**: its
-  [Most Abusive Networks](https://ipapi.is/most-abusive-networks.html) (about 5,000 IP ranges) and its
-  [Most Abusive ASNs](https://ipapi.is/most-abusive-asn.html) (about 1,000 ASNs). Each entry has a
-  rank, a score tag, an abuse score (the percentage of the network's addresses seen behaving
-  abusively), the organisation and its type.
-
-The data is Spamhaus's and ipapi.is's, and nyx credits each as the source. Spamhaus's lists carry its
-copyright line and a link to its terms, which are:
-
-> (c) The Spamhaus Project SLU. Terms of use: <https://www.spamhaus.org/drop/terms/>
-
-nyx shows the line the lists in use carry in the output of an update and on the Threat data tab of
-`nyx setup`, and names Spamhaus wherever it describes a DROP match.
-
-All five lists are built into the binary, and a check is a lookup in them, so a check sends no
-request, and a match is information only: it never changes the scope, what is contacted, which
-addresses are port-checked, or the ranking of candidates. nyx contacts Spamhaus and ipapi.is only
-when you ask it to update the lists (see [Updating the threat data](#updating-the-threat-data)).
+`nyx ip` and `nyx recon` flag addresses listed by Spamhaus or ipapi.is. All five lists ship with
+the binary. Matching is local and provides context for triage. A match has no effect on scope,
+target contact, port checks or candidate rankings.
 
 ## What is matched
 
-An address matches a DROP or DROPv6 entry when the listed CIDR holds it, a network entry of ipapi.is
-when a listed range holds it, and an ASN-DROP or ASN entry when its origin AS is the listed one. An
-IPv4-mapped IPv6 address is matched as its IPv4 address. A network of ipapi.is is written as a CIDR
-when the range is exactly one, and otherwise as `start-end`, as `rdap_netblock` is. Only the first
-origin AS Team Cymru gives is checked. Every matching entry is reported, the most specific range
-first (ipapi.is ranges of one size by rank, DROP entries of one length in list order), then the AS.
-Spamhaus's SBL IDs, AS names and domains and ipapi.is's organisation names, score tags and types
-are cleaned of anything that acts on a terminal, as other third-party text is.
+| Source | Address match | Origin AS match |
+|---|---|---|
+| Spamhaus | A DROP (IPv4) or DROPv6 (IPv6) netblock contains the address | ASN-DROP lists its origin ASN |
+| ipapi.is | A Most Abusive Networks range contains the address | Most Abusive ASNs lists its origin ASN |
 
-- **`nyx ip`** reports an address's matches in the `drop_networks`, `drop_asn`, `abusive_networks`
-  and `abusive_asn` keys. It is triage context for an address that is often
-  untrusted, such as one seen in a log.
-- **Recon** checks the addresses of the engagement, which belong to the target, where a listed
-  network is worth a look: the host may be compromised, shadow IT or on reallocated space, or at risk
-  of being blocklisted. It checks every current address that an in-scope hostname resolves to
-  (including a shared CDN or SaaS address and a wildcard-only name's), and every address inside an
-  in-scope netblock that a current record other than DNS history names (a PTR answer, a resolution
-  or a Shodan result). It never checks a candidate's address, an excluded address, or an address that
-  only DNS history names.
+Spamhaus's Don't Route Or Peer (DROP) lists identify hijacked or criminally operated networks
+by address range or autonomous system number (ASN). Netblock records give the SBL listing ID
+and regional internet registry (RIR). ASN records also give the AS name, country and domain.
+The update output and the Threat data tab in `nyx setup` display the active list's copyright
+and terms. (c) The Spamhaus Project SLU. [Spamhaus DROP terms](https://www.spamhaus.org/drop/terms/)
+
+ipapi.is supplies the rank, score tag, abuse score (the percentage of addresses observed behaving
+abusively), organisation and organisation type. [Most Abusive Networks](https://ipapi.is/most-abusive-networks.html) · [Most Abusive ASNs](https://ipapi.is/most-abusive-asn.html)
+
+nyx treats IPv4-mapped IPv6 addresses as IPv4 and checks the first origin AS returned by Team
+Cymru. It reports all matching ranges, most specific first, then the AS match. Equal-sized ranges
+use ipapi.is rank or Spamhaus list order. An ipapi.is range appears as a CIDR when possible,
+otherwise as `start-end`. nyx sanitises third-party text for display.
+
+`nyx ip` returns matches in `drop_networks`, `drop_asn`, `abusive_networks` and `abusive_asn`.
+Recon checks two sets of addresses after applying exclusions.
+
+- Current addresses of in-scope hostnames, including shared CDN or SaaS addresses and
+  addresses of wildcard-only names.
+- Addresses inside in-scope netblocks with current PTR, resolution or Shodan evidence.
+  Candidate status or DNS history alone does not qualify an address.
+
+Outside in-scope netblocks, recon uses the AS found by `ipowner`. Inside them, `netblockowner`
+queries Team Cymru through the configured DNS resolvers once per /24 (IPv4) or /48 (IPv6)
+containing a known address, or once per narrower in-scope netblock. The query names the first
+address of each such prefix. These third-party lookups also run under `--passive`. The AS serves
+only this check. With `--skip netblockowner`, nyx can still match address ranges.
 
 ## Findings
 
-Each address checked that has a match is one `abusive-network` finding in `risk-abusive-network.csv`,
-with `severity`, `ip`, `hostnames` (its in-scope names), `type`, then `drop_networks`, `drop_asn`,
-`networks` and `asn`, and `drop_networks_updated`, `drop_asn_updated`, `networks_updated` and
-`asns_updated` (the date of each list that matched). A `drop_networks` entry is
-`<cidr> <SBL ID> (<RIR>)`, a `drop_asn` entry `AS<n> <AS name> <country> <domain> (<RIR>)`, a
-`networks` or `asn` entry `<entry> <score tag> <abuse score>% <organisation> (<type>)` (the rank
-left out), and entries are joined with `;`.
+Each matching address produces one `abusive-network` finding in `risk-abusive-network.csv`.
+The first applicable row determines its type and severity. The CSV retains every match.
 
-The finding's `type` and severity are those of the strongest match, in this order:
-
-| Type | Severity | When |
+| Type | Severity | Strongest match |
 |---|---|---|
-| `drop-network` | high | a DROP or DROPv6 netblock holds the address |
-| `drop-asn` | medium | ASN-DROP lists the address's origin AS |
-| `network` | medium | an ipapi.is network entry holds the address |
-| `asn` | low | only the address's origin AS is on ipapi.is's list |
+| `drop-network` | high | Spamhaus DROP or DROPv6 netblock |
+| `drop-asn` | medium | Spamhaus ASN-DROP |
+| `network` | medium | ipapi.is network |
+| `asn` | low | ipapi.is ASN |
 
-It sends no request, so it is derived under `--passive` too, and it appears wherever other findings of
-its severity do: the summary (high and medium), the `--json` findings and `changes.csv`. `nyx help
-findings` lists the four types with the other finding severities.
+The CSV records `severity`, `ip`, in-scope `hostnames` and `type`. Its four detail columns each
+have a corresponding list date (`drop_networks_updated`, `drop_asn_updated`, `networks_updated`,
+`asns_updated`). Multiple entries use `;` as the separator.
 
-The AS of an address outside the in-scope netblocks is the one the `ipowner` procedure found. For an
-address inside one, the `netblockowner` procedure asks Team Cymru's origin service, through the configured
-resolvers (the public ones by default), once for each covering /24 (IPv4) or /48 (IPv6) of the netblock addresses nyx knows, or
-once for an in-scope netblock that is smaller: prefixes longer than those are filtered from the global
-routing table, so the answer applies to every address in the unit. Team Cymru is a third party, so
-this runs under `--passive`, and `--skip netblockowner` turns it off (the network matches are still
-found). The AS learned this way is used only for this check: whether an address is shared provider
-infrastructure, port-eligible, excluded, an origin candidate or part of an organisation candidate is
-decided as before, and its owner in `ips.csv` still reads as an in-scope netblock.
+| Detail column | Entry format |
+|---|---|
+| `drop_networks` | `<cidr> <SBL ID> (<RIR>)` |
+| `drop_asn` | `AS<n> <AS name> <country> <domain> (<RIR>)` |
+| `networks`, `asn` | `<entry> <score tag> <abuse score>% <organisation> (<type>)` |
 
-When the data in use changes, from an update or a newer build, the next run's findings reflect it
-with no request. An address that drops off the lists loses its finding (it stays on record, not
-current), and a newly listed address gains one. One that stays listed keeps its finding with the
-detail of the data now in use, at the type and severity of its strongest match: it is announced again
-only if its severity rises, and a finding whose strongest match weakens (DROP drops the address but
-ipapi.is still lists it) stays one current finding at the lower severity and is not announced again.
-An engagement run before a build that has the check looks up those origins once on its first run. A
-recon run uses the data in place when it started, through all its passes, and `nyx recon export`
-reads no threat data and shows the findings as of the last run.
+Findings appear in JSON and `changes.csv`. High and medium findings also appear in the summary.
+Recon uses one threat-data snapshot throughout a run. On the next run, new listings create
+findings, delisted addresses become historical, and continuing matches take their current
+severity. A continuing finding is announced again only if its severity rises.
+`nyx recon export` shows the last run's findings without reading today's lists.
 
 ## The data in use
 
-Each list is dated as precisely as its source dates it: a Spamhaus list to the second, as an RFC 3339
-UTC timestamp (`2026-11-21T17:56:44Z`), and an ipapi.is list to the day (`2026-11-21`). The `nyx ip`
-record, `risk-abusive-network.csv` and the update's `--json` envelope write them the same way.
+nyx chooses the newer built-in or downloaded copy **per list**, preferring the download on a
+tie. It validates the downloaded copy **per source**. If any list in that copy fails validation,
+nyx uses the built-in lists for the whole source. Recon and `nyx ip` warn once per affected
+source and give the repair command. The warning survives `--quiet` and appears in
+`meta.warnings` under `--json`.
 
-For each list nyx uses whichever copy, built-in or downloaded, is dated later, and the downloaded one
-when both have the same date. The lists of one source are used together: a downloaded copy is used
-only when all of its lists parse, hold no control character, list no entry twice, have their date
-(and, for Spamhaus, their final metadata line) and hold at least 90% of the entries they say they
-have. Otherwise the whole source falls back to its built-in copy, and each recon run and each
-`nyx ip` call that reads it warns once on stderr (in `meta.warnings` under `--json`; `--quiet` does
-not suppress it) and names the command that replaces the copy. `nyx recon export` reads no threat
-data, so it does not warn.
-
-After more than 30 days since both the oldest date among a source's lists in use and the last time an
-update found the source updated or already current, `nyx recon` (a run, not `export`) and `nyx ip`
-print one line on stderr that gives that oldest date:
-
-```
-hint: Spamhaus DROP data is from 2026-10-01; run nyx setup --update-threat-data
-hint: ipapi.is abuse data is from 2026-10-01; run nyx setup --update-threat-data
-```
-
-`nyx ip` prints a line only when a key it was asked for reads that source. The line comes after the
-no-config hint, is not printed under `--quiet` or `--json`, and is not printed when the command
-fails with a usage error. Under `--json` it is an entry in `meta.warnings` instead, whatever
-`--quiet` says. A call with neither `XDG_CONFIG_HOME` nor `HOME` set has nowhere to look for a
-downloaded copy: it uses the built-in data with no warning and no hint.
+Spamhaus dates are RFC 3339 UTC timestamps. ipapi.is dates are calendar dates. A freshness hint
+appears when **both** the source's oldest active list and its last successful check are over
+30 days old. `nyx ip` checks freshness only for requested fields. The hint goes to stderr,
+is suppressed by `--quiet` in text mode, and appears in JSON warnings even with `--quiet`.
+Usage errors omit the hint. With neither `XDG_CONFIG_HOME` nor `HOME` set, reads silently use
+built-in data.
 
 ## Updating the threat data
 
-`nyx setup --update-threat-data` brings all five lists up to date and exits. It never opens the
-editor, and it reads the config file only for the SOCKS5 relay, the `dns` settings and the `sources`
-settings, so it runs with no terminal, with no config file and with a file whose other settings are
-invalid. `--config` names the file it reads those settings from, and not the `threat-data`
-directory, and an argument exits 2. With a relay set, the update goes through it. With `dns.resolvers` or `dns.tcp_only` set and no relay, it asks
-the configured resolvers for the two hosts' addresses, as every third-party request does. The Threat data tab of
-`nyx setup` runs the same update when you press `u`, and enter updates the selected list's source
-alone.
+Run `nyx setup --update-threat-data` to update all lists without opening the editor. In the
+Threat data tab, press `u` for both sources or Enter for the selected source. These are the
+only runtime actions that fetch the lists.
 
-An update sends at most one request per list, with no retry, and nothing to any target:
+The command takes no positional arguments and works without a terminal or a config file. It
+reads only relay, DNS and source settings. `--config` selects the settings file. The update
+honours the configured relay or source broker. With custom DNS resolvers or TCP-only DNS and
+no relay, it resolves the destination through the configured resolvers.
 
-- one to `www.spamhaus.org` for each of `drop_v4.json`, `drop_v6.json` and `asndrop.json`, under
-  `/drop/`;
-- one to `ipapi.is` for each of its most-abusive networks and most-abusive ASNs pages.
+| Source | Requests per update |
+|---|---|
+| Spamhaus | At most one GET each for `/drop/drop_v4.json`, `/drop/drop_v6.json` and `/drop/asndrop.json` on `www.spamhaus.org` |
+| ipapi.is | At most one GET each for the Most Abusive Networks and Most Abusive ASNs pages |
 
-Each request gives up after 30 seconds. A redirect is not followed, even to the same host: it fails
-the source. Once one request of a source fails, the source's remaining requests are not sent. No
-recon procedure, `nyx ip`, `nyx cve` or key test sends anything to either host as a threat-data source.
+Each request has a 30-second timeout. A redirect or other failure ends that source's update.
+There are no retries or target requests.
 
-- **A download is refused** when a row does not parse or lacks a required field (an unknown field is
-  otherwise ignored), when any text holds a control character (an unknown field's too), when an entry is listed twice, when a Spamhaus
-  file has no final metadata line, when a list holds fewer than 90% of the entries it says it has,
-  when it is dated after the end of tomorrow (UTC), and when it has no entries or fewer than half the
-  entries of the copy in use. A DROP or DROPv6 entry is its CIDR and SBL ID together, so one CIDR
-  under two SBL IDs is two entries; an ASN-DROP entry is its ASN, and an ipapi.is entry its range or
-  ASN. A list refused for shrinking names the rule and both counts, and says that a newer build of
-  nyx is the remedy. A refused list fails its source, which keeps its previous copy.
-- **Already current.** A list dated no later than the copy in use is reported as already current and
-  left as it is. A source with no newer list is already current, which counts as a success. A
-  downloaded copy that cannot be read is replaced even by a download no newer than the built-in one,
-  and the warning then stops.
-- **Per source.** Spamhaus's three lists are one source and ipapi.is's two are the other, and each
-  is replaced as a whole or not at all. An update that a signal, a crash or quitting setup
-  interrupts leaves each source with its previous copy or its complete new one, and a command that
-  reads threat data while an update runs sees one or the other, never a mix. A download that passes
-  the checks but cannot be stored (permission denied, a full disk) fails its source with
-  `UNEXPECTED_ERROR` and the reason, and leaves the previous copy in place.
-- **Once an hour.** Within an hour of the last time a source answered nyx with an HTTP response,
-  whatever its status, an update sends nothing to that source. It says when the source was last
-  contacted and when it can be updated next, and counts the source as skipped. A request that got no
-  response (DNS, connect, TLS, a reset or a timeout) does not start the hour. When two updates run at
-  once, the second waits for the first to finish with each source, then applies the rule to that
-  source as the first left it. A recorded time in the future is replaced by the current time, so the
-  source can be updated again at most an hour later.
+- **Validation.** Each list must parse, have a date and contain complete entries totalling at
+  least 90% of its declared count. Spamhaus requires a final metadata line. Duplicate entries
+  and control characters anywhere in the data invalidate the list. Unknown fields are otherwise
+  ignored. DROP entries are unique by CIDR and SBL ID together, ASN lists by ASN, and ipapi.is
+  networks by range. Downloads must contain at least one entry, retain at least half the active
+  count and be dated no later than the end of tomorrow (UTC).
+- **Replacement.** An update installs lists with newer dates and can repair an unreadable download even
+  when the fetched data is no newer than the built-in copy. Each source is stored atomically.
+  A validation or storage failure leaves its previous copy usable. A concurrent reader sees a
+  complete copy even if the update is interrupted.
+- **Cooldown.** Any HTTP response starts a one-hour cooldown for that source, including an
+  error response. A failure before a response starts no cooldown. Concurrent updates wait on
+  each source's lock and recheck the time. A future contact timestamp resets to the current time.
 
 ### Output
 
-For each list the update prints its source, its old and new date, its entry count and how many
-entries were added and removed, one line each, then Spamhaus's copyright line and a link to its
-terms. It goes to stdout, and `--quiet` does not suppress it:
+Text output gives each list's active date and count. Updated lists show the old and new dates
+and the numbers added and removed. Other lines say `already current`, give the next allowed
+update time if skipped, or explain a failure. Spamhaus attribution follows. `--quiet` keeps
+this stdout report and hides the relay note on stderr.
 
-```
-spamhaus  drop_v4   2026-11-20T09:56:44Z -> 2026-11-21T17:56:44Z  1752 entries (+5, -2)
-spamhaus  drop_v6   2026-11-20T09:56:44Z  90 entries  already current
-spamhaus  asndrop   2026-11-23T08:56:44Z  459 entries  already current
-ipapi.is  networks  2026-11-22  5000 entries  skipped: last contacted <time>; can be updated after <time>
-ipapi.is  asns      2026-11-22  1000 entries  skipped: last contacted <time>; can be updated after <time>
-Spamhaus DROP data (c) 2026 The Spamhaus Project SLU; terms: https://www.spamhaus.org/drop/terms/
-```
-
-A list that was not replaced gives the date and entry count of the copy in use, then says that it is
-already current, that it was skipped (with when it can next be updated) or that it failed (with the
-reason: `failed: drop_v4: HTTP 500`, for example). The copyright line and the link are those the
-list in use carries.
-
-With a relay set, the update also writes `note: sent through the SOCKS5 relay <relay>` to stderr, beside
-the hint lines. `--quiet` and `--json` hide it.
-
-**Exit codes.** The update exits 0 when every source updated, was already current or was skipped, 7
-(`PARTIAL`) when one source failed, whatever the other did, and 1 when both failed, with their shared
-error code, or `UPSTREAM_ERROR` when the codes differ (stdout is then empty, and the error gives each
-source's reason). A signal exits 130, 143 or 129, with each source's previous copy intact. A source
-that fails has one of these error codes:
-
-| Code | When |
+| Exit | Meaning |
 |---|---|
-| `NETWORK_ERROR` | no response: DNS, connect, TLS, a reset, or a SOCKS5 relay that is unusable |
-| `TIMEOUT` | a request gave up after its 30 seconds |
-| `RATE_LIMITED` | the source answered 429 |
-| `UPSTREAM_ERROR` | any other answer, a redirect, a body cut short or a refused download |
-| `UNEXPECTED_ERROR` | a download that cannot be stored |
-| `AUTH_FAILED` | the SOCKS5 relay rejected nyx's username and password |
+| 0 | Both sources updated, were current or were skipped |
+| 7 (`PARTIAL`) | One source failed |
+| 1 | Both failed. Stdout is empty. The error includes both reasons and their common code, or `UPSTREAM_ERROR` if they differ |
+| 2 (`INVALID_INPUT`) | Invalid arguments or required settings, an unreadable explicit config file, or no config directory |
+| 129, 130, 143 | Interrupted by a signal |
 
-The error is transient when any failure was a network failure, a timeout or a 429, and its hint says
-when each failed source can next be updated. With neither `XDG_CONFIG_HOME` nor `HOME` set the update
-exits 2 and says why (`INVALID_INPUT`), and so it does when the config file's relay setting is invalid, or
-when a file `--config` names cannot be found, read or parsed. It sends nothing then.
+Source failures use `NETWORK_ERROR` for connection failures, `TIMEOUT` for the deadline and
+`RATE_LIMITED` for HTTP 429. These are transient. Other HTTP, redirect, body or validation
+failures use `UPSTREAM_ERROR`. A storage failure uses `UNEXPECTED_ERROR` and rejected relay
+credentials use `AUTH_FAILED`.
 
-**`--json`.** On exit 0 or 7 the update writes one envelope, with every key always present:
+On exit 0 or 7, `--json` returns one envelope with the following stable keys.
 
-```json
-{"data":{"sources":[{"source":"spamhaus","outcome":"updated","last_contacted":"2026-11-23T01:02:03Z","next_update":null,"copyright":"(c) 2026 The Spamhaus Project SLU","terms":"https://www.spamhaus.org/drop/terms/","error":null}],"lists":[{"list":"drop_v4","source":"spamhaus","old_updated":"2026-11-20T09:56:44Z","new_updated":"2026-11-21T17:56:44Z","old_entries":1750,"entries":1752,"added":5,"removed":3}]},"meta":{"errors":[],"warnings":[],"hint":null,"relay":null}}
-```
+| Field | Contents |
+|---|---|
+| `data.sources[]` | `source` (`spamhaus` or `ipapi.is`), `outcome` (`updated`, `current`, `skipped`, `failed`), `last_contacted`, `next_update`, `copyright`, `terms`, `error` |
+| `data.lists[]` | `list` (`drop_v4`, `drop_v6`, `asndrop`, `networks`, `asns`), `source`, `old_updated`, `new_updated`, `old_entries`, `entries`, `added`, `removed` |
+| `meta` | `errors` for failed sources, `warnings`, `hint` and `relay` (host and port or `null`) |
 
-- A **source** has `source` (`spamhaus` or `ipapi.is`), `outcome` (`updated`, `current`, `skipped` or
-  `failed`), `last_contacted` and `next_update` (RFC 3339 or `null`; `next_update` is set when
-  skipped, and when failed after a response), `copyright` and `terms` (`null` for ipapi.is), and
-  `error` (`null`, or the five-key error).
-- A **list** has `list` (`drop_v4`, `drop_v6`, `asndrop`, `networks` or `asns`), `source`,
-  `old_updated` and `new_updated`, `old_entries` and `entries`, and `added` and `removed`. The `old_*`
-  keys describe the copy in use before the update and the others the copy in use after it, so they
-  are equal unless the list was replaced.
-- `meta.errors` holds the failed sources' errors. `meta.relay` is the SOCKS5 relay the update went
-  through, as `host:port`, or `null` without one. The keys of the envelope are a stable interface.
+Contact times are RFC 3339 or `null`. A skip or a failure after a response sets `next_update`.
+Attribution fields are `null` for ipapi.is. Successful sources have a null `error`. Old and new
+list values describe the copies in use before and after the update.
 
 ### Where the downloaded copy is kept
 
-The downloaded copy is kept beside the default config file, in the `threat-data` directory of
-`$XDG_CONFIG_HOME/nyx/` or else `~/.config/nyx/`, whatever `--config` a command is given. One update
-therefore applies to every engagement and to `nyx ip`, and nyx reads no new environment variable.
-Deleting the `threat-data` directory restores the built-in data. The directory is created readable
-only by you, and holds, for Spamhaus, `spamhaus.jsonl` (the three lists exactly as Spamhaus serves
-them), `spamhaus.state.json` (when the source last answered and was last checked) and
-`spamhaus.lock`, and for ipapi.is `ipapi.json` (its two lists, parsed), `ipapi.state.json` and
-`ipapi.lock`. Each file is written to a temporary file beside it and renamed into place. An update
-that is interrupted may leave a `.spamhaus-*.tmp` or `.ipapi-*.tmp` file behind, which nothing reads
-and the next update of that source removes.
+All engagements and `nyx ip` share `$XDG_CONFIG_HOME/nyx/threat-data/`, or
+`~/.config/nyx/threat-data/` by default, regardless of `--config`. Removing that directory
+restores the built-in data. The owner-only directory holds `spamhaus.jsonl` and `ipapi.json`,
+plus a state file and lock for each source. The next update of a source cleans up its
+interrupted temporary writes.
 
 ## Refreshing the built-in copies
 
-Refreshing the built-in copies is a maintainer's task, done when a build is made, not by a user:
-`make threat-data` fetches the five lists with `curl` (three requests to `www.spamhaus.org` and two
-to `ipapi.is`), and a tool (`internal/threatdata/refresh`) applies the same checks as an update. It
-prints what was added, removed and changed (a rank that alone moved is left out), and replaces each
-source's copy, `internal/threatdata/spamhaus/builtin.jsonl` and
-`internal/threatdata/abusive/snapshot.json`, as a whole or
-not at all. A list dated no later than the built-in copy is left as it is, and a source that fails
-leaves its file as it was while the other is still written. A maintainer who has reviewed a list that
-shrank to under half its entries can let it through with `make threat-data ALLOW_SHRINK=1`, which
-lifts only that rule. Review the diff and commit.
+Maintainers run `make threat-data` to fetch all five lists and apply the same checks. The
+refresh reports additions, removals and changes, omitting rank-only changes. It writes newer
+lists atomically per source to `internal/threatdata/spamhaus/builtin.jsonl` and
+`internal/threatdata/abusive/snapshot.json`. Review the diff before committing. After reviewing
+a list that lost more than half its entries, use `make threat-data ALLOW_SHRINK=1` to bypass
+only the shrink check.
