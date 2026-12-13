@@ -1,5 +1,14 @@
 [
   {
+    "cycle": "9.6",
+    "eol": false,
+    "latest": "9.6.0",
+    "latestReleaseDate": "2026-12-07",
+    "link": "https://www.elastic.co/docs/release-notes/elasticsearch#elasticsearch-__LATEST__-release-notes",
+    "lts": false,
+    "releaseDate": "2026-12-07"
+  },
+  {
     "cycle": "9.5",
     "eol": false,
     "latest": "9.5.7",
@@ -10,7 +19,7 @@
   },
   {
     "cycle": "9.4",
-    "eol": false,
+    "eol": "2026-12-07",
     "latest": "9.4.10",
     "latestReleaseDate": "2026-11-23",
     "link": "https://www.elastic.co/docs/release-notes/elasticsearch#elasticsearch-__LATEST__-release-notes",

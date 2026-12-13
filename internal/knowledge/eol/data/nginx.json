@@ -2,8 +2,8 @@
   {
     "cycle": "1.31",
     "eol": false,
-    "latest": "1.31.10",
-    "latestReleaseDate": "2026-11-23",
+    "latest": "1.31.11",
+    "latestReleaseDate": "2026-12-09",
     "link": "https://nginx.org/en/CHANGES",
     "lts": false,
     "releaseDate": "2026-05-13"
@@ -11,8 +11,8 @@
   {
     "cycle": "1.30",
     "eol": false,
-    "latest": "1.30.8",
-    "latestReleaseDate": "2026-11-23",
+    "latest": "1.30.9",
+    "latestReleaseDate": "2026-12-09",
     "lts": false,
     "releaseDate": "2026-04-14"
   },

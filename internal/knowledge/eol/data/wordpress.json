@@ -1,12 +1,22 @@
 [
   {
+    "cycle": "7.2",
+    "eol": false,
+    "latest": "7.2",
+    "latestReleaseDate": "2026-12-08",
+    "lts": false,
+    "releaseDate": "2026-12-08",
+    "support": true,
+    "supportedPHPVersions": "7.4 - 8.6"
+  },
+  {
     "cycle": "7.1",
     "eol": false,
     "latest": "7.1.5",
     "latestReleaseDate": "2026-11-18",
     "lts": false,
     "releaseDate": "2026-08-19",
-    "support": true,
+    "support": "2026-12-08",
     "supportedPHPVersions": "7.4 - 8.5"
   },
   {

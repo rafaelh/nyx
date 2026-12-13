@@ -1,9 +1,18 @@
 [
   {
+    "cycle": "19",
+    "eol": "2027-12-10",
+    "latest": "19.0.0",
+    "latestReleaseDate": "2026-12-10",
+    "lts": false,
+    "releaseDate": "2026-12-10",
+    "support": "2027-09-10"
+  },
+  {
     "cycle": "18",
     "eol": "2027-06-25",
-    "latest": "18.3.2",
-    "latestReleaseDate": "2026-11-17",
+    "latest": "18.4.0",
+    "latestReleaseDate": "2026-12-09",
     "lts": false,
     "releaseDate": "2026-06-25",
     "support": "2027-03-25"
@@ -11,8 +20,8 @@
   {
     "cycle": "17",
     "eol": "2028-11-27",
-    "latest": "17.8.2",
-    "latestReleaseDate": "2026-11-17",
+    "latest": "17.9.0",
+    "latestReleaseDate": "2026-12-09",
     "lts": true,
     "releaseDate": "2025-11-27",
     "support": "2027-11-27"
@@ -49,8 +58,8 @@
   {
     "cycle": "13",
     "eol": "2026-12-14",
-    "latest": "13.16.5",
-    "latestReleaseDate": "2026-11-17",
+    "latest": "13.16.6",
+    "latestReleaseDate": "2026-12-08",
     "lts": true,
     "releaseDate": "2023-12-14",
     "support": "2025-12-14"

@@ -2,18 +2,18 @@
   {
     "cycle": "13",
     "eol": "2028-03-17",
-    "latest": "13.45.0",
-    "latestReleaseDate": "2026-12-01",
+    "latest": "13.46.0",
+    "latestReleaseDate": "2026-12-08",
     "lts": false,
     "releaseDate": "2026-03-17",
     "support": "2027-09-30",
-    "supportedPhpVersions": "8.3 - 8.5"
+    "supportedPhpVersions": "8.3 - 8.6"
   },
   {
     "cycle": "12",
     "eol": "2027-02-24",
-    "latest": "12.75.0",
-    "latestReleaseDate": "2026-12-01",
+    "latest": "12.77.0",
+    "latestReleaseDate": "2026-12-10",
     "lts": false,
     "releaseDate": "2025-02-24",
     "support": "2026-08-13",

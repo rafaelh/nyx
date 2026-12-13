@@ -2,24 +2,24 @@
   {
     "cycle": "35",
     "eol": "2027-09-30",
-    "latest": "35.0.3",
-    "latestReleaseDate": "2026-11-12",
+    "latest": "35.0.4",
+    "latestReleaseDate": "2026-12-10",
     "lts": false,
     "releaseDate": "2026-09-16"
   },
   {
     "cycle": "34",
     "eol": "2027-06-30",
-    "latest": "34.0.6",
-    "latestReleaseDate": "2026-11-12",
+    "latest": "34.0.7",
+    "latestReleaseDate": "2026-12-10",
     "lts": false,
     "releaseDate": "2026-06-09"
   },
   {
     "cycle": "33",
     "eol": "2027-02-28",
-    "latest": "33.0.11",
-    "latestReleaseDate": "2026-11-12",
+    "latest": "33.0.12",
+    "latestReleaseDate": "2026-12-10",
     "lts": false,
     "releaseDate": "2026-02-18"
   },
