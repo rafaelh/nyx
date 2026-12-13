@@ -140,9 +140,12 @@ func screens(t *testing.T) map[string][]helpBlock {
 	inv := newInvocation(withDefaults(DefaultDeps()), nil)
 	root := newRoot(inv)
 	out := map[string][]helpBlock{
-		"root":       rootHelpBlocks(root),
-		"findings":   findingsBlocks(),
-		"procedures": proceduresBlocks(inv.d.Procedures),
+		"root":             rootHelpBlocks(root),
+		"findings":         findingsBlocks(),
+		"procedures":       proceduresBlocks(inv.d.Procedures),
+		"threat-data":      guideBlocks(threatDataSections),
+		"passive-boundary": guideBlocks(passiveBoundarySections),
+		"socks5":           guideBlocks(socks5Sections),
 	}
 	for _, c := range runnable(root) {
 		out[c.CommandPath()] = commandHelpBlocks(c)

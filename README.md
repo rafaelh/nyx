@@ -50,13 +50,16 @@ any write, so they work during a run. `scope` and `asset` name the rule that ref
 `--json` gives each a `{"data", "meta"}` envelope (see
 [Querying an engagement](docs/output.md#querying-an-engagement)).
 
-Four help topics print without a config file, an engagement or a network:
+Seven help topics print without a config file, an engagement or a network:
 
 ```sh
-nyx help agent       # a guide for an AI agent: scope, what it may contact, the commands to use
-nyx help files       # every file a run writes, its columns, and which columns name the same asset
-nyx help findings    # finding types and their default severities
-nyx help procedures  # the procedures, in run order, and what each one contacts and does
+nyx help agent             # a guide for an AI agent: scope, what it may contact, the commands to use
+nyx help files             # every file a run writes, its columns, and which columns name the same asset
+nyx help findings          # finding types and their default severities
+nyx help passive-boundary  # what targets and third parties receive, and what --passive skips
+nyx help procedures        # the procedures, in run order, and what each one contacts and does
+nyx help socks5            # sending nyx's traffic through a SOCKS5 relay, and what the relay sees
+nyx help threat-data       # the external datasets nyx ships (threat data, end-of-life dates, wordlist) and updating them
 ```
 
 `nyx help agent --json` and `nyx help files --json` print the same content as one JSON object
@@ -76,11 +79,8 @@ selected line instead.
 
 ## Documentation
 
-- [Passive boundary](docs/passive-boundary.md): what targets and third parties receive, and
-  `--passive`
 - [Third-party sources](docs/sources.md): RDAP, Shodan per address, reverse IP, GitHub code search,
   and sending source requests through a broker
-- [Abusive networks](docs/abusive-networks.md): Spamhaus DROP and ipapi.is data, and `nyx setup --update-threat-data`
 - [Ranked candidates](docs/candidates.md)
 - [Output files and export](docs/output.md): the CSV and TXT files, `changes.csv`,
   `nyx recon export`, the [query commands](docs/output.md#querying-an-engagement) and

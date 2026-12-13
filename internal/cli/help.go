@@ -66,7 +66,10 @@ func newRoot(inv *invocation) *cobra.Command {
 		newTopic(inv, "procedures", "Look up procedures in run order, including contacts and API keys",
 			func(s layout.Stream) string { return proceduresHelp(s, inv.d.Procedures) }),
 		newJSONTopic(inv, "agent", agentShort, agentHelp, agentData),
-		newJSONTopic(inv, "files", filesShort, filesHelp, filesData))
+		newJSONTopic(inv, "files", filesShort, filesHelp, filesData),
+		newTopic(inv, "threat-data", threatDataShort, threatDataHelp),
+		newTopic(inv, "passive-boundary", passiveBoundaryShort, passiveBoundaryHelp),
+		newTopic(inv, "socks5", socks5Short, socks5Help))
 	root.SetHelpCommand(help)
 	root.SetHelpFunc(func(c *cobra.Command, _ []string) { inv.printHelp(root, c) })
 	return root
@@ -548,7 +551,7 @@ func findingsBlocks() []helpBlock {
 	b.blocks = append(b.blocks, helpBlock{kind: blockTable, lines: textLines(findings.HelpTable()), table: findingsTable})
 	b.blank()
 	b.add(blockParagraph, "Abusive-network findings use the Spamhaus and ipapi.is lists bundled with nyx",
-		"or downloaded with nyx setup --update-threat-data.")
+		"or downloaded with nyx setup --update-threat-data. See nyx help threat-data.")
 	return b.blocks
 }
 

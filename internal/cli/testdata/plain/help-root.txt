@@ -10,11 +10,14 @@ Commands:
   nyx view    Read the files nyx recon wrote, as tables in a full-screen viewer
 
 Help:
-  nyx help [command]    Show help for nyx, a command or a topic
-  nyx help agent        Check scope, read results and manage notes as an AI agent
-  nyx help files        Look up output files, column meanings and ways to match assets across files
-  nyx help findings     Finding types and their default severities
-  nyx help procedures   Look up procedures in run order, including contacts and API keys
+  nyx help [command]          Show help for nyx, a command or a topic
+  nyx help agent              Check scope, read results and manage notes as an AI agent
+  nyx help files              Look up output files, column meanings and ways to match assets across files
+  nyx help findings           Finding types and their default severities
+  nyx help passive-boundary   Look up what nyx sends to targets and third parties, and what passive mode skips
+  nyx help procedures         Look up procedures in run order, including contacts and API keys
+  nyx help socks5             Configure a SOCKS5 relay, and see what it receives and how nyx reads its replies
+  nyx help threat-data        Look up the external datasets nyx ships, how it uses them and how to update them
 
 Flags:
       --version   Print the version and exit

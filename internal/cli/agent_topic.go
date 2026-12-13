@@ -164,12 +164,15 @@ func agentData() any {
 	}{out}
 }
 
-// agentBlocks lays the guide out as help blocks: a heading for each section, its paragraphs
+// agentBlocks lays the agent guide out as help blocks.
+func agentBlocks() []helpBlock { return guideBlocks(agentSections) }
+
+// guideBlocks lays a guide out as help blocks: a heading for each section, its paragraphs
 // wrapped to the guide's width for a stream that is not laid out, and each command's usage on a
 // line of its own, which never wraps.
-func agentBlocks() []helpBlock {
+func guideBlocks(sections []guideSection) []helpBlock {
 	var b helpBuilder
-	for i, s := range agentSections {
+	for i, s := range sections {
 		if i > 0 {
 			b.blank()
 		}

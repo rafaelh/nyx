@@ -25,6 +25,9 @@ var helpScreens = []struct {
 	{"procedures", []string{"help", "procedures"}, false},
 	{"agent", []string{"help", "agent"}, true},
 	{"files", []string{"help", "files"}, true},
+	{"threat-data", []string{"help", "threat-data"}, false},
+	{"passive-boundary", []string{"help", "passive-boundary"}, false},
+	{"socks5", []string{"help", "socks5"}, false},
 }
 
 // Plain help goldens preserve non-terminal text independently of colour environment variables.

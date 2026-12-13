@@ -32,7 +32,7 @@ flowchart TD
 The CLI selects and orders recon procedures. Each procedure implements `run.Procedure`, the
 interface the runner calls. Recon and standalone IP lookups share clients in `ipsource`.
 Production network I/O goes through `egress`, which enforces the contact policy.
-[CLI wiring](../internal/cli/cli.go) · [Procedure contract](../internal/recon/run/procedure.go) · [Passive boundary](passive-boundary.md)
+[CLI wiring](../internal/cli/cli.go) · [Procedure contract](../internal/recon/run/procedure.go) · `nyx help passive-boundary`
 
 ## Recon state, analysis and output
 

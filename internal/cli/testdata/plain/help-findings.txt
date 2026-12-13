@@ -44,4 +44,4 @@ Finding types and default severities:
   abusive-network       asn                   low      ipapi.is lists the announcing AS as abusive. No listed network or Spamhaus entry matches
 
 Abusive-network findings use the Spamhaus and ipapi.is lists bundled with nyx
-or downloaded with nyx setup --update-threat-data.
+or downloaded with nyx setup --update-threat-data. See nyx help threat-data.
