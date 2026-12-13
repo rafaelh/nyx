@@ -15,9 +15,9 @@ type colDocs = map[string]string
 
 // Descriptions that several files share.
 const (
-	severityDoc   = "How serious the finding is: high, medium or low"
-	detailDoc     = "A sentence saying what was found"
-	confirmedDoc  = "yes when nyx itself observed it; no when only a third party such as Shodan reports it"
+	severityDoc   = "Finding severity (high, medium or low)"
+	detailDoc     = "Summary of the evidence for the finding"
+	confirmedDoc  = "yes for a direct observation by nyx, no for a third-party report only"
 	hostnamesDoc  = "The in-scope or candidate names that resolve to the address"
 	bucketNameDoc = "The bucket's name, which is not a host name"
 	bucketURLDoc  = "The host or URL that serves the bucket"
@@ -25,17 +25,17 @@ const (
 
 // docs is every file's description, by file name.
 var docs = map[string]fileDoc{
-	"scope.csv": {"What is in scope: the inputs, the netblocks they bring in and the names in scope by address", colDocs{
+	"scope.csv": {"Engagement inputs, netblocks derived from them and hostnames whose addresses fall within scope", colDocs{
 		"type":   "The kind of item: root, org, asn or cidr (an input), netblock, or hostname (in scope by address)",
 		"value":  "The item: a root domain, organisation, AS number, netblock or hostname",
 		"source": "Where it came from: input, the AS input that brought a netblock in, or the address and netblock that brought a hostname in",
 	}},
-	"candidates.csv": {"Related items found outside scope, the best supported first; give one as an input to promote it", colDocs{
+	"candidates.csv": {"Related items outside scope, ordered by strength of evidence", colDocs{
 		"type":           "The kind of candidate: root, hostname, netblock, asn or organisation",
 		"value":          "The candidate",
 		"sources":        "The procedures or mechanisms that found it",
-		"evidence_count": "How many distinct pairs of a source and the item that linked it support the candidate",
-		"confidence":     "How well supported it is, from how many families of source agree: high, medium or low",
+		"evidence_count": "Number of distinct (source, linking item) pairs supporting this candidate",
+		"confidence":     "Confidence (high, medium or low) based on how many independent source families agree",
 	}},
 	"excluded.csv": {"Items left out of scope by an exclusion, and why", colDocs{
 		"value":  "The excluded hostname, domain, address or netblock",
@@ -44,7 +44,7 @@ var docs = map[string]fileDoc{
 	"subdomains.txt":        {"The in-scope hostnames, one per line", nil},
 	"unresolved.txt":        {"The in-scope names that did not resolve, one per line", nil},
 	"wildcard-excluded.txt": {"Names dropped because their domain answers queries for arbitrary names (wildcard DNS), one per line", nil},
-	"resolutions.csv": {"The DNS records of in-scope names, with who reported each, and earlier addresses from DNS history", colDocs{
+	"resolutions.csv": {"DNS records for in-scope names, including historical addresses and the source of each record", colDocs{
 		"name":                  "The name the record belongs to",
 		"type":                  "The record type (A, AAAA, CNAME, NS, MX, TXT, SOA, CAA or SRV), or A-historical or AAAA-historical for DNS history",
 		"value":                 "The record's value: an address, a name or text",
@@ -56,7 +56,7 @@ var docs = map[string]fileDoc{
 	"ips.csv": {"Every address the names resolve to, with its owner, hosting provider, scope and port eligibility", colDocs{
 		"ip":                  "The address",
 		"asn":                 "The AS number that announces it, as AS<number>",
-		"owner":               "The AS holder, or the netblock or provider that stands in when the AS is unknown",
+		"owner":               "AS holder if known, otherwise the netblock or provider used for attribution",
 		"provider":            "The hosting provider that a published address range names",
 		"service":             "The provider's service for the address, or its region when the range names no service",
 		"in_scope":            "true when the address is inside an in-scope netblock",
@@ -80,8 +80,8 @@ var docs = map[string]fileDoc{
 		"cname":    "For cname evidence, the alias target that matched",
 		"resolves": "true when the name resolves to an address",
 	}},
-	"web-services.csv": {"The HTTP and HTTPS services nyx probed: the response, TLS details and web posture of each", colDocs{
-		"url":                "The service's origin: scheme, host and port, with no path and without a default port",
+	"web-services.csv": {"HTTP and HTTPS services with response details, TLS settings and web security observations", colDocs{
+		"url":                "Service origin (scheme and host, plus the port if non-default)",
 		"host":               "The host name or address the service was probed on",
 		"port":               "The service's port",
 		"scheme":             "http or https",
@@ -98,7 +98,7 @@ var docs = map[string]fileDoc{
 		"tls_expiry":         "When the certificate expires, as YYYY-MM-DD",
 		"tls_version":        "The TLS version the service negotiated",
 		"tls_cipher":         "The cipher suite the service negotiated",
-		"tls_trust":          "How the certificate fared: trusted, expired, hostname-mismatch, self-signed or untrusted-chain; blank without TLS",
+		"tls_trust":          "Certificate validation result (trusted, expired, hostname-mismatch, self-signed or untrusted-chain). Blank without TLS",
 		"hsts":               "yes or no for whether an HTTPS service sent Strict-Transport-Security; blank when not assessed",
 		"insecure_cookies":   "Cookies set without a flag, each as name(secure), name(httponly) or name(secure)(httponly) for the flags it lacks",
 		"directory_listing":  "yes when the page is an automatic directory listing",
@@ -108,7 +108,7 @@ var docs = map[string]fileDoc{
 		"favicon_hash":       "The Shodan hash of the service's favicon, as a decimal integer",
 		"copyright":          "The copyright line of the root page",
 	}},
-	"urls.csv": {"The URLs nyx fetched and got a response from, found by crawling, in scripts or in web archives", colDocs{
+	"urls.csv": {"URLs that returned a response when nyx fetched them, including URLs discovered in scripts and archives", colDocs{
 		"url":          "The URL",
 		"host":         "The URL's host",
 		"status":       "The HTTP status of the response",
@@ -127,7 +127,7 @@ var docs = map[string]fileDoc{
 		"url":        "The service's URL when the probe saw it, else a page that showed it; blank for a Shodan report",
 		"found_by":   "What saw it: httpprobe, crawl, shodan or shodan-host",
 	}},
-	"unfetched-urls.csv": {"URLs nyx has no response from: mostly archived variants of pages, and links the crawl did not fetch", colDocs{
+	"unfetched-urls.csv": {"Discovered URLs with no recorded response, including archived page variants and links the crawl skipped", colDocs{
 		"url":      "The URL",
 		"host":     "The URL's host",
 		"found_by": "The procedures that found the URL",
@@ -155,12 +155,12 @@ var docs = map[string]fileDoc{
 		"mta_sts":        "present or absent for a root with a mail host; blank otherwise",
 		"mx_self_hosted": "The mail hosts that the organisation runs itself",
 	}},
-	"third-parties.csv": {"The third parties each input root depends on, and by what mechanism", colDocs{
+	"third-parties.csv": {"External dependencies for each root domain and the DNS records that establish them", colDocs{
 		"root":      "The input root that depends on the third party, even when a subdomain gave the evidence",
 		"mechanism": "How it depends on it: ns, mx, srv, txt-verification, spf, dmarc or cname",
-		"domain":    "The third party's domain, which the mechanism says how to read",
+		"domain":    "Domain of the external dependency identified by the mechanism column",
 		"provider":  "The platform's name when nyx recognises it",
-		"depth":     "How many SPF includes or redirects lie between the root and the domain; 0 for other mechanisms",
+		"depth":     "Number of SPF includes or redirects between the root and this domain (0 for other mechanisms)",
 	}},
 	"code-mentions.csv": {"Public GitHub files that mention an in-scope root", colDocs{
 		"repository": "The repository that holds the file",
@@ -284,7 +284,7 @@ var docs = map[string]fileDoc{
 
 // runDocs describe the RunColumns, which every CSV ends with.
 var runDocs = map[string]string{
-	"current":    "true while nyx still observes or derives the record; false for a record from an earlier run that it no longer finds",
+	"current":    "true for a current record, false for an earlier record that nyx no longer observes or derives",
 	"first_seen": "When nyx first recorded the item",
 	"last_seen":  "When nyx last recorded the item",
 }

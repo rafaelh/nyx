@@ -199,6 +199,23 @@ func TestHelp_ProtectedWordRunsPast(t *testing.T) {
 	}
 }
 
+// A heading that wraps keeps the heading style on each line.
+func TestHelp_WrappedHeadingStyle(t *testing.T) {
+	t.Parallel()
+	const title = "A heading long enough to wrap onto a second line at the minimum terminal width:"
+	stream := terminalAt(palette.TrueColor, layout.MinWidth)
+	got := layoutBlock(helpBlock{kind: blockHeading, lines: []string{title}}, stream)
+	lines := textLines(got)
+	if len(lines) < 2 || strings.Join(strings.Fields(fixture.StripSGR(got)), " ") != title {
+		t.Fatalf("wrapped heading = %q", got)
+	}
+	for _, line := range lines {
+		if line != stream.Depth.BoldText(palette.Semantic, "info", fixture.StripSGR(line)) || layout.Measure(line) > stream.Cols() {
+			t.Errorf("heading line has the wrong style or width: %q", line)
+		}
+	}
+}
+
 // Free-text block parsing preserves paragraph, heading, indentation and labelled-value
 // boundaries.
 func TestFreeBlocks(t *testing.T) {

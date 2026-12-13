@@ -10,11 +10,11 @@ Commands:
   nyx view    Read the files nyx recon wrote, as tables in a full-screen viewer
 
 Help:
-  nyx help [command]    The help of nyx, or of one command or topic: the same as --help
-  nyx help agent        A guide for an AI agent: scope, what it may contact, and the commands to use
-  nyx help files        The files a recon run writes: each column, and which columns name the same asset
+  nyx help [command]    Show help for nyx, a command or a topic
+  nyx help agent        Check scope, read results and manage notes as an AI agent
+  nyx help files        Look up output files, column meanings and ways to match assets across files
   nyx help findings     Finding types and their default severities
-  nyx help procedures   The procedures, in run order, and what each one contacts and does
+  nyx help procedures   Look up procedures in run order, including contacts and API keys
 
 Flags:
       --version   Print the version and exit

@@ -1,39 +1,47 @@
-Findings and their default severities (fixed in code, not configurable; the summary lists high and medium):
-  takeover              dns-nxdomain          high    a CNAME dangles (NXDOMAIN) into a provider whose names anyone can claim
-  takeover              http-fingerprint      high    a provider-hosted name serves the page an unclaimed resource serves
-  takeover              storage-missing       high    a bucket or account the in-scope CNAME or a page asset names does not exist
-  takeover              storage-missing-link  low     a missing bucket that is only the target of a plain link
-  takeover              dangling-alias        medium  an alias (CNAME) of an in-scope name leaves the input roots and leads to no address: a stale record, not known to be claimable
-  storage               listable              high    an attributed bucket whose contents anyone can list
-  storage               public                medium  an attributed bucket with an object anyone can fetch, not listable
-  storage               exists                low     an attributed bucket that exists and is private
-  storage-unattributed  listable              low     a guessed bucket nothing in scope references, listable
-  storage-unattributed  public                low     a guessed bucket nothing in scope references, with a public object
-  sensitive-paths       <path>                medium  a sensitive path answered with its expected signature; the entry's severity, default medium
-  email                 spf-all-plus          high    SPF ends in +all (or a bare all): anyone may send as the domain
-  email                 spf-missing           medium  no SPF record
-  email                 spf-all-neutral       medium  SPF ends in ?all
-  email                 spf-invalid           medium  several SPF records, or an include that cannot be resolved
-  email                 spf-lookups           low     SPF needs more than 10 DNS lookups
-  email                 dmarc-missing         medium  no DMARC record
-  email                 dmarc-none            low     DMARC policy is none
-  email                 no-mx-spf             low     no MX (or a null MX) and no v=spf1 -all record
-  email                 mta-sts-missing       low     a root with a mail host does not publish exactly one MTA-STS policy record (_mta-sts)
-  ports                 risky-port            medium  a port on the risky list (RDP, SMB, Telnet, databases, ...) is open; low while only Shodan reports it
-  certificates          expired               medium  the certificate has expired
-  certificates          expiring              low     the certificate expires within --cert-expiry-days
-  certificates          hostname-mismatch     low     the certificate does not name the probed host (not for an IP literal or a host on shared provider infrastructure)
-  certificates          legacy-tls            low     the service negotiated TLS 1.0 or 1.1 (an old version offered alongside a newer one is not seen)
-  certificates          self-signed           low     the certificate is self-signed
-  web-posture           missing-hsts          low     an HTTPS service's first response has no Strict-Transport-Security header
-  web-posture           insecure-cookie       low     a cookie set over HTTPS lacks Secure
-  web-posture           directory-listing     low     the service's page is an automatic directory listing (Index of /)
-  web-posture           version-disclosure    low     a Server or X-Powered-By header carries a version (Apache/2.4.41)
-  origin-exposure       confirmed             medium  a hostname behind a CDN or WAF is also served directly by an address nyx may contact, which answers for it
-  origin-exposure       possible              low     an address that may be the origin of a hostname behind a CDN or WAF, found from its history or a sibling and not confirmed
-  eol-software          eol                   medium  a web technology or banner version is past the end of security support of its release cycle; low for a distribution build or a version only Shodan reports
-  eol-software          eol-approaching       low     the end of security support of the release cycle is within --eol-warn-days
-  abusive-network       drop-network          high    an address of the engagement is in a network on Spamhaus DROP or DROPv6 (hijacked or criminal-controlled; data built into nyx or downloaded by nyx setup --update-threat-data)
-  abusive-network       drop-asn              medium  an address of the engagement is announced by an AS on Spamhaus ASN-DROP, and no DROP network holds it
-  abusive-network       network               medium  an address of the engagement is in a network ipapi.is lists among the most abusive on the internet, and no Spamhaus list matches it (data built into nyx or downloaded by nyx setup --update-threat-data)
-  abusive-network       asn                   low     an address of the engagement is announced by an AS ipapi.is lists among the most abusive, and no listed network holds it and no Spamhaus list matches it
+Finding types and default severities:
+  Look up a finding by category and type. Severity rules are fixed. The run
+  summary lists high and medium findings. Use nyx recon findings -e <engagement>
+  to include low findings in the results.
+
+  CATEGORY              TYPE                  SEVERITY MEANING
+  takeover              dns-nxdomain          high     A CNAME points to a missing name (NXDOMAIN) at a provider that allows public claims
+  takeover              http-fingerprint      high     The provider returned its standard page for an unclaimed resource
+  takeover              storage-missing       high     An in-scope CNAME or embedded page asset references a missing bucket or account
+  takeover              storage-missing-link  low      Only a plain link references the missing bucket
+  takeover              dangling-alias        medium   An in-scope CNAME points outside the root domains and resolves to no address. Whether anyone can claim it is unknown
+  storage               listable              high     Anyone can list a bucket referenced by an in-scope asset
+  storage               public                medium   An object in a referenced bucket is publicly readable. Public listing is unconfirmed
+  storage               exists                low      A referenced bucket exists. nyx has no evidence of public access
+  storage-unattributed  listable              low      Anyone can list the guessed bucket. No in-scope asset references it
+  storage-unattributed  public                low      The guessed bucket contains a publicly readable object. No in-scope asset references it
+  sensitive-paths       <path>                medium   The response matched the signature for this path. The path entry sets the severity (default medium)
+  email                 spf-all-plus          high     The SPF policy ends in +all or bare all, which authorises every sender
+  email                 spf-missing           medium   The domain has no SPF record
+  email                 spf-all-neutral       medium   The SPF policy ends in ?all (neutral)
+  email                 spf-invalid           medium   The domain has multiple SPF records or an include that fails to resolve
+  email                 spf-lookups           low      Evaluating the SPF policy requires more than 10 DNS lookups
+  email                 dmarc-missing         medium   The domain has no DMARC record
+  email                 dmarc-none            low      The DMARC policy is none (monitor only)
+  email                 no-mx-spf             low      The domain has no mail exchanger (absent or null MX) and lacks a v=spf1 -all record
+  email                 mta-sts-missing       low      A domain with a mail exchanger has zero or multiple MTA-STS policy records at _mta-sts
+  ports                 risky-port            medium   A port on the risky-port list is open. Severity is low if only Shodan reports it
+  certificates          expired               medium   The certificate has expired
+  certificates          expiring              low      The certificate expires within --cert-expiry-days
+  certificates          hostname-mismatch     low      The certificate does not cover the hostname. This check applies only to named hosts outside shared provider infrastructure
+  certificates          legacy-tls            low      The service negotiated TLS 1.0 or 1.1. This check observes only the negotiated version
+  certificates          self-signed           low      The certificate is self-signed
+  web-posture           missing-hsts          low      The first HTTPS response lacks the Strict-Transport-Security header
+  web-posture           insecure-cookie       low      A cookie set over HTTPS lacks the Secure flag
+  web-posture           directory-listing     low      The page shows an automatic directory listing (Index of /)
+  web-posture           version-disclosure    low      The Server or X-Powered-By header discloses a version, such as Apache/2.4.41
+  origin-exposure       confirmed             medium   An address nyx may contact directly serves the hostname behind the CDN or WAF
+  origin-exposure       possible              low      DNS history or a related hostname suggests a possible origin address for the hostname behind the CDN or WAF
+  eol-software          eol                   medium   Security support has ended for the observed version. Severity is low for distribution builds or versions reported only by Shodan
+  eol-software          eol-approaching       low      Security support ends within --eol-warn-days
+  abusive-network       drop-network          high     The address belongs to a network on Spamhaus DROP or DROPv6
+  abusive-network       drop-asn              medium   Spamhaus ASN-DROP lists the announcing AS. No DROP network matches the address
+  abusive-network       network               medium   ipapi.is lists the address's network as abusive. Neither Spamhaus list matches
+  abusive-network       asn                   low      ipapi.is lists the announcing AS as abusive. No listed network or Spamhaus entry matches
+
+Abusive-network findings use the Spamhaus and ipapi.is lists bundled with nyx
+or downloaded with nyx setup --update-threat-data.

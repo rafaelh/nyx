@@ -10,18 +10,31 @@ import (
 )
 
 // proceduresHeading is the heading of the procedures topic.
-const proceduresHeading = "Procedures, in the order each pass runs them:"
+const proceduresHeading = "Procedures in run order:"
 
 // proceduresFooter explains procedure controls after the table.
-const proceduresFooter = `Third-party procedures ask public sources and the configured resolvers (the public ones by default), and
-run under --passive. Target procedures contact the target's own systems: they are skipped under --passive.
-A procedure with no contact reads only what nyx already stored and runs under --passive. A procedure with
-a KEY needs keys.<KEY>: without it the procedure is not-configured, or left out of the run's output when
-its source has no free plan. A key in brackets is optional. With keys.github empty, the github procedure
-uses the sign-in of the gh CLI instead. A re-run of an engagement performs every procedure's jobs again (a
-procedure with a KEY keeps those it completed that day), and continues a run cut short; --resume does only
-new or unfinished work. --redo <procedure> performs every job of one procedure again, and --skip
-<procedure> turns one off, except the procedures marked *, which other procedures' safety depends on.`
+const proceduresFooter = `Contact and passive mode:
+  With --passive, nyx skips procedures marked target. Third-party procedures may
+  query external sources or the configured DNS resolvers (public by default).
+  Procedures marked none work offline from stored results.
+
+API keys:
+  Set keys.<KEY> in the config file. Parentheses mark an optional key. If a
+  required key is missing, nyx reports not-configured or omits the procedure if
+  its source has no free plan. With keys.github empty, nyx tries gh's sign-in.
+
+Repeat runs:
+  A plain re-run continues an interrupted run. After a completed run, eligible
+  procedures refresh their results. Procedures with a key listed keep today's
+  completed jobs. Procedures in no_refresh keep all completed jobs. By default
+  this includes archived-pages.
+
+  Use --resume to do only new or unfinished work across the engagement.
+
+  Use --redo <procedure> to repeat all jobs for one procedure.
+
+  Use --skip <procedure> to turn a procedure off for this run. A star (*) marks
+  a required procedure that other procedures depend on for safe contact.`
 
 // proceduresHelp lists procedures in registry order, their contacts, keys and purpose, followed by
 // --passive, --redo and --skip behaviour.

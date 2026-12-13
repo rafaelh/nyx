@@ -131,14 +131,14 @@ func linkKey(f, risk File, ln Link) string {
 func howKey(group string, f File, k Key) string {
 	switch {
 	case k.Port != "":
-		return fmt.Sprintf("the %s, then : and the %s; an IPv6 address goes in brackets, as in [2001:db8::1]:443; compared ignoring case",
+		return fmt.Sprintf("combine %s and %s as address:port, with brackets around IPv6 addresses (e.g. [2001:db8::1]:443). Compare ignoring case",
 			k.Column, k.Port)
 	case k.Less != "":
-		return fmt.Sprintf("the %s with the value of %s cut from its end, which leaves the origin; compared ignoring case", k.Column, k.Less)
+		return fmt.Sprintf("remove the trailing %s from the %s to get the origin. Compare ignoring case", k.Less, k.Column)
 	}
 	how := howColumn(group, ColumnOf(f.Name, k.Column))
 	if group == keyHostname && f.Name == "resolutions.csv" && k.Column == "value" {
-		how += "; an MX record's host is the value after its preference, and an SRV record's the value after its priority, weight and port"
+		how += ". For MX, take the hostname after the preference. For SRV, take the hostname after the priority, weight and port"
 	}
 	return how
 }
@@ -155,25 +155,25 @@ func howColumn(group string, c Column) string {
 		case Host:
 			return list + "a host name, compared ignoring case"
 		case ByColumn:
-			return fmt.Sprintf("the value in a row whose %s says it is a host name, compared ignoring case", c.By)
+			return fmt.Sprintf("use the value if %s identifies a hostname. Compare ignoring case", c.By)
 		case ByContent:
-			return "the value when it is a host name and not an address, compared ignoring case"
+			return "use the value if it contains a hostname. Compare ignoring case"
 		case Text, Address, URL, Date, Number, Severity, Confidence, YesNo, Status, Code:
 		}
 		return list + "a domain name, compared ignoring case"
 	case keyAddress:
 		switch c.Type {
 		case ByColumn:
-			return fmt.Sprintf("the value in a row whose %s says it is an address, compared ignoring case", c.By)
+			return fmt.Sprintf("use the value if %s identifies an IP address. Compare ignoring case", c.By)
 		case ByContent:
-			return "the value when it is an address and not a host name, compared ignoring case"
+			return "use the value if it contains an IP address. Compare ignoring case"
 		case Text, Host, Address, URL, Date, Number, Severity, Confidence, YesNo, Status, Code:
 		}
 		return list + "an IP address, compared ignoring case"
 	case keyAddressPort:
-		return "already ip:port, as a banner finding writes its target, an IPv6 address in brackets; compared ignoring case"
+		return "use the address:port value of a banner finding as written, including brackets around IPv6 addresses. Compare ignoring case"
 	case keyOrigin:
-		return "already the origin alone: scheme, host and port, with no path; compared ignoring case"
+		return "use the stored origin (scheme, host and port) and compare ignoring case"
 	}
 	return list + "the whole URL, compared ignoring case"
 }

@@ -8,17 +8,15 @@ import (
 )
 
 // filesShort is the files topic's summary in the root help.
-const filesShort = "The files a recon run writes: each column, and which columns name the same asset"
+const filesShort = "Look up output files, column meanings and ways to match assets across files"
 
 // filesIntro and joinsIntro open the file map's two parts.
 const (
-	filesIntro = "The files nyx recon writes to an engagement's directory, in the order nyx view shows them. A file is " +
-		"there only when it has rows. A column that is a list joins its values with the separator shown beside it."
-	runColumnsIntro = "Every CSV ends with these columns. Rows from earlier runs stay in the file, so read current " +
-		"to tell what nyx observes now from history."
-	joinsIntro = "Columns of different files that describe the same asset. Each group is one key: hostname, address, " +
-		"address:port, origin (scheme, host and port) or url. Make a value into the key as its member says, then match " +
-		"keys exactly."
+	filesIntro = "Look for these CSV and text files in the engagement directory. nyx writes a file only when " +
+		"it has rows. Files appear here in viewer order. For list columns, the separator is shown in quotes."
+	runColumnsIntro = "Filter on current=true for current results. Rows marked current=false remain available as history."
+	joinsIntro      = "To match rows across files, choose a key below. Each group lists the columns to use and how " +
+		"to read them. For example, match ips.csv.ip to open-ports.csv.ip to find the ports recorded for an address."
 )
 
 // fileMapData is the data of nyx help files --json.
@@ -90,7 +88,7 @@ func filesData() any {
 // separator of a list.
 func columnRow(name, doc, sep string, width int) commandRow {
 	if sep != "" {
-		doc += " (a list, separated by " + `"` + sep + `")`
+		doc += " (separator " + `"` + sep + `")`
 	}
 	return commandRow{lead: "  ", name: name, gap: strings.Repeat(" ", width-len(name)+2), summary: doc}
 }

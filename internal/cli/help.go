@@ -63,7 +63,7 @@ func newRoot(inv *invocation) *cobra.Command {
 	help := newHelpCommand(inv, root)
 	root.AddCommand(recon, newCVECommand(inv), newIPCommand(inv), newSetupCommand(inv), newViewCommand(inv), newCompletionCommand(inv, root), help,
 		newTopic(inv, "findings", "Finding types and their default severities", findingsHelp),
-		newTopic(inv, "procedures", "The procedures, in run order, and what each one contacts and does",
+		newTopic(inv, "procedures", "Look up procedures in run order, including contacts and API keys",
 			func(s layout.Stream) string { return proceduresHelp(s, inv.d.Procedures) }),
 		newJSONTopic(inv, "agent", agentShort, agentHelp, agentData),
 		newJSONTopic(inv, "files", filesShort, filesHelp, filesData))
@@ -76,7 +76,7 @@ func newRoot(inv *invocation) *cobra.Command {
 func newHelpCommand(inv *invocation, root *cobra.Command) *cobra.Command {
 	return &cobra.Command{
 		Use:   "help [command]",
-		Short: "The help of nyx, or of one command or topic: the same as --help",
+		Short: "Show help for nyx, a command or a topic",
 		Args:  cobra.ArbitraryArgs,
 		RunE: func(c *cobra.Command, args []string) error {
 			if err := inv.problems().Err(); err != nil {
@@ -535,13 +535,20 @@ func commandHelpBlocks(c *cobra.Command) []helpBlock {
 }
 
 // findingsHeading is the heading of the findings topic.
-const findingsHeading = "Findings and their default severities (fixed in code, not configurable; the summary lists high and medium):"
+const findingsHeading = "Finding types and default severities:"
 
 // findingsBlocks builds the findings heading and severity table.
 func findingsBlocks() []helpBlock {
 	var b helpBuilder
 	b.heading(findingsHeading)
+	b.add(blockParagraph, "  Look up a finding by category and type. Severity rules are fixed. The run",
+		"  summary lists high and medium findings. Use nyx recon findings -e <engagement>",
+		"  to include low findings in the results.")
+	b.blank()
 	b.blocks = append(b.blocks, helpBlock{kind: blockTable, lines: textLines(findings.HelpTable()), table: findingsTable})
+	b.blank()
+	b.add(blockParagraph, "Abusive-network findings use the Spamhaus and ipapi.is lists bundled with nyx",
+		"or downloaded with nyx setup --update-threat-data.")
 	return b.blocks
 }
 

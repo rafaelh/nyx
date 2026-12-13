@@ -89,7 +89,7 @@ func TestFilesTopic_TextDescribesTheRunColumnsAndGroupsMembersByHow(t *testing.T
 		}
 	}
 	if lines := strings.Split(text, "\n"); !slices.ContainsFunc(lines, func(l string) bool {
-		return strings.Contains(l, "hostnames") && strings.Contains(l, `separated by ";"`)
+		return strings.Contains(l, "hostnames") && strings.Contains(l, `separator ";"`)
 	}) {
 		t.Error("no line shows the separator of a list column")
 	}

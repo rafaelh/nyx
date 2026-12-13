@@ -130,15 +130,14 @@ func TestHelp_ParagraphsReflow(t *testing.T) {
 		t.Errorf("the footer was not re-flowed into the width: %d lines", len(recon))
 	}
 
-	const proceduresFooter = "Third-party procedures ask public sources and the configured resolvers (the public ones by default), and run under --passive. Target procedures contact the target's own systems: " +
-		"they are skipped under --passive. " +
-		"A procedure with no contact reads only what nyx already stored and runs under --passive. " +
-		"A procedure with a KEY needs keys.<KEY>: without it the procedure is not-configured, or left out of the run's output when its source has no free plan. A key in brackets is optional. With keys.github empty, the github procedure uses the sign-in of the gh CLI instead. " +
-		"A re-run of an engagement performs every procedure's jobs again (a procedure with a KEY keeps those it completed that day), and continues a run cut short; --resume does only new or unfinished work. " +
-		"--redo <procedure> performs every job of one procedure again, and --skip <procedure> turns one off, except the procedures marked *, which other procedures' safety depends on."
-	procedures := blockFrom(t, textLines(helpOn(t, palette.None, 80, "help", "procedures")), "Third-party procedures")
-	if joinedWords(procedures) != proceduresFooter || clitest.Widest(procedures) > 80 {
-		t.Errorf("procedures footer: %q", procedures)
+	plain := textLines(clitest.HelpOff(t, "help", "procedures"))
+	terminal := textLines(helpOn(t, palette.None, 80, "help", "procedures"))
+	for _, heading := range []string{"Contact and passive mode:", "API keys:", "Repeat runs:"} {
+		want := blockFrom(t, plain, heading)
+		got := blockFrom(t, terminal, heading)
+		if joinedWords(got) != joinedWords(want) || clitest.Widest(got) > 80 {
+			t.Errorf("procedures section %q wraps as %q, want %q", heading, got, want)
+		}
 	}
 }
 
@@ -207,9 +206,9 @@ func TestHelp_CommandRowsWrap(t *testing.T) {
 	}
 	joined := joinedWords(root)
 	for _, summary := range []string{
-		"The help of nyx, or of one command or topic: the same as --help",
+		"Show help for nyx, a command or a topic",
 		"Passive-first reconnaissance of a target's domains, organisations and netblocks",
-		"The procedures, in run order, and what each one contacts and does",
+		"Look up procedures in run order, including contacts and API keys",
 	} {
 		if !strings.Contains(joined, summary) {
 			t.Errorf("the root help's summary %q was cut: %q", summary, joined)
@@ -233,7 +232,8 @@ func TestHelp_HeadingsStyled(t *testing.T) {
 	}{
 		{[]string{"recon", "--help"}, []string{"Examples:", "Usage:", "Commands:", "Flags:", "Shared flags:", "Configuration:"}},
 		{[]string{"cve", "--help"}, []string{"Examples:", "Usage:", "Flags:", "Shared flags:"}},
-		{[]string{"help", "procedures"}, []string{"Procedures, in the order each pass runs them:"}},
+		{[]string{"help", "procedures"}, []string{"Procedures in run order:", "Contact and passive mode:", "API keys:", "Repeat runs:"}},
+		{[]string{"help", "findings"}, []string{"Finding types and default severities:"}},
 	}
 	for _, s := range screens {
 		got := helpOn(t, d, 80, s.args...)
@@ -242,27 +242,6 @@ func TestHelp_HeadingsStyled(t *testing.T) {
 				t.Errorf("%v: heading %q is not bold in the info colour", s.args, want)
 			}
 		}
-	}
-
-	// A heading of 103 cells wraps at spaces, each line in the heading style from column 0.
-	const long = "Findings and their default severities (fixed in code, not configurable; the summary lists high and medium):"
-	lines := textLines(helpOn(t, d, 80, "help", "findings"))
-	i := slices.IndexFunc(lines, func(l string) bool {
-		return strings.HasPrefix(l, head("Findings and")[:len(head(""))-4]+"Findings and")
-	})
-	if i < 0 || i+1 >= len(lines) {
-		t.Fatalf("no wrapped findings heading in:\n%s", strings.Join(lines, "\n"))
-	}
-	open := strings.TrimSuffix(head(""), "\x1b[0m")
-	var words []string
-	for _, l := range lines[i : i+2] {
-		if !strings.HasPrefix(l, open) || !strings.HasSuffix(l, "\x1b[0m") || clitest.Widest([]string{l}) > 80 {
-			t.Errorf("heading line %q is not one styled line within 80 cells", l)
-		}
-		words = append(words, strings.TrimSuffix(strings.TrimPrefix(l, open), "\x1b[0m"))
-	}
-	if strings.Join(words, " ") != long {
-		t.Errorf("the wrapped heading reads %q", words)
 	}
 
 	// Help headings have no rule beneath them.
