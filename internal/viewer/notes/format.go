@@ -183,7 +183,7 @@ func parse(data []byte) (File, []span) {
 // never a problem: one whose changed: line holds no time has none. A problem is the first part
 // of a note that can't be read, and no entry is returned.
 func parseEntry(word, value string, lines []textLine) (e Entry, key Key, unk *Unknown, prob *Problem) {
-	kind, ok := kindOf(word)
+	kind, ok := ParseKind(word)
 	if !ok || kind == Finding && !knownFinding(value) {
 		changed, _, _ := readChanged(lines[1:]) // zero when it holds no time
 		heading := strings.TrimSpace(strings.TrimPrefix(lines[0].content, headingPrefix))

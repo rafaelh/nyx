@@ -18,6 +18,7 @@ Commands:
   export      Write everything recorded about an engagement as JSON lines
   findings    List an engagement's current findings
   list        List the engagements in the output directory
+  notes       List, add to, replace and delete the notes on an engagement's values
   scope       Say whether items are in scope and how they may be contacted
 
 Flags:

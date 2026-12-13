@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -20,7 +19,7 @@ const (
 	// FileName is the name of the notes file in the engagement directory.
 	FileName = "notes.md"
 
-	// lockWait is how long a save waits for another viewer's save, and lockPoll how often it
+	// lockWait is how long a save waits for another save, and lockPoll how often it
 	// looks.
 	lockWait = 5 * time.Second
 	lockPoll = 50 * time.Millisecond
@@ -73,21 +72,60 @@ func (e *ConflictError) Error() string {
 // returns a *ConflictError when the note changed on disk since r.Snapshot. Text that is already
 // the note on disk writes nothing.
 func Save(ctx context.Context, r Request) (File, error) {
-	key, ok := r.Value.Key()
-	// A heading that isn't valid UTF-8 would be a problem that refuses every later save.
-	if !ok || strings.ContainsAny(r.Value.Text, "\r\n") || !utf8.ValidString(r.Value.Text) {
-		return File{}, fmt.Errorf("%q isn't a valid %s", r.Value.Text, r.Value.Kind)
+	if err := checkValue(r.Value); err != nil {
+		return File{}, err
 	}
-	lock, err := lockDir(ctx, r.Dir)
+	text := normaliseText(r.Text)
+	return apply(ctx, change{
+		dir: r.Dir, value: r.Value, now: r.Now, rename: r.Rename,
+		decide: func(cur Entry, exists bool) (string, error) {
+			if !r.Overwrite && !r.Snapshot.matches(cur, exists) {
+				return "", &ConflictError{Disk: SnapshotOf(cur, exists)}
+			}
+			return text, nil
+		},
+	})
+}
+
+// checkValue refuses a value that has no key, or that can't be written as a heading.
+func checkValue(v Value) error {
+	_, ok := v.Key()
+	// A heading that isn't valid UTF-8 would be a problem that refuses every later save.
+	if !ok || strings.ContainsAny(v.Text, "\r\n") || !utf8.ValidString(v.Text) {
+		return fmt.Errorf("%q isn't a valid %s", v.Text, v.Kind)
+	}
+	return nil
+}
+
+// change is one change to one note, for apply.
+type change struct {
+	dir    string
+	value  Value
+	now    time.Time
+	rename func(oldpath, newpath string) error
+	// decide is given the note's entry as it is on disk, under the directory's lock, and gives
+	// the text the note is to have: "" deletes it, or leaves it absent. An error stops the change
+	// and writes nothing.
+	decide func(cur Entry, exists bool) (text string, err error)
+}
+
+// apply changes one note in notes.md in c.dir under the directory's lock, leaving every other
+// byte of the file as it is on disk, and returns the file as parsed after the change. It refuses
+// a notes.md that isn't a regular file, without opening it, and a file with a problem. An
+// existing note keeps its value as written on disk. It writes nothing when the text c.decide
+// gives is the note's text, or is none for no note.
+func apply(ctx context.Context, c change) (File, error) {
+	key, _ := c.value.Key()
+	lock, err := lockDir(ctx, c.dir)
 	if err != nil {
 		return File{}, err
 	}
 	defer func() { _ = lock.Release() }()
 
-	removeStale(r.Dir)
-	path := filepath.Join(r.Dir, FileName)
-	data, err := os.ReadFile(path)
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+	removeStale(c.dir)
+	path := filepath.Join(c.dir, FileName)
+	data, err := readFile(path)
+	if err != nil {
 		return File{}, err
 	}
 	disk, spans := parse(data)
@@ -95,12 +133,11 @@ func Save(ctx context.Context, r Request) (File, error) {
 		return File{}, disk.Problems[0]
 	}
 
-	cur, exists := disk.Lookup(r.Value)
-	if !r.Overwrite && !r.Snapshot.matches(cur, exists) {
-		return File{}, &ConflictError{Disk: SnapshotOf(cur, exists)}
+	cur, exists := disk.Lookup(c.value)
+	text, err := c.decide(cur, exists)
+	if err != nil {
+		return File{}, err
 	}
-
-	text := normaliseText(r.Text)
 	if (text == "" && !exists) || (text != "" && exists && cur.Text == text) {
 		return disk, nil
 	}
@@ -110,13 +147,13 @@ func Save(ctx context.Context, r Request) (File, error) {
 		sp := spanOf(spans, key)
 		out = append(out, data[:sp.start]...)
 		if text != "" {
-			out = append(out, render(r.Value, r.Now, text)...)
+			out = append(out, render(cur.Value, c.now, text)...)
 		}
 		out = append(out, data[sp.end:]...)
 	default:
-		out = appendEntry(data, render(r.Value, r.Now, text))
+		out = appendEntry(data, render(c.value, c.now, text))
 	}
-	if err := atomicfile.Write(path, out, atomicfile.Options{Perm: 0o666, KeepPerm: true, Pattern: tempPattern, Rename: r.Rename}); err != nil {
+	if err := atomicfile.Write(path, out, atomicfile.Options{Perm: 0o666, KeepPerm: true, Pattern: tempPattern, Rename: c.rename}); err != nil {
 		return File{}, err
 	}
 	return Parse(out), nil
@@ -174,7 +211,7 @@ func lockDir(ctx context.Context, dir string) (*flock.Lock, error) {
 	case err == nil:
 		return lock, nil
 	case ctx.Err() == nil && errors.Is(err, context.DeadlineExceeded):
-		return nil, errors.New("another viewer is saving notes")
+		return nil, ErrLocked
 	default:
 		return nil, err
 	}
@@ -193,4 +230,115 @@ func removeStale(dir string) {
 			_ = os.Remove(filepath.Join(dir, e.Name()))
 		}
 	}
+}
+
+// Op is what Update does to a note.
+type Op int
+
+// The operations Update does.
+const (
+	// Append adds the text after the note's text, separated by a blank line, creating the note
+	// when there is none.
+	Append Op = iota + 1
+	// Replace replaces the note's text, creating the note when there is none.
+	Replace
+	// Delete deletes the note.
+	Delete
+)
+
+// Outcome is what Update did.
+type Outcome int
+
+// The outcomes of Update.
+const (
+	Created Outcome = iota + 1
+	Appended
+	Replaced
+	Deleted
+	// Unchanged means Replace found the note's text already on disk and wrote nothing.
+	Unchanged
+	// Absent means Delete found no note and wrote nothing.
+	Absent
+)
+
+// ErrLocked means another save held the directory's lock for longer than a save waits, so
+// nothing was written.
+var ErrLocked = errors.New("another nyx is saving " + FileName)
+
+// ErrNoNote means Update was asked not to create the note and there was none, so nothing was
+// written.
+var ErrNoNote = errors.New("there is no note on that value")
+
+// UpdateRequest is one change to one note.
+type UpdateRequest struct {
+	// Dir is the engagement directory that holds notes.md.
+	Dir   string
+	Value Value
+	Op    Op
+	// Text is the text to append or replace with. Delete takes none.
+	Text string
+	// Now is the note's last-changed time.
+	Now time.Time
+	// Rename replaces os.Rename for the final replacement of notes.md, so tests can make it fail.
+	Rename func(oldpath, newpath string) error
+	// MustExist refuses to create the note: Update returns ErrNoNote when there is none.
+	MustExist bool
+}
+
+// Update changes one note in notes.md in r.Dir, leaving every other byte of the file as it is on
+// disk. It returns the note as it now is, its value as stored, and what it did.
+func Update(ctx context.Context, r UpdateRequest) (Entry, Outcome, error) {
+	if err := checkValue(r.Value); err != nil {
+		return Entry{}, 0, err
+	}
+	var text string
+	switch r.Op {
+	case Append, Replace:
+		if text = normaliseText(r.Text); text == "" {
+			return Entry{}, 0, errors.New("the text is empty")
+		}
+	case Delete:
+	default:
+		return Entry{}, 0, fmt.Errorf("unknown operation %d", int(r.Op))
+	}
+
+	var outcome Outcome
+	var deleted Value // the deleted note's value as it was on disk
+	f, err := apply(ctx, change{
+		dir: r.Dir, value: r.Value, now: r.Now, rename: r.Rename,
+		decide: func(cur Entry, exists bool) (string, error) {
+			switch {
+			case r.Op == Delete && !exists:
+				outcome = Absent
+				return "", nil
+			case r.Op == Delete:
+				outcome, deleted = Deleted, cur.Value
+				return "", nil
+			case !exists && r.MustExist:
+				return "", ErrNoNote
+			case !exists:
+				outcome = Created
+			case r.Op == Replace && cur.Text == text:
+				outcome = Unchanged
+			case r.Op == Replace:
+				outcome = Replaced
+			default:
+				outcome = Appended
+				if cur.Text != "" { // a heading with no text takes the text alone
+					return cur.Text + "\n\n" + text, nil
+				}
+			}
+			return text, nil
+		},
+	})
+	switch {
+	case err != nil:
+		return Entry{}, 0, err
+	case outcome == Deleted:
+		return Entry{Value: deleted}, outcome, nil
+	case outcome == Absent:
+		return Entry{Value: r.Value}, outcome, nil
+	}
+	e, _ := f.Lookup(r.Value)
+	return e, outcome, nil
 }

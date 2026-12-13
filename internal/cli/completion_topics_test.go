@@ -7,9 +7,10 @@ import (
 	"github.com/rafaelh/nyx/internal/cli/clitest"
 )
 
-// The help topics for agents and the recon query commands are completed: help names the topics
-// and the subcommands, a topic and a query command take no file name, a query command's output
-// directory is completed as a directory, and --min-severity offers the three severities.
+// The help topics for agents, the recon query commands and the notes verbs are completed: help
+// names the topics and the subcommands, recon names notes and notes its four verbs, a topic, a
+// query command and a notes verb take no file name, their output directory is completed as a
+// directory, and --min-severity offers the three severities.
 func TestCompletion_OffersTheTopicsAndTheQueryCommands(t *testing.T) {
 	t.Parallel()
 	h := clitest.New(t, clitest.HelpProcedures()...)
@@ -21,7 +22,16 @@ func TestCompletion_OffersTheTopicsAndTheQueryCommands(t *testing.T) {
 		{[]string{"help", ""}, []string{"agent", "files"}, ":4"},
 		{[]string{"agent", ""}, nil, ":4"},
 		{[]string{"files", ""}, nil, ":4"},
-		{[]string{"recon", ""}, []string{"list", "scope", "asset", "findings", "export"}, ":4"},
+		{[]string{"recon", ""}, []string{"list", "scope", "asset", "findings", "export", "notes"}, ":4"},
+		{[]string{"recon", "notes", ""}, []string{"list", "add", "replace", "delete"}, ":4"},
+		{[]string{"recon", "notes", "list", "-e", "acme", ""}, nil, ":4"},
+		{[]string{"recon", "notes", "add", "-e", "acme", ""}, nil, ":4"},
+		{[]string{"recon", "notes", "replace", "-e", "acme", ""}, nil, ":4"},
+		{[]string{"recon", "notes", "delete", "-e", "acme", ""}, nil, ":4"},
+		{[]string{"recon", "notes", "list", "--output-dir", ""}, nil, ":16"},
+		{[]string{"recon", "notes", "add", "--output-dir", ""}, nil, ":16"},
+		{[]string{"recon", "notes", "replace", "--output-dir", ""}, nil, ":16"},
+		{[]string{"recon", "notes", "delete", "--output-dir", ""}, nil, ":16"},
 		{[]string{"recon", "scope", "-e", "acme", ""}, nil, ":4"},
 		{[]string{"recon", "asset", "-e", "acme", ""}, nil, ":4"},
 		{[]string{"recon", "list", "--output-dir", ""}, nil, ":16"},

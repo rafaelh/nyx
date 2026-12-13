@@ -564,6 +564,10 @@ func parseError(cmd *cobra.Command, err error) *clierr.Error {
 	if flag := flagOf(err); flag != "" {
 		e.Input = map[string][]string{"flag": {flag}}
 	}
+	// A command that takes free text says what to do with text that starts with "-".
+	if _, ok := errors.AsType[*pflag.NotExistError](err); ok && cmd != nil && cmd.Annotations[annotationParseAdvice] != "" {
+		e.Hint = cmd.Annotations[annotationParseAdvice] + "; " + e.Hint
+	}
 	return e
 }
 

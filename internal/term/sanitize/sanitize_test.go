@@ -44,3 +44,23 @@ func TestLines(t *testing.T) {
 		t.Errorf("Lines = %q, want %q", got, want)
 	}
 }
+
+// Paste cleans text as the viewer's editor cleans a paste: each line ending and the Unicode line
+// and paragraph separators become "\n", a tab becomes four spaces, other control characters and
+// bidi controls are dropped, and "\n" and visible text are kept.
+func TestPaste(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct{ name, in, want string }{
+		{"line endings", "a\r\nb\rc\nd", "a\nb\nc\nd"},
+		{"unicode separators", "a\u2028b\u2029c", "a\nb\nc"},
+		{"blank lines kept", "a\r\n\r\nb\n\nc", "a\n\nb\n\nc"},
+		{"tab", "a\tb\t", "a    b    "},
+		{"controls", "a\x1bb\x07c\x00d\x7fe\vf\fg\u0085h", "abcdefgh"},
+		{"bidi controls", "a\u202ab\u202ec\u2066d\u2069e\u200ef\u200fg\u061ch", "abcdefgh"},
+		{"visible text", "café 🇦🇺 — ok", "café 🇦🇺 — ok"},
+	} {
+		if got := sanitize.Paste(c.in); got != c.want {
+			t.Errorf("%s: Paste(%q) = %q, want %q", c.name, c.in, got, c.want)
+		}
+	}
+}

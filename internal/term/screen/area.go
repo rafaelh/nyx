@@ -2,8 +2,6 @@ package screen
 
 import (
 	"slices"
-	"strings"
-	"unicode"
 	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
@@ -11,9 +9,6 @@ import (
 	"github.com/rafaelh/nyx/internal/term/layout"
 	"github.com/rafaelh/nyx/internal/term/sanitize"
 )
-
-// pasteTab is what a pasted tab becomes.
-const pasteTab = "    "
 
 // Area is a multi-line text buffer drawn to a fixed number of rows and cells. Long lines wrap at
 // the width, and the rows drawn scroll to keep the cursor in view.
@@ -87,19 +82,10 @@ func (a *Area) Key(k tea.KeyPressMsg) bool {
 	return true
 }
 
-// pasteBreaks turns the line breaks and tabs of pasted text into what the area holds.
-var pasteBreaks = strings.NewReplacer("\r\n", "\n", "\r", "\n", "\u2028", "\n", "\u2029", "\n", "\t", pasteTab)
-
-// Paste inserts pasted text at the cursor. "\r\n", "\r" and the Unicode line and paragraph
-// separators become "\n", a tab becomes spaces, and other control characters, and the bidi
-// controls the area never draws, are dropped, so the text held is the text drawn.
+// Paste inserts pasted text at the cursor, cleaned by sanitize.Paste, which drops the controls
+// and bidi controls the area never draws, so the text held is the text drawn.
 func (a *Area) Paste(s string) {
-	a.insert([]rune(strings.Map(func(r rune) rune {
-		if r != '\n' && (unicode.IsControl(r) || sanitize.Text(string(r)) == "") {
-			return -1
-		}
-		return r
-	}, pasteBreaks.Replace(s))))
+	a.insert([]rune(sanitize.Paste(s)))
 }
 
 // Scroll moves the rows drawn by delta, as the mouse wheel does, keeping the cursor among them.

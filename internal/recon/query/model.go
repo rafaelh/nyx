@@ -26,6 +26,7 @@ import (
 	"github.com/rafaelh/nyx/internal/recon/run"
 	"github.com/rafaelh/nyx/internal/recon/store"
 	"github.com/rafaelh/nyx/internal/term/sanitize"
+	"github.com/rafaelh/nyx/internal/viewer/notes"
 	"github.com/rafaelh/nyx/internal/viewer/results"
 )
 
@@ -54,6 +55,9 @@ type Options struct {
 	Running func() (bool, error)
 	// Dir is the engagement directory, which Running asks about when it is nil.
 	Dir string
+	// Notes are the notes read from the engagement's notes.md, which the asset view and the
+	// findings list show on the values they name. The zero File has none.
+	Notes notes.File
 }
 
 // Model is everything a query answers from, built from one view of an engagement.
@@ -86,12 +90,13 @@ type Model struct {
 	contacted  map[netip.Addr]bool        // the addresses with a contact record, built on first use
 	types      map[string]string          // finding types by risk row, built on first use
 	labelCache map[string]Label           // labels by the item as given
+	notes      noteIndex                  // the notes by the key their value compares by
 }
 
 // Build rebuilds the model from r. It reads only through r, so every part agrees, and keeps
 // nothing of r: call it again, from scratch, in each attempt of store.ReadOnly.View.
 func Build(r store.Reader, o Options) (*Model, error) {
-	m := &Model{files: o.Files, rows: map[string][]output.Row{}}
+	m := &Model{files: o.Files, rows: map[string][]output.Row{}, notes: newNoteIndex(o.Notes)}
 	if m.files == nil {
 		m.files = output.Default()
 	}

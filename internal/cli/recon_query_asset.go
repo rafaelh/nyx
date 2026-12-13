@@ -27,6 +27,8 @@ func (q *assetQuery) parse(args []string, probs *clierr.Problems) {
 	q.item = it
 }
 
+func (*assetQuery) readsNotes() {}
+
 func (q *assetQuery) answer(m *query.Model) queryAnswer {
 	view := m.Asset(q.item)
 	return queryAnswer{data: view, count: view.Entries(), text: func(d *textDoc) { writeAssetText(d, view, q.item) }}
@@ -62,6 +64,7 @@ func writeAssetText(d *textDoc, v *query.AssetView, it query.Item) {
 	if !v.Recorded {
 		d.line("  Nothing is recorded about it, so the answer rests on the inputs alone.")
 	}
+	writeNotesText(d, "  ", v.Notes)
 	d.blank()
 	for _, s := range assetSections(v) {
 		if len(s.entries) == 0 {
@@ -70,18 +73,47 @@ func writeAssetText(d *textDoc, v *query.AssetView, it query.Item) {
 		d.line("%s (%d)", s.title, len(s.entries))
 		for _, e := range s.entries {
 			d.line("  %s: %s", e.File, fieldsText(e.Row))
+			writeNotesText(d, "    ", e.Notes)
 		}
 		d.blank()
 	}
 	if len(v.Findings) > 0 {
 		d.line("Findings (%d)", len(v.Findings))
 		for _, f := range v.Findings {
-			d.line("  %s", findingText(f))
+			writeFindingText(d, f)
 		}
 		d.blank()
 	}
 	// The item may also be named in canonical form, as a row or finding names it.
 	writeAssetsText(d, v.Assets, func(name string) bool { return name == v.Item || sameAsset(name, it) })
+}
+
+// writeNotesText writes each note under the line above it, indented by indent: a line saying
+// which value it is on and when it changed, then its text, indented a further two spaces.
+func writeNotesText(d *textDoc, indent string, ns []query.Note) {
+	for _, n := range ns {
+		head := fmt.Sprintf("note on %s %s", n.Kind, sanitize.Squash(n.Value))
+		if n.Changed != nil {
+			head += " (changed " + *n.Changed + ")"
+		}
+		d.line("%s%s:", indent, head)
+		writeNoteBody(d, indent+"  ", n.Text)
+	}
+}
+
+// writeNoteBody writes a note's text a line at a time, each indented by indent, and an empty line
+// as a blank one. A note with no text, such as an entry of an unknown kind, writes nothing.
+func writeNoteBody(d *textDoc, indent, text string) {
+	if text == "" {
+		return
+	}
+	for l := range strings.SplitSeq(text, "\n") {
+		if l == "" {
+			d.blank()
+			continue
+		}
+		d.line("%s%s", indent, l)
+	}
 }
 
 // sameAsset reports whether name, as a row or finding names it, is the asset it.

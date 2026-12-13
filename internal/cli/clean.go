@@ -25,7 +25,10 @@ func cleanAttrs(attrs map[string]any, red *config.Redactor) map[string]any {
 }
 
 // cleanJSON is raw, one JSON value, with every string in it, object keys included, cleaned by
-// cleanText. The order of keys and the numbers are kept as they were. Cleaning follows encoding
+// cleanText, except the text of a note, which cleanLines cleans so that it keeps its line breaks.
+// That is a "text" string directly inside an object that is an element of a "notes" array, or the
+// value of a "note" key; a string anywhere else is cleaned as one line, even one called "text".
+// The order of keys and the numbers are kept as they were. Cleaning follows encoding
 // because a control character is escaped by then, so it has to be removed from the decoded
 // string and encoded again.
 func cleanJSON(raw []byte, red *config.Redactor) ([]byte, error) {
@@ -37,7 +40,7 @@ func cleanJSON(raw []byte, red *config.Redactor) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := c.value(tok); err != nil {
+	if err := c.value(tok, inPlain); err != nil {
 		return nil, err
 	}
 	if _, err := dec.Token(); err != io.EOF {
@@ -47,6 +50,16 @@ func cleanJSON(raw []byte, red *config.Redactor) ([]byte, error) {
 	return c.out.Bytes(), nil
 }
 
+// where is what the value being cleaned sits in, which says whether a string in it is a note's
+// text.
+type where int
+
+const (
+	inPlain     where = iota // anywhere that is not one of the others
+	inNotesList              // the value of a "notes" key: its elements are notes if they are objects
+	inNote                   // an object that is a note: its "text" keeps its line breaks
+)
+
 type jsonCleaner struct {
 	dec *json.Decoder
 	out bytes.Buffer
@@ -55,11 +68,11 @@ type jsonCleaner struct {
 }
 
 // value writes the value that tok starts, reading the rest of an object or list from the
-// decoder.
-func (c *jsonCleaner) value(tok json.Token) error {
+// decoder. in says where the value sits.
+func (c *jsonCleaner) value(tok json.Token, in where) error {
 	switch t := tok.(type) {
 	case json.Delim:
-		return c.container(t)
+		return c.container(t, in)
 	case string:
 		return c.str(t)
 	case json.Number:
@@ -72,8 +85,8 @@ func (c *jsonCleaner) value(tok json.Token) error {
 	return nil
 }
 
-// container writes an object or list, whose opening delimiter is open.
-func (c *jsonCleaner) container(open json.Delim) error {
+// container writes an object or list, whose opening delimiter is open, in the place in says.
+func (c *jsonCleaner) container(open json.Delim, in where) error {
 	object := open == '{'
 	if object {
 		c.out.WriteByte('{')
@@ -84,21 +97,38 @@ func (c *jsonCleaner) container(open json.Delim) error {
 		if !first {
 			c.out.WriteByte(',')
 		}
+		childIn, noteText := inPlain, false
 		if object {
 			key, err := c.dec.Token()
 			if err != nil {
 				return err
 			}
-			if err := c.str(key.(string)); err != nil {
+			name := key.(string)
+			if err := c.str(name); err != nil {
 				return err
 			}
 			c.out.WriteByte(':')
+			switch {
+			case name == "notes":
+				childIn = inNotesList
+			case name == "note":
+				childIn = inNote
+			case name == "text" && in == inNote:
+				noteText = true
+			}
+		} else if in == inNotesList {
+			childIn = inNote
 		}
 		tok, err := c.dec.Token()
 		if err != nil {
 			return err
 		}
-		if err := c.value(tok); err != nil {
+		if s, ok := tok.(string); ok && noteText {
+			err = c.encode(cleanLines(s, c.red))
+		} else {
+			err = c.value(tok, childIn)
+		}
+		if err != nil {
 			return err
 		}
 	}
@@ -115,7 +145,12 @@ func (c *jsonCleaner) container(open json.Delim) error {
 
 // str writes s, cleaned, as a JSON string.
 func (c *jsonCleaner) str(s string) error {
-	if err := c.enc.Encode(cleanText(s, c.red)); err != nil {
+	return c.encode(cleanText(s, c.red))
+}
+
+// encode writes s, already cleaned, as a JSON string.
+func (c *jsonCleaner) encode(s string) error {
+	if err := c.enc.Encode(s); err != nil {
 		return err
 	}
 	c.out.Truncate(c.out.Len() - 1) // Encode ends each value with a newline

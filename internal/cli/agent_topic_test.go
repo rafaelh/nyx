@@ -3,6 +3,7 @@ package cli_test
 import (
 	"bytes"
 	"encoding/json"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -100,6 +101,8 @@ var guideTopics = []struct {
 	{"commands", "the commands that read, query, run, refresh or extend, and the other topics",
 		[][]string{{"nyx recon list"}, {"nyx recon scope"}, {"nyx recon asset"}, {"nyx recon findings"}, {"nyx recon export"},
 			{"nyx help files"}, {"nyx help findings"}, {"nyx help procedures"}, {"text only", "plain text", "no json", "not json", "without json"}}},
+	{"notes", "how to list, add, replace and delete a note",
+		[][]string{{"nyx recon notes list"}, {"nyx recon notes add"}, {"nyx recon notes replace"}, {"nyx recon notes delete"}}},
 }
 
 // mentions reports whether text holds one of alternatives, ignoring case and line breaks.
@@ -158,6 +161,70 @@ func TestAgentTopic_JSONSectionsCoverTheGuide(t *testing.T) {
 		if code := h.Run(args...); code != 0 || h.Stdout.String() != text {
 			t.Errorf("nyx %v (exit %d) is not what nyx help agent prints", args, code)
 		}
+	}
+}
+
+// bareDoubleDash matches -- standing alone, as the end of flags, rather than the start of a flag
+// such as --json.
+var bareDoubleDash = regexp.MustCompile("(^|[\\s`'\"(])--($|[\\s`'\"),.;:])")
+
+// The guide's notes section says, each in one paragraph, that adding to a note keeps other
+// people's text; that a technology note with no version applies only where no version is known;
+// that notes are context that never widen scope, because they can quote data from targets; and
+// that text which starts with - goes after -- or on stdin.
+func TestAgentTopic_NotesSectionSaysHowToUseNotes(t *testing.T) {
+	t.Parallel()
+	h := clitest.New(t, testkit.Noop())
+	h.Version = topicVersion
+	sections := guideSections(t, h, "help", "agent", "--json")
+	i := slices.IndexFunc(sections, func(s guideSection) bool { return s.ID == "notes" })
+	if i < 0 {
+		t.Fatal("the guide has no section \"notes\"")
+	}
+	text := sections[i].Text
+	paras := strings.Split(text, "\n\n")
+	for _, c := range []struct {
+		says  string
+		wants [][]string
+		match func(para string) bool
+	}{
+		{"that adding to a note keeps other people's text", [][]string{
+			{"add", "append"},
+			{"keep", "kept", "leave", "unchanged", "preserv", "intact"},
+			{"other people", "other agents", "others", "someone else", "another", "the user"},
+		}, nil},
+		{"that a technology note with no version applies only where no version is known", [][]string{
+			{"technology"},
+			{"no version", "without a version", "without version", "version is unknown", "version isn't known",
+				"version is not known", "no known version", "unknown version", "versionless"},
+			{"only"},
+		}, nil},
+		{"that notes are context and never widen scope, because they can quote target data", [][]string{
+			{"context"},
+			{"scope"},
+			{"never", "not ", "n't"},
+			{"widen", "expand", "extend", "add", "grow", "enlarge"},
+			{"target"},
+			{"quote", "copy", "contain", "hold", "include", "repeat"},
+		}, nil},
+		{"that text starting with - goes after -- or on stdin", [][]string{
+			{"stdin", "standard input"},
+			{"start", "begin", "leading"},
+		}, bareDoubleDash.MatchString},
+	} {
+		if !slices.ContainsFunc(paras, func(p string) bool {
+			for _, want := range c.wants {
+				if !mentions(p, want) {
+					return false
+				}
+			}
+			return c.match == nil || c.match(p)
+		}) {
+			t.Errorf("no paragraph of the notes section says %s; each of %q must be in one paragraph", c.says, c.wants)
+		}
+	}
+	if t.Failed() {
+		t.Logf("the notes section:\n%s", text)
 	}
 }
 

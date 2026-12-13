@@ -41,8 +41,8 @@ func (k Kind) String() string {
 	return kindWords[k]
 }
 
-// kindOf is the kind whose word is word, ignoring case, and false when word is none of them.
-func kindOf(word string) (Kind, bool) {
+// ParseKind is the kind whose word is word, ignoring case, and false when word is none of them.
+func ParseKind(word string) (Kind, bool) {
 	for k := Hostname; int(k) < len(kindWords); k++ {
 		if strings.EqualFold(word, kindWords[k]) {
 			return k, true

@@ -102,7 +102,7 @@ does: probe the directory, open the state database read-only, and rebuild everyt
 `store.ReadOnly.View`, so every part of an answer agrees. `recon/query` rebuilds the scope with
 `run.BuildScope`, renders the rows of every output file as the runner does, and indexes them with
 the viewer's reader so that the files an item appears in, and the findings it has, match
-`nyx view`. It takes no lock, creates nothing and makes no network request.
+`nyx view`. It takes no lock, creates nothing and makes no network request. The notes on what it shows come from `notes.md`, read once with `notes.Read` outside the view and without a lock, since a save replaces the file atomically and a reader sees the old file or the new one.
 
 `recon/contact` gives the contact verdict. It asks the egress policy for its own decision, built by
 the same constructor the runner uses with `--passive` off, through pure decision methods that never
@@ -144,9 +144,11 @@ flowchart TD
 file names, columns, grouping and list separators. This lets the viewer open results without
 loading the runner or opening a SQLite transaction. The viewer also reads and writes `notes.md`,
 the one file it writes, through `viewer/notes`, which owns the file's format and saves a note by
-replacing the file atomically under a short-lived `flock` on the engagement directory. A save
-needs neither the run lock nor a database, so notes can be saved during a run, and no recon run
-touches the file. In `nyx setup`, the editor defines
+replacing the file atomically under a short-lived `flock` on the engagement directory. The CLI
+writes notes through the same package: `nyx recon notes add`, `replace` and `delete` call
+`notes.Update`, which shares the viewer's save path, and `nyx recon notes list` reads with
+`notes.Read`. A save needs neither the run lock nor a database, so notes can be saved during a run,
+and no recon run touches the file. In `nyx setup`, the editor defines
 `setup.Backend`, and the CLI wires configuration edits and credential checks into it.
 Both terminal models use `term/screen` for the Bubble Tea program lifecycle.
 [Results reader](../internal/viewer/results/read.go) · [Notes file](../internal/viewer/notes/save.go) · [Setup backend](../internal/setup/backend.go) · [Screen lifecycle](../internal/term/screen/root.go)

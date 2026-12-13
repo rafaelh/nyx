@@ -81,7 +81,8 @@ func TestCompletion_OffersCommandsFlagsAndValues(t *testing.T) {
 		{[]string{"ip", "--fields", ""}, []string{"asn", "all"}, []string{"tls", "web"}, ":6"},
 		{[]string{"ip", "--active", "--fields", ""}, []string{"asn", "tls", "web"}, nil, ":6"},
 		{[]string{"help", ""}, []string{"recon", "findings", "procedures", "completion"}, []string{"help", "stages"}, ":4"},
-		{[]string{"help", "recon", ""}, []string{"export"}, nil, ":4"},
+		{[]string{"help", "recon", ""}, []string{"export", "notes"}, nil, ":4"},
+		{[]string{"help", "recon", "notes", ""}, []string{"list", "add", "replace", "delete"}, nil, ":4"},
 		{[]string{"completion", ""}, []string{"bash", "zsh"}, []string{"fish", "powershell"}, ":4"},
 		// Nothing follows the one shell, and a help topic takes no argument: no file names.
 		{[]string{"completion", "bash", ""}, nil, []string{"bash", "zsh"}, ":4"},

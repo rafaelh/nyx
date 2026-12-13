@@ -42,9 +42,30 @@ func Text(s string) string {
 		switch {
 		case r == '\t':
 			return ' '
-		case unicode.IsControl(r), r >= 0x202A && r <= 0x202E, r >= 0x2066 && r <= 0x2069, r == 0x200E, r == 0x200F, r == 0x061C:
+		case dropped(r):
 			return -1
 		}
 		return r
 	}, s)
 }
+
+// dropped reports whether r is a control character or a bidi control, which Text drops.
+func dropped(r rune) bool {
+	return unicode.IsControl(r) || r >= 0x202A && r <= 0x202E || r >= 0x2066 && r <= 0x2069 ||
+		r == 0x200E || r == 0x200F || r == 0x061C
+}
+
+// Paste cleans text to be held as typed text, as the viewer's editor cleans a paste: "\r\n", "\r"
+// and the Unicode line and paragraph separators become "\n", a tab becomes four spaces, and other
+// control characters and bidi controls are dropped. "\n" is kept.
+func Paste(s string) string {
+	return strings.Map(func(r rune) rune {
+		if r != '\n' && dropped(r) {
+			return -1
+		}
+		return r
+	}, pasteBreaks.Replace(s))
+}
+
+// pasteBreaks turns the line breaks and tabs of pasted text into what the editor holds.
+var pasteBreaks = strings.NewReplacer("\r\n", "\n", "\r", "\n", "\u2028", "\n", "\u2029", "\n", "\t", "    ")

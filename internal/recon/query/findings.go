@@ -12,6 +12,7 @@ import (
 	"github.com/rafaelh/nyx/internal/recon/output"
 	"github.com/rafaelh/nyx/internal/recon/output/schema"
 	"github.com/rafaelh/nyx/internal/term/sanitize"
+	"github.com/rafaelh/nyx/internal/viewer/notes"
 	"github.com/rafaelh/nyx/internal/viewer/results"
 )
 
@@ -36,6 +37,11 @@ type Finding struct {
 	// Unconfirmed is true when only a third party reports it: its confirmed column is no.
 	Unconfirmed bool   `json:"unconfirmed"`
 	Detail      string `json:"detail"`
+	// NoteValue is the value that names the finding for a note, in the form nyx recon notes
+	// takes; nil when the finding has no asset that has a key.
+	NoteValue *NoteValue `json:"note_value"`
+	// Notes are the finding's own note: none, or one.
+	Notes []Note `json:"notes"`
 }
 
 // findingRow is a finding with the risk-file row it is, which says which assets the viewer shows
@@ -61,6 +67,7 @@ func resolve(sec results.Section, row []results.Cell, recorded map[string]string
 	f := Finding{
 		Severity: vf.Severity, Category: category, Type: typ, File: sec.File,
 		Hostnames: []string{}, Unconfirmed: sec.Value(row, "confirmed") == "no", Detail: vf.Detail,
+		NoteValue: noteValueOf(vf.Value), Notes: []Note{},
 	}
 	ns := namedBy(sec, row)
 	for _, n := range ns {
@@ -178,7 +185,9 @@ func (m *Model) findingRows() []findingRow {
 	for _, sec := range m.riskSections() {
 		for _, row := range sec.Rows {
 			if !results.IsOld(sec, row) {
-				out = append(out, resolve(sec, row, types))
+				fr := resolve(sec, row, types)
+				fr.Notes = m.ownNotes(fr.NoteValue)
+				out = append(out, fr)
 			}
 		}
 	}
@@ -195,10 +204,13 @@ func (m *Model) storageFindings() []Finding {
 		if !rec.Current || ff.Category != findings.StorageUnattributed {
 			continue
 		}
-		f := Finding{Severity: ff.Severity, Category: ff.Category, Type: ff.Type, File: StorageFile, Hostnames: []string{}, Detail: ff.Detail}
+		f := Finding{Severity: ff.Severity, Category: ff.Category, Type: ff.Type, File: StorageFile, Hostnames: []string{}, Detail: ff.Detail, Notes: []Note{}}
 		u := cmp.Or(rec.Str("url"), ff.Target)
 		if u != "" {
 			f.URL = &u
+			// The record's URL cleaned as the rows the viewer reads are, so the value matches theirs.
+			f.NoteValue = noteValueOf(notes.Value{Kind: notes.Finding, Text: "storage " + sanitize.Text(u)})
+			f.Notes = m.ownNotes(f.NoteValue)
 			switch h := hostOf(named{TypeURL, u}); h.Type {
 			case TypeHostname:
 				f.addHostname(h.Value)

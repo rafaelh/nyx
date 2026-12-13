@@ -121,9 +121,12 @@ func registerCompletions(root *cobra.Command, inv *invocation) {
 		case "nyx recon export":
 			flagValues(c, "kind", exportKinds())
 			dirValues(c, "output-dir")
-		case "nyx recon list", "nyx recon scope", "nyx recon asset":
-			c.ValidArgsFunction = noFiles // hostnames, addresses, URLs and the like
+		case "nyx recon list", "nyx recon scope", "nyx recon asset",
+			"nyx recon notes list", "nyx recon notes add", "nyx recon notes replace", "nyx recon notes delete":
+			c.ValidArgsFunction = noFiles // hostnames, addresses, URLs and the like; kinds and values
 			dirValues(c, "output-dir")
+		case "nyx recon notes":
+			c.ValidArgsFunction = noFiles // the verbs are offered as subcommands
 		case "nyx recon findings":
 			c.ValidArgsFunction = noFiles
 			dirValues(c, "output-dir")

@@ -39,7 +39,7 @@ func RowOffers(sec Section, row []Cell, ts Technologies) []notes.Value {
 		}
 	}
 	if sec.File == TechnologiesFile {
-		set.add(technologyOf(sec.Value(row, "technology"), sec.Value(row, "version")))
+		set.add(TechnologyOf(sec.Value(row, "technology"), sec.Value(row, "version")))
 	}
 	for _, tc := range ts.About(sec, row) {
 		set.add(tc.Value())
@@ -62,7 +62,7 @@ func GroupOffers(sec Section, gi int) []notes.Value {
 	}
 	var set offerSet
 	if sec.File == TechnologiesFile {
-		set.add(technologyOf(g.Value.Text, ""))
+		set.add(TechnologyOf(g.Value.Text, ""))
 	} else {
 		set.add(cellValues(sec.File, sec.Header[sec.GroupBy].Text, g.Value.Text)...)
 	}
@@ -146,7 +146,7 @@ func CellOffers(sec Section, row []Cell, col int) []notes.Value {
 	if sec.File == TechnologiesFile {
 		version := sec.Value(row, "version")
 		if name := sec.Header[col].Text; name == "version" && version != "" || name == "technology" && version == "" {
-			set.add(technologyOf(sec.Value(row, "technology"), version))
+			set.add(TechnologyOf(sec.Value(row, "technology"), version))
 		}
 	}
 	return set.out
@@ -161,7 +161,7 @@ func namesByColumn(sec Section, col int) bool {
 // Value is the technology a line of a row's technologies part offers: its name and version, or
 // its name alone when it has no version.
 func (tc Technology) Value() notes.Value {
-	return technologyOf(tc.Name, tc.Version)
+	return TechnologyOf(tc.Name, tc.Version)
 }
 
 // offerSet collects values, each once by key, in the order they are added. A value with no key
@@ -199,8 +199,8 @@ func (s *offerSet) addImplied() {
 	}
 }
 
-// technologyOf is the technology called name, with version when it has one.
-func technologyOf(name, version string) notes.Value {
+// TechnologyOf is the technology called name, with version when it has one.
+func TechnologyOf(name, version string) notes.Value {
 	if name == "" {
 		return notes.Value{}
 	}

@@ -622,3 +622,20 @@ func TestSave_AlongsideARun(t *testing.T) {
 		}
 	})
 }
+
+// Saving a note that is already in the file keeps its value as written on disk, writing only its
+// kind word in the usual form.
+func TestSave_KeepsTheValueOnDisk(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	const before = "# Notes\n\n## HOSTNAME WWW.Example.com\nchanged: 2026-12-01T09:00:00+11:00\n\nold\n"
+	writeNotes(t, dir, before)
+	val := host("www.example.com")
+	f := save(t, notes.Request{Dir: dir, Value: val, Text: "new", Snapshot: snapshot(notes.Parse([]byte(before)), val), Now: now})
+	if got, want := readNotes(t, dir), "# Notes\n\n## hostname WWW.Example.com\n"+nowLine+"\n\nnew\n\n"; got != want {
+		t.Errorf("saving the note on %s wrote\n%q\nwant its value as on disk:\n%q", val.Text, got, want)
+	}
+	if ent, ok := f.Lookup(val); !ok || ent.Value != host("WWW.Example.com") || ent.Text != "new" {
+		t.Errorf("the returned file's note = %s %q, %v; want the value as on disk with the new text", label(ent.Value), ent.Text, ok)
+	}
+}

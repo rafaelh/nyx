@@ -101,6 +101,8 @@ func TestTree_HelpIsBareNyxAndTheHelpCommand(t *testing.T) { //nolint:parallelte
 	for _, c := range [][2][]string{
 		{{"help", "recon"}, {"recon", "--help"}},
 		{{"help", "recon", "export"}, {"recon", "export", "--help"}},
+		{{"help", "recon", "notes"}, {"recon", "notes", "--help"}},
+		{{"help", "recon", "notes", "add"}, {"recon", "notes", "add", "--help"}},
 	} {
 		if code := h.Run(c[1]...); code != 0 {
 			t.Fatalf("nyx %v: exit %d", c[1], code)
@@ -152,7 +154,10 @@ var (
 )
 
 // reconSubcommands are recon's subcommands.
-var reconSubcommands = []string{"export", "list", "scope", "asset", "findings"}
+var reconSubcommands = []string{"export", "list", "scope", "asset", "findings", "notes"}
+
+// notesVerbs are the verbs of nyx recon notes.
+var notesVerbs = []string{"list", "add", "replace", "delete"}
 
 // namesCommand reports whether a line of a command list is the one for the command called name:
 // it starts with the name, or with nyx and the name, and then has its summary rather than the
@@ -265,6 +270,10 @@ func TestTree_CommandHelpHasItsFlagsAndValues(t *testing.T) {
 		{[]string{"ip", "--help"}, []string{"Fields accepted by --fields:", "--active"}},
 		{[]string{"setup", "--help"}, []string{"--update-threat-data"}},
 		{[]string{"help", "procedures"}, procedures},
+		{[]string{"recon", "notes", "list", "--help"}, []string{"-e, --engagement", "--output-dir", "--config"}},
+		{[]string{"recon", "notes", "add", "--help"}, []string{"-e, --engagement", "--output-dir", "--config"}},
+		{[]string{"recon", "notes", "replace", "--help"}, []string{"-e, --engagement", "--output-dir", "--config"}},
+		{[]string{"recon", "notes", "delete", "--help"}, []string{"-e, --engagement", "--output-dir", "--config"}},
 	} {
 		help := own(c.args...)
 		for _, want := range c.wants {
@@ -285,6 +294,36 @@ func TestTree_CommandHelpHasItsFlagsAndValues(t *testing.T) {
 	}
 }
 
+// nyx recon notes --help and -h print the group's help: it lists each of the four verbs with its
+// summary and has a Flags: block with -h.
+func TestTree_NotesGroupHelpListsTheVerbs(t *testing.T) {
+	t.Parallel()
+	h := clitest.New(t, testkit.Noop())
+	for _, flag := range []string{"--help", "-h"} {
+		args := []string{"recon", "notes", flag}
+		if code := h.Run(args...); code != 0 || h.Stderr.Len() != 0 {
+			t.Errorf("nyx %v: exit %d, stderr %q", args, code, h.Stderr.String())
+			continue
+		}
+		help := h.Stdout.String()
+		if !strings.Contains(help, "nyx recon notes") {
+			t.Errorf("nyx %v does not name nyx recon notes:\n%s", args, help)
+		}
+		_, commands, found := strings.Cut(help, "\nCommands:\n")
+		commands, _, _ = strings.Cut(commands, "\n\n")
+		for _, verb := range notesVerbs {
+			if !found || !slices.ContainsFunc(strings.Split(commands, "\n"), func(l string) bool { return namesCommand(l, verb) }) {
+				t.Errorf("nyx %v: the commands lack %s with its summary:\n%s", args, verb, help)
+			}
+		}
+		_, flags, found := strings.Cut(help, "\nFlags:\n")
+		flags, _, _ = strings.Cut(flags, "\n\n")
+		if !found || !strings.Contains(flags, "-h, --help") {
+			t.Errorf("nyx %v has no Flags: block with -h, --help:\n%s", args, help)
+		}
+	}
+}
+
 // Each command's own help opens with examples, each a call of the command, the first of which
 // passes --json (but for setup and view, editors and viewers on a terminal, where --json changes
 // only the error); it ends with the exit codes.
@@ -293,6 +332,7 @@ func TestTree_CommandHelpOpensWithExamplesAndEndsWithExitCodes(t *testing.T) {
 	h := clitest.New(t, testkit.Noop())
 	for _, path := range [][]string{
 		{"recon"}, {"recon", "export"}, {"recon", "list"}, {"recon", "scope"}, {"recon", "asset"}, {"recon", "findings"},
+		{"recon", "notes", "list"}, {"recon", "notes", "add"}, {"recon", "notes", "replace"}, {"recon", "notes", "delete"},
 		{"cve"}, {"ip"}, {"setup"}, {"view"},
 	} {
 		for _, flag := range []string{"--help", "-h"} {

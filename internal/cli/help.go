@@ -24,6 +24,9 @@ const (
 	// annotationNotInRoot keeps a command out of the root help; nyx help <command> still shows
 	// its own.
 	annotationNotInRoot = "nyx.notinroot"
+	// annotationParseAdvice is advice a command adds to the error of a flag it does not have: the
+	// notes verbs take free text, and text that starts with "-" is read as flags.
+	annotationParseAdvice = "nyx.parseadvice"
 )
 
 // exitCodesLine is the last line of every help text.
@@ -56,6 +59,7 @@ func newRoot(inv *invocation) *cobra.Command {
 	recon := newReconCommand(inv)
 	recon.AddCommand(newExportCommand(inv))
 	recon.AddCommand(newQueryCommands(inv)...)
+	recon.AddCommand(newNotesCommand(inv))
 	help := newHelpCommand(inv, root)
 	root.AddCommand(recon, newCVECommand(inv), newIPCommand(inv), newSetupCommand(inv), newViewCommand(inv), newCompletionCommand(inv, root), help,
 		newTopic(inv, "findings", "Finding types and their default severities", findingsHelp),

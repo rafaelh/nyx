@@ -1,7 +1,6 @@
 package results
 
 import (
-	"slices"
 	"strconv"
 	"time"
 
@@ -76,41 +75,20 @@ func NotesTab(res Results, loc *time.Location) (tab Tab, ok bool) {
 	if failedToRead(res.Tabs) {
 		missing = StatusNotChecked
 	}
-	type line struct {
-		changed time.Time
-		cells   []string
-	}
-	lines := make([]line, 0, len(f.Entries)+len(f.Unknown))
-	for _, e := range f.Entries {
+	listed := f.Ordered()
+	lines := make([][]string, len(listed))
+	for i, l := range listed {
+		if l.Unknown {
+			lines[i] = []string{unknownKind, sanitize.Line(l.Heading), changedText(l.Changed, loc), "", ""}
+			continue
+		}
 		status := missing
-		if k, ok := e.Value.Key(); ok && res.Shown[k] {
+		if k, ok := l.Value.Key(); ok && res.Shown[k] {
 			status = StatusFound
 		}
-		lines = append(lines, line{e.Changed, []string{
-			e.Value.Kind.String(), sanitize.Line(e.Value.Text), changedText(e.Changed, loc), status, sanitize.Squash(e.Text),
-		}})
+		lines[i] = []string{l.Value.Kind.String(), sanitize.Line(l.Value.Text), changedText(l.Changed, loc), status, sanitize.Squash(l.Text)}
 	}
-	for _, u := range f.Unknown {
-		lines = append(lines, line{u.Changed, []string{
-			unknownKind, sanitize.Line(u.Heading), changedText(u.Changed, loc), "", "",
-		}})
-	}
-	slices.SortStableFunc(lines, func(a, b line) int {
-		switch {
-		case a.changed.IsZero() != b.changed.IsZero():
-			if a.changed.IsZero() {
-				return 1
-			}
-			return -1
-		default:
-			return b.changed.Compare(a.changed)
-		}
-	})
-	rows := make([][]string, len(lines))
-	for i, l := range lines {
-		rows[i] = l.cells
-	}
-	tab.Sections = append(tab.Sections, NewCSV(notesTabFile, noteColumns, rows...))
+	tab.Sections = append(tab.Sections, NewCSV(notesTabFile, noteColumns, lines...))
 	return tab, true
 }
 

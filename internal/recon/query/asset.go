@@ -10,6 +10,7 @@ import (
 	"github.com/rafaelh/nyx/internal/recon/kinds"
 	"github.com/rafaelh/nyx/internal/recon/output/schema"
 	"github.com/rafaelh/nyx/internal/recon/store"
+	"github.com/rafaelh/nyx/internal/viewer/notes"
 	"github.com/rafaelh/nyx/internal/viewer/results"
 )
 
@@ -130,6 +131,8 @@ type AssetEntry struct {
 	Row Fields `json:"row"`
 	// Assets are the hostnames, addresses and URLs the row names, other than the asset.
 	Assets []string `json:"assets"`
+	// Notes are the notes on the entry's own values: never nil, and empty for a provider.
+	Notes []Note `json:"notes"`
 }
 
 // AssetView is what the engagement records about one hostname, address or URL, and the assets
@@ -146,6 +149,8 @@ type AssetView struct {
 	Technologies []AssetEntry `json:"technologies"`
 	Providers    []AssetEntry `json:"providers"`
 	Findings     []Finding    `json:"findings"`
+	// Notes are the notes on the asset's own value.
+	Notes []Note `json:"notes"`
 	// Assets labels the item and every hostname, address and URL the view names.
 	Assets map[string]Label `json:"assets"`
 }
@@ -161,6 +166,9 @@ type assetKind struct {
 	// keep reports whether a row of file that names the asset, and these other assets, belongs
 	// to the kind.
 	keep func(file string, sec results.Section, row []results.Cell, others []string) bool
+	// own are the values of an entry of the kind whose notes it shows: not the asset's, and not
+	// those a value implies. A nil own has none.
+	own func(sec results.Section, row []results.Cell, others []string) []notes.Value
 }
 
 // The files each kind is drawn from. A row of ips.csv shows a resolution when it names an asset
@@ -168,20 +176,23 @@ type assetKind struct {
 var (
 	resolutionKind = assetKind{[]string{"resolutions.csv", "ips.csv"}, func(file string, _ results.Section, _ []results.Cell, others []string) bool {
 		return file != "ips.csv" || len(others) > 0
-	}}
-	openPortKind   = assetKind{[]string{"open-ports.csv"}, nil}
-	webServiceKind = assetKind{[]string{"web-services.csv", "urls.csv"}, nil}
-	technologyKind = assetKind{[]string{"technologies.csv"}, nil}
+	}, resolutionValues}
+	openPortKind   = assetKind{[]string{"open-ports.csv"}, nil, portValue}
+	webServiceKind = assetKind{[]string{"web-services.csv", "urls.csv"}, nil, urlValue}
+	technologyKind = assetKind{[]string{"technologies.csv"}, nil, technologyValue}
 	providerKind   = assetKind{[]string{"ips.csv", "provider-hosts.csv"}, func(file string, sec results.Section, row []results.Cell, _ []string) bool {
 		return file != "ips.csv" || sec.Value(row, "provider") != "" || sec.Value(row, "service") != ""
-	}}
+	}, nil}
 )
 
 // Asset builds the view of a hostname, address or URL. It reads the model's rows as nyx view
 // does, and finds the asset through the current rows whose typed columns name it.
 func (m *Model) Asset(it Item) *AssetView {
 	v := &AssetView{Item: it.Raw, Type: it.Type, Resolutions: []AssetEntry{}, OpenPorts: []AssetEntry{}, WebServices: []AssetEntry{},
-		Technologies: []AssetEntry{}, Providers: []AssetEntry{}, Findings: []Finding{}}
+		Technologies: []AssetEntry{}, Providers: []AssetEntry{}, Findings: []Finding{}, Notes: []Note{}}
+	if own, ok := itemValue(it); ok {
+		v.Notes = m.notesOn(own)
+	}
 	l := newLabeller(m)
 	l.add(it)
 	for _, k := range []struct {
@@ -228,7 +239,11 @@ func (m *Model) entries(it Item, k *assetKind, l *labeller) []AssetEntry {
 			for _, o := range others {
 				l.addNamed(o)
 			}
-			out = append(out, AssetEntry{File: file, Row: fieldsOf(sec, row), Assets: nonNil(others)})
+			entryNotes := []Note{}
+			if k.own != nil {
+				entryNotes = m.notesOn(k.own(sec, row, others)...)
+			}
+			out = append(out, AssetEntry{File: file, Row: fieldsOf(sec, row), Assets: nonNil(others), Notes: entryNotes})
 		}
 	}
 	return out

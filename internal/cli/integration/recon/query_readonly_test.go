@@ -13,7 +13,8 @@ import (
 	"github.com/rafaelh/nyx/internal/testkit"
 )
 
-// listQReadOnlyQueries are calls of every query, with each filter, over the engagement "done".
+// listQReadOnlyQueries are calls of every query, with each filter, over the engagement "done":
+// the notes list among them, of the whole file and of one value.
 func listQReadOnlyQueries(out string) [][]string {
 	return [][]string{
 		{"list", "--output-dir", out},
@@ -24,16 +25,23 @@ func listQReadOnlyQueries(out string) [][]string {
 		{"asset", "--output-dir", out, "-e", listQDone, "https://www.a.com"},
 		{"findings", "--output-dir", out, "-e", listQDone},
 		{"findings", "--output-dir", out, "-e", listQDone, "--min-severity", "low", "--asset", "www.a.com", "--contactable"},
+		{"notes", "list", "--output-dir", out, "-e", listQDone},
+		{"notes", "list", "--output-dir", out, "-e", listQDone, "IP", "198.51.100.5"},
 	}
 }
 
-// Each query leaves the engagement byte-identical, creates no .nyx/running, -wal or -shm, and
-// makes no network request; a run starts and completes after them.
+// Each query, over an engagement with a notes.md, leaves the engagement byte-identical, creates no
+// .nyx/running, -wal or -shm, and makes no network request; a run starts and completes after them.
 func TestQuery_ReadOnly(t *testing.T) {
 	t.Parallel()
 	h := clitest.New(t)
 	out := h.OutputDir
 	listQRecordDone(t, out, h.Now)
+	notesQWrite(t, h, listQDone, notesQFile(
+		notesQEntry{"hostname www.a.com", notesQChanged, "The web team owns this host."},
+		notesQEntry{"IP 198.51.100.5", notesQChanged, "Shared load balancer.\nAsk before testing."},
+		notesQEntry{"finding ports 198.51.100.5:3389", "", "Reported to the client."},
+	))
 	nyxDir := filepath.Join(out, listQDone, ".nyx")
 	created := []string{filepath.Join(nyxDir, "running"), filepath.Join(nyxDir, "state.db-wal"), filepath.Join(nyxDir, "state.db-shm")}
 

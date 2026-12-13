@@ -75,9 +75,6 @@ Each of these changes stored keys, so a resumed engagement redoes the work or or
 - **Detail lines match items by text.** `results.DetailOffers` matches a wrapped detail line to
   items by its text, so a short hard-split fragment of a long word can offer several items. Detail
   lines should carry their item's index from `itemLines` (`viewer/detail.go`, `related.go`).
-- **Saving a note opens any `notes.md`.** `notes.Save` reads the file without checking that it is a
-  regular file, so a named pipe there holds the directory lock until the process ends. Stat it
-  first, as the reader does.
 - **Format questions for the Notes tab.** A symlinked `notes.md` is replaced by a regular file on
   save, and `changed:` is matched case-sensitively while the kind word isn't.
 - **A save re-reads everything.** Saving changes the results stamp, so about two seconds later the

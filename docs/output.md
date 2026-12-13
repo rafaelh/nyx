@@ -594,6 +594,56 @@ of the engagement directory carries its notes with it. During a save, nyx writes
 temporary file, `.notes.md.*.tmp`, in the same directory and then replaces `notes.md` with it. A
 save changes only the note being saved, and keeps every other note as it is on disk.
 
+### Notes from the command line
+
+`nyx recon notes` reads and writes the same `notes.md`, for an agent with no terminal for `nyx view`,
+and a note it writes shows in the viewer as one you wrote yourself. See [Querying an engagement](#querying-an-engagement)
+for its output and exit codes.
+
+```sh
+nyx recon notes list -e acme
+nyx recon notes list -e acme ip 203.0.113.7
+nyx recon notes add -e acme ip 203.0.113.7 "RDP is open to the internet"
+nyx recon notes replace -e acme finding "ports 203.0.113.7:3389" "Reported to the client"
+nyx recon notes delete -e acme hostname www.acme.com
+echo "Seen again on 2 December" | nyx recon notes add -e acme ip 203.0.113.7
+nyx recon notes add -e acme technology nginx:1.25 -- "- end of life"
+```
+
+- **Kind and value.** The kind is always named, never guessed: `hostname`, `IP`, `IP:port`, `URL`,
+  `finding`, `technology`, `ASN` or `netblock`, in any case. The value is the next argument, quoted
+  where it holds a space, as a finding's does: `"ports 203.0.113.7:443"`. The `note_value` that
+  `nyx recon findings` gives for each finding is accepted as it is. The value need not appear in the
+  results. It matches an existing note as the viewer matches values, so `WWW.Example.com` finds the
+  note on `www.example.com`. A new note records the value in nyx's usual form, such as the lower-case
+  hostname; a note that exists keeps its heading as written.
+- **`add`** puts the text after the note's text, separated by a blank line, and leaves that text
+  as it is, so it keeps what other people and agents wrote. It creates the note when there is none.
+  **`replace`** discards the text for the new text, and writes nothing when the note already has it.
+  **`delete`** removes the note, and succeeds, saying there was none, when there is no note.
+- **Text.** The text is one more argument, which you quote, or stdin when there is none (up to 1 MiB;
+  a terminal is refused rather than waited on). `delete` takes no text. Text that starts with `-` is
+  read as flags: put `--` before it, or pipe it on stdin. The text is stored as the viewer's editor
+  stores it: line endings and the Unicode line and paragraph separators become line breaks, a tab
+  becomes four spaces, and other control and bidi characters are dropped. Text that is empty or only
+  white space, before or after that cleaning, or is not valid UTF-8, is refused.
+- **URLs.** A new note on a URL needs one that nyx can normalise: it has an `http` or `https` scheme
+  and a host. A URL written by hand that does not normalise can still be listed, added to,
+  replaced and deleted, because the viewer keys it as written.
+- **Safe alongside others.** A write takes the same short lock as a save in the viewer, and changes
+  only the note it names: every other note keeps its text, order and layout, and entries of unknown
+  kinds are kept. It works while `nyx recon` runs or `nyx view` has the engagement open. Two writes
+  that add to the same note at once both keep their text. An interrupted write leaves the old file or
+  the new one. A write waits a few seconds for another save, then exits 1 with `LOCKED`.
+- **Problems in `notes.md`.** A write refuses a file with a problem that the viewer refuses to save
+  over, exits 2 and names the problem and its line; `nyx recon notes list -e <name>` shows every
+  problem. `list`, `asset` and `findings` still show the notes they can read, with each problem, and
+  exit 7.
+- **Notes are context.** A note can quote data from a target, so it never widens scope.
+
+The first line of a new `notes.md` still says that `nyx view` writes the file. Existing files keep
+their first lines.
+
 ### The format of `notes.md`
 
 ```markdown
@@ -645,7 +695,7 @@ Past end of support.
   newer nyx never block saving. The Notes tab lists them as `unknown`, with their time when
   their `changed:` line holds one.
 
-**Errors.** The viewer refuses every save until `notes.md` is fixed when:
+**Errors.** The viewer, and `nyx recon notes add`, `replace` and `delete`, refuse every write until `notes.md` is fixed when:
 
 - a known kind's value isn't valid for that kind;
 - a `changed:` line isn't RFC 3339;
@@ -849,23 +899,37 @@ cleaned and configured API key values are replaced with `****`, as in the export
 explains how an agent should use them, and `nyx help files` says which files describe the same
 asset (see [Describing the files](#describing-the-files)).
 
+`nyx recon notes` lists, adds to, replaces and deletes the notes of an engagement, so an agent can
+read and write notes without `nyx view`. It takes the same flags and gives the same kind of answer,
+but its four verbs differ from the queries in what they touch: `list` reads only `notes.md`, with
+no lock, and opens no state database; `add`, `replace` and `delete` take a short lock on the
+engagement directory and write `notes.md`, and nothing else, whether or not a run is in progress
+(see [Notes from the command line](#notes-from-the-command-line)). The queries read `notes.md`
+too, to show the notes on what they list.
+
 | Command | Answers |
 | --- | --- |
 | `nyx recon list` | Which engagements exist, their inputs, when they last ran and what they found. |
 | `nyx recon scope -e <name> <item>...` | Whether items are in scope, and how nyx may [contact](#the-contact-verdict) a hostname, address or URL. |
 | `nyx recon asset -e <name> <item>` | What the engagement records about one hostname, address or URL, and the assets one link away. |
 | `nyx recon findings -e <name>` | The current findings, resolved to the assets they concern. |
+| `nyx recon notes list -e <name> [<kind> <value>]` | Every note of the engagement, or the note on one value. |
+| `nyx recon notes add -e <name> <kind> <value> [<text>]` | Adds text to the note on a value, after what it already says, creating the note if there is none. Writes `notes.md`. |
+| `nyx recon notes replace -e <name> <kind> <value> [<text>]` | Replaces the text of the note on a value. Writes `notes.md`. |
+| `nyx recon notes delete -e <name> <kind> <value>` | Deletes the note on a value. Writes `notes.md`. |
 
 ```sh
 nyx recon list --output-dir ~/engagements
 nyx recon scope -e acme www.acme.com 203.0.113.7 https://acme.com:8443/ AS64500 --org "Acme Pty Ltd"
 nyx recon asset -e acme www.acme.com --json
 nyx recon findings -e acme --min-severity medium --contactable --json
+nyx recon notes list -e acme --json
+nyx recon notes add -e acme ip 203.0.113.7 "RDP is open to the internet" --json
 ```
 
 | Option | Effect |
 | --- | --- |
-| `-e, --engagement <name>` | The engagement to read. Required by `scope`, `asset` and `findings`; `list` takes none. |
+| `-e, --engagement <name>` | The engagement to read. Required by `scope`, `asset`, `findings` and every `notes` verb; `list` takes none. |
 | `--output-dir`, `--config` | Locate the engagement using the same settings as a recon run. |
 | `--org <name>` | `scope` only. An organisation to check. Repeat it for several. Organisations come only from this flag, because free text is ambiguous. |
 | `--min-severity <severity>` | `findings` only. Only findings at or above `high`, `medium` or `low`. |
@@ -881,10 +945,10 @@ and stdout stays empty.
 | Exit | Cause |
 | --- | --- |
 | 0 | The query was answered. An empty or missing output directory gives an empty `list`. |
-| 1 | The state could not be read. |
-| 2 | Invalid arguments, such as a missing `-e`, no item to check, an unknown `--min-severity`, an asset that is not a hostname, address or URL, or every item of `scope` unparseable. Argument errors are reported together. An existing directory that is not a nyx engagement also exits 2, as for the export. |
+| 1 | The state could not be read, or `nyx recon notes list` could not read `notes.md` (a permission error, or a `notes.md` that is not a regular file), so it has nothing to list. A notes write that fails, or that waits more than a few seconds for another save (`LOCKED`), exits 1 too. |
+| 2 | Invalid arguments, such as a missing `-e`, no item to check, an unknown `--min-severity`, an asset that is not a hostname, address or URL, or every item of `scope` unparseable. For `notes`, a kind that is none of the eight, a value that is not a value of its kind, more than one text argument, or text that is empty, only white space or not valid UTF-8. Argument errors are reported together. An existing directory that is not a nyx engagement also exits 2, as for the export. A notes write also exits 2 when `notes.md` has a problem, naming its line, and changes nothing. |
 | 3 (`NOT_FOUND`) | The engagement does not exist, or a `.nyx` directory has no state database. The error gives export's hint, listing up to ten engagements in the output directory. |
-| 7 (`PARTIAL`) | `scope` answered some items and could not parse others, or `list` could not read some engagements' state. The answers are still printed. |
+| 7 (`PARTIAL`) | `scope` answered some items and could not parse others, or `list` could not read some engagements' state. The answers are still printed. `notes list`, `asset` and `findings` exit 7 when `notes.md` has a problem, or, for `asset` and `findings`, cannot be read: the notes that could be read are still shown, and each problem is an entry of `meta.errors` with the code `INVALID_INPUT` and a message that starts `notes.md line N:`. A `notes.md` that `asset` or `findings` cannot read is one entry with the code `UNEXPECTED_ERROR` and a message that starts `cannot read notes.md:`. A missing `notes.md` is no notes and no problem. `scope` does not read notes. |
 
 ### Query envelopes
 
@@ -901,7 +965,7 @@ that has no value is `null` or an empty list, never absent. The exceptions are `
 | `recorded_through` | The latest `last_seen` among the current records, or `null` when there are none. It says how recent the data is, including for an engagement that never recorded its run times. |
 | `settings` | `recorded` when the verdict answers from the settings the last run recorded, or `current` when the engagement recorded none and nyx used the config file and `--config` instead. |
 | `count` | The entries in `data`: the items answered for `scope`, the entries and findings for `asset`, and every finding in both groups for `findings`. |
-| `errors` | The items that failed, each `{"error", "code", "hint", "input", "transient"}`. Empty unless some items of `scope` could not be parsed. |
+| `errors` | The items that failed, each `{"error", "code", "hint", "input", "transient"}`. Empty unless some items of `scope` could not be parsed, or `notes.md` has a problem. |
 
 `nyx recon list` has no single engagement, so its `meta` holds only `count` and `errors`. Each
 engagement's run is in its own entry.
@@ -978,11 +1042,12 @@ where there is more than one, and the verdict or parts.
 | `technologies` | `technologies.csv`. |
 | `providers` | The provider that hosts an address, or the vendor that serves a name, from `ips.csv` and `provider-hosts.csv`. |
 | `findings` | The findings `nyx view` shows for it, as in [`nyx recon findings`](#nyx-recon-findings). |
+| `notes` | The notes on the asset's own value, as a list of [notes](#notes-in-the-queries). |
 | `assets` | The class and verdict of the item and of every hostname, address and URL the view names, keyed by value. |
 
-Each entry of a list is `{"file", "row", "assets"}`: the output file the row is in, the row's
+Each entry of a list is `{"file", "row", "assets", "notes"}`: the output file the row is in, the row's
 non-empty columns as an object in the file's column order (without `current`, `first_seen` and
-`last_seen`), and the other hostnames, addresses and URLs the row names. Only current rows appear,
+`last_seen`), the other hostnames, addresses and URLs the row names, and the notes on the entry's own values. Only current rows appear,
 and a record that no output file shows is not shown. Each value of `assets` has `type`,
 `recorded`, `class`, `reason` and `verdict`, as `scope` gives them, so the two commands never
 disagree. An address also has `dns_history_only`, true when every procedure that observed it
@@ -1010,9 +1075,60 @@ Each finding has these fields:
 | `address`, `port`, `url` | The address, port and URL it concerns, each `null` where unknown. |
 | `unconfirmed` | True when only a third party reports it (its `confirmed` column is `no`). |
 | `detail` | The finding's detail text. |
+| `note_value` | The value that names the finding for a note, `{"kind": "finding", "value": "<category> <asset>"}`, which `nyx recon notes add` takes as it is; or `null` when the finding has no asset with a key. |
+| `notes` | The finding's own note: a list of none or one [note](#notes-in-the-queries). |
 
 Text lists the findings one a line, marks an unconfirmed one, lists the storage group apart, and
-ends with the class and contact of the assets named.
+ends with the class and contact of the assets named. A finding with a note value also prints
+`note value: finding <category> <asset>` under its line.
+
+#### Notes in the queries
+
+`asset` and `findings` show notes inline, so an agent reads what the user and other agents wrote
+beside the records. The key is `notes` in each place, and it is always a list, empty when there is no
+note. These `notes` are not the procedure `notes` of the [recon envelope](#following-a-run-from-a-program),
+and not the verdict's `note`: each `notes` list holds notes from `notes.md`, the verdict's `note`
+is a sentence about a contact decision, and the recon envelope's `notes` hold what a procedure
+reported. `note_value` is a third, separate field of a finding.
+
+A note is `{"kind", "value", "changed", "text"}`:
+
+| Field | Meaning |
+| --- | --- |
+| `kind` | The note's kind as `nyx view` shows it: `hostname`, `IP`, `IP:port`, `URL`, `finding`, `technology`, `ASN` or `netblock`. |
+| `value` | The value as written in `notes.md`. |
+| `changed` | When the note was last changed, as RFC 3339 in the zone it was written with, or `null` when its entry has no time. |
+| `text` | The note's text. Its line breaks are kept: in JSON, only a note's `text` keeps them. |
+
+A note appears where its own value does, matched as `nyx view` matches values, so `WWW.Example.com`
+finds the note on `www.example.com`. The list of `asset` has the notes on the asset's own value. Each
+entry has the notes on the entry's own values: each resolved name or address, each IP:port, each URL,
+each technology (by name and version, or by name alone where no version is known) and each
+finding (by category and asset). A provider entry has none. A value the entry only implies, such
+as the host of a URL, does not add its note to the entry. Text prints each item's notes indented
+under its line, as `note on <kind> <value> (changed <time>):` followed by the text.
+
+A configured API key value in a note's text is replaced with `****`, and control characters are
+removed, as for every other text.
+
+#### nyx recon notes
+
+`nyx recon notes list` has `data` of `{"notes": [...]}`, each a [note](#notes-in-the-queries), in the
+order of the Notes tab: most recently changed first, then those with no time. An entry of a kind this
+nyx does not know is `{"kind": "unknown", "value": <its heading>, "changed", "text": ""}`. Its `meta` is
+`{"engagement", "count", "errors"}`, where `count` is the notes listed and `errors` holds a problem
+in `notes.md` as for the queries. With a kind and a value, `list` gives that value's note: none or
+one. A value with no note gives an empty list and exits 0. In text, the list starts with
+`Engagement: <name>`, then any problems, then each note as `<kind> <value> (changed <time>)` with
+its text indented, or `No notes.` or `No note on <kind> <value>.`.
+
+`add`, `replace` and `delete` have `data` of `{"action", "kind", "value", "note"}` and `meta` of
+`{"engagement"}`. `action` is `created`, `appended`, `replaced`, `deleted`, `unchanged` (`replace`
+with the text the note already had, which writes nothing) or `none` (`delete` of a value with no
+note, which succeeds and writes nothing). `kind` and `value` are the note's value as stored: as
+written in `notes.md` for an existing note, else the value in nyx's usual form. `note` is the note
+as it now is, or `null` after a delete. In text, a write prints one sentence, such as `Added to the
+note on IP 203.0.113.7.`, then the note.
 
 ### The contact verdict
 

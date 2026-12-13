@@ -18,6 +18,7 @@ import (
 	"github.com/rafaelh/nyx/internal/recon/engagement"
 	"github.com/rafaelh/nyx/internal/recon/query"
 	"github.com/rafaelh/nyx/internal/recon/store"
+	"github.com/rafaelh/nyx/internal/viewer/notes"
 )
 
 // queryOptions holds the flags the engagement query commands share or add.
@@ -78,12 +79,18 @@ func newQueryCommand(inv *invocation, name, use, short string, extra func(*pflag
 	if extra != nil {
 		extra(f, o)
 	}
+	addEngagementSettingsFlags(f, &o.configPath, name)
+	return cmd
+}
+
+// addEngagementSettingsFlags adds the flags that end every command reading an engagement:
+// --output-dir, --config and -h, whose usage names the command.
+func addEngagementSettingsFlags(f *pflag.FlagSet, configPath *string, name string) {
 	settings := pflag.NewFlagSet("settings", pflag.ContinueOnError)
 	config.RegisterFlags(settings)
 	f.AddFlag(settings.Lookup("output-dir"))
-	f.StringVar(&o.configPath, "config", "", configFlagUsage)
+	f.StringVar(configPath, "config", "", configFlagUsage)
 	f.BoolP("help", "h", false, "Help for "+name)
-	return cmd
 }
 
 // engagementQuery is what one query over a single engagement adds to the steps they share:
@@ -138,45 +145,37 @@ type queryEnvelope struct {
 // directory, reports an unknown engagement as export does, opens the state read-only and builds
 // the model in one view. It takes no lock, creates nothing and makes no network request.
 func runEngagementQuery(ctx context.Context, inv *invocation, cmd *cobra.Command, o *queryOptions, args []string, q engagementQuery) error {
-	probs := inv.problems()
-	if o.engagement == "" {
-		probs.Add("engagement", "", "missing -e: name the engagement to query", cmd.CommandPath()+" -e <engagement>")
-	}
-	settings, red := inv.loadSettings(cmd.Flags(), o.configPath, probs)
-	var name string
-	if o.engagement != "" {
-		var err error
-		if name, err = input.EngagementName(o.engagement); err != nil {
-			probs.Add("engagement", o.engagement, err.Error(), "")
-		}
-	}
-	absent, probeErr := probeEngagement(probs, settings.OutputDir, name, o.engagement)
-	q.parse(args, probs) // last, so it sees every other problem
-	if err := probs.Err(); err != nil {
+	eng, err := resolveEngagement(inv, cmd, o.engagement, o.configPath, "missing -e: name the engagement to query",
+		func(probs *clierr.Problems) { q.parse(args, probs) })
+	if err != nil {
 		return err
 	}
-	if probeErr != nil {
-		return probeErr
-	}
-	if absent {
-		return engagementNotFound(settings.OutputDir, name, o.engagement, false)
-	}
-	dir := filepath.Join(settings.OutputDir, name)
-	db, err := engagement.OpenReadOnly(dir)
+	db, err := engagement.OpenReadOnly(eng.dir)
 	if err != nil {
 		return err
 	}
 	defer db.Close() // nothing to save: it cannot write
 
+	// The notes are read once, outside the view: notes.md is replaced by an atomic rename, so a
+	// read sees the old file or the new one and takes no lock.
+	_, readsNotes := q.(notesReader)
+	var noteFile notes.File
+	var noteErr error
+	if readsNotes {
+		noteFile, noteErr = notes.Read(eng.dir)
+	}
+
 	var meta queryMeta
 	var ans queryAnswer
 	err = db.View(func(r store.Reader) error {
-		m, err := query.Build(r, inv.modelOptions(dir, settings))
+		opts := inv.modelOptions(eng.dir, eng.settings)
+		opts.Notes = noteFile
+		m, err := query.Build(r, opts)
 		if err != nil {
 			return err
 		}
 		ans = q.answer(m)
-		meta = queryMeta{Engagement: name, Run: m.Run, RecordedThrough: textOrNil(m.RecordedThrough), Settings: m.Settings}
+		meta = queryMeta{Engagement: eng.name, Run: m.Run, RecordedThrough: textOrNil(m.RecordedThrough), Settings: m.Settings}
 		return nil
 	})
 	if err != nil {
@@ -185,7 +184,81 @@ func runEngagementQuery(ctx context.Context, inv *invocation, cmd *cobra.Command
 	if ctx.Err() != nil {
 		return context.Cause(ctx) // a signal while reading: write nothing
 	}
-	return inv.printQuery(red, meta, ans)
+	if readsNotes {
+		addNotesProblems(&ans, eng.name, noteFile, noteErr)
+	}
+	return inv.printQuery(eng.red, meta, ans)
+}
+
+// resolvedEngagement is the engagement a command reads, with the settings it was given.
+type resolvedEngagement struct {
+	settings  config.Settings
+	red       *config.Redactor
+	name, dir string
+}
+
+// resolveEngagement checks the -e a command that reads one engagement was given, loads the
+// settings and probes the engagement's directory, then lets parse add the command's own problems,
+// last, so that it sees every other one; missing is the problem when no -e was given. It reports
+// the problems together, then a directory the probe could not read, then an unknown engagement.
+func resolveEngagement(inv *invocation, cmd *cobra.Command, given, configPath, missing string, parse func(*clierr.Problems)) (resolvedEngagement, error) {
+	probs := inv.problems()
+	if given == "" {
+		probs.Add("engagement", "", missing, cmd.CommandPath()+" -e <engagement>")
+	}
+	settings, red := inv.loadSettings(cmd.Flags(), configPath, probs)
+	var name string
+	if given != "" {
+		var err error
+		if name, err = input.EngagementName(given); err != nil {
+			probs.Add("engagement", given, err.Error(), "")
+		}
+	}
+	absent, probeErr := probeEngagement(probs, settings.OutputDir, name, given)
+	parse(probs)
+	if err := probs.Err(); err != nil {
+		return resolvedEngagement{}, err
+	}
+	if probeErr != nil {
+		return resolvedEngagement{}, probeErr
+	}
+	if absent {
+		return resolvedEngagement{}, engagementNotFound(settings.OutputDir, name, given, false)
+	}
+	return resolvedEngagement{settings: settings, red: red, name: name, dir: filepath.Join(settings.OutputDir, name)}, nil
+}
+
+// notesReader is a query that shows the notes of an engagement: its answer is the readable notes,
+// and a problem in notes.md makes it partial. A query that is not one never reads notes.md.
+type notesReader interface{ readsNotes() }
+
+// addNotesProblems adds each problem in notes.md, the file as read with the error that read
+// gave, to the answer's errors, as INVALID_INPUT naming its line; a notes.md that cannot be read
+// at all is one entry. The answer ends PARTIAL unless it already ends in an error.
+func addNotesProblems(ans *queryAnswer, engagement string, f notes.File, readErr error) {
+	if readErr == nil && len(f.Problems) == 0 {
+		return
+	}
+	hint := "nyx recon notes list -e " + engagement + " shows every problem"
+	code := clierr.InvalidInput
+	var msgs []string
+	for _, p := range f.Problems {
+		msgs = append(msgs, p.Error())
+	}
+	if len(msgs) == 0 {
+		code, msgs = clierr.Unexpected, []string{readErr.Error()}
+	}
+	for _, msg := range msgs {
+		ans.errs = append(ans.errs, &clierr.Error{Code: code, Message: msg, Hint: hint})
+	}
+	if ans.final != nil {
+		return
+	}
+	ans.final = &clierr.Error{Code: clierr.Partial, Hint: hint,
+		Message: fmt.Sprintf("the answer is complete except for notes.md, which has %d %s: %s", len(msgs), plural(len(msgs), "problem", "problems"), msgs[0])}
+	for _, msg := range msgs {
+		ans.final.Targets = append(ans.final.Targets, clierr.Target{Input: "notes.md", Message: msg, Code: code})
+	}
 }
 
 // modelOptions are the model's options for the engagement in dir, answered from settings where it
