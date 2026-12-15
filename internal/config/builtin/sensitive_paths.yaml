@@ -815,34 +815,64 @@
 - path: '/Vagrantfile'
   signature: 'Vagrant\.configure'
   severity: low
-# Product-specific entries: admin and login panels, asked only of services showing the product.
+- path: '/manager/html'
+  signature: 'tomcat-users\.xml'
+  status: 401
+  severity: medium
+- path: '/host-manager/html'
+  signature: 'tomcat-users\.xml'
+  status: 401
+  severity: medium
+- path: '/phpldapadmin/'
+  signature: 'phpLDAPadmin \(|alt="phpLDAPadmin logo|/projects/phpldapadmin'
+  severity: medium
+# Product-specific entries, asked only of services showing the product. Matchers follow
+# ProjectDiscovery's nuclei templates where one covers the page.
 - path: '/admin/'
   signature: '(?i)<title>[^<]*access server admin'
   severity: medium
   when:
     server: '^OpenVPN-AS'
     title: '^(OpenVPN )?Access Server'
-- path: '/remote/login'
-  signature: '/remote/logincheck'
+- path: '/rest/GetUserlogin'
+  signature: '(?s)OVPN_ACCESS_SERVER.*-----BEGIN PRIVATE KEY-----'
+  severity: high
+  when:
+    server: '^OpenVPN-AS'
+    title: '^(OpenVPN )?Access Server'
+- path: '/rest/GetAutologin'
+  signature: '(?s)OVPN_ACCESS_SERVER.*-----BEGIN PRIVATE KEY-----'
+  severity: high
+  when:
+    server: '^OpenVPN-AS'
+    title: '^(OpenVPN )?Access Server'
+- path: '/login'
+  signature: '(?s)<html class="main-app">.*<f-icon class="fa-warning|FORTINET LOGIN</title>'
   severity: medium
   when:
     server: '^xxxxxxxx-xxxxx$'
     title: 'FortiGate|Fortinet'
     technology: 'Fortinet FortiGate'
 - path: '/vpn/index.html'
-  signature: '(?i)<title>[^<]*(Citrix|NetScaler) Gateway'
+  signature: '(?i)<title>(Citrix|NetScaler) Gateway</title>'
+  severity: medium
+  when:
+    title: 'Citrix|NetScaler'
+    technology: 'Citrix'
+- path: '/logon/LogonPoint/index.html'
+  signature: '_ctxstxt_CitrixCopyright'
   severity: medium
   when:
     title: 'Citrix|NetScaler'
     technology: 'Citrix'
 - path: '/dana-na/auth/url_admin/welcome.cgi'
-  signature: '(?i)url_admin|Admin Users'
+  signature: '(?i)/dana-na/css/ds(_[a-f0-9]{64})?\.css|<title>(Ivanti|Pulse) Connect Secure</title>'
   severity: medium
   when:
     title: 'Pulse|Ivanti|Connect Secure'
     technology: 'Pulse Secure'
 - path: '/php/login.php'
-  signature: 'Palo Alto Networks'
+  signature: 'PAN_FORM_CONTENT'
   severity: medium
   when:
     title: 'GlobalProtect'
@@ -852,14 +882,33 @@
   when:
     title: 'Jenkins'
     technology: 'Jenkins'
+- path: '/signup'
+  signature: 'Create an account! \[Jenkins\]|Register \[Jenkins\]|Register - Jenkins'
+  severity: medium
+  when:
+    title: 'Jenkins'
+    technology: 'Jenkins'
+- path: '/asynchPeople/api/json'
+  signature: '(?s)"absoluteUrl".*"fullName"|"fullName".*"absoluteUrl"'
+  severity: low
+  when:
+    title: 'Jenkins'
+    technology: 'Jenkins'
 - path: '/login'
-  signature: 'grafanaBootData'
+  signature: '<title>Grafana</title>|window\.grafanaBootData'
   severity: medium
   when:
     title: 'Grafana'
     technology: 'Grafana'
-- path: '/phpldapadmin/'
-  signature: 'phpLDAPadmin'
+- path: '/api/search'
+  signature: '"type"\s*:\s*"dash-(db|folder)"'
   severity: medium
   when:
-    technology: 'PHP'
+    title: 'Grafana'
+    technology: 'Grafana'
+- path: '/service/rest/v1/repositories'
+  signature: '"format"\s*:\s*"(maven2|npm|docker|nuget|pypi|raw|apt|yum|helm|go|rubygems)"'
+  severity: low
+  when:
+    server: '^Nexus/'
+    title: 'Nexus Repository'

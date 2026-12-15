@@ -1,0 +1,1 @@
+<!DOCTYPE html><html><head><title>Create an account! [Jenkins]</title></head><body><form action="createAccount" method="post"><input name="username"><input type="password" name="password1"></form></body></html>

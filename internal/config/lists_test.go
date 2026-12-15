@@ -80,6 +80,23 @@ func sampleName(path string) string {
 	return strings.ReplaceAll(name, "~", "-tilde")
 }
 
+// entrySamples names each entry's sample. Entries that share a path add "@" and their hash,
+// since each has its own matchers.
+func entrySamples(entries []config.SensitivePath) []string {
+	uses := map[string]int{}
+	for _, e := range entries {
+		uses[e.Path]++
+	}
+	out := make([]string, len(entries))
+	for i, e := range entries {
+		out[i] = sampleName(e.Path)
+		if uses[e.Path] > 1 {
+			out[i] += "@" + e.Hash()
+		}
+	}
+	return out
+}
+
 func sample(t *testing.T, name string) []byte {
 	t.Helper()
 	b, err := os.ReadFile(filepath.Join("testdata", "sensitive", name))
@@ -113,22 +130,32 @@ func TestBuiltinSensitivePathsSamples(t *testing.T) {
 		t.Fatalf("%d raw entries, %d parsed", len(rawEntries), len(entries))
 	}
 	generic, soft404 := sample(t, "_generic-200.html"), sample(t, "_soft-404.html")
+	name := entrySamples(entries)
+	uses := map[string]int{}
+	for _, e := range entries {
+		uses[e.Path]++
+	}
 	seen, seenSample := map[string]bool{}, map[string]string{}
 	for i, e := range entries {
-		if seen[e.Path] {
+		// Product-specific entries may share a path, but not its matchers: their jobs would too.
+		if k := e.Path + "|" + e.Hash(); seen[k] {
 			t.Errorf("%s is listed twice", e.Path)
+		} else {
+			seen[k] = true
 		}
-		seen[e.Path] = true
+		if uses[e.Path] > 1 && e.When.IsZero() {
+			t.Errorf("%s is listed twice, once without a when condition", e.Path)
+		}
 		// Reject case-only fixture names that collapse on case-insensitive filesystems
 		// but differ on Linux.
-		if other, ok := seenSample[strings.ToLower(sampleName(e.Path))]; ok {
+		if other, ok := seenSample[strings.ToLower(name[i])]; ok {
 			t.Errorf("%s and %s have samples whose names differ only in case", other, e.Path)
 		}
-		seenSample[strings.ToLower(sampleName(e.Path))] = e.Path
+		seenSample[strings.ToLower(name[i])] = e.Path
 		if sev, _ := rawEntries[i]["severity"].(string); sev != "high" && sev != "medium" && sev != "low" {
 			t.Errorf("%s: severity %q is not explicit (high, medium or low)", e.Path, sev)
 		}
-		body := sample(t, sampleName(e.Path))
+		body := sample(t, name[i])
 		if _, ok := e.Match(e.Status, body); !ok {
 			t.Errorf("%s: does not match its sample", e.Path)
 		}
@@ -176,8 +203,8 @@ func TestSensitiveSamplesHaveEntries(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := map[string]bool{"_generic-200.html": true, "_soft-404.html": true}
-	for _, e := range s.SensitivePathList() {
-		want[sampleName(e.Path)] = true
+	for _, n := range entrySamples(s.SensitivePathList()) {
+		want[n] = true
 	}
 	files, err := os.ReadDir(filepath.Join("testdata", "sensitive"))
 	if err != nil {

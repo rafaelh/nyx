@@ -1,0 +1,15 @@
+# Automatically generated OpenVPN client config file
+# OVPN_ACCESS_SERVER_USERNAME=alice
+# OVPN_ACCESS_SERVER_PROFILE=alice@vpn.example.com
+client
+remote vpn.example.com 1194 udp
+<ca>
+-----BEGIN CERTIFICATE-----
+MIIB
+-----END CERTIFICATE-----
+</ca>
+<key>
+-----BEGIN PRIVATE KEY-----
+MIIE
+-----END PRIVATE KEY-----
+</key>

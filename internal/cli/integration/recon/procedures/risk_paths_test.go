@@ -394,3 +394,44 @@ func TestSensitivePaths_ProductConditions(t *testing.T) {
 		t.Errorf("flagged after Jenkins went = %v", got)
 	}
 }
+
+// Two built-in entries share /login: each product's service is asked it once, under its own
+// entry, and flagged.
+func TestSensitivePaths_BuiltinSharedPath(t *testing.T) {
+	t.Parallel()
+	x := newRisk(t, "sensitive-paths")
+	x.names("fw.example.com", "dash.example.com")
+	x.host("fw.example.com", "203.0.113.5")
+	x.host("dash.example.com", "203.0.113.6")
+	fw := x.plain("203.0.113.5", 80, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Server", "xxxxxxxx-xxxxx")
+		switch r.URL.Path {
+		case "/":
+			_, _ = w.Write([]byte(`<html><script>top.location="/remote/login";</script></html>`))
+		case "/login":
+			_, _ = w.Write([]byte(`<html class="main-app"><body><f-icon class="fa-warning"></f-icon></body></html>`))
+		default:
+			http.NotFound(w, r)
+		}
+	})
+	dash := x.plain("203.0.113.6", 80, func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/", "/login":
+			_, _ = w.Write([]byte(`<html><head><title>Grafana</title></head></html>`))
+		default:
+			http.NotFound(w, r)
+		}
+	})
+	x.mustRun("--crawl-pages", "0")
+
+	if fw.count("/login") != 1 || dash.count("/login") != 1 {
+		t.Errorf("/login asked %d times of FortiGate and %d of Grafana, want once each", fw.count("/login"), dash.count("/login"))
+	}
+	rows := current(x.rows("risk-sensitive-paths.csv"))
+	if got := col(rows, "url"); !slices.Equal(got, []string{"http://dash.example.com/login", "http://fw.example.com/login"}) {
+		t.Fatalf("flagged = %v", got)
+	}
+	if r := clitest.Find(rows, "url", "http://fw.example.com/login"); !strings.Contains(r["signature"], "main-app") {
+		t.Errorf("FortiGate flagged by %q", r["signature"])
+	}
+}
