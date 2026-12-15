@@ -6,6 +6,7 @@ import (
 
 	"github.com/rafaelh/nyx/internal/config"
 	"github.com/rafaelh/nyx/internal/egress"
+	"github.com/rafaelh/nyx/internal/lookup/iplookup"
 	"github.com/rafaelh/nyx/internal/recon/run"
 	"github.com/rafaelh/nyx/internal/setup"
 	"github.com/rafaelh/nyx/internal/setup/keycheck"
@@ -13,16 +14,17 @@ import (
 	"github.com/rafaelh/nyx/internal/threatdata/spamhaus"
 )
 
-// nvdTurnsOn describes the NVD key's use by nyx cve.
-const nvdTurnsOn = "Increases cve requests from 5 per 30 seconds to 50"
+// commandKeyUses describes what a source's key does for a command other than recon, after the
+// procedures it turns on.
+var commandKeyUses = map[string]string{
+	"nvd":            "increases cve requests from 5 per 30 seconds to 50",
+	iplookup.KeyName: "adds ThreatFox IOCs to ip",
+}
 
-// keyTurnsOn describes procedures requiring or optionally using a source's key, in that order.
-// Optional-only keys, such as Cert Spotter's, are labelled accordingly. The text starts with a
-// capital letter.
+// keyTurnsOn describes procedures requiring or optionally using a source's key, in that order,
+// then its use by other commands. Optional-only keys, such as Cert Spotter's, are labelled
+// accordingly. The text starts with a capital letter.
 func keyTurnsOn(source string, procedures []run.Procedure) string {
-	if source == "nvd" {
-		return nvdTurnsOn
-	}
 	var needs, adds []string
 	for _, s := range procedures {
 		switch d := s.Describe(); {
@@ -42,6 +44,9 @@ func keyTurnsOn(source string, procedures []run.Procedure) string {
 	}
 	if len(needs) == 0 && len(adds) > 0 {
 		parts = append(parts, "also works without a key")
+	}
+	if use, ok := commandKeyUses[source]; ok {
+		parts = append(parts, use)
 	}
 	line := strings.Join(parts, "; ")
 	if line == "" {

@@ -60,7 +60,7 @@ func TestRecord_Failures(t *testing.T) {
 func TestSources_Order(t *testing.T) {
 	t.Parallel()
 	got := Sources()
-	want := []Source{"cymru", "rdap", "ptr", "ripestat", "internetdb", "hackertarget", "probe"}
+	want := []Source{"cymru", "rdap", "ptr", "ripestat", "internetdb", "hackertarget", "probe", "threatfox"}
 	if !slices.Equal(got, want) {
 		t.Errorf("sources %v, want %v", got, want)
 	}

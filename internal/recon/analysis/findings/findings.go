@@ -38,6 +38,11 @@ type Input struct {
 	Drop *spamhaus.Lists
 	// HistoryOnly reports whether DNS history alone names the address; nil means none is.
 	HistoryOnly func(netip.Addr) bool
+	// Public reports whether an address is public; nil means those addrkind classifies as public.
+	Public func(netip.Addr) bool
+	// Roots are the input roots, which the ThreatFox check asks about whether or not a source
+	// records them as hostnames.
+	Roots []string
 	// Vis, if set, is the Visibility of Scope and Inv to reuse, with the host
 	// decisions it has already made.
 	Vis *kinds.Visibility
@@ -88,6 +93,7 @@ func (d *calc) findings() []Finding {
 	out = append(out, d.originExposure()...)
 	out = append(out, d.eolSoftware()...)
 	out = append(out, d.abusiveNetworks()...)
+	out = append(out, d.threatFoxIOCs()...)
 	// Sorted and deduplicated by key, each key built once.
 	type keyed struct {
 		key string
@@ -118,6 +124,7 @@ type calc struct {
 	hosts   map[netip.Addr][]string          // see hostnamesByIP
 	keysOf  map[string]map[netip.Addr]string // see addrKeys
 	portIdx *portIndex                       // see portIndex
+	abusive []netip.Addr                     // see abusiveAddrs
 }
 
 func newCalc(in Input) *calc {

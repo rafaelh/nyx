@@ -314,7 +314,7 @@ func (t *targetHTTP) Head(ctx context.Context, r Request) (HTTPResult, error) {
 func (t *targetHTTP) do(ctx context.Context, method string, r Request) (res HTTPResult, err error) {
 	defer func() { noteRelay(ctx, err) }()
 	tg := r.target()
-	pl, refusal, refused := t.e.policy().planHTTP(tg, t.e.public)
+	pl, refusal, refused := t.e.policy().planHTTP(tg, t.e.Public)
 	if refused {
 		return refusal, nil
 	}

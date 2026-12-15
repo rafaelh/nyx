@@ -86,6 +86,8 @@ var canonicalValues = []struct {
 	{notes.Finding, "eol-software HTTPS://WWW.Example.com/app", "eol-software https://www.example.com"},
 	{notes.Finding, "origin-exposure WWW.Example.com.   2001:DB8::5", "origin-exposure www.example.com 2001:db8::5"},
 	{notes.Finding, "abusive-network ::ffff:203.0.113.5", "abusive-network 203.0.113.5"},
+	{notes.Finding, "threatfox ::ffff:203.0.113.5", "threatfox 203.0.113.5"},
+	{notes.Finding, "threatfox WWW.Example.com.", "threatfox www.example.com"},
 	{notes.Finding, "storage HTTPS://S3.amazonaws.com/acme-backup", "storage https://s3.amazonaws.com/acme-backup"},
 	{notes.Finding, "storage s3:Acme-Backup", "storage s3:Acme-Backup"},
 }
@@ -200,6 +202,8 @@ var findingRows = []struct {
 	{"risk-eol-software.csv", map[string]string{"severity": "medium", "target": "HTTPS://www.example.com/app", "seen": "web"}},
 	{"risk-origin-exposure.csv", map[string]string{"severity": "medium", "hostname": "WWW.Example.com", "address": "198.51.100.20"}},
 	{"risk-abusive-network.csv", map[string]string{"severity": "high", "ip": "::ffff:203.0.113.5"}},
+	{"risk-threatfox.csv", map[string]string{"severity": "high", "asset": "::ffff:203.0.113.5"}},
+	{"risk-threatfox.csv", map[string]string{"severity": "high", "asset": "WWW.Example.com."}},
 	{"storage-unattributed.csv", map[string]string{"severity": "high", "url": "HTTPS://acme-logs.s3.amazonaws.com/"}},
 }
 

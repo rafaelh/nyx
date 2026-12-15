@@ -26,11 +26,13 @@ const (
 	SourceInternetDB   Source = "internetdb"
 	SourceHackerTarget Source = "hackertarget"
 	SourceProbe        Source = "probe"
+	SourceThreatFox    Source = "threatfox"
 )
 
 // Sources is every source, in the record's order.
 func Sources() []Source {
-	return []Source{SourceCymru, SourceRDAP, SourcePTR, SourceRIPEstat, SourceInternetDB, SourceHackerTarget, SourceProbe}
+	return []Source{SourceCymru, SourceRDAP, SourcePTR, SourceRIPEstat, SourceInternetDB, SourceHackerTarget, SourceProbe,
+		SourceThreatFox}
 }
 
 // sourceRank orders known sources first, leaving unknown sources last.
@@ -128,8 +130,28 @@ type WebEntry struct {
 	Location *string `json:"location"`
 }
 
+// ThreatFoxIOC is one ThreatFox indicator of compromise that names the address or one of the
+// hostnames that gave it.
+type ThreatFoxIOC struct {
+	// Asset is what ThreatFox lists: the address, or the input hostname as searched for, in lower
+	// case without a trailing dot.
+	Asset      string `json:"asset"`
+	IOC        string `json:"ioc"`
+	IOCType    string `json:"ioc_type"`
+	ThreatType string `json:"threat_type"`
+	Malware    string `json:"malware"`
+	Confidence int    `json:"confidence_level"`
+	// Compromised marks a legitimate site that ThreatFox says was compromised.
+	Compromised bool `json:"is_compromised"`
+	// FirstSeen and LastSeen are UTC dates (YYYY-MM-DD); LastSeen is null when ThreatFox has none.
+	FirstSeen string  `json:"first_seen"`
+	LastSeen  *string `json:"last_seen"`
+	Link      string  `json:"link"`
+}
+
 // Record holds one address's answer in field order. Unknown scalars are nil; successful empty
-// lists are []; failed-source lists are nil. Non-public addresses have null threat matches.
+// lists are []; failed-source lists are nil. Non-public addresses have null threat matches,
+// apart from threatfox_iocs, which is [] as they are never sent to ThreatFox.
 // Hostnames and Failures always encode as lists. Projected controls active-only fields.
 type Record struct {
 	Address   string        `json:"address"`
@@ -168,6 +190,11 @@ type Record struct {
 	// abusive fields.
 	DropNetworks []spamhaus.NetworkMatch `json:"drop_networks"`
 	DropASN      []spamhaus.ASNMatch     `json:"drop_asn"`
+
+	// ThreatFoxIOCs lists the IOCs ThreatFox has for the address and for each input hostname that
+	// gave it. It is [] when there are none or the address is non-public, and null when ThreatFox
+	// failed for the address or one of its hostnames.
+	ThreatFoxIOCs []ThreatFoxIOC `json:"threatfox_iocs"`
 
 	// NotContacted is why the contact rules keep --active from sending the address anything; null
 	// when they allow contact. Traffic is sent only if ports, tls or web is also selected, so with

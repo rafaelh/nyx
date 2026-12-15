@@ -127,11 +127,13 @@ func TestIP_AMissingConfigFileIsRefused(t *testing.T) {
 	}
 }
 
-// IP lookups read only the relay from the config file, and ignore NYX_* settings: an unknown key
-// or an invalid value of another setting changes nothing.
+// Of the settings, IP lookups read only the relay and keys.abusech from the config file, and
+// ignore NYX_* settings: an unknown key, another source's key or an invalid value of another
+// setting changes nothing, and keys.abusech is still read beside them.
 func TestIP_SettingsAreNotRead(t *testing.T) {
 	t.Parallel()
 	w := newIPWorld(t)
+	tf := newThreatFox(w)
 	w.seed("8.8.4.4")
 	if code := w.runJSON("8.8.4.4"); code != 0 {
 		t.Fatalf("exit %d: %s", code, w.h.Stderr.String())
@@ -142,20 +144,43 @@ func TestIP_SettingsAreNotRead(t *testing.T) {
 	if err := os.MkdirAll(cfgDir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	clitest.WriteFile(t, cfgDir, "config.yaml", "bogus: 1\nconcurrency: abc\nrate:\n  dns: fast\n")
+	bogus := "bogus: 1\nconcurrency: abc\nrate:\n  dns: fast\nkeys:\n  shodan: file-shodan-key\n"
+	clitest.WriteFile(t, cfgDir, "config.yaml", bogus)
 	w.h.SetEnv("NYX_OUTPUT_DIR", w.h.OutputDir)
 	w.h.SetEnv("NYX_RATE_PER_SOURCE", "not-a-number")
 	w.h.SetEnv("NYX_NO_SUCH_SETTING", "1")
 	w.h.SetEnv("NYX_TIMEOUT", "1ns")
 	w.h.SetEnv("NYX_KEYS_SHODAN", "secret-key-value")
+	w.h.SetEnv("NYX_KEYS_ABUSECH", "env-abusech-key")
 	if code := w.runJSON("8.8.4.4"); code != 0 {
 		t.Fatalf("with settings: exit %d: %s", code, w.h.Stderr.String())
 	}
 	if got := w.h.Stdout.String(); got != want {
 		t.Errorf("settings changed the result:\n got %s\nwant %s", got, want)
 	}
-	if strings.Contains(w.h.Stdout.String()+w.h.Stderr.String(), "secret-key-value") {
-		t.Error("a key reached the output")
+	secrets := []string{"secret-key-value", "file-shodan-key", "env-abusech-key", "file-abusech-key"}
+	for _, s := range secrets {
+		if strings.Contains(w.h.Stdout.String()+w.h.Stderr.String(), s) {
+			t.Errorf("the key %q reached the output", s)
+		}
+	}
+	if n := tf.count(); n != 0 {
+		t.Errorf("ThreatFox was asked %d times with no keys.abusech in the file", n)
+	}
+
+	// keys.abusech in the file is read, beside the settings that are not.
+	clitest.WriteFile(t, cfgDir, "config.yaml", bogus+"  abusech: file-abusech-key\n")
+	rec := w.record("8.8.4.4")
+	if !slices.Contains(rec.keys, "threatfox_iocs") {
+		t.Errorf("keys.abusech was not read: keys %v", rec.keys)
+	}
+	if got := tf.authKeys(); !slices.Equal(got, []string{"file-abusech-key"}) {
+		t.Errorf("ThreatFox was sent the keys %q, want keys.abusech's alone", got)
+	}
+	for _, s := range secrets {
+		if strings.Contains(w.h.Stdout.String()+w.h.Stderr.String(), s) {
+			t.Errorf("the key %q reached the output", s)
+		}
 	}
 }
 

@@ -36,26 +36,36 @@ type AddressResult struct {
 
 // verdict is how an address ended.
 type verdict struct {
-	failing []Failure // the failures that count: every one that is not a quota failure
+	failing []Failure // the failures that count: not a quota failure, nor a ThreatFox one set aside
 	none    bool      // without any answered source, no record can be returned
 }
 
 // judge treats non-public addresses as successful and ignores quota failures for success and
-// retry decisions. Other unanswered sources fail the address; if none answered, no record is
-// returned.
+// retry decisions. A ThreatFox failure that is not the relay's is set aside the same way, unless
+// nothing else selected answered for the address, neither another source nor a local list:
+// ThreatFox is an addition to a record, not something the address fails for, but asking for it
+// alone and not getting it is a failure. Other unanswered sources fail the address; if none
+// answered, no record is returned.
 func judge(r AddressResult) verdict {
 	if r.Record.Kind != addrkind.Public {
 		return verdict{}
 	}
 	var v verdict
-	var quotaSources, failedSources []Source
+	var unanswered []Source // the sources that failed, quota failures included
+	var aside []Failure     // the ThreatFox failures that count only when nothing else answered
 	for _, f := range r.Record.Failures {
-		if f.Quota {
-			quotaSources = append(quotaSources, f.Source)
-			continue
+		unanswered = append(unanswered, f.Source)
+		switch {
+		case f.Quota:
+		case f.Source == SourceThreatFox && f.relayErr == nil:
+			aside = append(aside, f)
+		default:
+			v.failing = append(v.failing, f)
 		}
-		v.failing = append(v.failing, f)
-		failedSources = append(failedSources, f.Source)
+	}
+	answered := func(s Source) bool { return !slices.Contains(unanswered, s) }
+	if !r.Answered && !slices.ContainsFunc(r.Asked, func(s Source) bool { return s != SourceThreatFox && answered(s) }) {
+		v.failing = append(v.failing, aside...)
 	}
 	if len(v.failing) == 0 {
 		return v
@@ -63,9 +73,7 @@ func judge(r AddressResult) verdict {
 	slices.SortStableFunc(v.failing, func(a, b Failure) int { return sourceRank(a.Source) - sourceRank(b.Source) })
 	// A relay that stopped the call failed the address however a local list answered.
 	relayDown := slices.ContainsFunc(v.failing, func(f Failure) bool { return f.relayErr != nil })
-	v.none = (!r.Answered || relayDown) && !slices.ContainsFunc(r.Asked, func(s Source) bool {
-		return !slices.Contains(quotaSources, s) && !slices.Contains(failedSources, s)
-	})
+	v.none = (!r.Answered || relayDown) && !slices.ContainsFunc(r.Asked, answered)
 	return v
 }
 

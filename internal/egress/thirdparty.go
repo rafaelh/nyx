@@ -317,6 +317,7 @@ type keyPlacement struct {
 // keyPlacements says where each source that takes a key wants it: the one place a source's key
 // placement is written.
 var keyPlacements = map[string]keyPlacement{
+	"abusech":        {header: "Auth-Key"},
 	"censys":         {header: "Authorization", prefix: "Bearer "},
 	"certspotter":    {header: "Authorization", prefix: "Bearer "},
 	"chaos":          {header: "Authorization"},

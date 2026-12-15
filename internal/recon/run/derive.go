@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/rafaelh/nyx/internal/egress"
 	"github.com/rafaelh/nyx/internal/input"
 	"github.com/rafaelh/nyx/internal/recon/analysis/candidates"
 	"github.com/rafaelh/nyx/internal/recon/analysis/findings"
@@ -73,7 +74,8 @@ func plain(f func(analysisInput) []store.Obs) func(analysisInput) ([]store.Obs, 
 func (r *Runner) deriveFindings(in analysisInput) ([]store.Obs, func(bool)) {
 	fs := findings.Derive(findings.Input{Scope: in.Scope, Inv: in.Inv, Settings: r.cfg.Settings,
 		Today: in.Today, Records: in.Records, Vis: in.Vis,
-		Abusive: r.cfg.Abusive, Drop: r.cfg.Drop, HistoryOnly: r.historyOnly(in.Records)})
+		Abusive: r.cfg.Abusive, Drop: r.cfg.Drop, HistoryOnly: r.historyOnly(in.Records), Public: r.public,
+		Roots: in.Inputs.Roots})
 	was := map[string]string{} // the severity of each current finding, by key
 	for _, rec := range in.Records(kinds.Finding) {
 		if rec.Current {
@@ -186,6 +188,15 @@ func rankOf(a kinds.CandidateRankAttrs) candidates.Rank {
 		sources = strings.Split(a.Sources, ";")
 	}
 	return candidates.Rank{Sources: sources, Count: a.EvidenceCount, Confidence: candidates.Confidence(a.Confidence)}
+}
+
+// public reports whether a is public by the egress's rule, which counts the ranges a test treats
+// as public, or by addrkind's when the run has no egress.
+func (r *Runner) public(a netip.Addr) bool {
+	if r.cfg.Egress != nil {
+		return r.cfg.Egress.Public(a)
+	}
+	return egress.Public(a, nil)
 }
 
 // historyOnly returns a predicate for addresses observed exclusively by Historical procedures. Such

@@ -285,6 +285,22 @@ risk-abusive-network.csv:
   networks_updated       The date of the ipapi.is network list used
   asns_updated           The date of the ipapi.is AS list used
 
+risk-threatfox.csv:
+  Addresses and hostnames that ThreatFox lists as indicators of compromise
+  (IOCs)
+  severity               Finding severity (high, medium or low)
+  asset                  The address or hostname ThreatFox lists
+  asset_type             ip or hostname
+  ioc                    The IOCs, separated by semicolons: the IOC value, such as 1.2.3.4:443, a domain or a URL. A semicolon in a value is written %3B. Every other list below has one value per IOC, in this order, oldest first (separator ";")
+  ioc_type               ip:port, domain or url, for each IOC (separator ";")
+  threat_type            ThreatFox's code for what the IOC is, such as botnet_cc or payload_delivery, for each IOC (separator ";")
+  malware                The malware ThreatFox names, such as Mozi, or Unknown malware, for each IOC (separator ";")
+  confidence_level       ThreatFox's confidence level, a whole number, for each IOC. nyx applies no confidence filter (separator ";")
+  is_compromised         yes when ThreatFox marks the IOC as a compromised legitimate site, otherwise no, for each IOC (separator ";")
+  ioc_first_seen         The date ThreatFox first saw each IOC. Not the first_seen column every file ends with, which dates the row in nyx (separator ";")
+  ioc_last_seen          The date ThreatFox last saw each IOC; unknown for one with no date. Not the last_seen column every file ends with (separator ";")
+  link                   The IOC's ThreatFox page, for each IOC (separator ";")
+
 storage-unattributed.csv:
   Guessed cloud-storage buckets that nothing in scope references
   provider               The storage provider
@@ -325,6 +341,7 @@ Key hostname:
   Use the value if it contains a hostname. Compare ignoring case:
     excluded.csv.value
     technologies.csv.host
+    risk-threatfox.csv.asset
   A host name, compared ignoring case:
     resolutions.csv.name
     provider-hosts.csv.hostname
@@ -361,6 +378,7 @@ Key address:
   Use the value if it contains an IP address. Compare ignoring case:
     excluded.csv.value
     technologies.csv.host
+    risk-threatfox.csv.asset
   An IP address, compared ignoring case:
     ips.csv.ip
     open-ports.csv.ip

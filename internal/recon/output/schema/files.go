@@ -52,7 +52,7 @@ var tabs = []Tab{
 		{Name: "wildcard-excluded.txt", Format: TXT},
 		{Name: "resolutions.csv", Columns: []Column{
 			c("name"), c("type"), by("value", "type"), l("source"), c("self_hosted"), c("historical_first_seen"), c("historical_last_seen"),
-		}, GroupBy: "name"},
+		}, GroupBy: "name", Findings: []Link{link("threatfox", col("name"), col("asset"))}},
 		{Name: "ips.csv", Columns: []Column{
 			c("ip"), c("asn"), c("owner"), l("provider"), l("service"), c("in_scope"), c("port_eligible"), l("hostnames"),
 			c("registrant"), c("registrant_netblock"), c("registry"), l("srv_ports"),
@@ -61,9 +61,10 @@ var tabs = []Tab{
 		}, Findings: []Link{
 			link("abusive-network", col("ip"), col("ip")),
 			link("origin-exposure", col("ip"), col("address")),
+			link("threatfox", col("ip"), col("asset")),
 		}},
 		{Name: "provider-hosts.csv", Columns: []Column{c("hostname"), l("provider"), l("service"), c("evidence"), c("cname"), c("resolves")},
-			Findings: []Link{link("takeover", col("hostname"), col("target"))}},
+			Findings: []Link{link("takeover", col("hostname"), col("target")), link("threatfox", col("hostname"), col("asset"))}},
 	}},
 	{Name: TabWeb, Files: []File{
 		{Name: "web-services.csv", Columns: []Column{
@@ -131,6 +132,10 @@ var tabs = []Tab{
 		risk("abusive-network", c("severity"), c("ip"), l("hostnames"), c("type"), l("drop_networks"), l("drop_asn"), l("networks"),
 			l("asn"), as("drop_networks_updated", Date), as("drop_asn_updated", Date), as("networks_updated", Date),
 			as("asns_updated", Date)),
+		// The asset is an address or a hostname, and each list holds one value per IOC, in one
+		// order. The IOC dates are not first_seen and last_seen, which every file ends with.
+		risk("threatfox", c("severity"), as("asset", ByContent), c("asset_type"), l("ioc"), l("ioc_type"), l("threat_type"),
+			l("malware"), l("confidence_level"), l("is_compromised"), l("ioc_first_seen"), l("ioc_last_seen"), l("link")),
 		{Name: "storage-unattributed.csv", Columns: []Column{
 			c("provider"), as("name", Text), c("url"), c("exists"), c("public"), c("listable"), c("object_count"), l("first_keys"),
 			l("generated_from"), c("severity"),

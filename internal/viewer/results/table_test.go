@@ -28,6 +28,7 @@ var listColumns = []struct {
 	{";", "risk-ports.csv", []string{"hostnames"}},
 	{";", "risk-eol-software.csv", []string{"hostnames"}},
 	{";", "risk-abusive-network.csv", []string{"hostnames", "drop_networks", "drop_asn", "networks", "asn"}},
+	{";", "risk-threatfox.csv", []string{"ioc", "ioc_type", "threat_type", "malware", "confidence_level", "is_compromised", "ioc_first_seen", "ioc_last_seen", "link"}},
 	{";", "risk-origin-exposure.csv", []string{"found_by"}},
 	{";", "risk-takeover.csv", []string{"type"}},
 	{";", "risk-certificates.csv", []string{"type"}},

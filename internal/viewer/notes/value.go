@@ -107,6 +107,10 @@ func newFinding(text string) (Value, error) {
 		s, ok = pairAssetKey(asset)
 	case "abusive-network":
 		s, ok = ipKey(asset)
+	case "threatfox":
+		if s, ok = ipKey(asset); !ok {
+			s, ok = hostnameKey(asset)
+		}
 	case "storage":
 		if s, ok = weburl.NormaliseURL(asset); !ok && asset != "" {
 			s, ok = asset, true

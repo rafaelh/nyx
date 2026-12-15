@@ -18,7 +18,7 @@ import (
 // keyTestHosts are the hosts the key tests contact today, one per testable key.
 var keyTestHosts = []string{
 	"services.nvd.nist.gov", "api.github.com", "dns.projectdiscovery.io", "www.virustotal.com", "api.certspotter.com",
-	"api.securitytrails.com", "api.shodan.io", "user.whoisxmlapi.com", "api.platform.censys.io",
+	"api.securitytrails.com", "api.shodan.io", "user.whoisxmlapi.com", "api.platform.censys.io", "threatfox-api.abuse.ch",
 }
 
 // The key tests' hosts are listed, one for each source a key test can test.

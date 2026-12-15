@@ -12,6 +12,7 @@ import (
 
 	"github.com/rafaelh/nyx/internal/config"
 	"github.com/rafaelh/nyx/internal/egress"
+	"github.com/rafaelh/nyx/internal/ipsource"
 	"github.com/rafaelh/nyx/internal/lookup/cve"
 	"github.com/rafaelh/nyx/internal/term/sanitize"
 )
@@ -63,11 +64,25 @@ type source struct {
 
 func unauthorised(status int, _ []byte) bool { return status == 401 }
 
+// threatFoxRejects recognises ThreatFox's answers to a bad key: 403 for a bad key, 401 for a
+// missing one, and any answer whose query_status says the key is unknown.
+func threatFoxRejects(status int, body []byte) bool {
+	if status == 401 || status == 403 {
+		return true
+	}
+	var b struct {
+		Status string `json:"query_status"`
+	}
+	return json.Unmarshal(body, &b) == nil && b.Status == "unknown_auth_key"
+}
+
 // sources are the tested sources, in the order the Keys tab lists them: from the most a free
 // account allows to the least, as the trailing comments note (checked 2026-11). Re-rank them when
 // a source changes its free plan.
 var sources = []source{
-	{name: "nvd", host: cve.Host, method: "GET", path: "/rest/json/cves/2.0?cveId=CVE-2021-44228"},                                     // free: 50 requests per 30 seconds; classified by the rules nyx cve uses
+	{name: "nvd", host: cve.Host, method: "GET", path: "/rest/json/cves/2.0?cveId=CVE-2021-44228"}, // free: 50 requests per 30 seconds; classified by the rules nyx cve uses
+	{name: "abusech", host: ipsource.ThreatFoxHost, method: "POST", path: "/api/v1/",
+		body: `{"query":"search_ioc","search_term":"example.com","exact_match":true}`, rejects: threatFoxRejects}, // free: fair use, about 100,000 requests a day
 	{name: "github", host: "api.github.com", method: "GET", path: "/rate_limit", rejects: unauthorised},                                // free: code search a few times a minute
 	{name: "chaos", host: "dns.projectdiscovery.io", method: "GET", path: "/dns/example.com", rejects: chaosRejects},                   // free with an account
 	{name: "virustotal", host: "www.virustotal.com", method: "GET", path: "/api/v3/domains/example.com", rejects: unauthorised},        // free: 4 a minute, 500 a day
@@ -162,7 +177,7 @@ func unknown(reason string) Result { return Result{Status: Unknown, Reason: reas
 // classify turns a source's answer into a result.
 func classify(s source, resp egress.ThirdPartyResponse, key config.Secret) Result {
 	status := resp.Status
-	if status == 200 {
+	if status == 200 && (s.rejects == nil || !s.rejects(status, resp.Body)) {
 		return Result{Status: Accepted}
 	}
 	msg := message(s, resp)

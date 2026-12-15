@@ -41,7 +41,8 @@ func TestThreatHosts_KeyTestsSendThemNothing(t *testing.T) { // mutation target
 	t.Cleanup(ok.Close)
 	h.Egress.SourceBaseURLs = map[string]string{}
 	for _, host := range []string{"api.securitytrails.com", "api.shodan.io", "www.virustotal.com", "user.whoisxmlapi.com",
-		"api.platform.censys.io", "dns.projectdiscovery.io", "api.github.com", "api.certspotter.com", "services.nvd.nist.gov"} {
+		"api.platform.censys.io", "dns.projectdiscovery.io", "api.github.com", "api.certspotter.com", "services.nvd.nist.gov",
+		"threatfox-api.abuse.ch"} {
 		h.Egress.SourceBaseURLs[host] = ok.URL
 	}
 	c := threatfeed.NewCanaries(t, &h.Egress)

@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/spf13/cobra"
 
@@ -15,6 +16,7 @@ import (
 	"github.com/rafaelh/nyx/internal/config"
 	"github.com/rafaelh/nyx/internal/console"
 	"github.com/rafaelh/nyx/internal/egress"
+	"github.com/rafaelh/nyx/internal/ipsource"
 	"github.com/rafaelh/nyx/internal/lookup/iplookup"
 	"github.com/rafaelh/nyx/internal/threatdata"
 )
@@ -41,12 +43,20 @@ const (
 )
 
 // ipConfigFlagUsage is the help text of --config on ip, which reads the config file only for the
-// relay, the dns settings and the sources settings.
-const ipConfigFlagUsage = "Config file to read the SOCKS5 relay, the dns settings and the sources settings from, and nothing else " + configDefaultText
+// relay, the dns settings, the sources settings and keys.abusech.
+const ipConfigFlagUsage = "Config file to read the SOCKS5 relay, the dns settings, the sources settings and keys.abusech from, and nothing else " + configDefaultText
 
-// ipFieldLines lists --fields choices and marks active-only keys.
+// ipFieldLines lists --fields choices, marks the ones that need keys.abusech and marks active-only
+// keys. Help is built before the config file is read, so it lists the keyed fields whether or not
+// there is a key.
 func ipFieldLines() string {
-	return "Fields accepted by --fields: " + strings.Join(iplookup.ChoosableFieldNames(false), ", ") + ", " +
+	names, keyed := iplookup.ChoosableFieldNames(false), iplookup.KeyedFieldNames()
+	for i, n := range names {
+		if slices.Contains(keyed, n) {
+			names[i] = n + " (with keys." + iplookup.KeyName + ")"
+		}
+	}
+	return "Fields accepted by --fields: " + strings.Join(names, ", ") + ", " +
 		strings.Join(iplookup.ActiveFieldNames(), ", ") +
 		" (these four only with --active), all"
 }
@@ -60,10 +70,12 @@ func newIPCommand(inv *invocation) *cobra.Command {
 		Short: "Look up IP addresses, hostnames and CIDRs",
 		Long: "ip returns one record for each address: who runs it, where it is, what it is called and what is known\n" +
 			"to be exposed on it. Inputs are IPv4 and IPv6 addresses, hostnames and CIDRs, at most 256 distinct\n" +
-			"addresses in all; a lone - reads them from stdin, one per line. It needs no engagement and no key,\n" +
-			"writes no files and by default sends nothing to the address: only third parties and DNS resolvers\n" +
-			"are contacted. --active also connects to each address that is not shared infrastructure,\n" +
-			"non-public ones included.",
+			"addresses in all; a lone - reads them from stdin, one per line. It needs no engagement, writes no\n" +
+			"files and by default sends nothing to the address: only third parties and DNS resolvers are\n" +
+			"contacted. An abuse.ch key (keys.abusech) is optional: with one, each record also lists the\n" +
+			"ThreatFox IOCs for the address and for each input hostname that gave it, though hostnames\n" +
+			"under 6 characters aren't checked. --active also connects to each address that is not shared\n" +
+			"infrastructure, non-public ones included.",
 		Example: "  nyx ip 1.1.1.1 --json\n" +
 			"  nyx ip 203.0.113.0/28 198.51.100.7 example.com\n" +
 			"  nyx ip - --json < addresses.txt\n" +
@@ -92,24 +104,33 @@ func newIPCommand(inv *invocation) *cobra.Command {
 
 // runIP validates inputs before network requests, then resolves names, looks up addresses and
 // writes results unless interrupted. The timeout starts at invocation: it scales from one input
-// while reading stdin, to the input count during resolution, then the distinct address count.
-// An explicit --timeout overrides all three.
+// while reading stdin, to the input count during resolution, then the distinct address count plus
+// the hostname searches ThreatFox gets. An explicit --timeout overrides all three.
 func runIP(ctx context.Context, inv *invocation, cmd *cobra.Command, args []string, o *ipOptions) error {
 	started := time.Now() // the deadline counts from here; not d.Clock, which tests fix
 	d := inv.d
 	probs := inv.problems()
 	fs := cmd.Flags()
 
-	fields, unknown, activeOnly := iplookup.Select(o.fields, o.active)
+	// The config is read first: it says whether there is an abuse.ch key, which decides the fields.
+	// Its problems come after the flags', as they did when it was read later.
+	var cfgProbs clierr.Problems
+	network, key, red := inv.lookupKeyedNetworkConfig(fs, o.configPath, iplookup.KeyName, &cfgProbs) // before the inputs, which a relay changes
+	keyed := !key.Blank()
+	fields, unknown, activeOnly, keyedOnly := iplookup.SelectKeyed(o.fields, o.active, keyed)
 	if !fs.Changed("fields") {
-		fields = iplookup.AllFields(o.active)
+		fields = iplookup.AllFieldsKeyed(o.active, keyed)
 	}
 	for _, n := range unknown {
-		probs.Add("fields", n, fmt.Sprintf("unknown field %q for --fields", n), iplookup.ValidFields(o.active))
+		probs.Add("fields", n, fmt.Sprintf("unknown field %q for --fields", n), iplookup.ValidFieldsKeyed(o.active, keyed))
 	}
 	for _, n := range activeOnly {
 		probs.Add("fields", n, fmt.Sprintf("field %q is only available with --active", n),
-			iplookup.ValidFields(false)+"; with --active also "+strings.Join(iplookup.ActiveFieldNames(), ", "))
+			iplookup.ValidFieldsKeyed(false, keyed)+"; with --active also "+strings.Join(iplookup.ActiveFieldNames(), ", "))
+	}
+	for _, n := range keyedOnly {
+		probs.Add("fields", n, fmt.Sprintf("field %q needs keys.%s in the config file", n, iplookup.KeyName),
+			"add the key with nyx setup, or leave the field out")
 	}
 	timeout := optionalTimeout(probs, cmd, o.timeout, "--timeout 30s")
 	// deadlineFor is the deadline of the call for n addresses. An invalid --timeout has already
@@ -121,7 +142,7 @@ func runIP(ctx context.Context, inv *invocation, cmd *cobra.Command, args []stri
 		return started.Add(iplookup.Deadline(o.active, n))
 	}
 	phase := func(n int) (context.Context, context.CancelFunc) { return context.WithDeadline(ctx, deadlineFor(n)) }
-	network, red := inv.lookupNetworkConfig(fs, o.configPath, probs) // before the inputs, which a relay changes
+	*probs = append(*probs, cfgProbs...)
 
 	stdin := lookupArgs(probs, args, ipStdin)
 	inputs := args
@@ -155,7 +176,7 @@ func runIP(ctx context.Context, inv *invocation, cmd *cobra.Command, args []stri
 	}
 
 	em, warnings := newEmitter(inv, red)
-	ns := inv.openLookupNetwork(ipEgressOptions(d.Egress, red), network, em)
+	ns := inv.openLookupNetwork(ipEgressOptions(d.Egress, red, key), network, em)
 	defer ns.Close()
 	threat := inv.loadThreat(em, warnings, func(source string) bool { return ipReadsThreatSource(fields, source) })
 	cfg := ipConfig(ns, cmp.Or(d.Egress.DNSTimeout, ipCymruTimeout), fields, em, threat, noLocal)
@@ -172,7 +193,7 @@ func runIP(ctx context.Context, inv *invocation, cmd *cobra.Command, args []stri
 	if err != nil {
 		return err // a cap error: a deadline is each hostname's own failure
 	}
-	lctx, cancel := phase(len(resolved.Addresses))
+	lctx, cancel := phase(len(resolved.Addresses) + threatFoxHostnameSearches(fields, resolved.Addresses))
 	results := iplookup.Lookup(lctx, cfg, resolved)
 	cancel()
 	if ctx.Err() != nil {
@@ -181,7 +202,45 @@ func runIP(ctx context.Context, inv *invocation, cmd *cobra.Command, args []stri
 
 	retry := retryCommand("ip", inv.sh.json, fs, "active", "fields", "timeout", "socks5", "config")
 	records, metaErrs, outErr := iplookup.Outcome(resolved.Inputs, results, retry)
+	metaErrs = redactErrorInputs(metaErrs, red)
 	return endLookup(outErr, func() error { return writeIP(inv, records, metaErrs, fields, warnings, red) })
+}
+
+// threatFoxHostnameSearches is at most how many hostname searches ThreatFox gets besides the one
+// for each address: one for each distinct input hostname long enough to search for. By default
+// ThreatFox is paced at one request a second, so without these in the deadline a call of many
+// hostnames would run out of time with ThreatFox's searches still queued.
+func threatFoxHostnameSearches(fields iplookup.Fields, addrs []iplookup.Address) int {
+	if !fields.Needs(iplookup.SourceThreatFox) {
+		return 0
+	}
+	terms := map[string]bool{}
+	for _, a := range addrs {
+		for _, h := range a.Hostnames {
+			if t := ipsource.ThreatFoxHostTerm(h); utf8.RuneCountInString(t) >= ipsource.ThreatFoxMinTerm {
+				terms[t] = true
+			}
+		}
+	}
+	return len(terms)
+}
+
+// redactErrorInputs masks the key and the relay's password in the inputs the meta.errors entries
+// name, which the error writer does not reach: it masks the inputs of the shapes it can walk, and
+// an entry's input is a struct. A user can give a key back as an input.
+func redactErrorInputs(errs []*clierr.Error, red *config.Redactor) []*clierr.Error {
+	out := make([]*clierr.Error, len(errs))
+	for i, e := range errs {
+		out[i] = e
+		if in, ok := e.Input.(iplookup.ErrorInput); ok {
+			c := *e
+			in.Input = red.Any(in.Input).([]string)
+			in.Address = red.Redact(in.Address)
+			c.Input = in
+			out[i] = &c
+		}
+	}
+	return out
 }
 
 // ipReadsThreatSource maps selected fields to their threat-data source: abusive_ uses ipapi.is
@@ -227,11 +286,14 @@ func noLocalHint(n config.Network) string {
 	return ""
 }
 
-// ipEgressOptions fills unset timeouts/rates from IP defaults and removes keys because these
-// sources are unkeyed.
-func ipEgressOptions(base egress.Options, red *config.Redactor) egress.Options {
+// ipEgressOptions fills unset timeouts/rates from IP defaults and keeps no key but the abuse.ch
+// key, which only ThreatFox takes: every other source nyx ip asks is unkeyed.
+func ipEgressOptions(base egress.Options, red *config.Redactor, key config.Secret) egress.Options {
 	o := base
 	o.Keys, o.Redactor = nil, red
+	if !key.Blank() {
+		o.Keys = map[string]config.Secret{iplookup.KeyName: key}
+	}
 	o.DNSTimeout = cmp.Or(o.DNSTimeout, ipDNSTimeout)
 	o.ConnectTimeout = cmp.Or(o.ConnectTimeout, ipConnectTimeout)
 	o.BannerWait = cmp.Or(o.BannerWait, ipBannerWait)

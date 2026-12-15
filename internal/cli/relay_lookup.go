@@ -25,15 +25,39 @@ import (
 // the command too, which masks the file's password whichever relay the run ends up using, and
 // registers it for the command's errors.
 func (inv *invocation) lookupNetworkConfig(fs *pflag.FlagSet, configPath string, probs *clierr.Problems) (config.Network, *config.Redactor) {
+	network, _, red := inv.lookupKeyedNetworkConfig(fs, configPath, "", probs)
+	return network, red
+}
+
+// lookupKeyedNetworkConfig is lookupNetworkConfig for a command that also reads one API key, the
+// file's keys.<keyName>, and nothing else of the keys section: no other source's key, and no
+// environment variable. A blank keyName reads no key. The key comes back (blank when there is none)
+// and the redactor masks it beside the relay's password, and is registered for the command's
+// errors, so a key given back as an input or a field name is masked too. A problem with the file
+// that the network settings already report is not reported a second time.
+func (inv *invocation) lookupKeyedNetworkConfig(fs *pflag.FlagSet, configPath, keyName string, probs *clierr.Problems) (config.Network, config.Secret, *config.Redactor) {
 	file, err := config.LoadNetwork(configPath, configPath != "", inv.d.Env)
 	probs.Merge(err)
-	red := relayRedactor(file.Relay)
+	var key config.Secret
+	if keyName != "" {
+		var keyErr error
+		key, keyErr = config.LoadKey(configPath, configPath != "", inv.d.Env, keyName)
+		var reported, keyProbs clierr.Problems
+		reported.Merge(err)
+		keyProbs.Merge(keyErr)
+		for _, p := range keyProbs {
+			if !slices.Contains(reported, p) { // a missing or unparseable file, already reported
+				*probs = append(*probs, p)
+			}
+		}
+	}
+	red := keyRedactor(config.Settings{Relay: file.Relay, Keys: map[string]config.Secret{keyName: key}}.KeyValues())
 	inv.fw.setRedactor(red)
 	if fs != nil {
 		file.Relay = effectiveRelay(fs, file.Relay, probs)
 	}
 	sourceProblems(file.Sources, declaredSources(inv.d.Procedures), file.Relay.Set(), probs)
-	return file, red
+	return file, key, red
 }
 
 // openLookupNetwork opens a lookup command's network session on base with n, warning on em when

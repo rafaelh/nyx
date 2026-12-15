@@ -109,6 +109,16 @@ func newWorld(t *testing.T) *world {
 	return w
 }
 
+// fake is source's fake, failing the test when source has no key test.
+func (w *world) fake(t *testing.T, source string) *fake {
+	t.Helper()
+	f, ok := w.fakes[source]
+	if !ok {
+		t.Fatalf("no key test for %s: Sources() = %v", source, Sources())
+	}
+	return f
+}
+
 func (w *world) run(ctx context.Context, source string, key config.Secret) Result {
 	return Run(ctx, w.opts, source, key)
 }
@@ -134,9 +144,11 @@ func (w *world) only(t *testing.T, source string) seen {
 
 func bg() context.Context { return context.Background() }
 
-func TestSources_AreTheNineInOrder(t *testing.T) {
+// The abuse.ch key sorts after NVD's: its free daily allowance is below NVD's 50 per 30 seconds and
+// above GitHub's few code searches a minute.
+func TestSources_AreTheTenInOrder(t *testing.T) {
 	t.Parallel()
-	want := []string{"nvd", "github", "chaos", "virustotal", "certspotter", "securitytrails", "shodan", "whoisxml", "censys"}
+	want := []string{"nvd", "abusech", "github", "chaos", "virustotal", "certspotter", "securitytrails", "shodan", "whoisxml", "censys"}
 	if got := Sources(); !slices.Equal(got, want) {
 		t.Errorf("Sources() = %v, want %v", got, want)
 	}
@@ -148,6 +160,7 @@ func TestHost(t *testing.T) {
 		"securitytrails": "api.securitytrails.com", "shodan": "api.shodan.io", "virustotal": "www.virustotal.com",
 		"whoisxml": "user.whoisxmlapi.com", "censys": "api.platform.censys.io", "chaos": "dns.projectdiscovery.io",
 		"github": "api.github.com", "certspotter": "api.certspotter.com", "nvd": "services.nvd.nist.gov",
+		"abusech": "threatfox-api.abuse.ch",
 	}
 	for s, h := range want {
 		if got := src(s).host; got != h {
@@ -179,9 +192,11 @@ func TestRequest_ShapePerSource(t *testing.T) {
 		{"github", "GET", "/rate_limit", "", map[string]string{"Authorization": "Bearer " + key}, ""},
 		{"certspotter", "GET", "/v1/issuances", "domain=example.com", map[string]string{"Authorization": "Bearer " + key}, ""},
 		{"nvd", "GET", "/rest/json/cves/2.0", "cveId=CVE-2021-44228", map[string]string{"apiKey": key}, ""},
+		{"abusech", "POST", "/api/v1/", "", map[string]string{"Auth-Key": key, "Content-Type": "application/json"},
+			`{"query":"search_ioc","search_term":"example.com","exact_match":true}`},
 	}
 	if len(tests) != len(Sources()) {
-		t.Fatalf("table has %d sources, Sources() has %d", len(tests), len(Sources()))
+		t.Errorf("table has %d sources, Sources() has %d", len(tests), len(Sources()))
 	}
 	for _, tt := range tests {
 		t.Run(tt.source, func(t *testing.T) {
@@ -321,12 +336,17 @@ func TestCheck_Rejected(t *testing.T) {
 		{"nvd", reply{status: 404, header: map[string]string{"message": "Invalid apiKey."}}},
 		{"nvd", reply{status: 401}},
 		{"nvd", reply{status: 403, body: `Invalid apiKey`}},
+		// ThreatFox answers a bad key with 403 and a missing one with 401: both mean the key is no good.
+		{"abusech", reply{status: 403, body: `{"query_status":"unknown_auth_key"}`}},
+		{"abusech", reply{status: 401, body: `{"error":"Unauthorized"}`}}, //nolint:misspell // ThreatFox's own spelling
+		{"abusech", reply{status: 403}},
+		{"abusech", reply{status: 200, body: `{"query_status":"unknown_auth_key"}`}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.source+" "+http.StatusText(tt.reply.status), func(t *testing.T) {
 			t.Parallel()
 			w := newWorld(t)
-			w.fakes[tt.source].set(tt.reply)
+			w.fake(t, tt.source).set(tt.reply)
 			if r := w.run(bg(), tt.source, testKey); r.Status != Rejected {
 				t.Errorf("result = %+v, want rejected", r)
 			}
@@ -437,7 +457,8 @@ func TestCheck_WhoisXMLNeverSaysTheKeyIsBad(t *testing.T) {
 	}
 }
 
-// TestCheck_Rejected401Only: a 403 is a refusal of the request, not clearly of the key.
+// TestCheck_ForbiddenIsNotRejected: for these sources a 403 is a refusal of the request, not
+// clearly of the key. ThreatFox's 403 is about the key, so abusech is not among them.
 func TestCheck_ForbiddenIsNotRejected(t *testing.T) {
 	t.Parallel()
 	for _, s := range []string{"securitytrails", "shodan", "virustotal", "censys", "chaos", "github", "certspotter"} {

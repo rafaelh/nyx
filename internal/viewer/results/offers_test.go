@@ -210,6 +210,15 @@ func writeOffersFixture(t *testing.T, dir string) {
 			{"severity": "high", "ip": "203.0.113.5", "hostnames": "bad.example.com", "type": "drop-network",
 				"drop_networks": "203.0.113.0/24", "asn": "AS64511", "drop_networks_updated": "2026-12-01"},
 		},
+		"risk-threatfox.csv": {
+			{"severity": "high", "asset": "203.0.113.5", "asset_type": "ip", "ioc": "203.0.113.5:4444;http://203.0.113.5/x",
+				"ioc_type": "ip:port;url", "threat_type": "botnet_cc;payload_delivery", "malware": "Mozi;Unknown malware",
+				"confidence_level": "100;50", "is_compromised": "no;yes", "ioc_first_seen": "2026-10-01;2026-10-02",
+				"ioc_last_seen": ";2026-10-03", "link": "https://threatfox.abuse.ch/ioc/1/;https://threatfox.abuse.ch/ioc/2/"},
+			{"severity": "high", "asset": "Bad.Example.com", "asset_type": "hostname", "ioc": "bad.example.com", "ioc_type": "domain",
+				"threat_type": "botnet_cc", "malware": "Mozi", "confidence_level": "75", "is_compromised": "no",
+				"ioc_first_seen": "2026-10-01", "ioc_last_seen": "", "link": "https://threatfox.abuse.ch/ioc/3/"},
+		},
 		"storage-unattributed.csv": {
 			{"provider": "aws", "name": "acme-dev", "url": "https://s3.amazonaws.com/acme-dev", "exists": "true",
 				"public": "yes", "listable": "true", "object_count": "1", "generated_from": "acme", "severity": "low"},
@@ -512,6 +521,13 @@ func TestRowOffers(t *testing.T) {
 		// The listed networks and AS numbers offer nothing.
 		{file: "risk-abusive-network.csv", col: "ip", value: "203.0.113.5", want: []notes.Value{
 			ip("203.0.113.5"), hostname("bad.example.com"), finding("abusive-network 203.0.113.5"),
+		}},
+		// The asset is an address or a hostname, and either offers the finding.
+		{file: "risk-threatfox.csv", col: "asset", value: "203.0.113.5", want: []notes.Value{
+			ip("203.0.113.5"), finding("threatfox 203.0.113.5"),
+		}},
+		{file: "risk-threatfox.csv", col: "asset", value: "Bad.Example.com", want: []notes.Value{
+			hostname("bad.example.com"), finding("threatfox bad.example.com"),
 		}},
 		// A bucket with a severity is a storage finding; one without isn't.
 		{file: "storage-unattributed.csv", col: "name", value: "acme-dev", want: []notes.Value{

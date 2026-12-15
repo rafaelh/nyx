@@ -105,7 +105,7 @@ type Options struct {
 	SourceBaseURLs map[string]string
 	DialMap        map[string]string // "ip:port" -> "host:port" actually dialled
 	// PublicRanges are non-public ranges a test treats as public, so that its in-scope names
-	// can resolve to the documentation ranges (see Egress.public). Left empty outside tests.
+	// can resolve to the documentation ranges (see Egress.Public). Left empty outside tests.
 	PublicRanges []netip.Prefix
 	// SourceRates overrides default pacing for declared source patterns.
 	SourceRates map[string]float64
@@ -330,8 +330,9 @@ func (e *Egress) SetPolicy(p *Policy) { e.pol.Store(p) }
 
 func (e *Egress) policy() *Policy { return e.pol.Load() }
 
-// public reports whether addrkind classifies a as public, or Options.PublicRanges holds it.
-func (e *Egress) public(a netip.Addr) bool { return Public(a, e.opts.PublicRanges) }
+// Public reports whether the egress counts a as public, the rule that decides what it dials:
+// addrkind classifies it as public, or Options.PublicRanges holds it.
+func (e *Egress) Public(a netip.Addr) bool { return Public(a, e.opts.PublicRanges) }
 
 // Public reports whether addrkind classifies a as public, or extra, a test's added public
 // ranges, holds it.

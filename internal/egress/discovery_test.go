@@ -192,6 +192,44 @@ func TestThirdPartyKeyPrefixAndAccept(t *testing.T) {
 	}
 }
 
+// The abuse.ch key goes in the Auth-Key header as it is, with no prefix, and nowhere else: not in
+// another header, the URL or the JSON body.
+func TestThirdPartyAbuseChKeyIsTheAuthKeyHeaderOnly(t *testing.T) {
+	t.Parallel()
+	const key = "sekrit-abusech-key"
+	const body = `{"query":"search_ioc","search_term":"example.com","exact_match":false}`
+	var got struct {
+		header     http.Header
+		path, rawQ string
+		body       []byte
+	}
+	c := thirdPartyServer(t, func(w http.ResponseWriter, r *http.Request) {
+		got.header, got.path, got.rawQ = r.Header.Clone(), r.URL.Path, r.URL.RawQuery
+		got.body, _ = io.ReadAll(r.Body)
+	}, egress.Options{Keys: map[string]config.Secret{"abusech": key}}, "threatfox-api.abuse.ch")
+	_, err := c.Do(context.Background(), egress.ThirdPartyRequest{
+		Method: "POST", URL: "https://threatfox-api.abuse.ch/api/v1/", ContentType: "application/json",
+		Body: []byte(body), KeySource: "abusech",
+	})
+	if err != nil {
+		t.Fatalf("the request failed: %v", err)
+	}
+	if v := got.header.Values("Auth-Key"); len(v) != 1 || v[0] != key {
+		t.Errorf("Auth-Key = %q, want just the key", v)
+	}
+	for h, vs := range got.header {
+		if http.CanonicalHeaderKey(h) != "Auth-Key" && strings.Contains(strings.Join(vs, ","), key) {
+			t.Errorf("the key is also in header %s", h)
+		}
+	}
+	if strings.Contains(got.path, key) || strings.Contains(got.rawQ, key) {
+		t.Errorf("the key is in the URL: %s?%s", got.path, got.rawQ)
+	}
+	if string(got.body) != body {
+		t.Errorf("body = %s, want it unchanged: %s", got.body, body)
+	}
+}
+
 // A key source with no placement is refused before anything is sent.
 func TestThirdPartyKeySourceWithoutPlacement(t *testing.T) {
 	t.Parallel()

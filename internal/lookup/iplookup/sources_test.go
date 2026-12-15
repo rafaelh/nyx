@@ -31,6 +31,8 @@ func keysSet(r Record, s Source) bool {
 		return r.ReverseIP != nil && r.ReverseIPCount != nil
 	case SourceProbe:
 		return false
+	case SourceThreatFox:
+		return r.ThreatFoxIOCs != nil
 	}
 	return false
 }
@@ -52,6 +54,8 @@ func keysNull(r Record, s Source) bool {
 		return r.ReverseIP == nil && r.ReverseIPCount == nil
 	case SourceProbe:
 		return true
+	case SourceThreatFox:
+		return r.ThreatFoxIOCs == nil
 	}
 	return false
 }

@@ -128,6 +128,8 @@ func TestRowOffers_FindingChangesMatchTheirRiskRows(t *testing.T) {
 		{Category: findings.EOLSoftware, Type: "eol", Target: "https://www.example.com", Attrs: map[string]any{"product": "nginx"}},
 		{Category: findings.EOLSoftware, Type: "eol-approaching", Target: "192.0.2.10:22", Attrs: map[string]any{"product": "OpenSSH"}},
 		{Category: findings.AbusiveNetwork, Type: "drop-network", Target: "203.0.113.5"},
+		{Category: findings.ThreatFox, Type: "ioc", Target: "203.0.113.5"},
+		{Category: findings.ThreatFox, Type: "ioc", Target: "www.example.com"},
 	}
 	for _, f := range findings.Files() {
 		if !slices.ContainsFunc(cases, func(c findings.Finding) bool { return "risk-"+c.Category+".csv" == f.Name }) {

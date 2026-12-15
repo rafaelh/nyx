@@ -74,6 +74,10 @@ var passiveBoundarySections = []guideSection{
 		para("RIPEstat and Shodan InternetDB: public addresses in ips.csv outside shared infrastructure."),
 		para("Shodan's keyed API: eligible addresses up to shodan.max_hosts, and configured netblock " +
 			"searches. A reported port does not expand recon's port list."),
+		para("ThreatFox (threatfox-api.abuse.ch), with keys.abusech: recon sends in-scope public " +
+			"addresses outside shared infrastructure, and in-scope hostnames of 6 or more characters. " +
+			"nyx ip sends the public addresses it looks up, and the input hostnames of 6 or more " +
+			"characters that resolve to them."),
 		para("Cloud providers: published address-range requests and supported cloud-storage endpoint " +
 			"checks."),
 		para("Spamhaus and ipapi.is: only an explicit threat-data update fetches the lists. Recon's local " +
@@ -96,7 +100,8 @@ var passiveBoundarySections = []guideSection{
 	{"ip", "Standalone IP lookups", []guideItem{
 		para("nyx ip has no engagement scope. By default it sends nothing to the input address. For " +
 			"public addresses it can query InternetDB, RIPEstat, HackerTarget, IANA, the regional RDAP " +
-			"servers and DNS resolvers (Team Cymru TXT, PTR, and A/AAAA for hostname inputs). It " +
+			"servers, DNS resolvers (Team Cymru TXT, PTR, and A/AAAA for hostname inputs) and, with " +
+			"keys.abusech, ThreatFox. It " +
 			"processes a CIDR one address at a time. It keeps non-public addresses out of third-party and " +
 			"public DNS lookups."),
 		command("nyx ip --active",
@@ -122,7 +127,8 @@ var passiveBoundarySections = []guideSection{
 		para("A requested key test sends one authenticated request to the selected source. It can spend " +
 			"quota. The endpoints are api.securitytrails.com, api.shodan.io, www.virustotal.com, " +
 			"user.whoisxmlapi.com, api.platform.censys.io, dns.projectdiscovery.io, api.github.com, " +
-			"api.certspotter.com and services.nvd.nist.gov. The other setup network action is a keyless " +
+			"api.certspotter.com, services.nvd.nist.gov and threatfox-api.abuse.ch. The other setup " +
+			"network action is a keyless " +
 			"threat-data update. Source broker settings apply to both. nyx help threat-data describes " +
 			"what an update requests."),
 		para("nyx runs no other program, except gh to read an existing GitHub token when keys.github is " +

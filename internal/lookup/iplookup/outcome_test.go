@@ -398,3 +398,116 @@ func TestOutcome_TheSnapshotAnswersWhenTeamCymruFails(t *testing.T) {
 		t.Errorf("a quota failure with the snapshot answering: %d records, %+v", len(recs), err)
 	}
 }
+
+// A ThreatFox failure is listed in the record but, while another selected source answered for
+// the address, it fails neither the address nor the call, and is left out of the retry hint.
+func TestOutcome_AThreatFoxFailureBesideAnAnswerDoesNotCount(t *testing.T) { // mutation target
+	t.Parallel()
+	asked := []Source{SourceCymru, SourceRDAP, SourceThreatFox}
+	recs, metaErrs, err := Outcome([]InputResult{given("1.1.1.1", "1.1.1.1")},
+		[]AddressResult{with("1.1.1.1", asked, fail(SourceThreatFox, clierr.UpstreamError, true))}, cmd)
+	if err != nil || len(metaErrs) != 0 {
+		t.Fatalf("a ThreatFox failure beside answers gave err %+v, meta %+v", err, metaErrs)
+	}
+	if len(recs) != 1 || len(recs[0].Failures) != 1 || recs[0].Failures[0].Source != SourceThreatFox {
+		t.Errorf("the record must keep its ThreatFox failure: %+v", recs)
+	}
+
+	// Beside an address that fails for another source, only that address is retried.
+	recs, metaErrs, err = Outcome([]InputResult{given("1.1.1.1", "1.1.1.1"), given("2.2.2.2", "2.2.2.2")},
+		[]AddressResult{
+			with("1.1.1.1", asked, fail(SourceThreatFox, clierr.RateLimited, true)),
+			with("2.2.2.2", asked, fail(SourceRDAP, clierr.Timeout, true), fail(SourceThreatFox, clierr.UpstreamError, true)),
+		}, cmd)
+	if err == nil || err.Code != clierr.Partial || len(recs) != 2 || len(metaErrs) != 1 {
+		t.Fatalf("records %d, meta %+v, err %+v", len(recs), metaErrs, err)
+	}
+	if err.Hint != "run: nyx ip 2.2.2.2 --json" {
+		t.Errorf("hint %q: the address whose only failure was ThreatFox is retried", err.Hint)
+	}
+	if metaErrs[0].Code != clierr.Timeout {
+		t.Errorf("entry %+v, want the code of the source that failed the address", metaErrs[0])
+	}
+}
+
+// When no other selected source answered for the address, its ThreatFox failure counts, so
+// asking for the ThreatFox field alone still fails the address.
+func TestOutcome_AThreatFoxFailureWithNoOtherAnswerCounts(t *testing.T) { // mutation target
+	t.Parallel()
+	only := []Source{SourceThreatFox}
+	_, metaErrs, err := Outcome([]InputResult{given("1.1.1.1", "1.1.1.1")},
+		[]AddressResult{with("1.1.1.1", only, fail(SourceThreatFox, clierr.UpstreamError, true))}, cmd)
+	if err == nil || len(metaErrs) != 1 {
+		t.Fatalf("ThreatFox the only source and failing: err %+v, meta %+v, want the address to fail", err, metaErrs)
+	}
+	if in, _ := metaErrs[0].Input.(ErrorInput); in.Address != "1.1.1.1" {
+		t.Errorf("entry input %#v, want the address", metaErrs[0].Input)
+	}
+
+	// Beside an address it answered for, the call is partial and the hint retries the other.
+	recs, metaErrs, err := Outcome([]InputResult{given("1.1.1.1", "1.1.1.1"), given("2.2.2.2", "2.2.2.2")},
+		[]AddressResult{ok("1.1.1.1", only...), with("2.2.2.2", only, fail(SourceThreatFox, clierr.UpstreamError, true))}, cmd)
+	if err == nil || err.Code != clierr.Partial || len(metaErrs) != 1 {
+		t.Fatalf("err %+v, meta %+v, want PARTIAL with one entry", err, metaErrs)
+	}
+	if err.Hint != "run: nyx ip 2.2.2.2 --json" {
+		t.Errorf("hint %q, want the address ThreatFox failed for", err.Hint)
+	}
+	if !slices.Contains(addresses(recs), "1.1.1.1") {
+		t.Errorf("records %v, want the answered address", addresses(recs))
+	}
+
+	// Every other selected source failing too leaves nothing that answered: the address fails.
+	_, _, err = Outcome([]InputResult{given("1.1.1.1", "1.1.1.1")},
+		[]AddressResult{with("1.1.1.1", []Source{SourceCymru, SourceThreatFox},
+			fail(SourceCymru, clierr.Timeout, true), fail(SourceThreatFox, clierr.UpstreamError, true))}, cmd)
+	if err == nil {
+		t.Error("every selected source failing gave no error")
+	}
+}
+
+// A ThreatFox failure the relay caused is not set aside: the relay stopped the call.
+func TestOutcome_AThreatFoxFailureFromTheRelayCounts(t *testing.T) { // mutation target
+	t.Parallel()
+	e := &clierr.Error{Code: clierr.NetworkError, Message: "the SOCKS5 relay can't be used", Transient: true, Hint: "check the relay"}
+	asked := []Source{SourceCymru, SourceThreatFox}
+	_, metaErrs, err := Outcome([]InputResult{given("1.1.1.1", "1.1.1.1")},
+		[]AddressResult{with("1.1.1.1", asked, relayFailure(SourceThreatFox, e))}, cmd)
+	if err == nil || len(metaErrs) != 1 {
+		t.Fatalf("a relay failure of ThreatFox gave err %+v, meta %+v, want the address to fail", err, metaErrs)
+	}
+	if metaErrs[0].Code != clierr.NetworkError {
+		t.Errorf("entry %+v, want the relay's NETWORK_ERROR", metaErrs[0])
+	}
+}
+
+// A local list that answered is something else that answered: beside it, a ThreatFox failure is
+// set aside, so the address neither fails nor is retried, and its record keeps the failure. A
+// relay failure of ThreatFox still fails it, and a spent quota is no answer.
+func TestOutcome_AThreatFoxFailureBesideALocalListDoesNotCount(t *testing.T) { // mutation target
+	t.Parallel()
+	only := []Source{SourceThreatFox}
+	local := with("1.1.1.1", only, fail(SourceThreatFox, clierr.UpstreamError, true))
+	local.Answered = true
+	recs, metaErrs, err := Outcome([]InputResult{given("1.1.1.1", "1.1.1.1")}, []AddressResult{local}, cmd)
+	if err != nil || len(metaErrs) != 0 {
+		t.Fatalf("a ThreatFox failure beside a local list gave err %+v, meta %+v", err, metaErrs)
+	}
+	if len(recs) != 1 || len(recs[0].Failures) != 1 || recs[0].Failures[0].Source != SourceThreatFox {
+		t.Errorf("the record must keep its ThreatFox failure: %+v", recs)
+	}
+
+	e := &clierr.Error{Code: clierr.NetworkError, Message: "the SOCKS5 relay can't be used", Transient: true}
+	relayed := with("1.1.1.1", only, relayFailure(SourceThreatFox, e))
+	relayed.Answered = true
+	recs, _, err = Outcome([]InputResult{given("1.1.1.1", "1.1.1.1")}, []AddressResult{relayed}, cmd)
+	if err == nil || err.Code != clierr.NetworkError || len(recs) != 0 {
+		t.Errorf("a relay failure beside a local list: records %v, err %+v, want the address to fail", addresses(recs), err)
+	}
+
+	quotaOnly := with("1.1.1.1", []Source{SourceHackerTarget, SourceThreatFox}, quota(), fail(SourceThreatFox, clierr.UpstreamError, true))
+	recs, _, err = Outcome([]InputResult{given("1.1.1.1", "1.1.1.1")}, []AddressResult{quotaOnly}, cmd)
+	if err == nil || err.Code != clierr.UpstreamError || len(recs) != 0 {
+		t.Errorf("ThreatFox failing beside a spent quota: records %v, err %+v, want the address to fail", addresses(recs), err)
+	}
+}

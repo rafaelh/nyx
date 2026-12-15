@@ -13,9 +13,16 @@ type field struct {
 	name    string
 	always  bool // present whatever --fields selects
 	active  bool // only under --active
+	keyed   bool // only with an abuse.ch key (keys.abusech)
 	sources []Source
 	value   func(*Record) any
 }
+
+// allowed reports whether a call in the mode, with an abuse.ch key when keyed, may have the field.
+func (f field) allowed(active, keyed bool) bool { return (active || !f.active) && (keyed || !f.keyed) }
+
+// KeyName is the key setting that turns on the keyed fields: keys.abusech.
+const KeyName = "abusech"
 
 // activeSources includes ownership classification, InternetDB's extra ports and the probe
 // itself.
@@ -48,6 +55,7 @@ var table = []field{
 	{name: "abusive_asn", sources: []Source{SourceCymru}, value: func(r *Record) any { return r.AbusiveASN }},
 	{name: "drop_networks", value: func(r *Record) any { return r.DropNetworks }},
 	{name: "drop_asn", sources: []Source{SourceCymru}, value: func(r *Record) any { return r.DropASN }},
+	{name: "threatfox_iocs", keyed: true, sources: []Source{SourceThreatFox}, value: func(r *Record) any { return r.ThreatFoxIOCs }},
 	{name: "not_contacted", active: true, sources: []Source{SourceCymru}, value: func(r *Record) any { return r.NotContacted }},
 	{name: "ports", active: true, sources: activeSources, value: func(r *Record) any { return r.Ports }},
 	{name: "tls", active: true, sources: activeSources, value: func(r *Record) any { return r.TLS }},
@@ -74,21 +82,40 @@ func ActiveFieldNames() []string {
 	return names
 }
 
-// ChoosableFieldNames lists mode-available optional keys. Mandatory keys are included
-// regardless of --fields.
-func ChoosableFieldNames(active bool) []string {
+// KeyedFieldNames is the keys only a call with an abuse.ch key has, in order.
+func KeyedFieldNames() []string {
 	var names []string
 	for _, f := range table {
-		if !f.always && (active || !f.active) {
+		if f.keyed {
 			names = append(names, f.name)
 		}
 	}
 	return names
 }
 
-// ValidFields formats selectable names plus all for error hints.
-func ValidFields(active bool) string {
-	return "valid fields: " + strings.Join(ChoosableFieldNames(active), ", ") + ", or all"
+// ChoosableFieldNames lists mode-available optional keys, the keyed ones included whether or not
+// there is a key. Mandatory keys are included regardless of --fields.
+func ChoosableFieldNames(active bool) []string {
+	return choosable(active, true)
+}
+
+// choosable lists the optional keys of the mode, with the keyed ones when keyed.
+func choosable(active, keyed bool) []string {
+	var names []string
+	for _, f := range table {
+		if !f.always && f.allowed(active, keyed) {
+			names = append(names, f.name)
+		}
+	}
+	return names
+}
+
+// ValidFields formats the names a call with no abuse.ch key can select, plus all, for error hints.
+func ValidFields(active bool) string { return ValidFieldsKeyed(active, false) }
+
+// ValidFieldsKeyed is ValidFields for a call that has an abuse.ch key when keyed is set.
+func ValidFieldsKeyed(active, keyed bool) string {
+	return "valid fields: " + strings.Join(choosable(active, keyed), ", ") + ", or all"
 }
 
 // Fields binds a record-key selection to its lookup mode.
@@ -109,32 +136,50 @@ var keys = func() batch.Keys {
 // fieldIndex is the position of the key in the table, or -1.
 func fieldIndex(name string) int { return keys.Index(name) }
 
-// Select parses comma-separated names or "all" into table order, ignoring blanks. Empty text
-// keeps only mandatory keys. Unknown names and active-only fields requested without --active
-// are returned separately; either invalidates the selection.
+// Select is SelectKeyed for a call with no abuse.ch key, where a keyed field's name is as unknown
+// as any other.
 func Select(spec string, active bool) (f Fields, unknown, activeOnly []string) {
+	f, unknown, activeOnly, keyedOnly := SelectKeyed(spec, active, false)
+	if keyedOnly != nil {
+		return Fields{}, append(unknown, keyedOnly...), activeOnly
+	}
+	return f, unknown, activeOnly
+}
+
+// SelectKeyed parses comma-separated names or "all" into table order, ignoring blanks. Empty text
+// keeps only mandatory keys. keyed says whether the call has an abuse.ch key: without one, "all"
+// leaves the keyed fields out. Unknown names, active-only fields requested without --active and
+// keyed fields requested without a key are returned separately; any of them invalidates the
+// selection.
+func SelectKeyed(spec string, active, keyed bool) (f Fields, unknown, activeOnly, keyedOnly []string) {
 	sel := Fields{active: active, has: make(batch.Selection, len(table))}
 	for i, t := range table {
 		sel.has[i] = t.always
 	}
-	unknown = keys.Select(spec, func() { sel = AllFields(active) }, func(i int) {
-		if table[i].active && !active {
+	unknown = keys.Select(spec, func() { sel = AllFieldsKeyed(active, keyed) }, func(i int) {
+		switch {
+		case table[i].active && !active:
 			activeOnly = append(activeOnly, table[i].name)
-			return
+		case table[i].keyed && !keyed:
+			keyedOnly = append(keyedOnly, table[i].name)
+		default:
+			sel.has[i] = true
 		}
-		sel.has[i] = true
 	})
-	if unknown != nil || activeOnly != nil {
-		return Fields{}, unknown, activeOnly
+	if unknown != nil || activeOnly != nil || keyedOnly != nil {
+		return Fields{}, unknown, activeOnly, keyedOnly
 	}
-	return sel, nil, nil
+	return sel, nil, nil, nil
 }
 
-// AllFields returns every key permitted in the selected mode.
-func AllFields(active bool) Fields {
+// AllFields is AllFieldsKeyed for a call with no abuse.ch key.
+func AllFields(active bool) Fields { return AllFieldsKeyed(active, false) }
+
+// AllFieldsKeyed returns every key permitted in the selected mode, the keyed ones only when keyed.
+func AllFieldsKeyed(active, keyed bool) Fields {
 	f := Fields{active: active, has: make(batch.Selection, len(table))}
 	for i, t := range table {
-		f.has[i] = t.always || !t.active || active
+		f.has[i] = t.always || t.allowed(active, keyed)
 	}
 	return f
 }

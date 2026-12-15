@@ -30,11 +30,12 @@ import (
 const (
 	hostInternetDB = ipsource.InternetDBHost
 	hostRIPEstat   = ipsource.RIPEstatHost
+	hostThreatFox  = ipsource.ThreatFoxHost
 )
 
 // SourceHosts defines the source allowlist required by Config.ThirdParty.
 func SourceHosts() []string {
-	return append([]string{hostInternetDB, hostRIPEstat, ipsource.HackerTargetHost}, ipsource.RDAPHosts()...)
+	return append([]string{hostInternetDB, hostRIPEstat, hostThreatFox, ipsource.HackerTargetHost}, ipsource.RDAPHosts()...)
 }
 
 // SourceRates overrides default egress pacing for selected hosts.
@@ -48,10 +49,21 @@ const maxReverseIP = 100
 // latchedMessage explains why later addresses were not sent to a refusing source.
 const latchedMessage = "not asked: rate-limited earlier in this call"
 
-// latchedError marks requests suppressed after an earlier host refusal.
-type latchedError struct{}
+// keyRefusedMessage explains why later addresses were not sent to a source that refused the key.
+const keyRefusedMessage = "not asked: the key was refused earlier in this call"
 
-func (e *latchedError) Error() string { return latchedMessage }
+// latchedError marks requests suppressed after an earlier host refusal.
+type latchedError struct {
+	// keyRefused is set when the refusal was of the key (HTTP 401 or 403) and not of the pace.
+	keyRefused bool
+}
+
+func (e *latchedError) Error() string {
+	if e.keyRefused {
+		return keyRefusedMessage
+	}
+	return latchedMessage
+}
 
 // transportError identifies a request with no response, distinct from an error response.
 type transportError struct{ err error }
@@ -61,15 +73,23 @@ func (e *transportError) Unwrap() error { return e.err }
 
 // hostState tracks pending requests and refusal state for one source host.
 type hostState struct {
-	gate    chan struct{} // single-request permit for serialised source hosts
-	latched atomic.Bool
-	proven  atomic.Bool // whether the first response released the initial source gate
+	gate   chan struct{} // single-request permit for serialised source hosts
+	proven atomic.Bool   // whether the first response released the initial source gate
+	// refused is the HTTP status that latched the host: 429, or 401 or 403 from a keyed request,
+	// or keyRefusedBody; zero while the host is not latched.
+	refused atomic.Int32
 }
 
-// guard stops later requests to a host after a 429. It also serialises selected sources until
-// the previous response arrives or one second passes. This preserves pacing without letting a
-// slow address block the batch. Refusal is checked after waiting so queued requests are also
-// stopped.
+// keyRefusedBody latches a host whose answer refused the key in its body rather than its status.
+const keyRefusedBody = -1
+
+// keyRefusal reports whether a status that latched a host refused the key rather than the pace.
+func keyRefusal(status int32) bool { return status == 401 || status == 403 || status == keyRefusedBody }
+
+// guard stops later requests to a host after a 429, or after a 401 or 403 to a request that
+// carries a key. It also serialises selected sources until the previous response arrives or one
+// second passes. This preserves pacing without letting a slow address block the batch. Refusal
+// is checked after waiting so queued requests are also stopped.
 type guard struct {
 	inner egress.ThirdPartyHTTP
 	warn  func(string)
@@ -92,13 +112,23 @@ func (g *guard) state(host string) *hostState {
 	return st
 }
 
-// latch suppresses the host for this call and warns once. A spent HackerTarget quota is silent:
-// reverse IP falls back to PTR records.
-func (g *guard) latch(host string) {
-	if !g.state(host).latched.CompareAndSwap(false, true) {
+// latch suppresses the host for this call, recording the status that refused it, and warns once.
+// A spent HackerTarget quota is silent: reverse IP falls back to PTR records.
+func (g *guard) latch(host string, status int) {
+	refused := int32(status) //nolint:gosec // an HTTP status fits
+	if !g.state(host).refused.CompareAndSwap(0, refused) {
 		return
 	}
 	switch host {
+	case hostThreatFox:
+		switch {
+		case refused == keyRefusedBody:
+			g.warn(hostThreatFox + " refused the key: ThreatFox is not asked again in this call")
+		case keyRefusal(refused):
+			g.warn(fmt.Sprintf("%s refused the key with HTTP %d: ThreatFox is not asked again in this call", hostThreatFox, status))
+		default:
+			g.warn(hostThreatFox + " refused with HTTP 429: ThreatFox is not asked again in this call")
+		}
 	case ipsource.HackerTargetHost:
 	case hostInternetDB:
 		g.warn(hostInternetDB + " refused with HTTP 429: InternetDB is not asked again in this call")
@@ -115,15 +145,16 @@ const gateHold = time.Second
 // serialHost reports whether requests to the host go one at a time.
 func serialHost(host string) bool {
 	_, registry := ipsource.RegistryByHost(host)
-	return registry || host == hostInternetDB || host == ipsource.BootstrapHost
+	return registry || host == hostInternetDB || host == hostThreatFox || host == ipsource.BootstrapHost
 }
 
-// Do sends the request unless its host is latched. A 429 latches the host.
+// Do sends the request unless its host is latched. A 429 latches the host, and so does a 401 or
+// 403 to a request that carries a key (ThreatFox's).
 func (g *guard) Do(ctx context.Context, r egress.ThirdPartyRequest) (egress.ThirdPartyResponse, error) {
 	host := weburl.HostOfURL(r.URL)
 	st := g.state(host)
-	if st.latched.Load() {
-		return egress.ThirdPartyResponse{}, &latchedError{}
+	if st.refused.Load() != 0 {
+		return egress.ThirdPartyResponse{}, st.latchedError()
 	}
 	if serialHost(host) || host == hostRIPEstat && !st.proven.Load() {
 		var once sync.Once
@@ -137,8 +168,8 @@ func (g *guard) Do(ctx context.Context, r egress.ThirdPartyRequest) (egress.Thir
 		// Release the queue after one second so one stalled response cannot exhaust
 		// every later address's deadline.
 		defer time.AfterFunc(gateHold, release).Stop()
-		if st.latched.Load() {
-			return egress.ThirdPartyResponse{}, &latchedError{}
+		if st.refused.Load() != 0 {
+			return egress.ThirdPartyResponse{}, st.latchedError()
 		}
 	}
 	if err := ctx.Err(); err != nil {
@@ -150,11 +181,20 @@ func (g *guard) Do(ctx context.Context, r egress.ThirdPartyRequest) (egress.Thir
 	}
 	switch resp.Status {
 	case 429:
-		g.latch(host)
+		g.latch(host, resp.Status)
+	case 401, 403:
+		if r.KeySource != "" {
+			g.latch(host, resp.Status)
+		}
 	case 200, 404: // a 404 is an answer of no data
 		st.proven.Store(true)
 	}
 	return resp, nil
+}
+
+// latchedError is the error of a request that a refusal earlier in the call suppressed.
+func (st *hostState) latchedError() *latchedError {
+	return &latchedError{keyRefused: keyRefusal(st.refused.Load())}
 }
 
 // asnEntry is the cached holder name of one AS.
@@ -176,12 +216,14 @@ type state struct {
 	htMu        sync.Mutex // Serialise HackerTarget so quota exhaustion is seen before the next request.
 	asnMu       sync.Mutex
 	asns        map[int]*asnEntry
+	tfMu        sync.Mutex
+	tfHosts     map[string]func() ([]ipsource.IOC, error) // each hostname's search, run once
 	warnMu      sync.Mutex
 	warned      map[string]bool
 }
 
 func newState(cfg Config) *state {
-	s := &state{cfg: cfg, asns: map[int]*asnEntry{}, warned: map[string]bool{}}
+	s := &state{cfg: cfg, asns: map[int]*asnEntry{}, tfHosts: map[string]func() ([]ipsource.IOC, error){}, warned: map[string]bool{}}
 	s.guard = newGuard(cfg.ThirdParty, s.warnOnce)
 	return s
 }
@@ -241,10 +283,14 @@ func (s *state) httpFailure(ctx context.Context, src Source, err error) Failure 
 	switch {
 	case relay && ctx.Err() == nil:
 		return relayFailure(src, rf)
+	case errors.As(err, &latched) && latched.keyRefused:
+		return Failure{Source: src, Code: clierr.AuthFailed, Message: latched.Error()}
 	case errors.As(err, &latched):
 		return Failure{Source: src, Code: clierr.RateLimited, Message: latchedMessage, Transient: true}
 	case errors.As(err, &limited):
 		return Failure{Source: src, Code: clierr.RateLimited, Message: "HTTP 429 from " + limited.Host, Transient: true}
+	case errors.Is(err, ipsource.ErrKeyRejected):
+		return Failure{Source: src, Code: clierr.AuthFailed, Message: "ThreatFox refused the key (keys." + KeyName + "): " + err.Error()}
 	case timedOut(ctx, err):
 		return transientFailure(ctx, src, err, clierr.NetworkError)
 	case errors.As(err, &transport):
@@ -495,6 +541,96 @@ func (s *state) internetdb(ctx context.Context, rec *Record, addr netip.Addr) *F
 	return nil
 }
 
+// threatFoxHostnames is the search terms of the hostnames to search ThreatFox for: each one of
+// enough characters, once.
+func threatFoxHostnames(hostnames []string) []string {
+	var out []string
+	for _, h := range hostnames {
+		if t := ipsource.ThreatFoxHostTerm(h); utf8.RuneCountInString(t) >= ipsource.ThreatFoxMinTerm && !slices.Contains(out, t) {
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
+// threatFoxSearch runs the search for term. A key refused in the body of an answer latches the
+// host as a 401 or 403 does in the guard, so later searches do not send the refused key again.
+func (s *state) threatFoxSearch(ctx context.Context, term string) ([]ipsource.IOC, error) {
+	found, err := ipsource.ThreatFoxSearch(ctx, s.guard, term)
+	if errors.Is(err, ipsource.ErrKeyRejected) {
+		s.guard.latch(hostThreatFox, keyRefusedBody) // a no-op when the guard latched on the status
+	}
+	return found, err
+}
+
+// threatFoxHost is the IOCs that name the hostname, given as its search term, or the failure:
+// searched for once per call however many addresses it gave.
+func (s *state) threatFoxHost(ctx context.Context, name string) ([]ipsource.IOC, error) {
+	s.tfMu.Lock()
+	search := s.tfHosts[name]
+	if search == nil {
+		search = sync.OnceValues(func() ([]ipsource.IOC, error) {
+			found, err := s.threatFoxSearch(ctx, name)
+			if err != nil {
+				return nil, err
+			}
+			return ipsource.MatchThreatFoxHost(found, name), nil
+		})
+		s.tfHosts[name] = search
+	}
+	s.tfMu.Unlock()
+	return search()
+}
+
+// threatfox lists the IOCs ThreatFox has for the address and for each hostname that gave it. If it
+// fails for the address or for a hostname the list is unknown: it is null, and the failure, which
+// names each hostname that failed, is returned.
+func (s *state) threatfox(ctx context.Context, rec *Record, addr netip.Addr, hostnames []string) *Failure {
+	iocs := []ThreatFoxIOC{}
+	var failed *Failure
+	add := func(asset string, found []ipsource.IOC) {
+		for _, i := range found {
+			iocs = append(iocs, threatFoxIOC(asset, i))
+		}
+	}
+	// fail adds a failure, prefixed with what failed, to the first one's code.
+	fail := func(err error, what string) {
+		f := s.httpFailure(ctx, SourceThreatFox, err)
+		f.Message = what + f.Message
+		if failed == nil {
+			failed = &f
+			return
+		}
+		failed.Message += "; " + f.Message
+		failed.Transient = failed.Transient || f.Transient
+		if failed.relayErr == nil {
+			failed.relayErr = f.relayErr
+		}
+	}
+	if found, err := s.threatFoxSearch(ctx, ipsource.ThreatFoxAddrTerm(addr)); err != nil {
+		fail(err, "")
+	} else {
+		add(rec.Address, ipsource.MatchThreatFoxAddr(found, addr))
+	}
+	for _, name := range threatFoxHostnames(hostnames) {
+		if found, err := s.threatFoxHost(ctx, name); err != nil {
+			fail(err, name+": ")
+		} else {
+			add(name, found)
+		}
+	}
+	if failed == nil {
+		rec.ThreatFoxIOCs = iocs
+	}
+	return failed
+}
+
+// threatFoxIOC is the record's form of an IOC found for asset.
+func threatFoxIOC(asset string, i ipsource.IOC) ThreatFoxIOC {
+	return ThreatFoxIOC{Asset: asset, IOC: i.Value, IOCType: i.Type, ThreatType: i.ThreatType, Malware: i.Malware,
+		Confidence: i.Confidence, Compromised: i.Compromised, FirstSeen: i.FirstSeen, LastSeen: known(i.LastSeen), Link: i.Link()}
+}
+
 // hackerTargetApplies limits a small IPv4-only quota to dedicated addresses, where reverse
 // names provide useful evidence.
 func hackerTargetApplies(addr netip.Addr, shared bool) bool { return addr.Is4() && !shared }
@@ -510,7 +646,7 @@ func (s *state) hackerTarget(ctx context.Context, rec *Record, addr netip.Addr) 
 	spent := err != nil && (errors.Is(err, egress.ErrQuota) || errors.As(err, &latched))
 	if spent {
 		// Latch before the next address can take the lock, or it would spend another request.
-		s.guard.latch(ipsource.HackerTargetHost)
+		s.guard.latch(ipsource.HackerTargetHost, 429) // silent, and not a refused key
 	}
 	s.htMu.Unlock()
 	if spent {
@@ -543,7 +679,7 @@ func (s *state) lookupAddress(ctx context.Context, a Address) AddressResult {
 	var prov provider.Result
 	var ownerFailed *Failure
 	if rec.Kind == addrkind.Public {
-		prov, ownerFailed = s.publicSources(ctx, &rec, addr, &runs)
+		prov, ownerFailed = s.publicSources(ctx, &rec, addr, a.Hostnames, &runs)
 		if s.cfg.Fields.Has("abusive_networks") || s.cfg.Fields.Has("abusive_asn") {
 			s.abusive(&rec, addr, ownerFailed)
 		}
@@ -614,7 +750,7 @@ func (s *state) drop(rec *Record, addr netip.Addr, ownerFailed *Failure) {
 // publicSources runs independent public-address lookups concurrently. Provider classification
 // and HackerTarget wait for ownership. It returns provider data and any failure preventing
 // ownership classification.
-func (s *state) publicSources(ctx context.Context, rec *Record, addr netip.Addr, runs *sourceRuns) (prov provider.Result, ownerFailed *Failure) {
+func (s *state) publicSources(ctx context.Context, rec *Record, addr netip.Addr, hostnames []string, runs *sourceRuns) (prov provider.Result, ownerFailed *Failure) {
 	f := s.cfg.Fields
 	var wg sync.WaitGroup
 	var mu sync.Mutex
@@ -630,6 +766,9 @@ func (s *state) publicSources(ctx context.Context, rec *Record, addr netip.Addr,
 		if f.Needs(src) {
 			wg.Go(func() { record(src, fn(ctx, rec, addr)) })
 		}
+	}
+	if f.Needs(SourceThreatFox) {
+		wg.Go(func() { record(SourceThreatFox, s.threatfox(ctx, rec, addr, hostnames)) })
 	}
 	if f.Needs(SourceCymru) {
 		wg.Go(func() {
@@ -665,6 +804,7 @@ func (s *state) publicSources(ctx context.Context, rec *Record, addr netip.Addr,
 func (s *state) nonPublicSources(ctx context.Context, rec *Record, addr netip.Addr, runs *sourceRuns) {
 	rec.PTR, rec.InternetDBPorts, rec.InternetDBHostnames = []string{}, []int{}, []string{}
 	rec.InternetDBTags, rec.InternetDBCPEs, rec.InternetDBVulns, rec.ReverseIP = []string{}, []string{}, []string{}, []string{}
+	rec.ThreatFoxIOCs = []ThreatFoxIOC{}                                              // never sent to ThreatFox
 	if s.cfg.Fields.Active() && s.cfg.Fields.Needs(SourcePTR) && s.cfg.Local != nil { // none under a relay
 		runs.set(SourcePTR, s.localPTR(ctx, rec, addr))
 	}

@@ -233,6 +233,10 @@ func findingKey(text string) (string, bool) {
 		s, ok = pairAssetKey(asset)
 	case "abusive-network":
 		s, ok = ipKey(asset)
+	case "threatfox":
+		if s, ok = ipKey(asset); !ok {
+			s, ok = hostnameKey(asset)
+		}
 	case "storage":
 		s, ok = urlKey(asset)
 	}

@@ -9,7 +9,10 @@ import (
 	"strings"
 
 	"github.com/rafaelh/nyx/internal/knowledge/ipaddr"
+	"github.com/rafaelh/nyx/internal/recon/inventory"
 	"github.com/rafaelh/nyx/internal/recon/kinds"
+	"github.com/rafaelh/nyx/internal/recon/store"
+	"github.com/rafaelh/nyx/internal/scope"
 	"github.com/rafaelh/nyx/internal/threatdata/abusive"
 	"github.com/rafaelh/nyx/internal/threatdata/spamhaus"
 )
@@ -99,9 +102,23 @@ func (d *calc) addrKeys(k kinds.Named) map[netip.Addr]string {
 	return m
 }
 
-// abusiveAddrs are the addresses the check applies to, in address order.
+// abusiveAddrs are the addresses the check applies to, in address order, computed once. Callers
+// must not change the slice.
 func (d *calc) abusiveAddrs() []netip.Addr {
-	sc, inv := d.in.Scope, d.in.Inv
+	if d.abusive == nil {
+		d.abusive = AbusiveAddrs(d.in.Scope, d.in.Inv, d.current(kinds.IP), d.in.HistoryOnly)
+		if d.abusive == nil {
+			d.abusive = []netip.Addr{}
+		}
+	}
+	return d.abusive
+}
+
+// AbusiveAddrs are the addresses the abusive-network check applies to, in address order: those of
+// in-scope hostnames, wildcard-only names included, and the current ip records inside the scope
+// that DNS history alone does not name (historyOnly, nil when none is), less the addresses an
+// exclusion removes. ips are the current ip records.
+func AbusiveAddrs(sc *scope.Scope, inv *inventory.Inventory, ips []store.Record, historyOnly func(netip.Addr) bool) []netip.Addr {
 	set := map[netip.Addr]bool{}
 	for name, addrs := range inv.Addrs() {
 		if sc.HostInScope(name) {
@@ -110,12 +127,12 @@ func (d *calc) abusiveAddrs() []netip.Addr {
 			}
 		}
 	}
-	for _, r := range d.current(kinds.IP) {
+	for _, r := range ips {
 		a, ok := ipaddr.Parse(r.Key)
 		if !ok {
 			continue
 		}
-		if sc.InScopeIP(a) && (d.in.HistoryOnly == nil || !d.in.HistoryOnly(a)) {
+		if sc.InScopeIP(a) && (historyOnly == nil || !historyOnly(a)) {
 			set[a] = true
 		}
 	}

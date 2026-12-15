@@ -100,6 +100,8 @@ func findingColumns(key, severity string) (file string, cols [][2]string) {
 		return file, append(cols, [2]string{"target", target}, [2]string{"product", product})
 	case "abusive-network":
 		return file, [][2]string{{"ip", rest}}
+	case "threatfox":
+		return file, [][2]string{{"asset", target}}
 	case "storage", "certificates", "web-posture":
 		return file, [][2]string{{"url", target}}
 	case "sensitive-paths":

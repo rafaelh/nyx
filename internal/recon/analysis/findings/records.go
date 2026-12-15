@@ -11,6 +11,7 @@ import (
 	"github.com/rafaelh/nyx/internal/recon/kinds"
 	"github.com/rafaelh/nyx/internal/recon/output/schema"
 	"github.com/rafaelh/nyx/internal/recon/store"
+	"github.com/rafaelh/nyx/internal/term/layout"
 )
 
 // This file defines the stored-finding interface: keys, decoding, console text, summary
@@ -141,6 +142,24 @@ var categories = []category{
 			return "address " + f.Target + " in " + what + " (" + org + ")"
 		},
 		fromKey: targetAs("ip"),
+	},
+	{
+		// One per address or hostname, whatever its indicators. Console text counts them.
+		name: ThreatFox,
+		found: func(f Finding) string {
+			n := 0
+			if l, ok := f.Attrs["ioc"].([]string); ok {
+				n = len(l)
+			} else if l, ok := f.Attrs["ioc"].([]any); ok {
+				n = len(l)
+			}
+			_, noun := threatFoxAsset(f.Target)
+			return noun + " " + f.Target + " listed by ThreatFox (" + layout.Count(n, "IOC", "IOCs") + ")"
+		},
+		fromKey: func(_, _, target string) map[string]string {
+			typ, _ := threatFoxAsset(target)
+			return map[string]string{"asset": target, "asset_type": typ}
+		},
 	},
 }
 

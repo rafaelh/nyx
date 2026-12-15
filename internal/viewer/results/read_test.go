@@ -27,7 +27,7 @@ var wantTabs = []struct {
 	{"Findings", []string{
 		"risk-takeover.csv", "risk-storage.csv", "risk-sensitive-paths.csv", "risk-email.csv", "risk-ports.csv",
 		"risk-certificates.csv", "risk-web-posture.csv", "risk-eol-software.csv", "risk-origin-exposure.csv",
-		"risk-abusive-network.csv", "risk-aaa.csv", "risk-zzz.csv", "storage-unattributed.csv",
+		"risk-abusive-network.csv", "risk-threatfox.csv", "risk-aaa.csv", "risk-zzz.csv", "storage-unattributed.csv",
 	}},
 	{"Changes", []string{"changes.csv"}},
 }

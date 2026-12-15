@@ -357,6 +357,14 @@ func (v View) Inventory() *inventory.Inventory { return v.inv }
 // reads records as the output shows them.
 func (v View) Visibility() *kinds.Visibility { return v.vis }
 
+// HistoryOnly returns a predicate for the addresses that only Historical procedures observe, as
+// the derived findings build it, or nil when no procedure is Historical.
+func (v View) HistoryOnly() func(netip.Addr) bool { return v.r.historyOnly(v.Records) }
+
+// Public reports whether a is a public address, as egress counts one: the same decision that
+// keeps a dial away from a private or loopback address.
+func (v View) Public(a netip.Addr) bool { return v.r.public(a) }
+
 // Warn reports a non-fatal procedure problem. Each distinct warning text appears once per run, even
 // across repeated passes.
 func (v View) Warn(format string, a ...any) { v.r.warn(format, a...) }

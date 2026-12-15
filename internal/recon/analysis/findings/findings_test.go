@@ -137,6 +137,7 @@ func TestSeverityTable(t *testing.T) {
 		"abusive-network/drop-asn":       "medium",
 		"abusive-network/network":        "medium",
 		"abusive-network/asn":            "low",
+		"threatfox/ioc":                  "high",
 	}
 	got := map[string]string{}
 	for _, r := range findings.SeverityTable() {

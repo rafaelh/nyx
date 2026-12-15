@@ -18,7 +18,8 @@ import (
 
 // The procedure is the last that makes contact, after crawl (and after the Target procedures that
 // follow it), so a long sweep does not delay probing of hostnames. banner-names, which contacts
-// nothing, follows it, so the banners a pass keeps are read in the same pass.
+// nothing, follows it, so the banners a pass keeps are read in the same pass. threatfox, which
+// asks a third party about each address and hostname at the source's pace, comes after both.
 func TestPorts_RegisteredAfterCrawl(t *testing.T) {
 	t.Parallel()
 	var names []string
@@ -26,8 +27,8 @@ func TestPorts_RegisteredAfterCrawl(t *testing.T) {
 		names = append(names, s.Name())
 	}
 	n := len(names)
-	if n < 3 || names[n-2] != "ports" || names[n-1] != "banner-names" || slices.Index(names, "crawl") < 0 {
-		t.Errorf("procedure order ends %v, want ports then banner-names last, after crawl", names[max(0, n-4):])
+	if n < 4 || names[n-3] != "ports" || names[n-2] != "banner-names" || names[n-1] != "threatfox" || slices.Index(names, "crawl") < 0 {
+		t.Errorf("procedure order ends %v, want ports, banner-names then threatfox last, after crawl", names[max(0, n-4):])
 	}
 	for _, s := range clitest.DefaultProcedureList() {
 		if s.Name() == "ports" && s.Contact() != run.Target {

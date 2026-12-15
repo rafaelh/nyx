@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// Key descriptions derive required/optional procedures, with explicit Cert Spotter and NVD wording.
+// Key descriptions derive required/optional procedures, with explicit Cert Spotter, NVD and abuse.ch wording.
 func TestKeyTurnsOn(t *testing.T) {
 	t.Parallel()
 	procedures := defaultProcedures()
@@ -14,7 +14,7 @@ func TestKeyTurnsOn(t *testing.T) {
 	for _, s := range setupSources(procedures) {
 		got[s.Name] = s.Turns
 	}
-	if len(got) != 9 {
+	if len(got) != 10 {
 		t.Fatalf("%d sources: %v", len(got), got)
 	}
 	for source, wants := range map[string][]string{
@@ -27,6 +27,7 @@ func TestKeyTurnsOn(t *testing.T) {
 		"github":         {"github"},
 		"certspotter":    {"Adds to certspotter", "also works without a key"},
 		"nvd":            {"Increases cve requests from 5 per 30 seconds to 50"},
+		"abusech":        {"Turns on threatfox", "adds ThreatFox IOCs to ip"},
 	} {
 		for _, w := range wants {
 			if !strings.Contains(got[source], w) {

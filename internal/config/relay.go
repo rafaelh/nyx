@@ -233,6 +233,17 @@ func LoadRelay(path string, explicit bool, env Env) (Relay, error) {
 // no file to read, adding a problem when one is required, unreadable or unparseable. It adds a
 // problem for each relay setting of the wrong shape too, but still returns the file.
 func readNetworkConfig(path string, explicit bool, env Env, probs *clierr.Problems) (*viper.Viper, []byte) {
+	v, data := readYAMLConfig(path, explicit, env, probs)
+	if v != nil {
+		checkRelayShape(v, probs)
+	}
+	return v, data
+}
+
+// readYAMLConfig reads and parses the config file at path (the default path when explicit is
+// false), returning it parsed and as bytes. It returns nil when there is no file to read, adding
+// a problem when one is required, unreadable or unparseable; no problem quotes the file's content.
+func readYAMLConfig(path string, explicit bool, env Env, probs *clierr.Problems) (*viper.Viper, []byte) {
 	if path == "" && !explicit {
 		path = DefaultConfigPath(env)
 	}
@@ -253,7 +264,6 @@ func readNetworkConfig(path string, explicit bool, env Env, probs *clierr.Proble
 		probs.Add("config", path, msg, "")
 		return nil, nil
 	}
-	checkRelayShape(v, probs)
 	return v, data
 }
 

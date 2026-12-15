@@ -222,6 +222,11 @@ func (b body) sections() []section {
 			return dropLine("AS"+strconv.Itoa(m.ASN), m.Updated, m.ASName, m.Country, m.Domain, m.RIR)
 		}))
 	}
+	if has("threatfox_iocs") {
+		alert("ThreatFox", b.items("threatfox_iocs", len(rec.ThreatFoxIOCs), rec.ThreatFoxIOCs == nil, func(i int) string {
+			return threatFoxLine(rec.ThreatFoxIOCs[i])
+		}))
+	}
 
 	if v := b.str("not_contacted", rec.NotContacted); has("not_contacted") && v != none {
 		add("Not contacted", []row{{kind: rowText, value: v}})
@@ -559,6 +564,26 @@ func (r termRenderer) value(x row) []layout.Span {
 func matchLine(entry, tag string, score float64, org, typ, updated string) string {
 	return fmt.Sprintf("%s: %s, %s%%, %s (%s), updated %s", sanitize.Squash(entry), sanitize.Squash(tag),
 		abusive.ScoreText(score), sanitize.Squash(org), sanitize.Squash(typ), sanitize.Squash(updated))
+}
+
+// threatFoxLine formats one IOC: the asset it names, the IOC and its type, then what ThreatFox says
+// about it and the link to its page. ThreatFox's text is cleaned like any external source text.
+func threatFoxLine(m ThreatFoxIOC) string {
+	var dates []string
+	if first := sanitize.Squash(m.FirstSeen); first != "" {
+		dates = append(dates, "first seen "+first)
+	}
+	if last := text(m.LastSeen); last != "" {
+		dates = append(dates, "last seen "+last)
+	}
+	seen := strings.Join(dates, ", ")
+	compromised := ""
+	if m.Compromised {
+		compromised = "compromised site"
+	}
+	head := fmt.Sprintf("%s: %s (%s)", sanitize.Squash(m.Asset), sanitize.Squash(m.IOC), sanitize.Squash(m.IOCType))
+	return join(head, sanitize.Squash(m.ThreatType), sanitize.Squash(m.Malware), "confidence "+strconv.Itoa(m.Confidence)+"%",
+		compromised, seen, sanitize.Squash(m.Link))
 }
 
 // dropLine formats a Spamhaus entry, available details and list date, cleaning all external
