@@ -24,8 +24,9 @@ type FindingGroup struct {
 	// hostname, else its address, else its URL. The http and https services of one host are one
 	// asset.
 	Assets []string
-	// Findings counts the group's findings, which can be more than its assets.
-	Findings int
+	// Findings counts the group's findings, which can be more than its assets, and Noted those
+	// of them that have a note.
+	Findings, Noted int
 }
 
 // GroupFindings groups fs, which sortFindings has sorted, by severity, category, type, value and
@@ -49,6 +50,9 @@ func GroupFindings(fs []Finding) []FindingGroup {
 		}
 		g := &out[i]
 		g.Findings++
+		if len(f.Notes) > 0 {
+			g.Noted++
+		}
 		if a := groupAsset(f); a != "" && !slices.Contains(g.Assets, a) {
 			g.Assets = append(g.Assets, a)
 		}

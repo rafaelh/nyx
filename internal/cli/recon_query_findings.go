@@ -24,9 +24,6 @@ func (q *findingsQuery) parse(args []string, probs *clierr.Problems) {
 	if s := q.o.minSeverity; s != "" && level.Rank(s) == level.Other {
 		probs.Add("min-severity", s, "must be high, medium or low", hint)
 	}
-	if q.o.group && q.o.json {
-		probs.Add("group", "", "--group is for the text view; --json lists every finding", hint)
-	}
 	if q.o.asset != "" {
 		it, err := query.ParseAsset(q.o.asset)
 		if err != nil {
@@ -41,9 +38,9 @@ func (*findingsQuery) readsNotes() {}
 
 func (q *findingsQuery) answer(m *query.Model) queryAnswer {
 	list := m.Findings(query.FindingsOptions{MinSeverity: strings.ToLower(q.o.minSeverity), Asset: q.asset, Contactable: q.o.contactable})
-	text := func(d *textDoc) { writeFindingsText(d, list) }
-	if q.o.group {
-		text = func(d *textDoc) { writeGroupedFindingsText(d, list) }
+	text := func(d *textDoc) { writeGroupedFindingsText(d, list) }
+	if q.o.ungrouped {
+		text = func(d *textDoc) { writeFindingsText(d, list) }
 	}
 	return queryAnswer{data: list, count: list.Total(), text: text}
 }
@@ -51,9 +48,9 @@ func (q *findingsQuery) answer(m *query.Model) queryAnswer {
 // groupExamples is how many of a group's assets the grouped view names.
 const groupExamples = 3
 
-// writeGroupedFindingsText writes the findings one line per group, then the guessed storage
-// buckets' groups apart. It leaves out the assets' class and contact, which would list every
-// asset again.
+// writeGroupedFindingsText, the default text view, writes the findings one line per group, then
+// the guessed storage buckets' groups apart. It leaves out the findings' notes and the assets'
+// class and contact, which --ungrouped shows, as they would list every finding and asset again.
 func writeGroupedFindingsText(d *textDoc, l *query.FindingsList) {
 	if l.Total() == 0 {
 		d.line("No findings.")
@@ -79,8 +76,8 @@ func writeGroupedFindingsText(d *textDoc, l *query.FindingsList) {
 	}
 }
 
-// findingGroupText writes a group on one line: what it is, how many assets and findings it holds
-// and the first few assets.
+// findingGroupText writes a group on one line: what it is, how many assets and findings it holds,
+// how many of the findings have notes, and the first few assets.
 func findingGroupText(g query.FindingGroup) string {
 	line := strings.TrimSpace(fmt.Sprintf("%s %s %s", g.Severity, g.Category, g.Type))
 	if g.Value != "" {
@@ -89,6 +86,9 @@ func findingGroupText(g query.FindingGroup) string {
 	count := fmt.Sprintf("%d %s", len(g.Assets), plural(len(g.Assets), "asset", "assets"))
 	if g.Findings != len(g.Assets) {
 		count += fmt.Sprintf(", %d %s", g.Findings, plural(g.Findings, "finding", "findings"))
+	}
+	if g.Noted > 0 {
+		count += fmt.Sprintf(", %d noted", g.Noted)
 	}
 	if g.Unconfirmed {
 		count += "; unconfirmed: only a third party reports them"

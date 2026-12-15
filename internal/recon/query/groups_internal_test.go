@@ -63,7 +63,7 @@ func TestGroupFindings(t *testing.T) {
 	}
 	fs := []Finding{
 		web("http://a.com", "a.com", "nginx/1.18.0"),
-		web("https://a.com", "a.com", "nginx/1.18.0"),
+		func() Finding { f := web("https://a.com", "a.com", "nginx/1.18.0"); f.Notes = []Note{{}}; return f }(),
 		web("https://b.com", "b.com", "nginx/1.18.0"),
 		web("https://c.com", "c.com", "Apache/2.4.1"),
 		port("192.0.2.2", "", true),
@@ -75,15 +75,15 @@ func TestGroupFindings(t *testing.T) {
 	}
 	var got []string
 	for _, g := range GroupFindings(fs) {
-		got = append(got, fmt.Sprintf("%s %s %s %q unconfirmed=%v %d %v", g.Severity, g.Category, g.Type, g.Value, g.Unconfirmed, g.Findings, g.Assets))
+		got = append(got, fmt.Sprintf("%s %s %s %q unconfirmed=%v %d noted=%d %v", g.Severity, g.Category, g.Type, g.Value, g.Unconfirmed, g.Findings, g.Noted, g.Assets))
 	}
 	want := []string{
-		`high email spf-all-plus "" unconfirmed=false 1 [a.com]`,
-		`medium ports risky-port "port 3389" unconfirmed=false 2 [192.0.2.1 192.0.2.3]`,
-		`medium ports risky-port "port 3389" unconfirmed=true 1 [192.0.2.2]`,
-		`low storage listable "" unconfirmed=false 2 [https://s3.amazonaws.com/a https://s3.amazonaws.com/b]`,
-		`low web-posture version-disclosure "Apache/2.4.1" unconfirmed=false 1 [c.com]`,
-		`low web-posture version-disclosure "nginx/1.18.0" unconfirmed=false 3 [a.com b.com]`,
+		`high email spf-all-plus "" unconfirmed=false 1 noted=0 [a.com]`,
+		`medium ports risky-port "port 3389" unconfirmed=false 2 noted=0 [192.0.2.1 192.0.2.3]`,
+		`medium ports risky-port "port 3389" unconfirmed=true 1 noted=0 [192.0.2.2]`,
+		`low storage listable "" unconfirmed=false 2 noted=0 [https://s3.amazonaws.com/a https://s3.amazonaws.com/b]`,
+		`low web-posture version-disclosure "Apache/2.4.1" unconfirmed=false 1 noted=0 [c.com]`,
+		`low web-posture version-disclosure "nginx/1.18.0" unconfirmed=false 3 noted=1 [a.com b.com]`,
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("groups\n %q\nwant\n %q", got, want)

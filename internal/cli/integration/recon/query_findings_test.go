@@ -75,9 +75,9 @@ func TestFindingsQuery_SortedResolvedAndMarked(t *testing.T) {
 
 	assetQCheckResolved(t, assetQList(t, env.Data, assetQFieldFindings))
 
-	// The text lists the same findings, marks the unconfirmed one, and lists the guessed bucket
+	// The ungrouped text lists the same findings, marks the unconfirmed one, and lists the guessed bucket
 	// after the rest, marked as not known to be the organisation's.
-	out := assetQText(t, h, "findings", "-e", assetQEng)
+	out := assetQText(t, h, "findings", "-e", assetQEng, "--ungrouped")
 	for _, s := range []string{"spf-all-plus", "dmarc-missing", "no-mx-spf", assetQAddr, assetQAddr6, assetQAddr7, assetQAppSite, assetQSite, assetQBucket, "2026-11-01"} {
 		if !strings.Contains(out, s) {
 			t.Errorf("the findings text lacks %q:\n%s", s, out)
@@ -105,13 +105,13 @@ func TestFindingsQuery_SortedResolvedAndMarked(t *testing.T) {
 	}
 }
 
-// --group writes one line per severity, category, type and distinguishing value, with a count of
+// The text view writes one line per severity, category, type and distinguishing value, with a count of
 // the assets it concerns and the first few of them; an unconfirmed group is apart and marked, and
 // the guessed bucket's group is still listed apart.
 func TestFindingsQuery_Grouped(t *testing.T) {
 	t.Parallel()
 	h := newAssetQWorld(t)
-	out := assetQText(t, h, "findings", "-e", assetQEng, "--group")
+	out := assetQText(t, h, "findings", "-e", assetQEng)
 	want := []string{
 		"Findings (9 in 6 groups)",
 		"  high email spf-all-plus (1 asset): " + assetQEng,

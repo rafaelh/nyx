@@ -96,7 +96,7 @@ func TestNotesQuery_FindingsShowNoteValueAndNote(t *testing.T) {
 	}
 	notesQOnlyNoteTextsBreak(t, stdout)
 
-	out := assetQText(t, h, "findings", "-e", assetQEng)
+	out := assetQText(t, h, "findings", "-e", assetQEng, "--ungrouped")
 	var jsonValues []string
 	for _, group := range notesQFindingGroups {
 		for _, f := range assetQList(t, env.Data, group) {
@@ -134,7 +134,7 @@ func TestNotesQuery_FindingNoteValuesRoundTrip(t *testing.T) {
 			}
 		}
 	}
-	fromText := notesQTextValues(assetQText(t, h, "findings", "-e", assetQEng))
+	fromText := notesQTextValues(assetQText(t, h, "findings", "-e", assetQEng, "--ungrouped"))
 	if len(fromJSON) != len(assetQAllFindings)+1 || len(fromText) != len(fromJSON) {
 		t.Errorf("findings give %d note values in JSON and %d in text, want %d in each", len(fromJSON), len(fromText), len(assetQAllFindings)+1)
 	}

@@ -171,7 +171,7 @@ func TestNotesQuery_NoteTextIsRedactedAndCleaned(t *testing.T) {
 	ipClean, findClean := ipNote, findNote
 	ipClean.text, findClean.text = clean, clean
 
-	for _, q := range [][]string{{"asset", "-e", notesQEng, notesQWWW}, {"findings", "-e", notesQEng}} {
+	for _, q := range [][]string{{"asset", "-e", notesQEng, notesQWWW}, {"findings", "-e", notesQEng, "--ungrouped"}} {
 		assetQJSON(t, h, q[0], q[1:]...)
 		stdout := h.Stdout.String()
 		if !strings.Contains(stdout, `"text":"`+strings.ReplaceAll(clean, "\n", `\n`)+`"`) {

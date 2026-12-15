@@ -34,7 +34,7 @@ nyx recon list                         # the engagements in the output directory
 nyx recon scope -e example-com www.example.com 203.0.113.7  # in scope? how may each be contacted?
 nyx recon asset -e example-com www.example.com              # what the engagement records about one asset
 nyx recon findings -e example-com --contactable --json      # findings on assets nyx may contact
-nyx recon findings -e example-com --group                   # one line per kind of finding, with a count of assets
+nyx recon findings -e example-com                           # one line per kind of finding; --ungrouped lists each
 nyx cve CVE-2021-44228                 # look a CVE up in the NVD
 nyx ip 1.1.1.1                         # who runs an address, and what is known about it
 ```

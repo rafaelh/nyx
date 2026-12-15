@@ -74,10 +74,11 @@ func TestQuery_RedactsKeys(t *testing.T) {
 		args   []string
 		masked bool // whether the answer necessarily shows a value that held the key
 	}{
-		{[]string{"list"}, true},                                             // the organisation input
-		{[]string{"asset", "-e", "a.com", "www.a.com"}, true},                // the web service's URL and title
-		{[]string{"findings", "-e", "a.com"}, true},                          // the finding on the URL
-		{[]string{"findings", "-e", "a.com", "--min-severity", "low"}, true}, // the same finding
+		{[]string{"list"}, true},                                                            // the organisation input
+		{[]string{"asset", "-e", "a.com", "www.a.com"}, true},                               // the web service's URL and title
+		{[]string{"findings", "-e", "a.com", "--ungrouped"}, true},                          // the finding on the URL
+		{[]string{"findings", "-e", "a.com", "--min-severity", "low", "--ungrouped"}, true}, // the same finding
+		{[]string{"findings", "-e", "a.com"}, false},                                        // groups name hosts, not URLs
 		{[]string{"findings", "-e", "a.com", "--asset", "www.a.com"}, false},
 		{[]string{"findings", "-e", "a.com", "--contactable"}, false},
 		// No part of the scope check's answer is bound to show a value that held the key.
