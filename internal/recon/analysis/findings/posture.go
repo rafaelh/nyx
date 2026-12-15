@@ -9,9 +9,10 @@ import (
 	"github.com/rafaelh/nyx/internal/recon/kinds"
 )
 
-// webPosture derives one low-severity finding per service and condition. IP-literal and SaaS
-// services are excluded. Missing HttpOnly remains evidence only; HSTS and Secure findings apply
-// only to HTTPS.
+// webPosture derives one finding per service and condition. IP-literal and SaaS services are
+// excluded. HSTS and cookie findings apply only to HTTPS, so an HTTP service that redirects to
+// HTTPS does not repeat the cookies its target sets. A likely session cookie that lacks Secure or
+// HttpOnly is a medium finding; any other cookie is a low one, and only for a missing Secure.
 func (d *calc) webPosture() []Finding {
 	var out []Finding
 	for _, r := range d.current(kinds.WebPosture) {
@@ -31,8 +32,22 @@ func (d *calc) webPosture() []Finding {
 		if a.HSTS != nil && !*a.HSTS { // unset for an HTTP service
 			add("missing-hsts", url+" does not send Strict-Transport-Security")
 		}
-		if https && a.CookiesNoSecure != "" {
-			add("insecure-cookie", "cookies set over HTTPS without Secure: "+a.CookiesNoSecure)
+		if https {
+			cookies := missingCookieFlags(a.CookiesNoSecure, a.CookiesNoHTTPOnly)
+			var session, other []string
+			for _, n := range cookies.names {
+				if sessionCookie(n) {
+					session = append(session, n)
+				} else if slices.Contains(cookies.lacks[n], "Secure") {
+					other = append(other, n)
+				}
+			}
+			if len(session) > 0 {
+				add("insecure-session", "session cookies set without protective flags: "+cookies.describe(session))
+			}
+			if len(other) > 0 {
+				add("insecure-cookie", "cookies set over HTTPS without Secure: "+strings.Join(other, ";"))
+			}
 		}
 		if a.DirectoryListing {
 			add("directory-listing", url+" serves a directory listing")

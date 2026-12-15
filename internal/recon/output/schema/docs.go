@@ -231,10 +231,10 @@ var docs = map[string]fileDoc{
 		"tls_issuer":  "The certificate's issuer",
 		"tls_expiry":  "When the certificate expires, as YYYY-MM-DD",
 	}},
-	"risk-web-posture.csv": {"Low-severity web posture findings: missing HSTS, insecure cookies, directory listings, version disclosure", colDocs{
+	"risk-web-posture.csv": {"Web posture findings: missing HSTS, insecure cookies, directory listings, version disclosure", colDocs{
 		"severity": severityDoc,
 		"url":      "The web service's origin",
-		"type":     "What was found: missing-hsts, insecure-cookie, directory-listing or version-disclosure",
+		"type":     "What was found: missing-hsts, insecure-session, insecure-cookie, directory-listing or version-disclosure",
 		"detail":   detailDoc,
 	}},
 	"risk-eol-software.csv": {"Software past, or close to, the end of security support", colDocs{

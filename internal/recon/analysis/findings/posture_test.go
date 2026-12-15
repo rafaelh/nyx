@@ -22,7 +22,7 @@ func TestWebPostureFindings(t *testing.T) {
 	f.posture("https://www.example.com", "www.example.com", "hsts", false)
 	f.posture("https://ls.example.com", "ls.example.com", "hsts", true, "directory_listing", true)
 	f.posture("https://old.example.com", "old.example.com", "hsts", true, "version_disclosure", "Apache/2.4.41")
-	f.posture("https://ck.example.com", "ck.example.com", "hsts", true, "cookies_no_secure", "sid;csrf")
+	f.posture("https://ck.example.com", "ck.example.com", "hsts", true, "cookies_no_secure", "lang;theme")
 	f.posture("https://ok.example.com", "ok.example.com", "hsts", true)
 	got := f.derive(t)
 	wantSet(t, got,
@@ -43,7 +43,7 @@ func TestWebPostureFindings(t *testing.T) {
 			t.Errorf("%s finding = %+v", typ, x)
 		}
 	}
-	if d := by["insecure-cookie"].Detail; !strings.Contains(d, "sid") || !strings.Contains(d, "csrf") {
+	if d := by["insecure-cookie"].Detail; !strings.Contains(d, "lang") || !strings.Contains(d, "theme") {
 		t.Errorf("the cookie names are in one row: %q", d)
 	}
 	if d := by["version-disclosure"].Detail; !strings.Contains(d, "Apache/2.4.41") {
@@ -87,14 +87,58 @@ func TestWebPostureHTTPServiceHasNoHSTSOrSecureFinding(t *testing.T) {
 	wantSet(t, f.derive(t))
 }
 
-// Missing HttpOnly remains stored evidence without a finding.
-func TestWebPostureHTTPOnlyAloneMakesNoFinding(t *testing.T) {
+// Missing HttpOnly is a finding only for a session cookie, and only on an HTTPS service.
+func TestWebPostureHTTPOnlyMattersForSessionCookies(t *testing.T) {
 	t.Parallel()
 	f := newFixture()
 	f.host("www.example.com", "203.0.113.5")
-	f.posture("https://www.example.com", "www.example.com", "hsts", true, "cookies_no_httponly", "sid")
-	f.posture("http://www.example.com", "www.example.com", "cookies_no_httponly", "sid")
+	f.posture("https://www.example.com", "www.example.com", "hsts", true, "cookies_no_httponly", "lang")
+	f.posture("http://www.example.com", "www.example.com", "cookies_no_httponly", "PHPSESSID")
 	wantSet(t, f.derive(t))
+
+	f.posture("https://app.example.com", "www.example.com", "hsts", true, "cookies_no_httponly", "PHPSESSID;lang")
+	got := f.derive(t)
+	wantSet(t, got, "web-posture/insecure-session=medium")
+	if want := "session cookies set without protective flags: PHPSESSID (missing HttpOnly)"; len(got) == 1 && got[0].Detail != want {
+		t.Errorf("detail = %q, want %q", got[0].Detail, want)
+	}
+}
+
+// Likely session cookies are a medium finding of their own; load-balancer, CDN, CSRF and other
+// cookies stay low, and only for a missing Secure.
+func TestWebPostureSessionCookiesAreSeparate(t *testing.T) {
+	t.Parallel()
+	session := []string{"ci_session", "PHPSESSID", "JSESSIONID", "ASP.NET_SessionId", "laravel_session", "_myapp_session",
+		"connect.sid", "sid", "auth_token", ".AspNetCore.Identity.Application", "wordpress_logged_in_abc123"}
+	other := []string{"AWSALB", "AWSALBCORS", "__cf_bm", "incap_ses_123_456", "XSRF-TOKEN", "csrftoken", "_ga"}
+	for _, name := range session {
+		f := newFixture()
+		f.host("www.example.com", "203.0.113.5")
+		f.posture("https://www.example.com", "www.example.com", "hsts", true, "cookies_no_secure", name)
+		wantSet(t, f.derive(t), "web-posture/insecure-session=medium")
+	}
+	for _, name := range other {
+		f := newFixture()
+		f.host("www.example.com", "203.0.113.5")
+		f.posture("https://www.example.com", "www.example.com", "hsts", true, "cookies_no_secure", name, "cookies_no_httponly", name)
+		wantSet(t, f.derive(t), "web-posture/insecure-cookie=low")
+	}
+
+	f := newFixture()
+	f.host("www.example.com", "203.0.113.5")
+	f.posture("https://www.example.com", "www.example.com", "hsts", true,
+		"cookies_no_secure", "AWSALB;ci_session;sid", "cookies_no_httponly", "AWSALB;ci_session")
+	got := f.derive(t)
+	wantSet(t, got, "web-posture/insecure-session=medium", "web-posture/insecure-cookie=low")
+	for _, x := range got {
+		want := map[string]string{
+			"insecure-session": "session cookies set without protective flags: ci_session (missing Secure, HttpOnly); sid (missing Secure)",
+			"insecure-cookie":  "cookies set over HTTPS without Secure: AWSALB",
+		}[x.Type]
+		if x.Detail != want {
+			t.Errorf("%s detail = %q, want %q", x.Type, x.Detail, want)
+		}
+	}
 }
 
 // IP-literal/SaaS services produce no posture findings.

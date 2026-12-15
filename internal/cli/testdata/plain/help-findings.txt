@@ -31,7 +31,8 @@ Finding types and default severities:
   certificates          legacy-tls            low      The service negotiated TLS 1.0 or 1.1. This check observes only the negotiated version
   certificates          self-signed           low      The certificate is self-signed
   web-posture           missing-hsts          low      The first HTTPS response lacks the Strict-Transport-Security header
-  web-posture           insecure-cookie       low      A cookie set over HTTPS lacks the Secure flag
+  web-posture           insecure-session      medium   A likely session cookie set over HTTPS lacks the Secure or HttpOnly flag, so script or a plain HTTP request can read it
+  web-posture           insecure-cookie       low      A cookie set over HTTPS lacks the Secure flag. It does not look like a session cookie; load-balancer and CDN cookies are reported here
   web-posture           directory-listing     low      The page shows an automatic directory listing (Index of /)
   web-posture           version-disclosure    low      The Server or X-Powered-By header discloses a version, such as Apache/2.4.41
   origin-exposure       confirmed             medium   An address nyx may contact directly serves the hostname behind the CDN or WAF

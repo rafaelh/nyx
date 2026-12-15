@@ -135,7 +135,7 @@ func TestEvidence_WebPosture(t *testing.T) {
 	everyFindingHasEvidence(t, got)
 	www := findingsAt(t, got, findings.WebPosture, "https://www.example.com")
 	if len(www) != 3 {
-		t.Errorf("www findings = %v, want missing-hsts, insecure-cookie and version-disclosure", summarise(www))
+		t.Errorf("www findings = %v, want missing-hsts, insecure-session and version-disclosure", summarise(www))
 	}
 	for _, x := range www {
 		wantEvidence(t, x, refTo(kinds.WebPosture, "https://www.example.com"))

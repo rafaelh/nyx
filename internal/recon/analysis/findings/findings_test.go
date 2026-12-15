@@ -126,6 +126,7 @@ func TestSeverityTable(t *testing.T) {
 		"certificates/hostname-mismatch": "low",
 		"sensitive-paths/<path>":         "medium",
 		"web-posture/missing-hsts":       "low",
+		"web-posture/insecure-session":   "medium",
 		"web-posture/insecure-cookie":    "low",
 		"web-posture/directory-listing":  "low",
 		"web-posture/version-disclosure": "low",

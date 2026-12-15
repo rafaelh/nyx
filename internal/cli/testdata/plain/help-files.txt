@@ -252,11 +252,11 @@ risk-certificates.csv:
   tls_expiry             When the certificate expires, as YYYY-MM-DD
 
 risk-web-posture.csv:
-  Low-severity web posture findings: missing HSTS, insecure cookies, directory
-  listings, version disclosure
+  Web posture findings: missing HSTS, insecure cookies, directory listings,
+  version disclosure
   severity               Finding severity (high, medium or low)
   url                    The web service's origin
-  type                   What was found: missing-hsts, insecure-cookie, directory-listing or version-disclosure
+  type                   What was found: missing-hsts, insecure-session, insecure-cookie, directory-listing or version-disclosure
   detail                 Summary of the evidence for the finding
 
 risk-eol-software.csv:

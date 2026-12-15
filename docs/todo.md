@@ -23,15 +23,10 @@ fixtures; use example.com-style data.
 
 ## New findings nyx had the data for
 
-- **Session cookies separate from stickiness cookies.** `insecure-cookie` (`findings/posture.go:35`)
-  is Low, reports only a missing Secure flag, and lumps `AWSALB` together with the app session
-  cookie. The app session cookie (CodeIgniter) lacked Secure, HttpOnly and SameSite, which
-  makes any XSS a session theft. Classify likely session cookies by name (`PHPSESSID`,
-  `ci_session`, `JSESSIONID`, `ASP.NET_SessionId`, `laravel_session`, `*sess*`, `*auth*`, `*token*`)
-  or by a high-entropy value set on a login page. Report missing HttpOnly as well as Secure. Raise
-  session cookies to Medium and leave known LB and CDN cookies (`AWSALB*`, `__cf_bm`, `incap_ses*`)
-  at Low or info. The web record already stores the missing flags (`kinds/webposture.go`); the
-  finding currently drops HttpOnly.
+- **Session cookies by value and SameSite.** `web-posture/insecure-session` classifies session
+  cookies by name only. The probe discards cookie values, so a high-entropy value set on a login
+  page can't mark an unusually named one. SameSite isn't recorded either; the CodeIgniter cookie in
+  the review lacked it too. Adding SameSite needs a new `web_posture` attribute.
 
 - **Wildcard DNS serving a live app.** The run detected wildcards (`wildcard-excluded.txt`) but
   raised nothing. A random label under four zones resolved to a load balancer that returned 200,

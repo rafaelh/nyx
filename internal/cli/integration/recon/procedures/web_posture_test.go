@@ -45,7 +45,7 @@ func TestWebPosture_ColumnsAndFindingsFromLoopbackServices(t *testing.T) {
 	bad := x.secure("203.0.113.5", 443, selfSigned(t, cert("bad.example.com")), posturePage(listingPage, map[string]string{
 		"Server":       "Apache/2.4.41 (Ubuntu)",
 		"X-Powered-By": "PHP/8.2.1",
-		"Set-Cookie":   "sid=TOPSECRET\ngood=1; Secure; HttpOnly\njsonly=2; Secure",
+		"Set-Cookie":   "sid=TOPSECRET\ngood=1; Secure; HttpOnly\njsonly=2; Secure\nAWSALB=3",
 	}))
 	plain := x.plain("203.0.113.6", 80, posturePage("<title>Plain</title>", map[string]string{
 		"Server": "nginx", "X-Powered-By": "ASP.NET",
@@ -60,7 +60,7 @@ func TestWebPosture_ColumnsAndFindingsFromLoopbackServices(t *testing.T) {
 	// web-services.csv gains the posture columns.
 	b := x.service("https://bad.example.com")
 	if b["hsts"] != "no" || b["directory_listing"] != "yes" || b["version_disclosure"] != "Apache/2.4.41 (Ubuntu);PHP/8.2.1" ||
-		b["insecure_cookies"] != "jsonly(httponly);sid(secure)(httponly)" {
+		b["insecure_cookies"] != "AWSALB(secure)(httponly);jsonly(httponly);sid(secure)(httponly)" {
 		t.Errorf("bad = %v", b)
 	}
 	if p := x.service("http://plain.example.com"); p["hsts"] != "" || p["directory_listing"] != "no" || p["version_disclosure"] != "" ||
@@ -74,26 +74,33 @@ func TestWebPosture_ColumnsAndFindingsFromLoopbackServices(t *testing.T) {
 		t.Error("a cookie value reached web-services.csv")
 	}
 
-	// risk-web-posture.csv: one low row per service and condition.
+	// risk-web-posture.csv: one row per service and condition.
 	want := []string{
 		"directory-listing=https://bad.example.com", "insecure-cookie=https://bad.example.com",
-		"missing-hsts=https://bad.example.com", "version-disclosure=https://bad.example.com",
+		"insecure-session=https://bad.example.com", "missing-hsts=https://bad.example.com",
+		"version-disclosure=https://bad.example.com",
 	}
 	if got := x.postureTypes(); !slices.Equal(got, want) {
 		t.Fatalf("posture findings = %v, want %v\n%s", got, want, x.file(clitest.Engagement, "risk-web-posture.csv"))
 	}
 	for _, r := range x.postureRows() {
-		if r["severity"] != "low" || r["detail"] == "" {
+		wantSeverity := "low"
+		if r["type"] == "insecure-session" {
+			wantSeverity = "medium"
+		}
+		if r["severity"] != wantSeverity || r["detail"] == "" || strings.Contains(r["detail"], "TOPSECRET") {
 			t.Errorf("row = %v", r)
 		}
-		if r["type"] == "insecure-cookie" && (!strings.Contains(r["detail"], "sid") || strings.Contains(r["detail"], "good") ||
-			strings.Contains(r["detail"], "jsonly") || strings.Contains(r["detail"], "TOPSECRET")) {
-			t.Errorf("insecure-cookie detail = %q: want sid, the one cookie missing Secure, and no value", r["detail"])
+		// The session cookie lacks both flags; the load balancer's cookie is reported apart, and
+		// only for Secure. A cookie that lacks HttpOnly alone is not a session cookie.
+		if d := r["detail"]; r["type"] == "insecure-session" && d != "session cookies set without protective flags: sid (missing Secure, HttpOnly)" ||
+			r["type"] == "insecure-cookie" && d != "cookies set over HTTPS without Secure: AWSALB" {
+			t.Errorf("%s detail = %q", r["type"], d)
 		}
 	}
-	// Low findings are not headlines, and the file's cookie row is one row.
-	if got := clitest.OfType(x.h.Events(), "summary"); len(got) != 1 || len(got[0]["findings"].([]any)) != 0 {
-		t.Errorf("a low finding reached the summary: %v", got)
+	// Only the session cookie is a headline.
+	if got := clitest.OfType(x.h.Events(), "summary"); len(got) != 1 || len(got[0]["findings"].([]any)) != 1 {
+		t.Errorf("summary = %v, want only the session-cookie finding", got)
 	}
 
 	// Nothing beyond the probe's own GET of / and of the favicon.
@@ -238,7 +245,7 @@ func TestWebPosture_ExistingEngagementGainsPostureOnlyAfterRedo(t *testing.T) {
 		t.Errorf("posture columns after the redo = %v", r)
 	}
 	want := []string{
-		"directory-listing=https://www.example.com", "insecure-cookie=https://www.example.com",
+		"directory-listing=https://www.example.com", "insecure-session=https://www.example.com",
 		"missing-hsts=https://www.example.com", "version-disclosure=https://www.example.com",
 	}
 	if got := x.postureTypes(); !slices.Equal(got, want) {

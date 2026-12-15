@@ -1,7 +1,7 @@
 package kinds
 
 // WebPosture holds HSTS, cookie, directory-listing and version-disclosure evidence for
-// low-severity findings. The probe writes it with the same-key web_service record. A separate
+// web-posture findings. The probe writes it with the same-key web_service record. A separate
 // kind keeps posture fields out of WebServiceAttrs.
 var WebPosture = define[WebPostureAttrs](Kind{Name: "web_posture", HostAttr: "host"})
 
