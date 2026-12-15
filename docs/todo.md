@@ -61,9 +61,6 @@ fixtures; use example.com-style data.
 
 ## Triage and workflow
 
-- **Filter by type.** `findings` has `--min-severity`, `--asset` and `--contactable` only. Add
-  `--type`/`--category` and `--exclude-type`/`--exclude-category`.
-
 - **Acknowledge findings.** The reviewer had to filter 290 `origin-exposure` rows by hand because
   that fix was already in progress. Notes exist (`nyx recon notes`). Add an acknowledged state
   (e.g. a `status: accepted|in-progress|false-positive` line in the note, or `nyx recon notes ack

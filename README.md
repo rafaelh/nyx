@@ -35,6 +35,7 @@ nyx recon scope -e example-com www.example.com 203.0.113.7  # in scope? how may 
 nyx recon asset -e example-com www.example.com              # what the engagement records about one asset
 nyx recon findings -e example-com --contactable --json      # findings on assets nyx may contact
 nyx recon findings -e example-com                           # one line per kind of finding; --ungrouped lists each
+nyx recon findings -e example-com --exclude-category origin-exposure  # leave out a category; --type picks types
 nyx cve CVE-2021-44228                 # look a CVE up in the NVD
 nyx ip 1.1.1.1                         # who runs an address, and what is known about it
 ```

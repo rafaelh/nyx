@@ -25,6 +25,8 @@ import (
 type queryOptions struct {
 	engagement, configPath, minSeverity, asset string
 	orgs                                       []string
+	categories, excludeCategories              []string
+	types, excludeTypes                        []string
 	contactable, ungrouped                     bool
 }
 
@@ -43,6 +45,10 @@ func newQueryCommands(inv *invocation) []*cobra.Command {
 				f.StringVar(&o.minSeverity, "min-severity", "", "Only findings at or above this severity")
 				f.StringVar(&o.asset, "asset", "", "Only the findings that the asset view shows for this asset")
 				f.BoolVar(&o.contactable, "contactable", false, "Only findings on assets that may be contacted")
+				f.StringArrayVar(&o.categories, "category", nil, "Only findings in this category (repeatable); nyx help findings lists them")
+				f.StringArrayVar(&o.excludeCategories, "exclude-category", nil, "Leave out findings in this category (repeatable)")
+				f.StringArrayVar(&o.types, "type", nil, "Only findings of this type (repeatable), such as dmarc-missing")
+				f.StringArrayVar(&o.excludeTypes, "exclude-type", nil, "Leave out findings of this type (repeatable)")
 				f.BoolVar(&o.ungrouped, "ungrouped", false, "One line per finding, with its notes and each asset's class and contact; --json always lists every finding")
 			}),
 	}

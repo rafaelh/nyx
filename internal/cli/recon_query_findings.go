@@ -2,10 +2,12 @@ package cli
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/rafaelh/nyx/internal/clierr"
 	"github.com/rafaelh/nyx/internal/knowledge/level"
+	"github.com/rafaelh/nyx/internal/recon/analysis/findings"
 	"github.com/rafaelh/nyx/internal/recon/query"
 	"github.com/rafaelh/nyx/internal/term/sanitize"
 )
@@ -24,6 +26,32 @@ func (q *findingsQuery) parse(args []string, probs *clierr.Problems) {
 	if s := q.o.minSeverity; s != "" && level.Rank(s) == level.Other {
 		probs.Add("min-severity", s, "must be high, medium or low", hint)
 	}
+	categories := findings.Categories()
+	known := func(c string) bool {
+		return slices.ContainsFunc(categories, func(k string) bool { return strings.EqualFold(k, c) })
+	}
+	for _, flag := range []struct {
+		name   string
+		values []string
+	}{{"category", q.o.categories}, {"exclude-category", q.o.excludeCategories}} {
+		for _, c := range flag.values {
+			if !known(c) {
+				probs.Add(flag.name, c, fmt.Sprintf("unknown category %q for --%s", c, flag.name), "categories: "+strings.Join(categories, ", "))
+			}
+		}
+	}
+	// A type is not checked, as a sensitive path's type is its path, but a category given as one
+	// is a likely mistake that would otherwise match nothing.
+	for _, flag := range []struct {
+		name, instead string
+		values        []string
+	}{{"type", "category", q.o.types}, {"exclude-type", "exclude-category", q.o.excludeTypes}} {
+		for _, t := range flag.values {
+			if known(t) && !knownType(t) {
+				probs.Add(flag.name, t, fmt.Sprintf("%q is a category, not a type", t), "use --"+flag.instead+" "+t)
+			}
+		}
+	}
 	if q.o.asset != "" {
 		it, err := query.ParseAsset(q.o.asset)
 		if err != nil {
@@ -34,10 +62,31 @@ func (q *findingsQuery) parse(args []string, probs *clierr.Problems) {
 	}
 }
 
+// knownType reports whether a type of the severity table is t.
+func knownType(t string) bool {
+	return slices.ContainsFunc(findingTypes(), func(k string) bool { return strings.EqualFold(k, t) })
+}
+
+// findingTypes are the types of the severity table, each once, without the placeholder that
+// stands for a sensitive path.
+func findingTypes() []string {
+	var out []string
+	for _, r := range findings.SeverityTable() {
+		if r.Category != findings.SensitivePaths && !slices.Contains(out, r.Type) {
+			out = append(out, r.Type)
+		}
+	}
+	return out
+}
+
 func (*findingsQuery) readsNotes() {}
 
 func (q *findingsQuery) answer(m *query.Model) queryAnswer {
-	list := m.Findings(query.FindingsOptions{MinSeverity: strings.ToLower(q.o.minSeverity), Asset: q.asset, Contactable: q.o.contactable})
+	list := m.Findings(query.FindingsOptions{
+		MinSeverity: strings.ToLower(q.o.minSeverity), Asset: q.asset, Contactable: q.o.contactable,
+		Categories: q.o.categories, ExcludeCategories: q.o.excludeCategories,
+		Types: q.o.types, ExcludeTypes: q.o.excludeTypes,
+	})
 	text := func(d *textDoc) { writeGroupedFindingsText(d, list) }
 	if q.o.ungrouped {
 		text = func(d *textDoc) { writeFindingsText(d, list) }

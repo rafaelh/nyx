@@ -209,6 +209,70 @@ func TestFindingsQuery_ContactableLeavesOutRefusedAssets(t *testing.T) {
 	}
 }
 
+// --category and --type keep only the findings they name, --exclude-category and --exclude-type
+// leave them out, each in both groups and ignoring case, and they combine with each other and
+// with --min-severity.
+func TestFindingsQuery_CategoryAndTypeFilters(t *testing.T) {
+	t.Parallel()
+	h := newAssetQWorld(t)
+	pick := func(match func(string) bool) []string {
+		return slices.DeleteFunc(slices.Clone(assetQAllFindings), func(f string) bool { return !match(f) })
+	}
+	in := func(cat string) func(string) bool {
+		return func(f string) bool { return strings.Fields(f)[1] == cat }
+	}
+	of := func(typ string) func(string) bool {
+		return func(f string) bool { return strings.Fields(f)[2] == typ }
+	}
+	not := func(m func(string) bool) func(string) bool { return func(f string) bool { return !m(f) } }
+	storage := []string{assetQStorageFinding}
+	for _, c := range []struct {
+		args          []string
+		main, storage []string
+	}{
+		{[]string{"--category", "email"}, pick(in("email")), nil},
+		{[]string{"--category", "Email", "--category", "ports"}, pick(func(f string) bool { return in("email")(f) || in("ports")(f) }), nil},
+		{[]string{"--category", "storage-unattributed"}, nil, storage},
+		{[]string{"--exclude-category", "ports"}, pick(not(in("ports"))), storage},
+		{[]string{"--exclude-category", "storage-unattributed"}, assetQAllFindings, nil},
+		{[]string{"--type", "risky-port"}, pick(of("risky-port")), nil},
+		{[]string{"--type", "listable"}, nil, storage},
+		{[]string{"--exclude-type", "risky-port", "--exclude-type", "MISSING-HSTS"}, pick(func(f string) bool { return !of("risky-port")(f) && !of("missing-hsts")(f) }), storage},
+		{[]string{"--category", "email", "--exclude-type", "no-mx-spf"}, pick(func(f string) bool { return in("email")(f) && !of("no-mx-spf")(f) }), nil},
+		{[]string{"--category", "ports", "--min-severity", "medium"}, assetQAllFindings[2:5], nil},
+	} {
+		env := assetQJSON(t, h, "findings", append([]string{"-e", assetQEng}, c.args...)...)
+		if got := assetQFindings(t, env.Data, assetQFieldFindings); !slices.Equal(got, c.main) {
+			t.Errorf("%v: findings are\n %q\nwant\n %q", c.args, got, c.main)
+		}
+		if got := assetQFindings(t, env.Data, assetQFieldStorage); !slices.Equal(got, c.storage) {
+			t.Errorf("%v: the storage group is %q, want %q", c.args, got, c.storage)
+		}
+	}
+}
+
+// An unknown category, or a category given to --type or --exclude-type, is INVALID_INPUT that
+// names the flag and says what would work.
+func TestFindingsQuery_RefusesUnknownCategory(t *testing.T) {
+	t.Parallel()
+	h := newAssetQWorld(t)
+	for _, c := range []struct {
+		args       []string
+		input, say string
+	}{
+		{[]string{"--category", "dns"}, "category", "email"},
+		{[]string{"--exclude-category", "dns"}, "exclude-category", "email"},
+		{[]string{"--type", "origin-exposure"}, "type", "--category origin-exposure"},
+		{[]string{"--exclude-type", "origin-exposure"}, "exclude-type", "--exclude-category origin-exposure"},
+	} {
+		code := assetQRun(h, "findings", append([]string{"-e", assetQEng, "--json"}, c.args...)...)
+		f := h.Failed(code, 2, true)
+		if f.Code != "INVALID_INPUT" || !f.HasInput(c.input) || !strings.Contains(f.Message+" "+f.Hint, c.say) {
+			t.Errorf("%v: error = %s %q (hint %q, input %v), want INVALID_INPUT on %s saying %q", c.args, f.Code, f.Message, f.Hint, f.Input, c.input, c.say)
+		}
+	}
+}
+
 // Every hostname, address and URL the findings list names carries the class and contact verdict
 // nyx recon scope gives it (B7).
 func TestFindingsQuery_LabelsAreTheScopeCheck(t *testing.T) {

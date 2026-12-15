@@ -10,7 +10,8 @@ import (
 // The help topics for agents, the recon query commands and the notes verbs are completed: help
 // names the topics and the subcommands, recon names notes and notes its four verbs, a topic, a
 // query command and a notes verb take no file name, their output directory is completed as a
-// directory, and --min-severity offers the three severities.
+// directory, --min-severity offers the three severities, and the category and type filters offer
+// the categories and types.
 func TestCompletion_OffersTheTopicsAndTheQueryCommands(t *testing.T) {
 	t.Parallel()
 	h := clitest.New(t, clitest.HelpProcedures()...)
@@ -36,6 +37,10 @@ func TestCompletion_OffersTheTopicsAndTheQueryCommands(t *testing.T) {
 		{[]string{"recon", "asset", "-e", "acme", ""}, nil, ":4"},
 		{[]string{"recon", "list", "--output-dir", ""}, nil, ":16"},
 		{[]string{"recon", "findings", "--min-severity", ""}, []string{"low", "medium", "high"}, ":4"},
+		{[]string{"recon", "findings", "--category", ""}, []string{"email", "origin-exposure"}, ":4"},
+		{[]string{"recon", "findings", "--exclude-category", ""}, []string{"ports"}, ":4"},
+		{[]string{"recon", "findings", "--type", ""}, []string{"dmarc-missing", "risky-port"}, ":4"},
+		{[]string{"recon", "findings", "--exclude-type", ""}, []string{"possible"}, ":4"},
 	} {
 		got, directive := clitest.Completions(t, h, c.args...)
 		for _, w := range c.want {

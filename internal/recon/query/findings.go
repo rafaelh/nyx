@@ -357,6 +357,34 @@ type FindingsOptions struct {
 	// Contactable keeps findings whose hostname, address or URL has a verdict that allows at
 	// least one HTTP request or port check. A finding that names none is left out.
 	Contactable bool
+	// Categories keeps findings in any of these categories, and ExcludeCategories leaves out
+	// those in any of them. Empty Categories keeps every category. Case is ignored.
+	Categories, ExcludeCategories []string
+	// Types keeps findings of any of these types, and ExcludeTypes leaves out those of any of
+	// them. A finding whose type joins several with ";" matches each. Empty Types keeps every
+	// type. Case is ignored.
+	Types, ExcludeTypes []string
+}
+
+// keeps reports whether a finding passes o's severity, category and type filters.
+func (o FindingsOptions) keeps(f Finding) bool {
+	if o.MinSeverity != "" && level.Rank(f.Severity) > level.Rank(o.MinSeverity) {
+		return false
+	}
+	category := func(v string) bool { return strings.EqualFold(v, f.Category) }
+	if len(o.Categories) > 0 && !slices.ContainsFunc(o.Categories, category) ||
+		slices.ContainsFunc(o.ExcludeCategories, category) {
+		return false
+	}
+	typ := func(v string) bool {
+		for t := range strings.SplitSeq(f.Type, ";") {
+			if strings.EqualFold(v, t) {
+				return true
+			}
+		}
+		return false
+	}
+	return (len(o.Types) == 0 || slices.ContainsFunc(o.Types, typ)) && !slices.ContainsFunc(o.ExcludeTypes, typ)
 }
 
 // FindingsList is the engagement's current findings, and the guessed storage buckets apart.
@@ -382,18 +410,15 @@ func (m *Model) Findings(o FindingsOptions) *FindingsList {
 	} else {
 		rows = m.findingRows()
 	}
-	keep := func(f Finding) bool {
-		return o.MinSeverity == "" || level.Rank(f.Severity) <= level.Rank(o.MinSeverity)
-	}
 	out := &FindingsList{Findings: []Finding{}, StorageUnattributed: []Finding{}}
 	for _, fr := range rows {
-		if keep(fr.Finding) && (!o.Contactable || m.contactable(fr.Finding)) {
+		if o.keeps(fr.Finding) && (!o.Contactable || m.contactable(fr.Finding)) {
 			out.Findings = append(out.Findings, fr.Finding)
 		}
 	}
 	if o.Asset == nil && !o.Contactable {
 		for _, f := range m.storageFindings() {
-			if keep(f) {
+			if o.keeps(f) {
 				out.StorageUnattributed = append(out.StorageUnattributed, f)
 			}
 		}

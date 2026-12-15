@@ -91,7 +91,9 @@ var agentSections = []guideSection{
 		command("nyx recon asset -e E <item>",
 			"Show records for one hostname, IP address or URL, with their output files and any notes."),
 		command("nyx recon findings -e E [--min-severity S] [--asset A] [--contactable]",
-			"List current findings by severity, with the affected assets, notes and values used to identify findings in notes."),
+			"List current findings by severity, with the affected assets, notes and values used to identify findings in notes. "+
+				"--category and --type keep only the categories and types given, and --exclude-category and "+
+				"--exclude-type leave them out; nyx help findings lists them."),
 		command("nyx recon export -e E",
 			"Export inputs, exclusions and both current and historical records as one JSON object per line."),
 		para("To browse the CSV and text files, use nyx view. To look up a column or match an asset across " +

@@ -91,6 +91,17 @@ var table = []Row{
 // SeverityTable is the documented default severity of every finding type.
 func SeverityTable() []Row { return slices.Clone(table) }
 
+// Categories are the finding categories, each once, in the order of the severity table.
+func Categories() []string {
+	var out []string
+	for _, r := range table {
+		if !slices.Contains(out, r.Category) {
+			out = append(out, r.Category)
+		}
+	}
+	return out
+}
+
 var rank = map[string]int{Low: 1, Medium: 2, High: 3}
 
 func maxSeverity(a, b string) string {

@@ -14,6 +14,7 @@ import (
 	"github.com/rafaelh/nyx/internal/config"
 	"github.com/rafaelh/nyx/internal/lookup/cve"
 	"github.com/rafaelh/nyx/internal/lookup/iplookup"
+	"github.com/rafaelh/nyx/internal/recon/analysis/findings"
 	"github.com/rafaelh/nyx/internal/recon/query"
 )
 
@@ -131,6 +132,10 @@ func registerCompletions(root *cobra.Command, inv *invocation) {
 			c.ValidArgsFunction = noFiles
 			dirValues(c, "output-dir")
 			flagValues(c, "min-severity", query.FindingSeverities)
+			flagValues(c, "category", findings.Categories())
+			flagValues(c, "exclude-category", findings.Categories())
+			flagValues(c, "type", findingTypes())
+			flagValues(c, "exclude-type", findingTypes())
 			flagValues(c, "asset", nil) // a hostname, address or URL, not a file
 		case "nyx cve":
 			c.ValidArgsFunction = noFiles // CVE IDs
