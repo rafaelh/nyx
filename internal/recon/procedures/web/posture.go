@@ -2,6 +2,7 @@ package web
 
 import (
 	"maps"
+	"math"
 	"slices"
 	"strings"
 
@@ -65,8 +66,10 @@ func (h *hop) technologies() []string {
 
 // posture uses only already-received redirect-chain responses. The first response supplies HSTS
 // and version banners; HSTS applies only over HTTPS. All responses contribute cookie names and
-// HttpOnly state; Secure is judged only over HTTPS. Cookie values are discarded. Directory
-// evidence comes from the last same-origin page.
+// HttpOnly and SameSite state; Secure is judged only over HTTPS. A cookie value is read only to
+// judge whether it looks like a random token, which is recorded only when the last same-origin
+// page is a login form; values are never kept. Directory evidence comes from the last same-origin
+// page.
 func posture(host string, chain []*hop) kinds.WebPostureAttrs {
 	first := chain[0]
 	a := kinds.WebPostureAttrs{Host: host}
@@ -74,47 +77,123 @@ func posture(host string, chain []*hop) kinds.WebPostureAttrs {
 		has := strings.TrimSpace(strings.Join(first.header["Strict-Transport-Security"], "")) != ""
 		a.HSTS = &has
 	}
-	noSecure, noHTTPOnly := map[string]bool{}, map[string]bool{}
+	own := lastSameOrigin(chain)
+	login := own.hasPasswordField()
+	noSecure, noHTTPOnly, noSameSite, tokens := map[string]bool{}, map[string]bool{}, map[string]bool{}, map[string]bool{}
 	for _, h := range chain {
 		for _, line := range h.header["Set-Cookie"] {
-			name, secure, httpOnly, ok := parseSetCookie(line)
+			c, ok := parseSetCookie(line)
 			if !ok {
 				continue
 			}
-			if !secure && h.https {
-				noSecure[name] = true
-			}
-			if !httpOnly {
-				noHTTPOnly[name] = true
-			}
+			noSecure[c.name] = noSecure[c.name] || !c.secure && h.https
+			noHTTPOnly[c.name] = noHTTPOnly[c.name] || !c.httpOnly
+			noSameSite[c.name] = noSameSite[c.name] || !c.sameSite
+			tokens[c.name] = tokens[c.name] || login && c.token
 		}
 	}
-	a.CookiesNoSecure = strings.Join(slices.Sorted(maps.Keys(noSecure)), ";")
-	a.CookiesNoHTTPOnly = strings.Join(slices.Sorted(maps.Keys(noHTTPOnly)), ";")
-	a.DirectoryListing = lastSameOrigin(chain).isDirectoryListing()
+	a.CookiesNoSecure = joinTrue(noSecure)
+	a.CookiesNoHTTPOnly = joinTrue(noHTTPOnly)
+	a.CookiesNoSameSite = joinTrue(noSameSite)
+	a.LoginTokenCookies = joinTrue(tokens)
+	a.DirectoryListing = own.isDirectoryListing()
 	a.VersionDisclosure = versionHeaders(first)
 	return a
 }
 
-// parseSetCookie returns a sanitised cookie name and Secure/HttpOnly flags, discarding values.
-// Lines without name=value are ignored.
-func parseSetCookie(line string) (name string, secure, httpOnly, ok bool) {
+// joinTrue sorts the names marked true and joins them with semicolons.
+func joinTrue(m map[string]bool) string {
+	maps.DeleteFunc(m, func(_ string, v bool) bool { return !v })
+	return strings.Join(slices.Sorted(maps.Keys(m)), ";")
+}
+
+// setCookie is what posture keeps of a Set-Cookie line: the sanitised name, its flags, and
+// whether the value looks like a random token. The value itself is not kept.
+type setCookie struct {
+	name                              string
+	secure, httpOnly, sameSite, token bool
+}
+
+// parseSetCookie reads a Set-Cookie line. Lines without name=value are ignored. SameSite counts
+// only with a value browsers recognise (Strict, Lax or None); browsers treat any other as unset.
+func parseSetCookie(line string) (setCookie, bool) {
 	pair, attrs, _ := strings.Cut(line, ";")
-	name, _, hasValue := strings.Cut(pair, "=")
-	name = strings.TrimSpace(sanitize.Text(name))
-	if !hasValue || name == "" {
-		return "", false, false, false
+	name, value, hasValue := strings.Cut(pair, "=")
+	c := setCookie{name: strings.TrimSpace(sanitize.Text(name)), token: tokenLike(strings.Trim(strings.TrimSpace(value), `"`))}
+	if !hasValue || c.name == "" {
+		return setCookie{}, false
 	}
 	for attr := range strings.SplitSeq(attrs, ";") {
-		key, _, _ := strings.Cut(attr, "=")
+		key, val, _ := strings.Cut(attr, "=")
 		switch strings.ToLower(strings.TrimSpace(key)) {
 		case "secure":
-			secure = true
+			c.secure = true
 		case "httponly":
-			httpOnly = true
+			c.httpOnly = true
+		case "samesite":
+			switch strings.ToLower(strings.TrimSpace(val)) {
+			case "strict", "lax", "none":
+				c.sameSite = true
+			}
 		}
 	}
-	return name, secure, httpOnly, true
+	return c, true
+}
+
+// Token values are at least minTokenLen characters of a URL-safe alphabet with letters and
+// digits, at minTokenEntropy bits a character or more. A random hex, base32 or base64 session
+// ID passes; a number, date, language tag or word does not. Entropy alone cannot tell an
+// analytics ID such as GA1.2.<digits> from a token, so the finding excludes those by name.
+const (
+	minTokenLen     = 20
+	minTokenEntropy = 3.0
+)
+
+// tokenLike reports whether a cookie value looks like a random token.
+func tokenLike(v string) bool {
+	if len(v) < minTokenLen {
+		return false
+	}
+	var counts [256]int
+	var letter, digit bool
+	for i := range len(v) {
+		b := v[i]
+		switch {
+		case b >= 'a' && b <= 'z', b >= 'A' && b <= 'Z':
+			letter = true
+		case b >= '0' && b <= '9':
+			digit = true
+		case !strings.ContainsRune("-_.~+/=%", rune(b)):
+			return false
+		}
+		counts[b]++
+	}
+	if !letter || !digit {
+		return false
+	}
+	entropy := 0.0
+	for _, n := range counts {
+		if n > 0 {
+			p := float64(n) / float64(len(v))
+			entropy -= p * math.Log2(p)
+		}
+	}
+	return entropy >= minTokenEntropy
+}
+
+// hasPasswordField reports whether the hop's HTML page has a password input, as a login form
+// does.
+func (h *hop) hasPasswordField() bool {
+	pg, ok := h.page()
+	if !ok {
+		return false
+	}
+	for n := range pg.doc.Descendants() {
+		if n.Type == html.ElementNode && n.Data == "input" && strings.EqualFold(attr(n, "type"), "password") {
+			return true
+		}
+	}
+	return false
 }
 
 // lastSameOrigin selects the final response on the initial origin.

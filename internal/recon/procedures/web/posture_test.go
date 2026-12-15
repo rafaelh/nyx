@@ -112,6 +112,73 @@ func TestPosture_CookieNamesAreSanitisedAndValuesNeverKept(t *testing.T) {
 	}
 }
 
+// SameSite counts only with a value browsers recognise, on a response over either scheme.
+func TestPosture_CookiesWithoutSameSite(t *testing.T) {
+	t.Parallel()
+	a := posture("a.example.com", chainOf(
+		resp("http://a.example.com/", hdr{"Set-Cookie": {"pre=1"}}, ""),
+		resp("https://a.example.com/", hdr{"Set-Cookie": {
+			"lax=1; SameSite=Lax", "strict=1; samesite=STRICT", "none=1; SameSite=None; Secure",
+			"bogus=1; SameSite=Sometimes", "bare=1; SameSite", "absent=1; Secure; HttpOnly",
+		}}, ""),
+	))
+	if want := "absent;bare;bogus;pre"; a.CookiesNoSameSite != want {
+		t.Errorf("no samesite = %q, want %q", a.CookiesNoSameSite, want)
+	}
+}
+
+func TestTokenLike(t *testing.T) {
+	t.Parallel()
+	for v, want := range map[string]bool{
+		"d41d8cd98f00b204e9800998ecf8427e":     true, // hex, as PHP and Java session IDs
+		"3f2a9c1e-7b4d-4e8a-9f60-2c5d8e1b7a43": true, // UUID
+		"q0xk4nbd2xqzt1v5yc3lgw0e":             true, // ASP.NET base32
+		"eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.dBjftJeZ4CVPmB92K27uhbUJU1p1r_wW1gFWFOEjXk": true, // JWT
+		"a1b2c3d4e5f6a7b8c9d":               false, // too short
+		"12345678901234567890":              false, // a number
+		"2026-12-15T10:00:00Z":              false, // a date
+		"remembermepleasethanks":            false, // a word
+		"aaaaaaaa11111111aaaaaaaa":          false, // low entropy
+		"d41d8cd98f00b204 e9800998ecf8427e": false, // not one token
+		"":                                  false,
+	} {
+		if got := tokenLike(v); got != want {
+			t.Errorf("tokenLike(%q) = %v, want %v", v, got, want)
+		}
+	}
+}
+
+// Token-valued cookies are named only when the service's own last page is a login form; a
+// cookie set anywhere in that chain counts.
+func TestPosture_LoginTokenCookies(t *testing.T) {
+	t.Parallel()
+	const token = "d41d8cd98f00b204e9800998ecf8427e"
+	login := `<form method="post"><input name="user"><input type="PASSWORD" name="pw"></form>`
+	cookies := hdr{"Set-Cookie": {"app=" + token + "; Secure", "lang=en-AU", "tracker=" + token + "; Secure; HttpOnly"}}
+	for name, tc := range map[string]struct {
+		chain []*hop
+		want  string
+	}{
+		"login page": {chainOf(hopAt("https://a.example.com/", "text/html", cookies, []byte(login))), "app;tracker"},
+		"cookie set by a redirect to the login page": {chainOf(
+			resp("https://a.example.com/", cookies, ""),
+			htmlPage("https://a.example.com/login", login),
+		), "app;tracker"},
+		"ordinary page": {chainOf(hopAt("https://a.example.com/", "text/html", cookies, []byte("<title>Home</title>"))), ""},
+		"login page on another origin": {chainOf(
+			resp("https://a.example.com/", cookies, ""),
+			htmlPage("https://sso.example.com/login", login),
+		), ""},
+		"not html": {chainOf(hopAt("https://a.example.com/", "text/plain", cookies, []byte(login))), ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if got := posture("a.example.com", tc.chain).LoginTokenCookies; got != tc.want {
+				t.Errorf("login token cookies = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestPosture_HostIsTheServices(t *testing.T) {
 	t.Parallel()
 	if h := posture("a.example.com", chainOf(resp("http://a.example.com/", hdr{}, ""))).Host; h != "a.example.com" {

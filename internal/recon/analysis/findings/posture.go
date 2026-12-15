@@ -12,7 +12,9 @@ import (
 // webPosture derives one finding per service and condition. IP-literal and SaaS services are
 // excluded. HSTS and cookie findings apply only to HTTPS, so an HTTP service that redirects to
 // HTTPS does not repeat the cookies its target sets. A likely session cookie that lacks Secure or
-// HttpOnly is a medium finding; any other cookie is a low one, and only for a missing Secure.
+// HttpOnly is a medium finding, whose detail also says when it lacks SameSite; a missing SameSite
+// alone is no finding, as browsers default to Lax. Any other cookie is a low finding, and only
+// for a missing Secure.
 func (d *calc) webPosture() []Finding {
 	var out []Finding
 	for _, r := range d.current(kinds.WebPosture) {
@@ -33,15 +35,8 @@ func (d *calc) webPosture() []Finding {
 			add("missing-hsts", url+" does not send Strict-Transport-Security")
 		}
 		if https {
-			cookies := missingCookieFlags(a.CookiesNoSecure, a.CookiesNoHTTPOnly)
-			var session, other []string
-			for _, n := range cookies.names {
-				if sessionCookie(n) {
-					session = append(session, n)
-				} else if slices.Contains(cookies.lacks[n], "Secure") {
-					other = append(other, n)
-				}
-			}
+			cookies := missingCookieFlags(a)
+			session, other := cookies.split(a.LoginTokenCookies)
 			if len(session) > 0 {
 				add("insecure-session", "session cookies set without protective flags: "+cookies.describe(session))
 			}

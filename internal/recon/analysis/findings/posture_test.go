@@ -141,6 +141,42 @@ func TestWebPostureSessionCookiesAreSeparate(t *testing.T) {
 	}
 }
 
+// A cookie with a random value set on a login page is a session cookie whatever its name, unless
+// it is a load-balancer, CSRF or analytics cookie. Missing SameSite is reported with a session
+// cookie's other missing flags but is no finding alone.
+func TestWebPostureLoginTokenCookiesAndSameSite(t *testing.T) {
+	t.Parallel()
+	f := newFixture()
+	f.host("www.example.com", "203.0.113.5")
+	f.posture("https://www.example.com", "www.example.com", "hsts", true,
+		"cookies_no_secure", "AWSALB;_ga;appstate;lang",
+		"cookies_no_httponly", "AWSALB;XSRF-TOKEN;_ga;appstate;lang",
+		"cookies_no_samesite", "AWSALB;PHPSESSID;XSRF-TOKEN;_ga;appstate;lang",
+		"login_token_cookies", "AWSALB;XSRF-TOKEN;_ga;appstate")
+	got := f.derive(t)
+	wantSet(t, got, "web-posture/insecure-session=medium", "web-posture/insecure-cookie=low")
+	for _, x := range got {
+		want := map[string]string{
+			"insecure-session": "session cookies set without protective flags: appstate (missing Secure, HttpOnly, SameSite)",
+			"insecure-cookie":  "cookies set over HTTPS without Secure: AWSALB;_ga;lang",
+		}[x.Type]
+		if x.Detail != want {
+			t.Errorf("%s detail = %q, want %q", x.Type, x.Detail, want)
+		}
+	}
+
+	// A session cookie that lacks only SameSite, and a record from before SameSite was stored.
+	f = newFixture()
+	f.host("www.example.com", "203.0.113.5")
+	f.posture("https://www.example.com", "www.example.com", "hsts", true, "cookies_no_samesite", "PHPSESSID")
+	f.posture("https://old.example.com", "old.example.com", "hsts", true, "cookies_no_httponly", "PHPSESSID")
+	got = f.derive(t)
+	wantSet(t, got, "web-posture/insecure-session=medium")
+	if want := "session cookies set without protective flags: PHPSESSID (missing HttpOnly)"; len(got) == 1 && got[0].Detail != want {
+		t.Errorf("detail = %q, want %q", got[0].Detail, want)
+	}
+}
+
 // IP-literal/SaaS services produce no posture findings.
 func TestWebPostureSkipsIPLiteralAndSaaSServices(t *testing.T) {
 	t.Parallel()

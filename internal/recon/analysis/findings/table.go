@@ -67,7 +67,7 @@ var table = []Row{
 	{Certificates, "legacy-tls", Low, "The service negotiated TLS 1.0 or 1.1. This check observes only the negotiated version"},
 	{Certificates, "self-signed", Low, "The certificate is self-signed"},
 	{WebPosture, "missing-hsts", Low, "The first HTTPS response lacks the Strict-Transport-Security header"},
-	{WebPosture, "insecure-session", Medium, "A likely session cookie set over HTTPS lacks the Secure or HttpOnly flag, so script or a plain HTTP request can read it"},
+	{WebPosture, "insecure-session", Medium, "A likely session cookie, by its name or a random value set on a login page, lacks Secure or HttpOnly over HTTPS, so script or a plain HTTP request can read it. The detail also names a missing SameSite"},
 	{WebPosture, "insecure-cookie", Low, "A cookie set over HTTPS lacks the Secure flag. It does not look like a session cookie; load-balancer and CDN cookies are reported here"},
 	{WebPosture, "directory-listing", Low, "The page shows an automatic directory listing (Index of /)"},
 	{WebPosture, "version-disclosure", Low, "The Server or X-Powered-By header discloses a version, such as Apache/2.4.41"},

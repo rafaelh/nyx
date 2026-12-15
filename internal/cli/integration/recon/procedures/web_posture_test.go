@@ -93,7 +93,7 @@ func TestWebPosture_ColumnsAndFindingsFromLoopbackServices(t *testing.T) {
 		}
 		// The session cookie lacks both flags; the load balancer's cookie is reported apart, and
 		// only for Secure. A cookie that lacks HttpOnly alone is not a session cookie.
-		if d := r["detail"]; r["type"] == "insecure-session" && d != "session cookies set without protective flags: sid (missing Secure, HttpOnly)" ||
+		if d := r["detail"]; r["type"] == "insecure-session" && d != "session cookies set without protective flags: sid (missing Secure, HttpOnly, SameSite)" ||
 			r["type"] == "insecure-cookie" && d != "cookies set over HTTPS without Secure: AWSALB" {
 			t.Errorf("%s detail = %q", r["type"], d)
 		}
@@ -295,5 +295,34 @@ func TestWebPosture_FixedConditionGoesNotCurrentAfterRedo(t *testing.T) {
 	x.mustRun("--crawl-pages", "0", "--redo", "httpprobe")
 	if got := len(x.postureTypes()); got != 4 {
 		t.Errorf("after the conditions return: %d current, want 4", got)
+	}
+}
+
+// A cookie with a random value set on a login page is reported as a session cookie whatever its
+// name, with a missing SameSite in the detail; its value never reaches the output.
+func TestWebPosture_LoginPageTokenCookieIsASessionCookie(t *testing.T) {
+	t.Parallel()
+	x := newWeb(t)
+	x.names("app.example.com")
+	x.host("app.example.com", "203.0.113.5")
+	const token = "d41d8cd98f00b204e9800998ecf8427e"
+	x.secure("203.0.113.5", 443, selfSigned(t, leafSpec{cn: "app.example.com", dns: []string{"app.example.com"}}),
+		posturePage(`<title>Sign in</title><form method="post"><input name="user"><input type="password" name="pw"></form>`, map[string]string{
+			"Strict-Transport-Security": "max-age=31536000",
+			"Set-Cookie":                "appstate=" + token + "; Secure\nlang=en-AU-0123456789abcdef; Secure; HttpOnly; SameSite=Lax",
+		}))
+	x.mustRun("--crawl-pages", "0")
+
+	want := []string{"insecure-session=https://app.example.com"}
+	if got := x.postureTypes(); !slices.Equal(got, want) {
+		t.Fatalf("posture findings = %v, want %v\n%s", got, want, x.file(clitest.Engagement, "risk-web-posture.csv"))
+	}
+	if d := x.postureRows()[0]["detail"]; d != "session cookies set without protective flags: appstate (missing HttpOnly, SameSite)" {
+		t.Errorf("detail = %q", d)
+	}
+	for _, f := range []string{"web-services.csv", "risk-web-posture.csv"} {
+		if strings.Contains(x.file(clitest.Engagement, f), token) {
+			t.Errorf("a cookie value reached %s", f)
+		}
 	}
 }

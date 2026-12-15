@@ -7,12 +7,16 @@ var WebPosture = define[WebPostureAttrs](Kind{Name: "web_posture", HostAttr: "ho
 
 // WebPostureAttrs records host and response evidence. HSTS applies only to HTTPS. Cookie fields
 // contain sorted, semicolon-separated names, never values; Secure is checked only over HTTPS.
-// VersionDisclosure joins versioned Server and X-Powered-By values with semicolons.
+// LoginTokenCookies names cookies with a random-looking value, set in a redirect chain whose
+// last same-origin page has a password field. VersionDisclosure joins versioned Server and
+// X-Powered-By values with semicolons.
 type WebPostureAttrs struct {
 	Host              string `json:"host"`
 	HSTS              *bool  `json:"hsts,omitempty"`
 	CookiesNoSecure   string `json:"cookies_no_secure,omitempty"`
 	CookiesNoHTTPOnly string `json:"cookies_no_httponly,omitempty"`
+	CookiesNoSameSite string `json:"cookies_no_samesite,omitempty"`
+	LoginTokenCookies string `json:"login_token_cookies,omitempty"`
 	DirectoryListing  bool   `json:"directory_listing"`
 	VersionDisclosure string `json:"version_disclosure,omitempty"`
 }
