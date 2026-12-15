@@ -206,6 +206,11 @@ func writeOffersFixture(t *testing.T, dir string) {
 			{"severity": "high", "hostname": "www.example.com", "provider": "Cloudflare", "address": "198.51.100.20",
 				"found_by": "historical", "confirmed": "no"},
 		},
+		"risk-exposure.csv": {
+			{"severity": "high", "hostname": "db.example.com", "type": "public-database", "provider": "aws", "service": "RDS",
+				"cname": "app.cluster-abc123.ap-southeast-2.rds.amazonaws.com", "addresses": "203.0.113.10;203.0.113.11",
+				"detail": "db.example.com resolves to a public address"},
+		},
 		"risk-abusive-network.csv": {
 			{"severity": "high", "ip": "203.0.113.5", "hostnames": "bad.example.com", "type": "drop-network",
 				"drop_networks": "203.0.113.0/24", "asn": "AS64511", "drop_networks_updated": "2026-12-01"},
@@ -517,6 +522,10 @@ func TestRowOffers(t *testing.T) {
 		}},
 		{file: "risk-origin-exposure.csv", col: "hostname", value: "www.example.com", want: []notes.Value{
 			hostname("www.example.com"), ip("198.51.100.20"), finding("origin-exposure www.example.com 198.51.100.20"),
+		}},
+		// The database endpoint is the provider's name, which offers nothing.
+		{file: "risk-exposure.csv", col: "hostname", value: "db.example.com", want: []notes.Value{
+			hostname("db.example.com"), ip("203.0.113.10"), ip("203.0.113.11"), finding("exposure db.example.com"),
 		}},
 		// The listed networks and AS numbers offer nothing.
 		{file: "risk-abusive-network.csv", col: "ip", value: "203.0.113.5", want: []notes.Value{

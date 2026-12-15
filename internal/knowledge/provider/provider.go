@@ -108,6 +108,10 @@ const ClassHyperscaler = "hyperscaler"
 // entries.
 const ClassWAF = "waf"
 
+// ClassDatabase marks a managed database endpoint, such as Amazon RDS, whose provider gives it a
+// public address only when the database accepts connections from the internet.
+const ClassDatabase = "database"
+
 // fronts is the "fronts a site" rule: a CDN or WAF sits in front of a customer's site, which
 // keeps an origin of its own behind it.
 func fronts(class string) bool { return class == ClassCDN || class == ClassWAF }

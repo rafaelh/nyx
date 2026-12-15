@@ -19,7 +19,7 @@ import (
 var namedCols = map[schema.Type][]string{
 	schema.Severity: {"severity"},
 	schema.Host:     {"host", "hostname", "hostnames", "name", "target"},
-	schema.Address:  {"ip", "address", "registrant_netblock", "asn"},
+	schema.Address:  {"ip", "address", "addresses", "registrant_netblock", "asn"},
 	schema.URL:      {"url", "final_url", "redirect"},
 	schema.Status:   {"status"},
 	schema.YesNo:    {"confirmed", "self_hosted", "hsts", "directory_listing", "public", "in_scope", "port_eligible", "resolves", "exists", "listable", "current"},

@@ -186,3 +186,33 @@ func TestRiskDerivationKeepsFirstSeen(t *testing.T) {
 		t.Errorf("summary = %v after the fix", got)
 	}
 }
+
+// An in-scope name whose alias chain runs through an RDS cluster endpoint to a public address is
+// a high public-database finding, from DNS alone; one whose chain ends at a private address is
+// none.
+func TestExposure_PublicDatabasePassive(t *testing.T) {
+	t.Parallel()
+	x := newRisk(t, "takeover")
+	x.names("db.example.com", "internal-db.example.com")
+	x.dns.CNAME("db.example.com", "app.cluster-abc123.ap-southeast-2.rds.amazonaws.com")
+	x.dns.CNAME("app.cluster-abc123.ap-southeast-2.rds.amazonaws.com", "app-1.abc123.ap-southeast-2.rds.amazonaws.com")
+	x.dns.CNAME("app-1.abc123.ap-southeast-2.rds.amazonaws.com", "ec2-203-0-113-10.ap-southeast-2.compute.amazonaws.com")
+	x.host("ec2-203-0-113-10.ap-southeast-2.compute.amazonaws.com", "203.0.113.10")
+	x.dns.CNAME("internal-db.example.com", "reports.cluster-abc123.ap-southeast-2.rds.amazonaws.com")
+	x.dns.CNAME("reports.cluster-abc123.ap-southeast-2.rds.amazonaws.com", "reports-1.abc123.ap-southeast-2.rds.amazonaws.com")
+	x.host("reports-1.abc123.ap-southeast-2.rds.amazonaws.com", "10.0.1.20")
+	x.mustRun("--passive")
+
+	rows := current(x.rows("risk-exposure.csv"))
+	if len(rows) != 1 {
+		t.Fatalf("risk-exposure.csv = %v", x.file(clitest.Engagement, "risk-exposure.csv"))
+	}
+	r := rows[0]
+	if r["hostname"] != "db.example.com" || r["type"] != "public-database" || r["severity"] != "high" || r["service"] != "RDS" ||
+		r["provider"] != "aws" || r["cname"] != "app.cluster-abc123.ap-southeast-2.rds.amazonaws.com" || r["addresses"] != "203.0.113.10" {
+		t.Errorf("row = %v", r)
+	}
+	if got := x.summaryTargets(); !slices.Equal(got, []string{"db.example.com=high"}) {
+		t.Errorf("summary = %v", got)
+	}
+}

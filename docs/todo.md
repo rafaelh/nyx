@@ -23,19 +23,6 @@ fixtures; use example.com-style data.
 
 ## New findings nyx had the data for
 
-- **Managed database publicly addressable.** An in-scope name CNAMEd to an RDS cluster endpoint
-  (`*.cluster-*.<region>.rds.amazonaws.com` → instance endpoint → `ec2-*.compute-*.amazonaws.com`
-  → public IP). AWS only returns a public address for an RDS endpoint when the instance has
-  `PubliclyAccessible=true`, so the DNS chain alone is the evidence. No contact is needed. Add a
-  finding (suggest category `exposure`, type `public-database`, High) when a CNAME chain from an
-  in-scope name passes through a managed-database hostname and ends at a non-RFC 1918 address.
-  Cover RDS/Aurora, ElastiCache (`cache.amazonaws.com`), Redshift, DocumentDB, Azure
-  `database.windows.net` / `*.postgres.database.azure.com`, and Cloud SQL. Patterns probably
-  belong in `internal/knowledge/provider/providers.yaml` with a "database" service class. The
-  analysis would go next to `analysis/findings/takeover.go`, which already walks CNAME chains.
-  Done when: a fixture with that chain yields one High finding, and a chain ending in 10.x yields
-  none.
-
 - **Admin panels identified by product.** The run recorded `Server: OpenVPN-AS` with the title
   "Access server client portal" on two hosts, but nothing checked `/admin/`, which returned the
   admin portal. `internal/config/builtin/sensitive_paths.yaml` has 268 paths sent to every

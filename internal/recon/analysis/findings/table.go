@@ -22,6 +22,7 @@ const (
 	EOLSoftware         = "eol-software"
 	AbusiveNetwork      = "abusive-network"
 	ThreatFox           = "threatfox"
+	Exposure            = "exposure"
 )
 
 // Severities.
@@ -77,6 +78,7 @@ var table = []Row{
 	{AbusiveNetwork, "drop-asn", Medium, "Spamhaus ASN-DROP lists the announcing AS. No DROP network matches the address"},
 	{AbusiveNetwork, "network", Medium, "ipapi.is lists the address's network as abusive. Neither Spamhaus list matches"},
 	{AbusiveNetwork, "asn", Low, "ipapi.is lists the announcing AS as abusive. No listed network or Spamhaus entry matches"},
+	{Exposure, "public-database", High, "An in-scope name is an alias of a managed database endpoint, such as Amazon RDS, that resolves to a public address. The provider gives one a public address only when the database accepts connections from the internet"},
 	{ThreatFox, "ioc", High, "ThreatFox lists the address or hostname as an indicator of compromise, such as a botnet C2 server or a payload-delivery site. nyx applies no confidence or age filter"},
 }
 

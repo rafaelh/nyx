@@ -179,6 +179,16 @@ var docs = map[string]fileDoc{
 		"cname":    "The alias target",
 		"detail":   detailDoc,
 	}},
+	"risk-exposure.csv": {"Managed databases that in-scope names lead to and that are open to the internet", colDocs{
+		"severity":  severityDoc,
+		"hostname":  "The in-scope name that is an alias of the database endpoint",
+		"type":      "What was found: public-database, a database endpoint that resolves to a public address",
+		"provider":  "The cloud provider",
+		"service":   "The database service, such as RDS, Redshift or Cloud SQL",
+		"cname":     "The database endpoint the name's alias chain passes through",
+		"addresses": "The public addresses the name resolves to",
+		"detail":    detailDoc,
+	}},
 	"risk-storage.csv": {"Cloud-storage buckets that exist, are public or are listable, and that something in scope references", colDocs{
 		"severity":      severityDoc,
 		"provider":      "The storage provider",

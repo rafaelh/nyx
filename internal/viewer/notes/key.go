@@ -221,7 +221,7 @@ func findingKey(text string) (string, bool) {
 		s, ok = takeoverAssetKey(asset)
 	case "web-posture", "certificates", "sensitive-paths":
 		s, ok = Origin(asset)
-	case "email":
+	case "email", "exposure":
 		s, ok = hostnameKey(asset)
 	case "ports":
 		s, ok = ipPortKey(asset)

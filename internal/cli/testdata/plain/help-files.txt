@@ -190,6 +190,18 @@ risk-takeover.csv:
   cname                  The alias target
   detail                 Summary of the evidence for the finding
 
+risk-exposure.csv:
+  Managed databases that in-scope names lead to and that are open to the
+  internet
+  severity               Finding severity (high, medium or low)
+  hostname               The in-scope name that is an alias of the database endpoint
+  type                   What was found: public-database, a database endpoint that resolves to a public address
+  provider               The cloud provider
+  service                The database service, such as RDS, Redshift or Cloud SQL
+  cname                  The database endpoint the name's alias chain passes through
+  addresses              The public addresses the name resolves to (separator ";")
+  detail                 Summary of the evidence for the finding
+
 risk-storage.csv:
   Cloud-storage buckets that exist, are public or are listable, and that
   something in scope references
@@ -349,6 +361,7 @@ Key hostname:
     urls.csv.host
     unfetched-urls.csv.host
     risk-takeover.csv.target
+    risk-exposure.csv.hostname
     risk-email.csv.root
     risk-origin-exposure.csv.hostname
   Use the value if type identifies a hostname. Compare ignoring case. For MX,
@@ -385,6 +398,9 @@ Key address:
     risk-ports.csv.ip
     risk-origin-exposure.csv.address
     risk-abusive-network.csv.ip
+  Each of the values in the list, separated by ";": an IP address, compared
+  ignoring case:
+    risk-exposure.csv.addresses
   Use the value if kind identifies an IP address. Compare ignoring case:
     changes.csv.key
 

@@ -9,6 +9,11 @@
 #   class: saas      skip sensitive-path checks on third-party platforms
 #   class: cdn, waf  identify fronting providers for origin discovery (an asn or range entry of
 #                    either class fronts sites too)
+#   class: database  a managed database endpoint. The provider gives one a public address only
+#                    when the database accepts connections from the internet, so an in-scope
+#                    alias of one that resolves to a public address is a public-database finding.
+#                    Leave out a service whose name always resolves to a public gateway, such as
+#                    Azure SQL Database (database.windows.net), as the address proves nothing.
 #   nxdomain: true   flag dangling chains into claimable resources
 #   body: <RE2>      identify an unclaimed-resource response
 # Static ranges also identify SaaS reached through apex A records.
@@ -37,6 +42,12 @@ cname:
   - {suffix: awsapprunner.com, provider: aws, service: App Runner}
   - {suffix: amplifyapp.com, provider: aws, service: Amplify}
   - {suffix: on.aws, provider: aws, service: Lambda}
+  - {suffix: rds.amazonaws.com, provider: aws, service: RDS, class: database}
+  - {suffix: docdb.amazonaws.com, provider: aws, service: DocumentDB, class: database}
+  - {suffix: neptune.amazonaws.com, provider: aws, service: Neptune, class: database}
+  - {suffix: redshift.amazonaws.com, provider: aws, service: Redshift, class: database}
+  - {suffix: redshift-serverless.amazonaws.com, provider: aws, service: Redshift Serverless, class: database}
+  - {suffix: cache.amazonaws.com, provider: aws, service: ElastiCache, class: database}
   - {suffix: amazonaws.com, provider: aws, service: AWS}
   - {suffix: azurewebsites.net, provider: azure, service: App Service, nxdomain: true}
   - {suffix: cloudapp.azure.com, provider: azure, service: Cloud Services, nxdomain: true}
@@ -49,6 +60,8 @@ cname:
   - {suffix: azurestaticapps.net, provider: azure, service: Static Web Apps}
   - {suffix: azure-api.net, provider: azure, service: API Management}
   - {suffix: core.windows.net, provider: azure, service: Storage}
+  - {suffix: postgres.database.azure.com, provider: azure, service: Database for PostgreSQL, class: database}
+  - {suffix: mysql.database.azure.com, provider: azure, service: Database for MySQL, class: database}
   - {suffix: appspot.com, provider: gcp, service: App Engine}
   - {suffix: run.app, provider: gcp, service: Cloud Run}
   - {suffix: storage.googleapis.com, provider: gcp, service: Cloud Storage}
@@ -57,6 +70,7 @@ cname:
   - {suffix: web.app, provider: gcp, service: Firebase Hosting}
   - {suffix: firebaseapp.com, provider: gcp, service: Firebase Hosting}
   - {suffix: googleusercontent.com, provider: gcp, service: Compute Engine}
+  - {suffix: sql.goog, provider: gcp, service: Cloud SQL, class: database}
   - {suffix: herokuapp.com, provider: heroku, service: Heroku, body: 'No such app'}
   - {suffix: herokudns.com, provider: heroku, service: Heroku, body: 'No such app'}
   - {suffix: github.io, provider: github, service: Pages, class: saas, body: 'There isn.t a GitHub Pages site here'}

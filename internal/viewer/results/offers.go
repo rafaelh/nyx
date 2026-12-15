@@ -458,6 +458,8 @@ func findingAsset(category string, value func(string) string) string {
 		return value("ip")
 	case "threatfox":
 		return value("asset")
+	case "exposure":
+		return value("hostname")
 	case "storage":
 		return value("url")
 	}

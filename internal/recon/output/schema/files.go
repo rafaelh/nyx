@@ -52,7 +52,7 @@ var tabs = []Tab{
 		{Name: "wildcard-excluded.txt", Format: TXT},
 		{Name: "resolutions.csv", Columns: []Column{
 			c("name"), c("type"), by("value", "type"), l("source"), c("self_hosted"), c("historical_first_seen"), c("historical_last_seen"),
-		}, GroupBy: "name", Findings: []Link{link("threatfox", col("name"), col("asset"))}},
+		}, GroupBy: "name", Findings: []Link{link("threatfox", col("name"), col("asset")), link("exposure", col("name"), col("hostname"))}},
 		{Name: "ips.csv", Columns: []Column{
 			c("ip"), c("asn"), c("owner"), l("provider"), l("service"), c("in_scope"), c("port_eligible"), l("hostnames"),
 			c("registrant"), c("registrant_netblock"), c("registry"), l("srv_ports"),
@@ -64,7 +64,10 @@ var tabs = []Tab{
 			link("threatfox", col("ip"), col("asset")),
 		}},
 		{Name: "provider-hosts.csv", Columns: []Column{c("hostname"), l("provider"), l("service"), c("evidence"), c("cname"), c("resolves")},
-			Findings: []Link{link("takeover", col("hostname"), col("target")), link("threatfox", col("hostname"), col("asset"))}},
+			Findings: []Link{
+				link("takeover", col("hostname"), col("target")), link("exposure", col("hostname"), col("hostname")),
+				link("threatfox", col("hostname"), col("asset")),
+			}},
 	}},
 	{Name: TabWeb, Files: []File{
 		{Name: "web-services.csv", Columns: []Column{
@@ -116,6 +119,7 @@ var tabs = []Tab{
 	// The risk files come first: nyx view shows a risk file the schema does not know after them.
 	{Name: TabFindings, Files: []File{
 		risk("takeover", c("severity"), c("target"), l("type"), c("service"), c("cname"), c("detail")),
+		risk("exposure", c("severity"), c("hostname"), c("type"), c("provider"), c("service"), c("cname"), l("addresses"), c("detail")),
 		// A bucket's name is not a host name: its url column names the host that serves it.
 		risk("storage", c("severity"), c("provider"), as("name", Text), c("url"), c("exists"), c("public"), c("listable"),
 			c("object_count"), l("first_keys"), l("referenced_by")),

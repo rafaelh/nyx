@@ -26,6 +26,25 @@ func TestCNAMESuffix(t *testing.T) {
 			t.Errorf("CNAMEEntry(%s) = %+v %v, want %+v", target, e.Match, ok, want)
 		}
 	}
+	// Managed database endpoints are matched by service, not by the generic provider entry.
+	for target, want := range map[string]provider.Match{
+		"app.cluster-abc123.ap-southeast-2.rds.amazonaws.com": {Provider: "aws", Service: "RDS"},
+		"app.abc123.us-east-1.rds.amazonaws.com":              {Provider: "aws", Service: "RDS"},
+		"docs.cluster-abc123.us-east-1.docdb.amazonaws.com":   {Provider: "aws", Service: "DocumentDB"},
+		"wh.abc123.us-west-2.redshift.amazonaws.com":          {Provider: "aws", Service: "Redshift"},
+		"kv.abc123.0001.use1.cache.amazonaws.com":             {Provider: "aws", Service: "ElastiCache"},
+		"app.postgres.database.azure.com":                     {Provider: "azure", Service: "Database for PostgreSQL"},
+		"abc123.australia-southeast1.sql.goog":                {Provider: "gcp", Service: "Cloud SQL"},
+	} {
+		e, ok := db.CNAMEEntry(target)
+		if !ok || e.Match != want || e.Class != provider.ClassDatabase {
+			t.Errorf("CNAMEEntry(%s) = %+v class %q %v, want %+v class database", target, e.Match, e.Class, ok, want)
+		}
+	}
+	// An Azure SQL server always resolves to a public gateway, so it is no database entry.
+	if e, ok := db.CNAMEEntry("app.database.windows.net"); ok && e.Class == provider.ClassDatabase {
+		t.Errorf("CNAMEEntry(app.database.windows.net) = %+v, class database", e)
+	}
 	for _, target := range []string{"mail.example.net", "notcloudfront.net", "cloudfront.net.evil.example"} {
 		if e, ok := db.CNAMEEntry(target); ok {
 			t.Errorf("CNAMEEntry(%s) matched %+v; suffixes match on label boundaries only", target, e.Match)

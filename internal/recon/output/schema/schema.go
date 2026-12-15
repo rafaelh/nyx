@@ -283,7 +283,7 @@ var namedTypes = func() map[string]Type {
 	m := map[string]Type{"severity": Severity, "confidence": Confidence, "status": Status}
 	for t, names := range map[Type][]string{
 		Host:    {"host", "hostname", "hostnames", "name", "target"},
-		Address: {"ip", "address", "registrant_netblock", "asn"},
+		Address: {"ip", "address", "addresses", "registrant_netblock", "asn"},
 		URL:     {"url", "final_url", "redirect"},
 		YesNo:   {"confirmed", "self_hosted", "hsts", "directory_listing", "public", "in_scope", "port_eligible", "resolves", "exists", "listable", "current"},
 		Date:    {"first_seen", "last_seen", "tls_expiry", "end_date", "historical_first_seen", "historical_last_seen", "shodan_last_seen"},

@@ -144,6 +144,15 @@ var categories = []category{
 		fromKey: targetAs("ip"),
 	},
 	{
+		// One per hostname. Console text names the database service.
+		name: Exposure,
+		found: func(f Finding) string {
+			service, _ := f.Attrs["service"].(string)
+			return "public " + service + " database " + f.Target
+		},
+		fromKey: targetAs("hostname"),
+	},
+	{
 		// One per address or hostname, whatever its indicators. Console text counts them.
 		name: ThreatFox,
 		found: func(f Finding) string {

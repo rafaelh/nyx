@@ -31,6 +31,7 @@ var listColumns = []struct {
 	{";", "risk-threatfox.csv", []string{"ioc", "ioc_type", "threat_type", "malware", "confidence_level", "is_compromised", "ioc_first_seen", "ioc_last_seen", "link"}},
 	{";", "risk-origin-exposure.csv", []string{"found_by"}},
 	{";", "risk-takeover.csv", []string{"type"}},
+	{";", "risk-exposure.csv", []string{"addresses"}},
 	{";", "risk-certificates.csv", []string{"type"}},
 	{";", "urls.csv", []string{"technologies"}},
 	{";", "technologies.csv", []string{"categories", "found_by"}},
