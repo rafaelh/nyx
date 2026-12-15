@@ -98,6 +98,15 @@ var tabKeys = []binding{
 		}),
 	},
 	{
+		keys: []string{"a"}, label: "a", hint: ackedHint, spare: true,
+		group: "Find", help: []string{"Show or hide the findings a note acknowledges"},
+		act: onTab(func(m *model, _ *tabView, _ string) tea.Cmd {
+			m.showAcked = !m.showAcked
+			m.renarrowAll()
+			return nil
+		}),
+	},
+	{
 		keys: []string{"r"}, label: "r", hint: say("Re-read"),
 		group: "Find", help: []string{"Read the files again"},
 		act: onTab(func(m *model, _ *tabView, _ string) tea.Cmd {
@@ -120,6 +129,14 @@ var tabKeys = []binding{
 		keys: []string{"q", "ctrl+c"}, label: "q  ctrl+c", short: "q", hint: func(m *model) string { return screen.Pick(m.fromChooser(), "", "Quit") },
 		group: "Other", help: []string{"Quit"}, act: quitAct,
 	},
+}
+
+// ackedHint is what a does while a note acknowledges a finding.
+func ackedHint(m *model) string {
+	if !m.noteIdx.hasAcks() {
+		return ""
+	}
+	return screen.Pick(m.showAcked, "Hide acknowledged", "Acknowledged")
 }
 
 // switchBinding is S, which shows nyx setup when the viewer runs beside it. V there comes back.

@@ -31,9 +31,11 @@ func newViewCommand(inv *invocation) *cobra.Command {
 			"nyx recon never changes it. nyx recon notes lists notes and adds, replaces and deletes them from the\n" +
 			"command line, so an agent can write notes that show here too. A note also shows on every row that shows\n" +
 			"its value, such as the URLs of a noted host and the ports of a noted address, and / finds a row by the\n" +
-			"text of its notes. The Notes tab, last of all, lists every note with its kind, value, time of change and\n" +
-			"text, flags a note that no row of the results shows, and shows while notes.md holds an entry or cannot be\n" +
-			"read cleanly; enter on a note there opens it.\n" +
+			"text of its notes. A finding whose note starts with a line such as status: accepted is acknowledged: the\n" +
+			"Findings tab leaves it out, and a shows it (nyx recon notes ack writes the line). The Notes tab, last of\n" +
+			"all, lists every note with its kind, value, time of change and text, flags a note that no row of the\n" +
+			"results shows, and shows while notes.md holds an entry or cannot be read cleanly; enter on a note there\n" +
+			"opens it.\n" +
 			"\n" +
 			"The directory is the one argument, and is the current directory when you give none. It is opened when it\n" +
 			"holds .nyx/state.db or any of the output files; otherwise its immediate subdirectories (one level) are looked\n" +

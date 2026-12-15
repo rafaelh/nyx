@@ -43,6 +43,7 @@ func newNotesCommand(inv *invocation) *cobra.Command {
 			"value, as nyx view does. A note is about one hostname, address, IP:port, URL, finding, technology, ASN or\n" +
 			"netblock. add puts new text after what the note already says, so it keeps the text of other people and\n" +
 			"agents; replace and delete discard it. A note shows in nyx view, nyx recon asset and nyx recon findings.\n" +
+			"ack and unack set and remove the status line that acknowledges findings, which hides them by default.\n" +
 			"\n" + notesValueHelp,
 		Example: "  nyx recon notes list -e example.com --json\n" +
 			"  nyx recon notes add -e example.com ip 203.0.113.7 \"RDP is open to the internet\" --json",
@@ -59,16 +60,18 @@ func newNotesCommand(inv *invocation) *cobra.Command {
 	for _, v := range notesVerbs {
 		group.AddCommand(newNotesVerb(inv, v))
 	}
+	group.AddCommand(newNotesAckCommand(inv, false), newNotesAckCommand(inv, true))
 	return group
 }
 
 // notesGroupError is the error of nyx recon notes with no verb, or with one it does not have.
 func notesGroupError(args []string) *clierr.Error {
 	e := &clierr.Error{Code: clierr.InvalidInput, Hint: "nyx recon notes --help"}
-	names := make([]string, len(notesVerbs))
-	for i, v := range notesVerbs {
-		names[i] = v.name
+	names := make([]string, 0, len(notesVerbs)+2)
+	for _, v := range notesVerbs {
+		names = append(names, v.name)
 	}
+	names = append(names, "ack", "unack")
 	verbs := strings.Join(names[:len(names)-1], ", ") + " or " + names[len(names)-1]
 	if len(args) == 0 {
 		e.Message = "nyx recon notes needs a verb: " + verbs

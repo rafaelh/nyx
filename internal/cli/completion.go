@@ -128,9 +128,12 @@ func registerCompletions(root *cobra.Command, inv *invocation) {
 			dirValues(c, "output-dir")
 		case "nyx recon notes":
 			c.ValidArgsFunction = noFiles // the verbs are offered as subcommands
-		case "nyx recon findings":
+		case "nyx recon findings", "nyx recon notes ack", "nyx recon notes unack":
 			c.ValidArgsFunction = noFiles
 			dirValues(c, "output-dir")
+			if c.Flags().Lookup("status") != nil {
+				flagValues(c, "status", ackStatuses())
+			}
 			flagValues(c, "min-severity", query.FindingSeverities)
 			flagValues(c, "category", findings.Categories())
 			flagValues(c, "exclude-category", findings.Categories())

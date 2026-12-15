@@ -36,11 +36,14 @@ func oneCell(symbols ...string) string {
 // to the model's, so that a change to the notes reaches every tab at once.
 type noteIndex struct {
 	byKey map[notes.Key]notes.Entry
+	// acks counts the notes on findings whose text gives a status, which acknowledges them.
+	acks int
 }
 
 // set makes f's entries the index's; where two entries are for the same value, the first stays.
 func (x *noteIndex) set(f notes.File) {
 	x.byKey = make(map[notes.Key]notes.Entry, len(f.Entries))
+	x.acks = 0
 	for _, e := range f.Entries {
 		k, ok := e.Value.Key()
 		if !ok {
@@ -48,9 +51,15 @@ func (x *noteIndex) set(f notes.File) {
 		}
 		if _, dup := x.byKey[k]; !dup {
 			x.byKey[k] = e
+			if _, acked := notes.StatusOf(e.Text); acked && e.Value.Kind == notes.Finding {
+				x.acks++
+			}
 		}
 	}
 }
+
+// hasAcks reports whether a note acknowledges a finding.
+func (x *noteIndex) hasAcks() bool { return x != nil && x.acks > 0 }
 
 // get is the note on v as the viewer last read or saved it.
 func (x *noteIndex) get(v notes.Value) (notes.Entry, bool) {
@@ -82,8 +91,8 @@ func (x *noteIndex) of(values []notes.Value) []notes.Entry {
 // setNotes makes f the notes the viewer shows, as a save that returns it does: from the next
 // frame every marker and every row's detail shows them, and the Notes tab lists them, with no
 // read. Each tab drops what it worked out from the notes before, and is laid out again when it is
-// next in view. Under a filter every tab is arranged again, as a note's text can change which
-// rows match.
+// next in view. Under a filter, or while acknowledged findings are left out, every tab is arranged
+// again, as a note's text can change which rows match and which findings it acknowledges.
 func (m *model) setNotes(f notes.File) {
 	m.noteIdx.set(f)
 	m.notesFile, m.notesProblem = f, f.Err()
@@ -99,7 +108,7 @@ func (m *model) setNotes(f notes.File) {
 		}
 	}
 	m.rebuildNotesTab()
-	if m.filter != "" {
+	if m.filter != "" || !m.showAcked {
 		m.renarrowAll()
 	}
 }

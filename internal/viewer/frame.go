@@ -146,6 +146,14 @@ func (m *model) noticeLine() (string, int) {
 	if m.currentOnly {
 		l = append(l, m.chrome(screen.RoleCaution, "current rows only"))
 	}
+	if m.tab < len(m.tabs) && !m.showAcked {
+		if n := m.tabs[m.tab].ackedRows(); n > 0 {
+			if len(l) > 0 {
+				l = append(l, screen.Plain(gap))
+			}
+			l = append(l, m.chrome(screen.RoleFaint, layout.Count(n, "acknowledged finding", "acknowledged findings")+" hidden"))
+		}
+	}
 	if m.hasRead() {
 		at := "read " + m.readAt.Format("15:04:05")
 		l = screen.RightAlign(l, m.chrome(screen.RoleFaint, at), m.width)
@@ -273,9 +281,9 @@ func (m *model) findingTag(fs []results.Finding) (screen.Line, int) {
 }
 
 // count is a heading's count: "3 rows", or "1 of 3 rows" when the filter or current-only can hide
-// rows of section si.
+// rows of section si, or acknowledged findings are left out of it.
 func (t *tabView) count(si, shown, total int, one, many string) string {
-	if !t.n.narrows(t.sections[si]) {
+	if !t.narrows(si) {
 		return layout.Count(total, one, many)
 	}
 	return strconv.Itoa(shown) + " of " + layout.Count(total, one, many)

@@ -61,12 +61,6 @@ fixtures; use example.com-style data.
 
 ## Triage and workflow
 
-- **Acknowledge findings.** The reviewer had to filter 290 `origin-exposure` rows by hand because
-  that fix was already in progress. Notes exist (`nyx recon notes`). Add an acknowledged state
-  (e.g. a `status: accepted|in-progress|false-positive` line in the note, or `nyx recon notes ack
-  --type origin-exposure --reason ...`) that `findings` and `nyx view` hide by default, with a flag
-  to show them. It must survive re-runs, like notes do.
-
 - **Clear run-to-run changes.** The reviewer diffed a month-old copy of the output by hand.
   `changes.csv` exists (`recon/run/changes.go`), but this engagement had none, probably because the
   earlier output lived in another directory. Add `nyx recon changes -e E [--since <run|date>]` that

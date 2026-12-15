@@ -115,31 +115,54 @@ type change struct {
 // existing note keeps its value as written on disk. It writes nothing when the text c.decide
 // gives is the note's text, or is none for no note.
 func apply(ctx context.Context, c change) (File, error) {
-	key, _ := c.value.Key()
-	lock, err := lockDir(ctx, c.dir)
+	var f File
+	err := withFile(ctx, c.dir, c.rename, func(data []byte) ([]byte, error) {
+		out, parsed, err := edit(data, c)
+		f = parsed
+		return out, err
+	})
+	return f, err
+}
+
+// withFile reads notes.md in dir under the directory's lock and writes what change makes of its
+// bytes, unless that is nil or an error. It refuses a notes.md that isn't a regular file,
+// without opening it.
+func withFile(ctx context.Context, dir string, rename func(oldpath, newpath string) error, change func(data []byte) ([]byte, error)) error {
+	lock, err := lockDir(ctx, dir)
 	if err != nil {
-		return File{}, err
+		return err
 	}
 	defer func() { _ = lock.Release() }()
 
-	removeStale(c.dir)
-	path := filepath.Join(c.dir, FileName)
+	removeStale(dir)
+	path := filepath.Join(dir, FileName)
 	data, err := readFile(path)
 	if err != nil {
-		return File{}, err
+		return err
 	}
+	out, err := change(data)
+	if err != nil || out == nil {
+		return err
+	}
+	return atomicfile.Write(path, out, atomicfile.Options{Perm: 0o666, KeepPerm: true, Pattern: tempPattern, Rename: rename})
+}
+
+// edit makes the change c to the note in data, the bytes of notes.md, leaving every other byte
+// as it is. It returns the new bytes, nil when nothing changes, and the file as parsed after the
+// change. It refuses a file with a problem.
+func edit(data []byte, c change) ([]byte, File, error) {
+	key, _ := c.value.Key()
 	disk, spans := parse(data)
 	if len(disk.Problems) > 0 {
-		return File{}, disk.Problems[0]
+		return nil, File{}, disk.Problems[0]
 	}
-
 	cur, exists := disk.Lookup(c.value)
 	text, err := c.decide(cur, exists)
 	if err != nil {
-		return File{}, err
+		return nil, File{}, err
 	}
 	if (text == "" && !exists) || (text != "" && exists && cur.Text == text) {
-		return disk, nil
+		return nil, disk, nil
 	}
 	var out []byte
 	switch {
@@ -153,10 +176,68 @@ func apply(ctx context.Context, c change) (File, error) {
 	default:
 		out = appendEntry(data, render(c.value, c.now, text))
 	}
-	if err := atomicfile.Write(path, out, atomicfile.Options{Perm: 0o666, KeepPerm: true, Pattern: tempPattern, Rename: c.rename}); err != nil {
-		return File{}, err
+	return out, Parse(out), nil
+}
+
+// Edit is one change to one note for EditAll: Text is given the note's text, "" when there is
+// none, and gives the text it is to have, "" to delete it or leave it absent.
+type Edit struct {
+	Value Value
+	Text  func(cur string, exists bool) string
+}
+
+// EditAll makes every edit to notes.md in dir under one lock and in one write, leaving every
+// other byte of the file as it is on disk, and returns what each did: Created, Replaced,
+// Unchanged, Deleted or Absent. Edits of one value, by key, see the text the edits before them
+// gave. It refuses a value that can't be written and a file with a problem, writing nothing.
+// Each note it changes is given the last-changed time now.
+func EditAll(ctx context.Context, dir string, now time.Time, edits []Edit) ([]Outcome, error) {
+	for _, e := range edits {
+		if err := checkValue(e.Value); err != nil {
+			return nil, err
+		}
 	}
-	return Parse(out), nil
+	outcomes := make([]Outcome, len(edits))
+	err := withFile(ctx, dir, nil, func(data []byte) ([]byte, error) {
+		changed := false
+		for i, e := range edits {
+			c := change{dir: dir, value: e.Value, now: now, decide: func(cur Entry, exists bool) (string, error) {
+				text := normaliseText(e.Text(cur.Text, exists))
+				outcomes[i] = outcomeOf(cur.Text, exists, text)
+				return text, nil
+			}}
+			out, _, err := edit(data, c)
+			if err != nil {
+				return nil, err
+			}
+			if out != nil {
+				data, changed = out, true
+			}
+		}
+		if !changed {
+			return nil, nil
+		}
+		return data, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return outcomes, nil
+}
+
+// outcomeOf is what giving a note whose text is cur, when it exists, the text next does.
+func outcomeOf(cur string, exists bool, next string) Outcome {
+	switch {
+	case !exists && next == "":
+		return Absent
+	case !exists:
+		return Created
+	case next == "":
+		return Deleted
+	case next == cur:
+		return Unchanged
+	}
+	return Replaced
 }
 
 // matches reports whether the entry on disk is the snapshot's.

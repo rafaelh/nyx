@@ -114,9 +114,10 @@ type model struct {
 	blurred  bool
 
 	// What narrows the rows shown, for every tab: the filter in force (sanitised), current-only,
-	// and each file's sort by fold name.
+	// whether the findings a note acknowledges are shown, and each file's sort by fold name.
 	filter      string
 	currentOnly bool
+	showAcked   bool
 	sorts       map[string]sortBy
 
 	field *screen.Field // the filter field, while it is open
@@ -179,7 +180,7 @@ func (m *model) begin(dir string) {
 	m.restart()
 	m.inViewer, m.dir = true, dir
 	m.readAt, m.notice, m.said, m.refused, m.stamp, m.tab = time.Time{}, "", "", "", "", 0
-	m.filter, m.currentOnly, m.sorts, m.field, m.list, m.pick, m.bar = "", false, map[string]sortBy{}, nil, nil, nil, nil
+	m.filter, m.currentOnly, m.showAcked, m.sorts, m.field, m.list, m.pick, m.bar = "", false, false, map[string]sortBy{}, nil, nil, nil, nil
 	m.tabs = m.tabs[:0]
 	m.res, m.notesFile, m.notesProblem, m.savedKeys = results.Results{}, notes.File{}, nil, nil
 	for _, name := range results.FixedTabs() {

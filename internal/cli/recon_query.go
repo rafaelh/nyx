@@ -27,7 +27,7 @@ type queryOptions struct {
 	orgs                                       []string
 	categories, excludeCategories              []string
 	types, excludeTypes                        []string
-	contactable, ungrouped                     bool
+	contactable, ungrouped, includeAcked       bool
 }
 
 // newQueryCommands builds the read-only commands that answer questions about an engagement from
@@ -49,6 +49,7 @@ func newQueryCommands(inv *invocation) []*cobra.Command {
 				f.StringArrayVar(&o.excludeCategories, "exclude-category", nil, "Leave out findings in this category (repeatable)")
 				f.StringArrayVar(&o.types, "type", nil, "Only findings of this type (repeatable), such as dmarc-missing")
 				f.StringArrayVar(&o.excludeTypes, "exclude-type", nil, "Leave out findings of this type (repeatable)")
+				f.BoolVar(&o.includeAcked, "include-acknowledged", false, "Also list the findings a note acknowledges, which are left out by default")
 				f.BoolVar(&o.ungrouped, "ungrouped", false, "One line per finding, with its notes and each asset's class and contact; --json always lists every finding")
 			}),
 	}

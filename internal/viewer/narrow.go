@@ -20,11 +20,12 @@ type sortBy struct {
 	desc bool
 }
 
-// narrowing is what decides the rows a tab shows, and their order: the filter, current-only and
-// each file's sort.
+// narrowing is what decides the rows a tab shows, and their order: the filter, current-only,
+// whether the findings a note acknowledges are left out, and each file's sort.
 type narrowing struct {
 	query       string // the filter, lower-cased; "" is none
 	currentOnly bool
+	hideAcked   bool
 	sorts       map[string]sortBy // by fold name
 }
 
@@ -48,13 +49,29 @@ type sortShown struct {
 
 // narrowing is the model's filter, current-only choice and sorts.
 func (m *model) narrowing() narrowing {
-	return narrowing{query: strings.ToLower(m.filter), currentOnly: m.currentOnly, sorts: m.sorts}
+	return narrowing{query: strings.ToLower(m.filter), currentOnly: m.currentOnly, hideAcked: !m.showAcked, sorts: m.sorts}
+}
+
+// narrows reports whether the tab's narrowing can hide rows of section si, or has left out
+// acknowledged findings from it.
+func (t *tabView) narrows(si int) bool {
+	return t.n.narrows(t.sections[si]) || (si < len(t.acked) && t.acked[si] > 0)
+}
+
+// ackedRows is how many rows of the tab are left out as a note acknowledges their finding.
+func (t *tabView) ackedRows() int {
+	n := 0
+	for _, a := range t.acked {
+		n += a
+	}
+	return n
 }
 
 // arrange arranges every section of the tab for n.
 func (t *tabView) arrange(n narrowing) {
 	t.n = n
 	t.arranged = make([]results.Arranged, len(t.sections))
+	t.acked = make([]int, len(t.sections))
 	t.sorted = make([]sortShown, len(t.sections))
 	for si := range t.sections {
 		t.arrangeSection(si)
@@ -78,7 +95,41 @@ func (t *tabView) arrangeSection(si int) {
 		}
 	}
 	t.arranged[si] = results.Arrange(sec, t.orderOf(key), n.query, n.currentOnly, t.noteMatch(si))
+	t.arranged[si], t.acked[si] = t.leaveOutAcked(si, t.arranged[si])
 	t.sorted[si] = shown
+}
+
+// leaveOutAcked is ar, the arranged rows of section si, without those of a risk file whose finding
+// a note acknowledges when the narrowing hides them, and how many it left out. It shares ar's
+// lists when it leaves none out.
+func (t *tabView) leaveOutAcked(si int, ar results.Arranged) (results.Arranged, int) {
+	sec := t.sections[si]
+	if !t.n.hideAcked || !t.notes.hasAcks() || t.isNotes() || sec.Format != results.CSV || !schema.IsRiskFile(sec.File) {
+		return ar, 0
+	}
+	acked := func(ri int) bool {
+		e, ok := t.notes.get(results.FindingOfRow(sec, sec.Rows[ri]).Value)
+		if !ok {
+			return false
+		}
+		_, ok = notes.StatusOf(e.Text)
+		return ok
+	}
+	if !slices.ContainsFunc(ar.Groups, func(rows []int) bool { return slices.ContainsFunc(rows, acked) }) {
+		return ar, 0
+	}
+	out := results.Arranged{Groups: make([][]int, len(ar.Groups))}
+	for gi, rows := range ar.Groups {
+		kept := make([]int, 0, len(rows))
+		for _, ri := range rows {
+			if !acked(ri) {
+				kept = append(kept, ri)
+			}
+		}
+		out.Groups[gi] = kept
+		out.Shown += len(kept)
+	}
+	return out, ar.Shown - out.Shown
 }
 
 // noteMatch is the predicate that passes a row of section si that shows a note whose text holds
@@ -130,7 +181,7 @@ func (t *tabView) orderOf(k orderKey) [][]int {
 // shown; a problem is not a row. A tab with no files is not one: before a read it has none yet,
 // and once read it is marked as empty.
 func (t *tabView) showsNothing() bool {
-	if !t.n.active() || len(t.sections) == 0 {
+	if (!t.n.active() && t.ackedRows() == 0) || len(t.sections) == 0 {
 		return false
 	}
 	for si, sec := range t.sections {

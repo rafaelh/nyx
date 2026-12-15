@@ -23,7 +23,13 @@ func (q *findingsQuery) parse(args []string, probs *clierr.Problems) {
 	if len(args) > 0 {
 		probs.Add("", "", fmt.Sprintf("findings takes no arguments, got %q", args[0]), hint)
 	}
-	if s := q.o.minSeverity; s != "" && level.Rank(s) == level.Other {
+	q.asset = parseFindingFilters(q.o, hint, probs)
+}
+
+// parseFindingFilters checks the filters a command that selects findings was given, adding what
+// is wrong to probs with hint, and returns the asset --asset names, nil when none.
+func parseFindingFilters(o *queryOptions, hint string, probs *clierr.Problems) *query.Item {
+	if s := o.minSeverity; s != "" && level.Rank(s) == level.Other {
 		probs.Add("min-severity", s, "must be high, medium or low", hint)
 	}
 	categories := findings.Categories()
@@ -33,7 +39,7 @@ func (q *findingsQuery) parse(args []string, probs *clierr.Problems) {
 	for _, flag := range []struct {
 		name   string
 		values []string
-	}{{"category", q.o.categories}, {"exclude-category", q.o.excludeCategories}} {
+	}{{"category", o.categories}, {"exclude-category", o.excludeCategories}} {
 		for _, c := range flag.values {
 			if !known(c) {
 				probs.Add(flag.name, c, fmt.Sprintf("unknown category %q for --%s", c, flag.name), "categories: "+strings.Join(categories, ", "))
@@ -45,20 +51,30 @@ func (q *findingsQuery) parse(args []string, probs *clierr.Problems) {
 	for _, flag := range []struct {
 		name, instead string
 		values        []string
-	}{{"type", "category", q.o.types}, {"exclude-type", "exclude-category", q.o.excludeTypes}} {
+	}{{"type", "category", o.types}, {"exclude-type", "exclude-category", o.excludeTypes}} {
 		for _, t := range flag.values {
 			if known(t) && !knownType(t) {
 				probs.Add(flag.name, t, fmt.Sprintf("%q is a category, not a type", t), "use --"+flag.instead+" "+t)
 			}
 		}
 	}
-	if q.o.asset != "" {
-		it, err := query.ParseAsset(q.o.asset)
-		if err != nil {
-			probs.Add("asset", q.o.asset, err.Error(), hint)
-			return
-		}
-		q.asset = &it
+	if o.asset == "" {
+		return nil
+	}
+	it, err := query.ParseAsset(o.asset)
+	if err != nil {
+		probs.Add("asset", o.asset, err.Error(), hint)
+		return nil
+	}
+	return &it
+}
+
+// findingsOptions are the query options the filters in o give, with the asset parsed.
+func findingsOptions(o *queryOptions, asset *query.Item) query.FindingsOptions {
+	return query.FindingsOptions{
+		MinSeverity: strings.ToLower(o.minSeverity), Asset: asset, Contactable: o.contactable,
+		Categories: o.categories, ExcludeCategories: o.excludeCategories,
+		Types: o.types, ExcludeTypes: o.excludeTypes, IncludeAcknowledged: o.includeAcked,
 	}
 }
 
@@ -82,11 +98,7 @@ func findingTypes() []string {
 func (*findingsQuery) readsNotes() {}
 
 func (q *findingsQuery) answer(m *query.Model) queryAnswer {
-	list := m.Findings(query.FindingsOptions{
-		MinSeverity: strings.ToLower(q.o.minSeverity), Asset: q.asset, Contactable: q.o.contactable,
-		Categories: q.o.categories, ExcludeCategories: q.o.excludeCategories,
-		Types: q.o.types, ExcludeTypes: q.o.excludeTypes,
-	})
+	list := m.Findings(findingsOptions(q.o, q.asset))
 	text := func(d *textDoc) { writeGroupedFindingsText(d, list) }
 	if q.o.ungrouped {
 		text = func(d *textDoc) { writeFindingsText(d, list) }
@@ -104,6 +116,7 @@ func writeGroupedFindingsText(d *textDoc, l *query.FindingsList) {
 	if l.Total() == 0 {
 		d.line("No findings.")
 		d.blank()
+		writeAcknowledgedHidden(d, l)
 		return
 	}
 	for _, part := range []struct {
@@ -123,6 +136,7 @@ func writeGroupedFindingsText(d *textDoc, l *query.FindingsList) {
 		}
 		d.blank()
 	}
+	writeAcknowledgedHidden(d, l)
 }
 
 // findingGroupText writes a group on one line: what it is, how many assets and findings it holds,
@@ -139,6 +153,9 @@ func findingGroupText(g query.FindingGroup) string {
 	if g.Noted > 0 {
 		count += fmt.Sprintf(", %d noted", g.Noted)
 	}
+	if g.Acknowledged > 0 {
+		count += fmt.Sprintf(", %d acknowledged", g.Acknowledged)
+	}
 	if g.Unconfirmed {
 		count += "; unconfirmed: only a third party reports them"
 	}
@@ -154,12 +171,23 @@ func findingGroupText(g query.FindingGroup) string {
 	return line
 }
 
+// writeAcknowledgedHidden says how many findings were left out because a note acknowledges them,
+// and how to show them.
+func writeAcknowledgedHidden(d *textDoc, l *query.FindingsList) {
+	if n := l.AcknowledgedHidden; n > 0 {
+		d.line("%s acknowledged by a note %s left out; --include-acknowledged lists %s.",
+			fmt.Sprintf("%d %s", n, plural(n, "finding", "findings")), plural(n, "is", "are"), plural(n, "it", "them"))
+		d.blank()
+	}
+}
+
 // writeFindingsText writes the findings, then the guessed storage buckets apart, marked as not
 // known to be the organisation's, then the class and contact of the assets they name.
 func writeFindingsText(d *textDoc, l *query.FindingsList) {
 	if l.Total() == 0 {
 		d.line("No findings.")
 		d.blank()
+		writeAcknowledgedHidden(d, l)
 		return
 	}
 	if len(l.Findings) > 0 {
@@ -176,6 +204,7 @@ func writeFindingsText(d *textDoc, l *query.FindingsList) {
 		}
 		d.blank()
 	}
+	writeAcknowledgedHidden(d, l)
 	writeAssetsText(d, l.Assets, nil)
 }
 
@@ -209,6 +238,9 @@ func findingText(f query.Finding) string {
 	}
 	if f.Unconfirmed {
 		line += " (unconfirmed: only a third party reports it)"
+	}
+	if f.Acknowledged != nil {
+		line += " (acknowledged: " + *f.Acknowledged + ")"
 	}
 	if f.Detail != "" {
 		line += ": " + sanitize.Squash(f.Detail)

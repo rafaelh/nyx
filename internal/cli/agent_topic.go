@@ -93,7 +93,8 @@ var agentSections = []guideSection{
 		command("nyx recon findings -e E [--min-severity S] [--asset A] [--contactable]",
 			"List current findings by severity, with the affected assets, notes and values used to identify findings in notes. "+
 				"--category and --type keep only the categories and types given, and --exclude-category and "+
-				"--exclude-type leave them out; nyx help findings lists them."),
+				"--exclude-type leave them out; nyx help findings lists them. Findings a note acknowledges are "+
+				"left out and counted in acknowledged_hidden; --include-acknowledged lists them."),
 		command("nyx recon export -e E",
 			"Export inputs, exclusions and both current and historical records as one JSON object per line."),
 		para("To browse the CSV and text files, use nyx view. To look up a column or match an asset across " +
@@ -122,6 +123,11 @@ var agentSections = []guideSection{
 		command("nyx recon notes replace -e E KIND VALUE [TEXT]",
 			"Replace the entire note, or create it."),
 		command("nyx recon notes delete -e E KIND VALUE", "Delete the note for this value."),
+		command("nyx recon notes ack -e E [FINDING] [--type T] [--status S] [--reason TEXT]",
+			"Acknowledge findings: write \"status: S\" (accepted, in-progress or false-positive) as the first "+
+				"line of each one's note. Choose one finding by its note value, or several with the filters of "+
+				"nyx recon findings. nyx recon findings and nyx view then leave them out; "+
+				"--include-acknowledged lists them. unack removes the status line."),
 		para("Use add to preserve what the user or other agents wrote. Use replace or delete only for " +
 			"your own text or at the user's request."),
 		para("KIND accepts hostname, IP, IP:port, URL, finding, technology, ASN or netblock, in any case. " +

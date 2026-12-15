@@ -743,7 +743,7 @@ func TestGroup_WithoutColour(t *testing.T) {
 // B9 and D7: the key list names [/], z, g and Z, and enter on a group heading.
 func TestGroup_TheKeyListNamesTheGroupKeys(t *testing.T) {
 	t.Parallel()
-	h := grpOpen(t, grpFindings(), atSize(80, 30))
+	h := grpOpen(t, grpFindings(), atSize(80, 34)) // tall enough for the whole key list
 	h.press("?")
 	var lines []string
 	for _, l := range h.body() {

@@ -103,6 +103,7 @@ type tabView struct {
 	// What the filter, current-only and the sorts leave shown, per section, and the narrowing
 	// the rows were arranged for.
 	arranged []results.Arranged
+	acked    []int       // per section, the rows left out as a note acknowledges their finding
 	sorted   []sortShown // the sort the section's heading names
 	n        narrowing
 	stale    bool                 // arranged again since the lines were made: reflow before drawing
@@ -293,7 +294,7 @@ func (t *tabView) addSection(add func(ref), si int) {
 		}
 		return
 	}
-	if sec.Header != nil && (ar.Shown > 0 || !t.n.narrows(sec)) {
+	if sec.Header != nil && (ar.Shown > 0 || !t.narrows(si)) {
 		add(ref{kind: kindHeader, section: s})
 	}
 	for gi := range sec.Groups {

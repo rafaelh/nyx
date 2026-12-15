@@ -41,3 +41,9 @@ The following terms are used in this repository:
   `notes.md` beside the results, in plain Markdown you can edit by hand. A recon run never changes it,
   and it isn't a results file. A note shows wherever its value appears, in `nyx view` and in
   `nyx recon asset` and `findings`, and the viewer's Notes tab lists every note.
+
+- **Acknowledged finding** is a finding whose note starts with a status line: `status: accepted`,
+  `status: in-progress` or `status: false-positive`. `nyx recon findings` and the viewer's Findings tab
+  leave it out unless asked (`--include-acknowledged`, or `a` in `nyx view`). `nyx recon notes ack` and
+  `unack` write and remove the line. Like a note, it is about a category and an asset, so it covers every
+  finding of that category on that asset, and it lasts through re-runs.

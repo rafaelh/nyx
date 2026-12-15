@@ -42,6 +42,9 @@ type Finding struct {
 	NoteValue *NoteValue `json:"note_value"`
 	// Notes are the finding's own note: none, or one.
 	Notes []Note `json:"notes"`
+	// Acknowledged is the status its note gives the finding, from the note's first line:
+	// accepted, in-progress or false-positive; nil when it has none.
+	Acknowledged *string `json:"acknowledged"`
 	// group tells the finding apart from others of its type when grouped (groupValue).
 	group string
 }
@@ -106,6 +109,18 @@ func resolve(sec results.Section, row []results.Cell, recorded map[string]string
 		f.Hostname = &f.Hostnames[0]
 	}
 	return findingRow{Finding: f, sec: sec, row: row}
+}
+
+// setNotes gives the finding its own notes, and the status the first of them gives it.
+func (f *Finding) setNotes(ns []Note) {
+	f.Notes = ns
+	if len(ns) == 0 {
+		return
+	}
+	if s, ok := notes.StatusOf(ns[0].Text); ok {
+		status := string(s)
+		f.Acknowledged = &status
+	}
 }
 
 // addHostname names a hostname once.
@@ -188,7 +203,7 @@ func (m *Model) findingRows() []findingRow {
 		for _, row := range sec.Rows {
 			if !results.IsOld(sec, row) {
 				fr := resolve(sec, row, types)
-				fr.Notes = m.ownNotes(fr.NoteValue)
+				fr.setNotes(m.ownNotes(fr.NoteValue))
 				out = append(out, fr)
 			}
 		}
@@ -212,7 +227,7 @@ func (m *Model) storageFindings() []Finding {
 			f.URL = &u
 			// The record's URL cleaned as the rows the viewer reads are, so the value matches theirs.
 			f.NoteValue = noteValueOf(notes.Value{Kind: notes.Finding, Text: "storage " + sanitize.Text(u)})
-			f.Notes = m.ownNotes(f.NoteValue)
+			f.setNotes(m.ownNotes(f.NoteValue))
 			switch h := hostOf(named{TypeURL, u}); h.Type {
 			case TypeHostname:
 				f.addHostname(h.Value)
@@ -364,6 +379,9 @@ type FindingsOptions struct {
 	// them. A finding whose type joins several with ";" matches each. Empty Types keeps every
 	// type. Case is ignored.
 	Types, ExcludeTypes []string
+	// IncludeAcknowledged keeps the findings a note acknowledges, which are otherwise left out
+	// and counted in FindingsList.AcknowledgedHidden.
+	IncludeAcknowledged bool
 }
 
 // keeps reports whether a finding passes o's severity, category and type filters.
@@ -396,6 +414,9 @@ type FindingsList struct {
 	StorageUnattributed []Finding `json:"storage_unattributed"`
 	// Assets labels every hostname, address and URL the findings name.
 	Assets map[string]Label `json:"assets"`
+	// AcknowledgedHidden counts the findings that passed the other filters but were left out
+	// because a note acknowledges them; 0 when they are included.
+	AcknowledgedHidden int `json:"acknowledged_hidden"`
 }
 
 // Total counts the findings of both groups.
@@ -411,15 +432,22 @@ func (m *Model) Findings(o FindingsOptions) *FindingsList {
 		rows = m.findingRows()
 	}
 	out := &FindingsList{Findings: []Finding{}, StorageUnattributed: []Finding{}}
+	keep := func(to *[]Finding, f Finding) {
+		if f.Acknowledged != nil && !o.IncludeAcknowledged {
+			out.AcknowledgedHidden++
+			return
+		}
+		*to = append(*to, f)
+	}
 	for _, fr := range rows {
 		if o.keeps(fr.Finding) && (!o.Contactable || m.contactable(fr.Finding)) {
-			out.Findings = append(out.Findings, fr.Finding)
+			keep(&out.Findings, fr.Finding)
 		}
 	}
 	if o.Asset == nil && !o.Contactable {
 		for _, f := range m.storageFindings() {
 			if o.keeps(f) {
-				out.StorageUnattributed = append(out.StorageUnattributed, f)
+				keep(&out.StorageUnattributed, f)
 			}
 		}
 	}
