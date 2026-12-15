@@ -42,6 +42,8 @@ type Finding struct {
 	NoteValue *NoteValue `json:"note_value"`
 	// Notes are the finding's own note: none, or one.
 	Notes []Note `json:"notes"`
+	// group tells the finding apart from others of its type when grouped (groupValue).
+	group string
 }
 
 // findingRow is a finding with the risk-file row it is, which says which assets the viewer shows
@@ -67,7 +69,7 @@ func resolve(sec results.Section, row []results.Cell, recorded map[string]string
 	f := Finding{
 		Severity: vf.Severity, Category: category, Type: typ, File: sec.File,
 		Hostnames: []string{}, Unconfirmed: sec.Value(row, "confirmed") == "no", Detail: vf.Detail,
-		NoteValue: noteValueOf(vf.Value), Notes: []Note{},
+		NoteValue: noteValueOf(vf.Value), Notes: []Note{}, group: groupValue(category, sec, row),
 	}
 	ns := namedBy(sec, row)
 	for _, n := range ns {

@@ -38,7 +38,7 @@ fixtures; use example.com-style data.
 - **EOL rows to CVEs, then group.** 220 `eol-software` rows were one library (jQuery UI) at two
   versions. Only 1.12.1 has known CVEs (CVE-2021-41182/3/4). Use `internal/lookup/cve` (or the
   bundled EOL data) to attach CVE IDs to a product/version, and rank versions with CVEs above plain
-  EOL. See also "Grouping" below.
+  EOL. `nyx recon findings --group` already puts each product@version on one line.
 
 - **SPF at the limit and malformed CIDRs.** `spf-lookups` fires only above 10
   (`procedures/risk/email.go`); a record at exactly 10 broke nothing yet, but the next include
@@ -60,11 +60,6 @@ fixtures; use example.com-style data.
   snippets. Raise Medium, and redact the value in output.
 
 ## Triage and workflow
-
-- **Grouping.** `nyx recon findings` printed 557 rows (48 KB). Add `--group` (or make it the
-  default human view): one row per category, type and distinguishing value (product@version,
-  cookie name, title), with a count of affected assets and a few examples. Merge http and https
-  rows for the same host. Keep the ungrouped form for `--json`.
 
 - **Filter by type.** `findings` has `--min-severity`, `--asset` and `--contactable` only. Add
   `--type`/`--category` and `--exclude-type`/`--exclude-category`.

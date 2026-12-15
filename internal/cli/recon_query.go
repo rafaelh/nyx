@@ -25,7 +25,9 @@ import (
 type queryOptions struct {
 	engagement, configPath, minSeverity, asset string
 	orgs                                       []string
-	contactable                                bool
+	contactable, group                         bool
+	// json is the shared --json flag, for a command whose own flags depend on it.
+	json bool
 }
 
 // newQueryCommands builds the read-only commands that answer questions about an engagement from
@@ -43,6 +45,7 @@ func newQueryCommands(inv *invocation) []*cobra.Command {
 				f.StringVar(&o.minSeverity, "min-severity", "", "Only findings at or above this severity")
 				f.StringVar(&o.asset, "asset", "", "Only the findings that the asset view shows for this asset")
 				f.BoolVar(&o.contactable, "contactable", false, "Only findings on assets that may be contacted")
+				f.BoolVar(&o.group, "group", false, "One line per kind of finding, with a count of the assets it concerns; not with --json")
 			}),
 	}
 }
@@ -68,6 +71,7 @@ func newQueryCommand(inv *invocation, name, use, short string, extra func(*pflag
 			if newQuery == nil {
 				return inv.start(c, runList(c.Context(), inv, c, o, args))
 			}
+			o.json = inv.sh.json
 			return inv.start(c, runEngagementQuery(c.Context(), inv, c, o, args, newQuery(o)))
 		},
 	}

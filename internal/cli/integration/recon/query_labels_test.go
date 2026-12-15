@@ -69,6 +69,7 @@ func TestQueryLabels_RefusesBadArguments(t *testing.T) {
 		{"findings", "-e", assetQEng, "--min-severity", "critical"},
 		{"findings", "-e", assetQEng, "--asset", "198.51.100.0/24"},
 		{"findings", "-e", assetQEng, assetQWWW},
+		{"findings", "-e", assetQEng, "--group", "--json"},
 	} {
 		if code := assetQRun(h, args[0], args[1:]...); code != 2 {
 			t.Errorf("nyx recon %v: exit %d, want 2", args, code)

@@ -24,6 +24,9 @@ func (q *findingsQuery) parse(args []string, probs *clierr.Problems) {
 	if s := q.o.minSeverity; s != "" && level.Rank(s) == level.Other {
 		probs.Add("min-severity", s, "must be high, medium or low", hint)
 	}
+	if q.o.group && q.o.json {
+		probs.Add("group", "", "--group is for the text view; --json lists every finding", hint)
+	}
 	if q.o.asset != "" {
 		it, err := query.ParseAsset(q.o.asset)
 		if err != nil {
@@ -38,7 +41,68 @@ func (*findingsQuery) readsNotes() {}
 
 func (q *findingsQuery) answer(m *query.Model) queryAnswer {
 	list := m.Findings(query.FindingsOptions{MinSeverity: strings.ToLower(q.o.minSeverity), Asset: q.asset, Contactable: q.o.contactable})
-	return queryAnswer{data: list, count: list.Total(), text: func(d *textDoc) { writeFindingsText(d, list) }}
+	text := func(d *textDoc) { writeFindingsText(d, list) }
+	if q.o.group {
+		text = func(d *textDoc) { writeGroupedFindingsText(d, list) }
+	}
+	return queryAnswer{data: list, count: list.Total(), text: text}
+}
+
+// groupExamples is how many of a group's assets the grouped view names.
+const groupExamples = 3
+
+// writeGroupedFindingsText writes the findings one line per group, then the guessed storage
+// buckets' groups apart. It leaves out the assets' class and contact, which would list every
+// asset again.
+func writeGroupedFindingsText(d *textDoc, l *query.FindingsList) {
+	if l.Total() == 0 {
+		d.line("No findings.")
+		d.blank()
+		return
+	}
+	for _, part := range []struct {
+		heading string
+		list    []query.Finding
+	}{
+		{"Findings", l.Findings},
+		{"Guessed storage buckets that nothing in scope references: not known to be the organisation's", l.StorageUnattributed},
+	} {
+		if len(part.list) == 0 {
+			continue
+		}
+		groups := query.GroupFindings(part.list)
+		d.line("%s (%d in %d %s)", part.heading, len(part.list), len(groups), plural(len(groups), "group", "groups"))
+		for _, g := range groups {
+			d.line("  %s", findingGroupText(g))
+		}
+		d.blank()
+	}
+}
+
+// findingGroupText writes a group on one line: what it is, how many assets and findings it holds
+// and the first few assets.
+func findingGroupText(g query.FindingGroup) string {
+	line := strings.TrimSpace(fmt.Sprintf("%s %s %s", g.Severity, g.Category, g.Type))
+	if g.Value != "" {
+		line += " " + sanitize.Squash(g.Value)
+	}
+	count := fmt.Sprintf("%d %s", len(g.Assets), plural(len(g.Assets), "asset", "assets"))
+	if g.Findings != len(g.Assets) {
+		count += fmt.Sprintf(", %d %s", g.Findings, plural(g.Findings, "finding", "findings"))
+	}
+	if g.Unconfirmed {
+		count += "; unconfirmed: only a third party reports them"
+	}
+	line += " (" + count + ")"
+	if len(g.Assets) == 0 {
+		return line
+	}
+	shown := g.Assets[:min(len(g.Assets), groupExamples)]
+	line += ": " + strings.Join(shown, ", ")
+	if more := len(g.Assets) - len(shown); more > 0 {
+		line += fmt.Sprintf(" and %d more", more)
+	}
+	return line
 }
 
 // writeFindingsText writes the findings, then the guessed storage buckets apart, marked as not

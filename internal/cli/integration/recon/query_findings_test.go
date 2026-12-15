@@ -105,6 +105,32 @@ func TestFindingsQuery_SortedResolvedAndMarked(t *testing.T) {
 	}
 }
 
+// --group writes one line per severity, category, type and distinguishing value, with a count of
+// the assets it concerns and the first few of them; an unconfirmed group is apart and marked, and
+// the guessed bucket's group is still listed apart.
+func TestFindingsQuery_Grouped(t *testing.T) {
+	t.Parallel()
+	h := newAssetQWorld(t)
+	out := assetQText(t, h, "findings", "-e", assetQEng, "--group")
+	want := []string{
+		"Findings (9 in 6 groups)",
+		"  high email spf-all-plus (1 asset): " + assetQEng,
+		"  medium email dmarc-missing (1 asset): " + assetQEng,
+		"  medium ports risky-port port 3389 (3 assets): " + assetQAddr9 + ", " + assetQAddr + ", " + assetQAddr6,
+		"  low email no-mx-spf (1 asset): " + assetQEng,
+		"  low ports risky-port port 23 (1 asset; unconfirmed: only a third party reports them): " + assetQAddr7,
+		"  low web-posture missing-hsts (2 assets): " + assetQApp + ", " + assetQWWW,
+		"",
+		"Guessed storage buckets that nothing in scope references: not known to be the organisation's (1 in 1 group)",
+		"  low storage-unattributed listable (1 asset): " + assetQBucket,
+		"",
+	}
+	_, body, ok := strings.Cut(out, "\n\n")
+	if got := strings.Split(strings.TrimSuffix(body, "\n"), "\n"); !ok || !slices.Equal(got, want) {
+		t.Errorf("the grouped text after the header is\n %q\nwant\n %q\n%s", got, want, out)
+	}
+}
+
 // --min-severity applies to both groups (B5, D19).
 func TestFindingsQuery_MinSeverity(t *testing.T) {
 	t.Parallel()
