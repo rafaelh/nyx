@@ -1,0 +1,1 @@
+<html><head><title>Ivanti Connect Secure</title></head><body><form name="frmLogin" action="login.cgi" method="POST"><input type="hidden" name="realm" value="Admin Users"><input name="username"><input type="password" name="password"></form></body></html>

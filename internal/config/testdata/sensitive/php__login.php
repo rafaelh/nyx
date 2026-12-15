@@ -1,0 +1,1 @@
+<html><head><title>Login</title></head><body><form action="/php/login.php" method="post"><input name="user"><input type="password" name="passwd"></form><div class="copyright">Copyright Palo Alto Networks</div></body></html>

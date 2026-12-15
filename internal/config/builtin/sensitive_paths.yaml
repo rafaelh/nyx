@@ -7,6 +7,10 @@
 # The first 23 entries have stored job hashes pinned by tests. Editing their matchers
 # creates new jobs and leaves earlier hits under old keys. New entries are appended
 # within their severity group.
+#
+# An optional when condition asks a path only of services whose probe showed a product:
+# server and title are regexes (case ignored) on the Server header and page title, and
+# technology is a Wappalyzer technology name. Any one condition is enough.
 - path: '/.git/config'
   signature: '\[core\]'
   severity: high
@@ -811,3 +815,51 @@
 - path: '/Vagrantfile'
   signature: 'Vagrant\.configure'
   severity: low
+# Product-specific entries: admin and login panels, asked only of services showing the product.
+- path: '/admin/'
+  signature: '(?i)<title>[^<]*access server admin'
+  severity: medium
+  when:
+    server: '^OpenVPN-AS'
+    title: '^(OpenVPN )?Access Server'
+- path: '/remote/login'
+  signature: '/remote/logincheck'
+  severity: medium
+  when:
+    server: '^xxxxxxxx-xxxxx$'
+    title: 'FortiGate|Fortinet'
+    technology: 'Fortinet FortiGate'
+- path: '/vpn/index.html'
+  signature: '(?i)<title>[^<]*(Citrix|NetScaler) Gateway'
+  severity: medium
+  when:
+    title: 'Citrix|NetScaler'
+    technology: 'Citrix'
+- path: '/dana-na/auth/url_admin/welcome.cgi'
+  signature: '(?i)url_admin|Admin Users'
+  severity: medium
+  when:
+    title: 'Pulse|Ivanti|Connect Secure'
+    technology: 'Pulse Secure'
+- path: '/php/login.php'
+  signature: 'Palo Alto Networks'
+  severity: medium
+  when:
+    title: 'GlobalProtect'
+- path: '/manage'
+  signature: '<title>Manage Jenkins'
+  severity: high
+  when:
+    title: 'Jenkins'
+    technology: 'Jenkins'
+- path: '/login'
+  signature: 'grafanaBootData'
+  severity: medium
+  when:
+    title: 'Grafana'
+    technology: 'Grafana'
+- path: '/phpldapadmin/'
+  signature: 'phpLDAPadmin'
+  severity: medium
+  when:
+    technology: 'PHP'

@@ -10,13 +10,15 @@ import (
 	"github.com/rafaelh/nyx/internal/config"
 	"github.com/rafaelh/nyx/internal/egress"
 	"github.com/rafaelh/nyx/internal/knowledge/challenge"
+	"github.com/rafaelh/nyx/internal/knowledge/technology"
 	"github.com/rafaelh/nyx/internal/knowledge/weburl"
 	"github.com/rafaelh/nyx/internal/recon/kinds"
 	"github.com/rafaelh/nyx/internal/recon/run"
 )
 
 // SensitivePaths checks configured paths on live non-SaaS services, once for a host whose HTTP
-// service only redirects to its HTTPS one. It stores matching exposure evidence without response
+// service only redirects to its HTTPS one. An entry with a when condition is asked only of the
+// services whose probe showed its product. It stores matching exposure evidence without response
 // bodies.
 type SensitivePaths struct{}
 
@@ -29,7 +31,7 @@ func (*SensitivePaths) Sources() []string                 { return nil }
 func (*SensitivePaths) Configured(run.Env) (bool, string) { return true, "" }
 
 func (*SensitivePaths) Describe() run.Description {
-	return run.Description{Does: "Requests for the sensitive-path list on each web service"}
+	return run.Description{Does: "Requests for the sensitive-path list on each web service, product-specific paths only where the probe identified the product"}
 }
 
 // RetiresUnlistedJobs replaces evidence from edited path entries.
@@ -38,6 +40,7 @@ func (*SensitivePaths) RetiresUnlistedJobs() {}
 type pathInput struct {
 	service string // the web_service key
 	svc     egress.Service
+	facts   config.ServiceFacts // what the probe read, for entries with a when condition
 	index   int
 	entry   config.SensitivePath
 }
@@ -47,15 +50,17 @@ func (*SensitivePaths) Budget(s config.Settings) int { return s.SensitivePathMax
 
 // Jobs visits paths by severity then list order, cycling services for each path. This
 // prioritises high-risk coverage and spreads requests across hosts. Keys hash response
-// matchers; egress indexes the original list position.
+// matchers; egress indexes the original list position. A service gets a product-specific entry
+// only while its probe record shows the product, so one that stops showing it loses the job.
 func (*SensitivePaths) Jobs(ctx context.Context, v run.View) iter.Seq2[run.Job, error] {
 	return func(yield func(run.Job, error) bool) {
 		var svcs []pathInput
 		all := v.WebServices()
 		upgraded := upgradedServices(v, all)
+		facts := serviceFacts(v)
 		for _, ws := range all {
 			if !v.SaaSServed(ws.Svc.Host) && !upgraded[ws.Key] {
-				svcs = append(svcs, pathInput{service: ws.Key, svc: ws.Svc})
+				svcs = append(svcs, pathInput{service: ws.Key, svc: ws.Svc, facts: facts[ws.Key]})
 			}
 		}
 		entries := v.Settings().SensitivePathList()
@@ -68,6 +73,9 @@ func (*SensitivePaths) Jobs(ctx context.Context, v run.View) iter.Seq2[run.Job, 
 			entry := entries[i]
 			hash := entry.Hash()
 			for _, in := range svcs {
+				if !entry.When.Applies(in.facts) {
+					continue
+				}
 				in.index, in.entry = i, entry
 				key := fmt.Sprintf("%s|%s|%s", in.service, entry.Path, hash)
 				if !yield(run.Job{Key: key, Input: in}, nil) {
@@ -76,6 +84,16 @@ func (*SensitivePaths) Jobs(ctx context.Context, v run.View) iter.Seq2[run.Job, 
 			}
 		}
 	}
+}
+
+// serviceFacts is what each web service's probe read, by service key.
+func serviceFacts(v run.View) map[string]config.ServiceFacts {
+	out := map[string]config.ServiceFacts{}
+	for _, rec := range v.Records(kinds.WebService) {
+		a := kinds.WebService.Attrs(rec)
+		out[rec.Key] = config.ServiceFacts{Server: a.Server, Title: a.Title, Technologies: technology.Parse(a.Technologies)}
+	}
+	return out
 }
 
 // upgradedServices are the HTTP services whose own answer redirects to an HTTPS service of the

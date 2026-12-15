@@ -23,17 +23,6 @@ fixtures; use example.com-style data.
 
 ## New findings nyx had the data for
 
-- **Admin panels identified by product.** The run recorded `Server: OpenVPN-AS` with the title
-  "Access server client portal" on two hosts, but nothing checked `/admin/`, which returned the
-  admin portal. `internal/config/builtin/sensitive_paths.yaml` has 268 paths sent to every
-  service, but no product-gated entries. Add an optional `when:` matcher (Server header, title or
-  technology) so a path is only requested where it applies. Start with OpenVPN-AS `/admin/`
-  (title "Access server admin portal"), Fortinet, Citrix/NetScaler, Pulse/Ivanti, GlobalProtect,
-  Jenkins `/manage`, Grafana `/login` and phpLDAPadmin. Read the "first 23 entries have pinned job
-  hashes" note in that file before editing; append new entries. Done when: a fake OpenVPN-AS
-  service yields a Medium sensitive-paths finding for `/admin/`, and a non-matching server gets no
-  request.
-
 - **Session cookies separate from stickiness cookies.** `insecure-cookie` (`findings/posture.go:35`)
   is Low, reports only a missing Secure flag, and lumps `AWSALB` together with the app session
   cookie. The app session cookie (CodeIgniter) lacked Secure, HttpOnly and SameSite, which

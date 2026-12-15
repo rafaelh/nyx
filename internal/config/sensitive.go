@@ -24,9 +24,55 @@ type SensitivePath struct {
 	Magic     []byte // body prefix; empty if Signature is used alone
 	Status    int    // default 200
 	Severity  string // high, medium or low; default medium
+	// When limits the entry to services that show a product; zero applies to every service.
+	When ProductMatch
 }
 
-// Hash versions response matchers so signature, magic or status changes create new jobs.
+// ProductMatch names the services a product-specific entry applies to, by what their probe read.
+// It matches when any condition set matches, so a product can be known by its Server header on
+// one service and its title on another.
+type ProductMatch struct {
+	Server     string // RE2 on the Server header, case ignored
+	Title      string // RE2 on the page title, case ignored
+	Technology string // a Wappalyzer technology name, case and version ignored
+}
+
+// ServiceFacts is what a web service's probe read, for ProductMatch.
+type ServiceFacts struct {
+	Server, Title string
+	Technologies  []string // "name" or "name:version"
+}
+
+// IsZero reports a match with no condition, which applies to every service.
+func (m ProductMatch) IsZero() bool { return m == ProductMatch{} }
+
+// Applies reports whether the entry is for a service with these facts.
+func (m ProductMatch) Applies(f ServiceFacts) bool {
+	if m.IsZero() {
+		return true
+	}
+	if m.Server != "" && productMatches(m.Server, f.Server) || m.Title != "" && productMatches(m.Title, f.Title) {
+		return true
+	}
+	if m.Technology != "" {
+		for _, t := range f.Technologies {
+			if name, _, _ := strings.Cut(t, ":"); strings.EqualFold(name, m.Technology) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// productMatches matches a server or title condition, which check has already validated.
+func productMatches(expr, value string) bool {
+	re := signatureRE("(?i)" + expr)
+	return value != "" && re != nil && re.MatchString(value)
+}
+
+// Hash versions response matchers so signature, magic or status changes create new jobs. When is
+// left out: it picks the services an entry is asked of, not what a job asks or matches, and a
+// service it no longer picks loses its job.
 func (p SensitivePath) Hash() string {
 	return digest.Short(fmt.Appendf(nil, "%s\x00%x\x00%d", p.Signature, p.Magic, p.Status), 4)
 }
@@ -83,7 +129,10 @@ func (p SensitivePath) Match(status int, body []byte) (string, bool) {
 	return p.Describe(), true
 }
 
-var sensitiveFields = map[string]bool{"path": true, "signature": true, "magic": true, "status": true, "severity": true}
+var (
+	sensitiveFields = map[string]bool{"path": true, "signature": true, "magic": true, "status": true, "severity": true, "when": true}
+	whenFields      = map[string]bool{"server": true, "title": true, "technology": true}
+)
 
 // parseSensitivePaths reads structured YAML entries. String-only entries, unknown fields and
 // missing signatures/magic are invalid. Paths must be absolute because they are appended to
@@ -111,6 +160,14 @@ type rawSensitivePath struct {
 	Magic     *string
 	Status    int    `yaml:"status"`
 	Severity  string `yaml:"severity"`
+	When      *rawProductMatch
+}
+
+// rawProductMatch holds an unvalidated when condition.
+type rawProductMatch struct {
+	Server     string `yaml:"server"`
+	Title      string `yaml:"title"`
+	Technology string `yaml:"technology"`
 }
 
 // decodeSensitivePath requires a known-field mapping and reports validation by entry number.
@@ -123,8 +180,21 @@ func decodeSensitivePath(num int, n yaml.Node) (SensitivePath, error) {
 		return SensitivePath{}, fmt.Errorf("entry %d (%q) %s", num, strings.TrimSpace(n.Value), why)
 	}
 	for j := 0; j+1 < len(n.Content); j += 2 {
-		if k := n.Content[j].Value; !sensitiveFields[k] {
+		k := n.Content[j].Value
+		if !sensitiveFields[k] {
 			return SensitivePath{}, fmt.Errorf("entry %d: unknown field %q", num, k)
+		}
+		if k != "when" {
+			continue
+		}
+		w := n.Content[j+1]
+		if w.Kind != yaml.MappingNode {
+			return SensitivePath{}, fmt.Errorf("entry %d: when is not a mapping of server, title or technology", num)
+		}
+		for i := 0; i+1 < len(w.Content); i += 2 {
+			if wk := w.Content[i].Value; !whenFields[wk] {
+				return SensitivePath{}, fmt.Errorf("entry %d: unknown when field %q", num, wk)
+			}
 		}
 	}
 	var raw rawSensitivePath
@@ -169,5 +239,29 @@ func (raw rawSensitivePath) check() (SensitivePath, error) {
 	if p.Signature == "" && len(p.Magic) == 0 {
 		return SensitivePath{}, fmt.Errorf("entry %q has neither a signature nor magic; every entry needs one so a catch-all 200 is not flagged", p.Path)
 	}
+	if raw.When != nil {
+		w, err := raw.When.check()
+		if err != nil {
+			return SensitivePath{}, fmt.Errorf("entry %q: %w", p.Path, err)
+		}
+		p.When = w
+	}
 	return p, nil
+}
+
+// check validates a when condition's expressions and requires at least one condition.
+func (raw rawProductMatch) check() (ProductMatch, error) {
+	m := ProductMatch{Server: raw.Server, Title: raw.Title, Technology: strings.TrimSpace(raw.Technology)}
+	for _, c := range []struct{ name, expr string }{{"server", m.Server}, {"title", m.Title}} {
+		if c.expr == "" {
+			continue
+		}
+		if _, err := regexp.Compile("(?i)" + c.expr); err != nil {
+			return ProductMatch{}, fmt.Errorf("when %s %q: %w", c.name, c.expr, err)
+		}
+	}
+	if m.IsZero() {
+		return ProductMatch{}, fmt.Errorf("when has no server, title or technology")
+	}
+	return m, nil
 }

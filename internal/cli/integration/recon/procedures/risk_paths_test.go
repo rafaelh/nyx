@@ -279,3 +279,118 @@ func TestSensitivePaths_LargeBodySize(t *testing.T) {
 		t.Errorf(".git/config = %v", r)
 	}
 }
+
+// openVPNAS serves an OpenVPN Access Server: the client portal at / and the admin portal at
+// /admin/, both naming the product in the Server header.
+func openVPNAS(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Server", "OpenVPN-AS")
+	w.Header().Set("Content-Type", "text/html")
+	switch r.URL.Path {
+	case "/":
+		_, _ = w.Write([]byte("<html><head><title>Access server client portal</title></head></html>"))
+	case "/admin/":
+		_, _ = w.Write([]byte("<html><head><title>Access server admin portal</title></head></html>"))
+	default:
+		http.NotFound(w, r)
+	}
+}
+
+// A built-in product entry is asked only of services showing the product: an OpenVPN Access
+// Server's admin portal is a medium finding, and another server is never asked for it.
+func TestSensitivePaths_BuiltinProductEntry(t *testing.T) {
+	t.Parallel()
+	x := newRisk(t, "sensitive-paths")
+	x.names("vpn.example.com", "www.example.com")
+	x.host("vpn.example.com", "203.0.113.5")
+	x.host("www.example.com", "203.0.113.6")
+	vpn := x.plain("203.0.113.5", 80, openVPNAS)
+	www := x.plain("203.0.113.6", 80, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Server", "nginx")
+		if r.URL.Path == "/" {
+			_, _ = w.Write([]byte("<html><head><title>Welcome</title></head></html>"))
+			return
+		}
+		_, _ = w.Write([]byte("<html><head><title>Access server admin portal</title></head></html>")) // would match if asked
+	})
+	x.mustRun("--crawl-pages", "0")
+
+	if vpn.count("/admin/") != 1 || www.count("/admin/") != 0 {
+		t.Errorf("/admin/ requested %d times of the Access Server and %d of nginx, want 1 and 0", vpn.count("/admin/"), www.count("/admin/"))
+	}
+	if www.count("/.git/config") != 1 {
+		t.Error("an entry without a when condition was not asked of every service")
+	}
+	rows := current(x.rows("risk-sensitive-paths.csv"))
+	if len(rows) != 1 || rows[0]["url"] != "http://vpn.example.com/admin/" || rows[0]["severity"] != "medium" {
+		t.Errorf("rows = %v", rows)
+	}
+	if got := x.summaryTargets(); !slices.Equal(got, []string{"http://vpn.example.com/admin/=medium"}) {
+		t.Errorf("summary = %v", got)
+	}
+}
+
+const productPathsYAML = `
+- path: /manage
+  signature: '<title>Manage Jenkins'
+  severity: high
+  when:
+    technology: Jenkins
+- path: /console
+  signature: 'Console'
+  when:
+    title: '^Grafana$'
+- path: /.env
+  signature: '(?m)^SECRET_KEY='
+`
+
+// A technology or title condition picks the services, and a hit on a service that no longer
+// shows the product is retired when the run asks again.
+func TestSensitivePaths_ProductConditions(t *testing.T) {
+	t.Parallel()
+	x := newRisk(t, "sensitive-paths")
+	x.names("ci.example.com", "dash.example.com")
+	x.host("ci.example.com", "203.0.113.5")
+	x.host("dash.example.com", "203.0.113.6")
+	var jenkins atomic.Bool
+	jenkins.Store(true)
+	page := func(title string) []byte { return []byte("<html><head><title>" + title + "</title></head>Console</html>") }
+	ci := x.plain("203.0.113.5", 80, func(w http.ResponseWriter, r *http.Request) {
+		if jenkins.Load() {
+			w.Header().Set("X-Jenkins", "2.440.1")
+		}
+		switch r.URL.Path {
+		case "/":
+			_, _ = w.Write(page("Dashboard [Jenkins]"))
+		case "/manage":
+			_, _ = w.Write(page("Manage Jenkins [Jenkins]"))
+		default:
+			http.NotFound(w, r)
+		}
+	})
+	dash := x.plain("203.0.113.6", 80, func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write(page("grafana")) // the title condition ignores case
+	})
+	file := x.pathsFile(productPathsYAML)
+	x.mustRun("--crawl-pages", "0", "--sensitive-paths", file)
+
+	if ci.count("/manage") != 1 || dash.count("/manage") != 0 || ci.count("/console") != 0 || dash.count("/console") != 1 {
+		t.Errorf("/manage asked %d and %d times, /console %d and %d, want 1, 0, 0 and 1",
+			ci.count("/manage"), dash.count("/manage"), ci.count("/console"), dash.count("/console"))
+	}
+	if ci.count("/.env") != 1 || dash.count("/.env") != 1 {
+		t.Error("an entry without a when condition was not asked of every service")
+	}
+	if got := col(current(x.rows("risk-sensitive-paths.csv")), "url"); !slices.Equal(got, []string{"http://ci.example.com/manage", "http://dash.example.com/console"}) {
+		t.Fatalf("flagged = %v", got)
+	}
+
+	// The service stops naming Jenkins: the re-run probes it again and drops the job and its hit.
+	jenkins.Store(false)
+	x.mustRun("--crawl-pages", "0", "--sensitive-paths", file)
+	if ci.count("/manage") != 1 {
+		t.Errorf("/manage asked %d times of a service no longer showing Jenkins", ci.count("/manage"))
+	}
+	if got := col(current(x.rows("risk-sensitive-paths.csv")), "url"); !slices.Equal(got, []string{"http://dash.example.com/console"}) {
+		t.Errorf("flagged after Jenkins went = %v", got)
+	}
+}

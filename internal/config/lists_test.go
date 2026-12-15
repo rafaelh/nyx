@@ -11,6 +11,7 @@ import (
 
 	"github.com/rafaelh/nyx/internal/config"
 	"github.com/rafaelh/nyx/internal/knowledge/dnsname"
+	"github.com/rafaelh/nyx/internal/knowledge/technology"
 )
 
 // The built-in wordlist is big enough to use without a list of one's own, and
@@ -146,6 +147,24 @@ func TestBuiltinSensitivePathsSamples(t *testing.T) {
 	}
 	if got := config.BuiltinSensitivePathsLabel(); got != fmt.Sprintf("built-in (%d entries)", len(entries)) {
 		t.Errorf("label = %q: update the entry count in config.go to match the list", got)
+	}
+}
+
+// A built-in when condition names technologies as Wappalyzer does, since a misspelt name never
+// matches and silently stops the entry being asked.
+func TestBuiltinSensitivePathTechnologiesExist(t *testing.T) {
+	t.Parallel()
+	if err := technology.Ready(); err != nil {
+		t.Skip(err)
+	}
+	s, err := load(t, nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range s.SensitivePathList() {
+		if name := e.When.Technology; name != "" && len(technology.Describe(name, "").Categories) == 0 {
+			t.Errorf("%s: Wappalyzer has no technology %q", e.Path, name)
+		}
 	}
 }
 

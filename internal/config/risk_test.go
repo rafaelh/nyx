@@ -81,11 +81,63 @@ func TestSensitivePathValidation(t *testing.T) {
 		"not a list":        "path: /a\n",
 		"unknown field":     "- path: /a\n  signature: x\n  sig: y\n",
 		"empty magic bytes": "- path: /a\n  magic: ''\n",
+		"empty when":        "- path: /a\n  signature: x\n  when: {}\n",
+		"scalar when":       "- path: /a\n  signature: x\n  when: nginx\n",
+		"unknown when":      "- path: /a\n  signature: x\n  when:\n    header: x\n",
+		"bad when regex":    "- path: /a\n  signature: x\n  when:\n    title: '(['\n",
 	}
 	for name, body := range cases {
 		_, err := load(t, nil, "", "--sensitive-paths", writeFile(t, body))
 		if err == nil || !strings.Contains(err.Error(), "sensitive_paths") {
 			t.Errorf("%s: err = %v", name, err)
+		}
+	}
+}
+
+// A when condition limits an entry to services showing a product: any condition is enough, the
+// regexes ignore case and a technology matches by name at any version. It leaves the hash alone.
+func TestSensitivePathWhen(t *testing.T) {
+	t.Parallel()
+	file := writeFile(t, `
+- path: /admin/
+  signature: 'admin portal'
+  when:
+    server: '^OpenVPN-AS'
+    title: 'access server'
+- path: /manage
+  signature: 'Manage Jenkins'
+  when:
+    technology: jenkins
+- path: /admin/
+  signature: 'admin portal'
+`)
+	s, err := load(t, nil, "", "--sensitive-paths", file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	vpn, jenkins, everywhere := s.SensitivePathEntries[0], s.SensitivePathEntries[1], s.SensitivePathEntries[2]
+	if vpn.When != (config.ProductMatch{Server: "^OpenVPN-AS", Title: "access server"}) || !everywhere.When.IsZero() {
+		t.Fatalf("when = %+v, %+v", vpn.When, everywhere.When)
+	}
+	if vpn.Hash() != everywhere.Hash() {
+		t.Error("the when condition changed the hash")
+	}
+	for _, c := range []struct {
+		entry config.SensitivePath
+		facts config.ServiceFacts
+		want  bool
+	}{
+		{vpn, config.ServiceFacts{Server: "OpenVPN-AS"}, true},
+		{vpn, config.ServiceFacts{Title: "Access server client portal"}, true},
+		{vpn, config.ServiceFacts{Server: "nginx", Title: "Welcome"}, false},
+		{vpn, config.ServiceFacts{Server: "nginx/OpenVPN-AS"}, false},
+		{vpn, config.ServiceFacts{}, false},
+		{jenkins, config.ServiceFacts{Technologies: []string{"Java", "Jenkins:2.440"}}, true},
+		{jenkins, config.ServiceFacts{Technologies: []string{"Jenkins X"}, Title: "Jenkins"}, false},
+		{everywhere, config.ServiceFacts{}, true},
+	} {
+		if got := c.entry.When.Applies(c.facts); got != c.want {
+			t.Errorf("%s with %+v: applies = %v, want %v", c.entry.Path, c.facts, got, c.want)
 		}
 	}
 }
