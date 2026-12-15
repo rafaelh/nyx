@@ -32,6 +32,7 @@ func TestFinding_Value(t *testing.T) {
 		{"risk-origin-exposure.csv", "hostname", "www.example.com", "origin-exposure www.example.com 198.51.100.20"},
 		{"risk-abusive-network.csv", "ip", "203.0.113.5", "abusive-network 203.0.113.5"},
 		{"risk-wildcard.csv", "zone", "w.example.com", "wildcard w.example.com"},
+		{"risk-same-page.csv", "hostname", "acme.example.com", "same-page acme.example.com"},
 	} {
 		sec := section(t, r, c.file)
 		row := rowWhere(t, sec, c.col, c.value)

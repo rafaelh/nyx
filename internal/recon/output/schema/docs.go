@@ -249,6 +249,16 @@ var docs = map[string]fileDoc{
 		"cname":        "The alias target the wildcard answers with, if any",
 		"detail":       detailDoc,
 	}},
+	"risk-same-page.csv": {"Pages that hostnames whose names share no word all serve, one row per page", colDocs{
+		"severity":     severityDoc,
+		"hostname":     "The hostname the page likely belongs to: the first whose name has a word of the title, or else the first of the hostnames",
+		"type":         "What was found: unrelated-names, three or more hostnames whose names share no word",
+		"title":        "The page's title. Titles match ignoring case and repeated spaces",
+		"favicon_hash": "The Shodan hash of the page's favicon, as a decimal integer, or empty when it has none",
+		"hostnames":    "The in-scope hostnames that serve the page with a 2xx status",
+		"urls":         "The web services of those hostnames that serve it",
+		"detail":       detailDoc,
+	}},
 	"risk-eol-software.csv": {"Software past, or close to, the end of security support", colDocs{
 		"severity":  severityDoc,
 		"target":    "The web service's URL, or the ip:port of a banner",

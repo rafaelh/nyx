@@ -130,6 +130,7 @@ func TestRowOffers_FindingChangesMatchTheirRiskRows(t *testing.T) {
 		{Category: findings.AbusiveNetwork, Type: "drop-network", Target: "203.0.113.5"},
 		{Category: findings.Exposure, Type: "public-database", Target: "db.example.com"},
 		{Category: findings.Wildcard, Type: "default-vhost", Target: "w.example.com"},
+		{Category: findings.SamePage, Type: "unrelated-names", Target: "acme.example.com"},
 		{Category: findings.ThreatFox, Type: "ioc", Target: "203.0.113.5"},
 		{Category: findings.ThreatFox, Type: "ioc", Target: "www.example.com"},
 	}

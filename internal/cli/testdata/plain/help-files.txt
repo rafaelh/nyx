@@ -273,6 +273,17 @@ risk-wildcard.csv:
   cname                  The alias target the wildcard answers with, if any
   detail                 Summary of the evidence for the finding
 
+risk-same-page.csv:
+  Pages that hostnames whose names share no word all serve, one row per page
+  severity               Finding severity (high, medium or low)
+  hostname               The hostname the page likely belongs to: the first whose name has a word of the title, or else the first of the hostnames
+  type                   What was found: unrelated-names, three or more hostnames whose names share no word
+  title                  The page's title. Titles match ignoring case and repeated spaces
+  favicon_hash           The Shodan hash of the page's favicon, as a decimal integer, or empty when it has none
+  hostnames              The in-scope hostnames that serve the page with a 2xx status (separator ";")
+  urls                   The web services of those hostnames that serve it (separator ";")
+  detail                 Summary of the evidence for the finding
+
 risk-eol-software.csv:
   Software past, or close to, the end of security support
   severity               Finding severity (high, medium or low)
@@ -378,6 +389,7 @@ Key hostname:
     risk-exposure.csv.hostname
     risk-email.csv.root
     risk-wildcard.csv.zone
+    risk-same-page.csv.hostname
     risk-origin-exposure.csv.hostname
   Use the value if type identifies a hostname. Compare ignoring case. For MX,
   take the hostname after the preference. For SRV, take the hostname after the
@@ -390,6 +402,7 @@ Key hostname:
     code-mentions.csv.hostnames
     risk-ports.csv.hostnames
     risk-wildcard.csv.same_page_as
+    risk-same-page.csv.hostnames
     risk-eol-software.csv.hostnames
     risk-abusive-network.csv.hostnames
   A domain name, compared ignoring case:
@@ -450,3 +463,6 @@ Key url:
     risk-wildcard.csv.url
     risk-eol-software.csv.target
     storage-unattributed.csv.url
+  Each of the values in the list, separated by ";": the whole URL, compared
+  ignoring case:
+    risk-same-page.csv.urls

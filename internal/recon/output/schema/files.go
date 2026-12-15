@@ -131,6 +131,9 @@ var tabs = []Tab{
 		// The zone is a wildcard's, and the url its representative's service.
 		risk("wildcard", c("severity"), as("zone", Host), c("type"), c("url"), c("status"), c("title"),
 			Column{Name: "same_page_as", Type: Host, Sep: ";"}, l("addresses"), c("cname"), c("detail")),
+		// The hostname is the one the page likely belongs to, among the hostnames that serve it.
+		risk("same-page", c("severity"), c("hostname"), c("type"), c("title"), c("favicon_hash"), l("hostnames"),
+			Column{Name: "urls", Type: URL, Sep: ";"}, c("detail")),
 		// The target is the web service's URL, or the ip:port of a banner.
 		risk("eol-software", c("severity"), as("target", URL), l("hostnames"), c("type"), c("product"), c("version"), c("end_date"),
 			c("seen"), c("confirmed")),

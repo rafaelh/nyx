@@ -106,6 +106,8 @@ func findingColumns(key, severity string) (file string, cols [][2]string) {
 		return file, [][2]string{{"hostname", target}}
 	case "wildcard":
 		return file, [][2]string{{"zone", rest}}
+	case "same-page":
+		return file, [][2]string{{"hostname", target}}
 	case "storage", "certificates", "web-posture":
 		return file, [][2]string{{"url", target}}
 	case "sensitive-paths":

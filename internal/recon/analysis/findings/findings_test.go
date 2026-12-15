@@ -23,6 +23,7 @@ type fixture struct {
 	hosts []inventory.Host
 	res   []inventory.Resolution
 	wild  []inventory.Wildcard
+	roots []string // input roots besides example.com
 	recs  map[string][]store.Record
 	excl  []string
 	set   config.Settings
@@ -62,8 +63,9 @@ func (f *fixture) cname(name, target string) {
 
 func (f *fixture) input(t *testing.T) findings.Input {
 	t.Helper()
-	inv := inventory.New(inventory.Data{Hosts: f.hosts, Resolutions: f.res, Wildcards: f.wild, Roots: []string{"example.com"}}, provider.Default())
-	sc := fx.Scope(t, "example.com").Netblocks("198.51.100.0/24").Exclude(f.excl...).Inventory(inv).Build()
+	roots := append([]string{"example.com"}, f.roots...)
+	inv := inventory.New(inventory.Data{Hosts: f.hosts, Resolutions: f.res, Wildcards: f.wild, Roots: roots}, provider.Default())
+	sc := fx.Scope(t, roots...).Netblocks("198.51.100.0/24").Exclude(f.excl...).Inventory(inv).Build()
 	recs := f.recs
 	return findings.Input{Scope: sc, Inv: inv, Settings: f.set, Today: f.today,
 		Records: func(k kinds.Named) []store.Record { return recs[k.Name()] }}
@@ -143,6 +145,7 @@ func TestSeverityTable(t *testing.T) {
 		"exposure/public-database":       "high",
 		"wildcard/live-app":              "low",
 		"wildcard/default-vhost":         "medium",
+		"same-page/unrelated-names":      "low",
 	}
 	got := map[string]string{}
 	for _, r := range findings.SeverityTable() {

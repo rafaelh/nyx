@@ -2,6 +2,7 @@ package findings
 
 import (
 	"cmp"
+	"fmt"
 	"maps"
 	"slices"
 	"strconv"
@@ -165,6 +166,14 @@ var categories = []category{
 			return "wildcard DNS under " + f.Target + " serves a live site"
 		},
 		fromKey: targetAs("zone"),
+	},
+	{
+		// One per page, keyed by the host it likely belongs to. Console text counts the hosts.
+		name: SamePage,
+		found: func(f Finding) string {
+			return fmt.Sprintf("%d unrelated hostnames serve the page of %s", len(attrStrings(f.Attrs["hostnames"])), f.Target)
+		},
+		fromKey: targetAs("hostname"),
 	},
 	{
 		// One per address or hostname, whatever its indicators. Console text counts them.

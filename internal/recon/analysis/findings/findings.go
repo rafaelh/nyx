@@ -92,6 +92,7 @@ func (d *calc) findings() []Finding {
 	out = append(out, d.certificates()...)
 	out = append(out, d.webPosture()...)
 	out = append(out, d.wildcardServices()...)
+	out = append(out, d.samePages()...)
 	out = append(out, d.originExposure()...)
 	out = append(out, d.eolSoftware()...)
 	out = append(out, d.abusiveNetworks()...)

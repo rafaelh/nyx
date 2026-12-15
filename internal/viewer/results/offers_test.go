@@ -216,6 +216,12 @@ func writeOffersFixture(t *testing.T, dir string) {
 				"title": "Sign in", "same_page_as": "www.example.com", "addresses": "203.0.113.20",
 				"detail": "wild1.w.example.com serves the page of www.example.com"},
 		},
+		"risk-same-page.csv": {
+			{"severity": "low", "hostname": "acme.example.com", "type": "unrelated-names", "title": "Acme Portal",
+				"favicon_hash": "-123456", "hostnames": "acme.example.com;beta.example.com;gamma.example.com",
+				"urls": "https://acme.example.com;https://beta.example.com;https://gamma.example.com",
+				"detail": "3 hostnames whose names share no word serve the page titled \"Acme Portal\""},
+		},
 		"risk-abusive-network.csv": {
 			{"severity": "high", "ip": "203.0.113.5", "hostnames": "bad.example.com", "type": "drop-network",
 				"drop_networks": "203.0.113.0/24", "asn": "AS64511", "drop_networks_updated": "2026-12-01"},
@@ -537,6 +543,12 @@ func TestRowOffers(t *testing.T) {
 		{file: "risk-wildcard.csv", col: "zone", value: "w.example.com", want: []notes.Value{
 			hostname("w.example.com"), webURL("https://wild1.w.example.com"), hostname("www.example.com"), ip("203.0.113.20"),
 			finding("wildcard w.example.com"),
+		}},
+		// The owner, then each hostname and service that serves the page.
+		{file: "risk-same-page.csv", col: "hostname", value: "acme.example.com", want: []notes.Value{
+			hostname("acme.example.com"), hostname("beta.example.com"), hostname("gamma.example.com"),
+			webURL("https://acme.example.com"), webURL("https://beta.example.com"), webURL("https://gamma.example.com"),
+			finding("same-page acme.example.com"),
 		}},
 		// The listed networks and AS numbers offer nothing.
 		{file: "risk-abusive-network.csv", col: "ip", value: "203.0.113.5", want: []notes.Value{

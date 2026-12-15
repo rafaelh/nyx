@@ -24,6 +24,7 @@ const (
 	ThreatFox           = "threatfox"
 	Exposure            = "exposure"
 	Wildcard            = "wildcard"
+	SamePage            = "same-page"
 )
 
 // Severities.
@@ -74,6 +75,7 @@ var table = []Row{
 	{WebPosture, "version-disclosure", Low, "The Server or X-Powered-By header discloses a version, such as Apache/2.4.41"},
 	{Wildcard, "live-app", Low, "A name that exists only through a wildcard DNS record answered HTTP 2xx, so any made-up name under the zone serves a live site on the domain: a ready look-alike for phishing"},
 	{Wildcard, "default-vhost", Medium, "A name that exists only through a wildcard DNS record serves the same page as a named in-scope host. The server's default virtual host is a real site, so any made-up name under the zone serves that site, such as its sign-in page, on the domain"},
+	{SamePage, "unrelated-names", Low, "Three or more in-scope hostnames whose names share no word serve the same page, by title and favicon. Names for different tenants or systems that show one site's page suggest requests routed to the wrong site, such as one customer's page under other customers' names"},
 	{OriginExposure, "confirmed", Medium, "An address nyx may contact directly serves the hostname behind the CDN or WAF"},
 	{OriginExposure, "possible", Low, "DNS history or a related hostname suggests a possible origin address for the hostname behind the CDN or WAF"},
 	{EOLSoftware, "eol", Medium, "Security support has ended for the observed version. Severity is low for distribution builds or versions reported only by Shodan"},

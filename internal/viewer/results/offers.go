@@ -458,7 +458,7 @@ func findingAsset(category string, value func(string) string) string {
 		return value("ip")
 	case "threatfox":
 		return value("asset")
-	case "exposure":
+	case "exposure", "same-page":
 		return value("hostname")
 	case "wildcard":
 		return value("zone")

@@ -23,10 +23,6 @@ fixtures; use example.com-style data.
 
 ## New findings nyx had the data for
 
-- **Same page under unrelated names.** 22 hostnames that didn't share a tenant label all returned
-  one customer's title. Cluster by title and favicon hash (`web-services.csv` has both). Flag a
-  cluster when its names don't share a label, and show clusters in `nyx view`.
-
 - **Possibly dangling A records and broken origins.** One name had an A record to a GCP address
   with no open ports and no HTTP response. Another returned Cloudflare 521 on every request. The
   existing takeover checks only consider CNAMEs (`dangling-alias`). Add `takeover/dangling-address`
