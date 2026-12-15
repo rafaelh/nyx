@@ -23,11 +23,6 @@ fixtures; use example.com-style data.
 
 ## New findings nyx had the data for
 
-- **Session cookies by value and SameSite.** `web-posture/insecure-session` classifies session
-  cookies by name only. The probe discards cookie values, so a high-entropy value set on a login
-  page can't mark an unusually named one. SameSite isn't recorded either; the CodeIgniter cookie in
-  the review lacked it too. Adding SameSite needs a new `web_posture` attribute.
-
 - **Wildcard DNS serving a live app.** The run detected wildcards (`wildcard-excluded.txt`) but
   raised nothing. A random label under four zones resolved to a load balancer that returned 200,
   and the origin's default vhost served one real customer tenant's sign-in page to any unknown
@@ -137,12 +132,6 @@ fixtures; use example.com-style data.
   third-party mail provider's. This was almost certainly a local transparent DNS proxy. Detect
   this by connecting to tcp/53 on a known-closed control address (e.g. TEST-NET) at run start. If
   it "opens", drop 53 from the sweep and warn.
-
-- **Internal context.** The most serious issue came from the client's own security-group export,
-  joined with what recon saw (public IP + port open to many sources). Consider `nyx recon import
-  --aws-sg <file>` (and AWS Config / `describe-network-interfaces` output) to attach SG rules to
-  recorded addresses. Then raise findings for `0.0.0.0/0` (or many public CIDRs) on database and
-  admin ports at addresses recon saw. This needs a spec: it is internal data, not public contact.
 
 - **Write a finding as a report.** Add `nyx recon findings --format record` to print a finding in
   the record-finding Markdown skeleton (front matter: VulnType, Severity, CWE, Location, Found;
