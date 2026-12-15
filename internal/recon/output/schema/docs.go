@@ -237,6 +237,18 @@ var docs = map[string]fileDoc{
 		"type":     "What was found: missing-hsts, insecure-session, insecure-cookie, directory-listing or version-disclosure",
 		"detail":   detailDoc,
 	}},
+	"risk-wildcard.csv": {"Wildcard DNS zones where a name that does not exist reaches a live site, one row per zone", colDocs{
+		"severity":     severityDoc,
+		"zone":         "The zone whose wildcard record answers for any name",
+		"type":         "What was found: live-app, a 2xx page for a made-up name, or default-vhost, the same page as a named host's",
+		"url":          "The service of the made-up name nyx probed: a name under the zone that only the wildcard answers",
+		"status":       "The HTTP status of that service's first response",
+		"title":        "The title of that service's page",
+		"same_page_as": "For default-vhost, the named in-scope hosts whose page has the same title or body",
+		"addresses":    "The addresses the wildcard resolves to",
+		"cname":        "The alias target the wildcard answers with, if any",
+		"detail":       detailDoc,
+	}},
 	"risk-eol-software.csv": {"Software past, or close to, the end of security support", colDocs{
 		"severity":  severityDoc,
 		"target":    "The web service's URL, or the ip:port of a banner",

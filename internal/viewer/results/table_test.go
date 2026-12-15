@@ -32,6 +32,7 @@ var listColumns = []struct {
 	{";", "risk-origin-exposure.csv", []string{"found_by"}},
 	{";", "risk-takeover.csv", []string{"type"}},
 	{";", "risk-exposure.csv", []string{"addresses"}},
+	{";", "risk-wildcard.csv", []string{"same_page_as", "addresses"}},
 	{";", "risk-certificates.csv", []string{"type"}},
 	{";", "urls.csv", []string{"technologies"}},
 	{";", "technologies.csv", []string{"categories", "found_by"}},

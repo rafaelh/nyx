@@ -207,6 +207,9 @@ type WebServiceAttrs struct {
 	// BodyLen records bytes read from the first response, subject to the body cap, for
 	// origin comparisons. Older service records may omit it.
 	BodyLen int `json:"body_len,omitempty"`
+	// BodyHash is the SHA-256, in hex, of the final page's body as read (subject to the body cap),
+	// to tell two names that serve one page. Empty for an empty body; older records omit it.
+	BodyHash string `json:"body_hash,omitempty"`
 }
 
 // Stored trust strings mirror egress certificate classifications, pinned by tests.

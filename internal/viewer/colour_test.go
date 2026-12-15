@@ -43,6 +43,7 @@ var fileRoleCols = []roleColumn{
 	{"risk-eol-software.csv", "target", schema.URL},
 	{"risk-storage.csv", "name", schema.Text}, {"storage-unattributed.csv", "name", schema.Text},
 	{"risk-threatfox.csv", "asset", schema.ByContent},
+	{"risk-wildcard.csv", "zone", schema.Host}, {"risk-wildcard.csv", "same_page_as", schema.Host},
 	{"risk-abusive-network.csv", "drop_networks_updated", schema.Date},
 	{"risk-abusive-network.csv", "drop_asn_updated", schema.Date},
 	{"risk-abusive-network.csv", "networks_updated", schema.Date},

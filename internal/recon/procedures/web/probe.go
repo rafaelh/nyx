@@ -4,6 +4,8 @@ package web
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"iter"
 	"net/netip"
@@ -300,6 +302,10 @@ func (p *Probe) service(ctx context.Context, in probeInput, scheme string, first
 		attrs.Title = pg.title()
 	}
 	attrs.BodyLen = len(first.Body)
+	if len(last.Body) > 0 {
+		sum := sha256.Sum256(last.Body)
+		attrs.BodyHash = hex.EncodeToString(sum[:])
+	}
 	attrs.TLSVersion, attrs.TLSCipher = first.TLSVersion, first.TLSCipher
 	if len(first.PeerCerts) > 0 {
 		certAttrs(&attrs, first, in, obs)

@@ -22,6 +22,7 @@ import (
 type fixture struct {
 	hosts []inventory.Host
 	res   []inventory.Resolution
+	wild  []inventory.Wildcard
 	recs  map[string][]store.Record
 	excl  []string
 	set   config.Settings
@@ -61,7 +62,7 @@ func (f *fixture) cname(name, target string) {
 
 func (f *fixture) input(t *testing.T) findings.Input {
 	t.Helper()
-	inv := inventory.New(inventory.Data{Hosts: f.hosts, Resolutions: f.res, Roots: []string{"example.com"}}, provider.Default())
+	inv := inventory.New(inventory.Data{Hosts: f.hosts, Resolutions: f.res, Wildcards: f.wild, Roots: []string{"example.com"}}, provider.Default())
 	sc := fx.Scope(t, "example.com").Netblocks("198.51.100.0/24").Exclude(f.excl...).Inventory(inv).Build()
 	recs := f.recs
 	return findings.Input{Scope: sc, Inv: inv, Settings: f.set, Today: f.today,
@@ -140,6 +141,8 @@ func TestSeverityTable(t *testing.T) {
 		"abusive-network/asn":            "low",
 		"threatfox/ioc":                  "high",
 		"exposure/public-database":       "high",
+		"wildcard/live-app":              "low",
+		"wildcard/default-vhost":         "medium",
 	}
 	got := map[string]string{}
 	for _, r := range findings.SeverityTable() {

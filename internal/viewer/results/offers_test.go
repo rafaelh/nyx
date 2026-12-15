@@ -211,6 +211,11 @@ func writeOffersFixture(t *testing.T, dir string) {
 				"cname": "app.cluster-abc123.ap-southeast-2.rds.amazonaws.com", "addresses": "203.0.113.10;203.0.113.11",
 				"detail": "db.example.com resolves to a public address"},
 		},
+		"risk-wildcard.csv": {
+			{"severity": "medium", "zone": "w.example.com", "type": "default-vhost", "url": "https://wild1.w.example.com", "status": "200",
+				"title": "Sign in", "same_page_as": "www.example.com", "addresses": "203.0.113.20",
+				"detail": "wild1.w.example.com serves the page of www.example.com"},
+		},
 		"risk-abusive-network.csv": {
 			{"severity": "high", "ip": "203.0.113.5", "hostnames": "bad.example.com", "type": "drop-network",
 				"drop_networks": "203.0.113.0/24", "asn": "AS64511", "drop_networks_updated": "2026-12-01"},
@@ -526,6 +531,12 @@ func TestRowOffers(t *testing.T) {
 		// The database endpoint is the provider's name, which offers nothing.
 		{file: "risk-exposure.csv", col: "hostname", value: "db.example.com", want: []notes.Value{
 			hostname("db.example.com"), ip("203.0.113.10"), ip("203.0.113.11"), finding("exposure db.example.com"),
+		}},
+		// The zone, the probed name's service, the named hosts with its page and the wildcard's
+		// addresses.
+		{file: "risk-wildcard.csv", col: "zone", value: "w.example.com", want: []notes.Value{
+			hostname("w.example.com"), webURL("https://wild1.w.example.com"), hostname("www.example.com"), ip("203.0.113.20"),
+			finding("wildcard w.example.com"),
 		}},
 		// The listed networks and AS numbers offer nothing.
 		{file: "risk-abusive-network.csv", col: "ip", value: "203.0.113.5", want: []notes.Value{

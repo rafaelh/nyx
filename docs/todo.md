@@ -23,12 +23,6 @@ fixtures; use example.com-style data.
 
 ## New findings nyx had the data for
 
-- **Wildcard DNS serving a live app.** The run detected wildcards (`wildcard-excluded.txt`) but
-  raised nothing. A random label under four zones resolved to a load balancer that returned 200,
-  and the origin's default vhost served one real customer tenant's sign-in page to any unknown
-  Host. Add a Low finding when a wildcard zone's random-label probe returns 2xx, and a Medium one
-  when its title or body hash equals a named in-scope host's page (default vhost = a real site).
-
 - **Same page under unrelated names.** 22 hostnames that didn't share a tenant label all returned
   one customer's title. Cluster by title and favicon hash (`web-services.csv` has both). Flag a
   cluster when its names don't share a label, and show clusters in `nyx view`.

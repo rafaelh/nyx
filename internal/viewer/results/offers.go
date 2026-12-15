@@ -460,6 +460,8 @@ func findingAsset(category string, value func(string) string) string {
 		return value("asset")
 	case "exposure":
 		return value("hostname")
+	case "wildcard":
+		return value("zone")
 	case "storage":
 		return value("url")
 	}

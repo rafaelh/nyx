@@ -259,6 +259,20 @@ risk-web-posture.csv:
   type                   What was found: missing-hsts, insecure-session, insecure-cookie, directory-listing or version-disclosure
   detail                 Summary of the evidence for the finding
 
+risk-wildcard.csv:
+  Wildcard DNS zones where a name that does not exist reaches a live site, one
+  row per zone
+  severity               Finding severity (high, medium or low)
+  zone                   The zone whose wildcard record answers for any name
+  type                   What was found: live-app, a 2xx page for a made-up name, or default-vhost, the same page as a named host's
+  url                    The service of the made-up name nyx probed: a name under the zone that only the wildcard answers
+  status                 The HTTP status of that service's first response
+  title                  The title of that service's page
+  same_page_as           For default-vhost, the named in-scope hosts whose page has the same title or body (separator ";")
+  addresses              The addresses the wildcard resolves to (separator ";")
+  cname                  The alias target the wildcard answers with, if any
+  detail                 Summary of the evidence for the finding
+
 risk-eol-software.csv:
   Software past, or close to, the end of security support
   severity               Finding severity (high, medium or low)
@@ -363,6 +377,7 @@ Key hostname:
     risk-takeover.csv.target
     risk-exposure.csv.hostname
     risk-email.csv.root
+    risk-wildcard.csv.zone
     risk-origin-exposure.csv.hostname
   Use the value if type identifies a hostname. Compare ignoring case. For MX,
   take the hostname after the preference. For SRV, take the hostname after the
@@ -374,6 +389,7 @@ Key hostname:
     open-ports.csv.hostnames
     code-mentions.csv.hostnames
     risk-ports.csv.hostnames
+    risk-wildcard.csv.same_page_as
     risk-eol-software.csv.hostnames
     risk-abusive-network.csv.hostnames
   A domain name, compared ignoring case:
@@ -401,6 +417,7 @@ Key address:
   Each of the values in the list, separated by ";": an IP address, compared
   ignoring case:
     risk-exposure.csv.addresses
+    risk-wildcard.csv.addresses
   Use the value if kind identifies an IP address. Compare ignoring case:
     changes.csv.key
 
@@ -430,5 +447,6 @@ Key url:
     risk-sensitive-paths.csv.url
     risk-certificates.csv.url
     risk-web-posture.csv.url
+    risk-wildcard.csv.url
     risk-eol-software.csv.target
     storage-unattributed.csv.url

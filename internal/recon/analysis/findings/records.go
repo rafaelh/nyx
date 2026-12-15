@@ -153,6 +153,20 @@ var categories = []category{
 		fromKey: targetAs("hostname"),
 	},
 	{
+		// Key by zone so a zone whose page comes to match a named host's moves from live-app to
+		// default-vhost in one row. Console text names the matching hosts.
+		name:  Wildcard,
+		key:   func(f Finding) string { return f.Target },
+		parse: func(rest string) (string, string) { return "", rest },
+		found: func(f Finding) string {
+			if f.Type == "default-vhost" {
+				return "wildcard DNS under " + f.Target + " serves the page of " + strings.Join(attrStrings(f.Attrs["same_page_as"]), ", ")
+			}
+			return "wildcard DNS under " + f.Target + " serves a live site"
+		},
+		fromKey: targetAs("zone"),
+	},
+	{
 		// One per address or hostname, whatever its indicators. Console text counts them.
 		name: ThreatFox,
 		found: func(f Finding) string {
