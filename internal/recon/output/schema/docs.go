@@ -171,10 +171,10 @@ var docs = map[string]fileDoc{
 		"archived":   "true or false for whether the repository is archived; blank when GitHub did not say",
 		"snippet":    "The matching line with up to three lines either side, separated by line breaks",
 	}},
-	"risk-takeover.csv": {"Subdomain takeover findings: names with a target that may be claimable, or a stale alias", colDocs{
+	"risk-takeover.csv": {"Subdomain takeover findings: names with a target that may be claimable, or a stale alias or address", colDocs{
 		"severity": severityDoc,
 		"target":   "The hostname at risk",
-		"type":     "What was found: dns-nxdomain, http-fingerprint, storage-missing, storage-missing-link or dangling-alias",
+		"type":     "What was found: dns-nxdomain, http-fingerprint, storage-missing, storage-missing-link, dangling-alias or dangling-address",
 		"service":  "The provider's service the name points to",
 		"cname":    "The alias target",
 		"detail":   detailDoc,
@@ -231,10 +231,10 @@ var docs = map[string]fileDoc{
 		"tls_issuer":  "The certificate's issuer",
 		"tls_expiry":  "When the certificate expires, as YYYY-MM-DD",
 	}},
-	"risk-web-posture.csv": {"Web posture findings: missing HSTS, insecure cookies, directory listings, version disclosure", colDocs{
+	"risk-web-posture.csv": {"Web posture findings: missing HSTS, insecure cookies, directory listings, version disclosure, a CDN whose origin is down", colDocs{
 		"severity": severityDoc,
 		"url":      "The web service's origin",
-		"type":     "What was found: missing-hsts, insecure-session, insecure-cookie, directory-listing or version-disclosure",
+		"type":     "What was found: missing-hsts, insecure-session, insecure-cookie, directory-listing, version-disclosure or origin-down",
 		"detail":   detailDoc,
 	}},
 	"risk-wildcard.csv": {"Wildcard DNS zones where a name that does not exist reaches a live site, one row per zone", colDocs{

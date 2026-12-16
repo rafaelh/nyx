@@ -3,6 +3,7 @@ package findings_test
 import (
 	"fmt"
 	"maps"
+	"net/netip"
 	"slices"
 	"strings"
 	"testing"
@@ -28,6 +29,8 @@ type fixture struct {
 	excl  []string
 	set   config.Settings
 	today string
+	// owners are the origin ASes of addresses, which classify their providers.
+	owners map[netip.Addr]provider.Owner
 }
 
 func newFixture() *fixture {
@@ -64,7 +67,8 @@ func (f *fixture) cname(name, target string) {
 func (f *fixture) input(t *testing.T) findings.Input {
 	t.Helper()
 	roots := append([]string{"example.com"}, f.roots...)
-	inv := inventory.New(inventory.Data{Hosts: f.hosts, Resolutions: f.res, Wildcards: f.wild, Roots: roots}, provider.Default())
+	inv := inventory.New(inventory.Data{Hosts: f.hosts, Resolutions: f.res, Wildcards: f.wild, Roots: roots, Owners: f.owners},
+		provider.Default())
 	sc := fx.Scope(t, roots...).Netblocks("198.51.100.0/24").Exclude(f.excl...).Inventory(inv).Build()
 	recs := f.recs
 	return findings.Input{Scope: sc, Inv: inv, Settings: f.set, Today: f.today,
@@ -104,6 +108,7 @@ func TestSeverityTable(t *testing.T) {
 	want := map[string]string{
 		"takeover/dns-nxdomain":          "high",
 		"takeover/dangling-alias":        "medium",
+		"takeover/dangling-address":      "low",
 		"takeover/http-fingerprint":      "high",
 		"takeover/storage-missing":       "high",
 		"takeover/storage-missing-link":  "low",
@@ -133,6 +138,7 @@ func TestSeverityTable(t *testing.T) {
 		"web-posture/insecure-cookie":    "low",
 		"web-posture/directory-listing":  "low",
 		"web-posture/version-disclosure": "low",
+		"web-posture/origin-down":        "low",
 		"origin-exposure/confirmed":      "medium",
 		"origin-exposure/possible":       "low",
 		"eol-software/eol":               "medium",

@@ -212,11 +212,11 @@ func TestStorageRefFollowsPageScope(t *testing.T) {
 	x.host("www.example.com", "203.0.113.5")
 	x.plain("203.0.113.5", 80, page(`<script src="https://s3.amazonaws.com/lost-a/x.js"></script>`))
 	x.mustRun("--storage-max-names", "1")
-	if got := col(current(x.rows("risk-takeover.csv")), "target"); !slices.Equal(got, []string{"s3:lost-a"}) {
+	if got := col(x.takeovers(), "target"); !slices.Equal(got, []string{"s3:lost-a"}) {
 		t.Fatalf("setup: %v", got)
 	}
 	x.mustRun("--storage-max-names", "1", "-x", "www.example.com")
-	if got := col(current(x.rows("risk-takeover.csv")), "target"); len(got) != 0 {
+	if got := col(x.takeovers(), "target"); len(got) != 0 {
 		t.Errorf("the page host is excluded but the reference still counts: %v", got)
 	}
 	if got := x.summaryTargets(); len(got) != 0 {
@@ -234,6 +234,7 @@ func TestRiskPlumbing_FilesWrittenSortedAndSafe(t *testing.T) {
 	x.host("b.example.com", "203.0.113.6")
 	x.plain("203.0.113.5", 80, func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte("=SECRET")) })
 	x.plain("203.0.113.6", 80, func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte("=SECRET")) })
+	x.plain("203.0.113.250", 80, page("<html>root</html>")) // so the root is no dangling address
 	file := x.pathsFile("- path: /z\n  signature: '=SECRET'\n- path: /a\n  signature: '=SECRET'\n")
 	x.mustRun("--crawl-pages", "0", "--sensitive-paths", file)
 	for _, f := range []string{"storage-unattributed.csv", "risk-takeover.csv", "risk-storage.csv", "risk-ports.csv", "risk-certificates.csv"} {

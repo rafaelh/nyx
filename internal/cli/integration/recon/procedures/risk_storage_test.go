@@ -381,7 +381,7 @@ func TestStorage_AzureUnknownContainersComplete(t *testing.T) {
 	if got := current(x.rows("risk-storage.csv")); len(got) != 0 {
 		t.Errorf("unknown containers are not findings: %v", got)
 	}
-	if got := current(x.rows("risk-takeover.csv")); len(got) != 0 {
+	if got := x.takeovers(); len(got) != 0 {
 		t.Errorf("unknown containers are not takeovers: %v", got)
 	}
 	n := len(listRequests(az))
@@ -421,7 +421,7 @@ func TestStorage_AzureContainerRejectedWith400Completes(t *testing.T) {
 	if got := current(x.rows("risk-storage.csv")); len(got) != 0 {
 		t.Errorf("a container Azure rejected is not a finding: %v", got)
 	}
-	if got := current(x.rows("risk-takeover.csv")); len(got) != 0 {
+	if got := x.takeovers(); len(got) != 0 {
 		t.Errorf("a container Azure rejected is not a takeover: %v", got)
 	}
 	n := len(listRequests(az))
@@ -536,7 +536,7 @@ func TestStorage_InvalidBucketNameCompletes(t *testing.T) {
 	if r := clitest.Find(x.rows("risk-storage.csv"), "name", "acme-assets"); r != nil && (r["exists"] != "" || r["severity"] != "") {
 		t.Errorf("a rejected name has a known existence or a finding: %v", r)
 	}
-	if got := current(x.rows("risk-takeover.csv")); len(got) != 0 {
+	if got := x.takeovers(); len(got) != 0 {
 		t.Errorf("a rejected name is not a takeover: %v", got)
 	}
 	s3 := x.src["s3.amazonaws.com"]

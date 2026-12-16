@@ -23,13 +23,6 @@ fixtures; use example.com-style data.
 
 ## New findings nyx had the data for
 
-- **Possibly dangling A records and broken origins.** One name had an A record to a GCP address
-  with no open ports and no HTTP response. Another returned Cloudflare 521 on every request. The
-  existing takeover checks only consider CNAMEs (`dangling-alias`). Add `takeover/dangling-address`
-  (Low): an in-scope A/AAAA record to a cloud-provider address (`provider.Provider` known) with no
-  answering service. Add `web-posture/origin-down` (Low): a CDN 52x (Cloudflare 520–526, CloudFront
-  502/504 with its error page) on every attempt.
-
 - **Non-production hosts on a production domain.** Hostnames with qa, uat, test, dev, beta,
   staging or pentest labels were public, and one ran in development mode. Tag an environment
   (prod/non-prod) on hostnames, as a column in `subdomains`/`web-services`. Raise a Low review item

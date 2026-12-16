@@ -32,6 +32,15 @@ func current(rows []map[string]string) []map[string]string {
 	return out
 }
 
+// takeovers are the current rows of risk-takeover.csv, less the world root's dangling address:
+// every world resolves example.com to 203.0.113.250, which the fixture's ranges put in EC2 and
+// which a web world serves nothing on, so an active run reports it.
+func (x *risk) takeovers() []map[string]string {
+	return slices.DeleteFunc(current(x.rows("risk-takeover.csv")), func(r map[string]string) bool {
+		return r["target"] == "example.com" && r["type"] == "dangling-address"
+	})
+}
+
 // typeURLs returns sorted type/url pairs from current rows.
 func typeURLs(rows []map[string]string) []string {
 	var out []string

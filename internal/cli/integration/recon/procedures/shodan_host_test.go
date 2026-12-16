@@ -155,11 +155,12 @@ func (p *pworld) riskPortRow(ip string, port int) map[string]string {
 	return p.portRow("risk-ports.csv", ip, port)
 }
 
-// foundFindings are the finding lines of the last run: "severity value".
+// foundFindings are the port finding lines of the last run: "severity value". Other findings,
+// such as the world root's dangling address, are left out.
 func (p *pworld) foundFindings() []string {
 	var out []string
 	for _, e := range clitest.OfType(p.h.Events(), "found") {
-		if strings.HasPrefix(e.StringValue("category"), "finding ") {
+		if e.StringValue("category") == "finding ports" {
 			out = append(out, e.StringValue("severity")+" "+e.StringValue("value"))
 		}
 	}

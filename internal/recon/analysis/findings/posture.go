@@ -54,6 +54,69 @@ func (d *calc) webPosture() []Finding {
 	return out
 }
 
+// originDown derives one finding per hostname whose every web service, its redirects aside,
+// answered with a CDN's error for an origin the CDN could not reach: Cloudflare's 520 to 526, or
+// CloudFront's own error page with 502 or 504. The CDN still answers for the name, but the site
+// behind it is down or gone. The target is the name's HTTPS service when that is one of them.
+func (d *calc) originDown() []Finding {
+	attrs := d.serviceAttrs()
+	byHost := map[string][]string{} // host -> the keys of its services
+	for key, a := range attrs {
+		byHost[a.Host] = append(byHost[a.Host], key)
+	}
+	var out []Finding
+	for host, keys := range byHost {
+		if _, isIP := input.IPLiteral(host); isIP {
+			continue
+		}
+		slices.Sort(keys)
+		var down, answers []string
+		var refs []kinds.Ref
+		cdn, broken := "", true
+		for _, key := range keys {
+			a := attrs[key]
+			refs = append(refs, kinds.RefTo(kinds.WebService, key))
+			if c := originError(a); c != "" {
+				cdn = c
+				down = append(down, key)
+				answers = append(answers, fmt.Sprintf("%s answered %d", key, a.Status))
+				continue
+			}
+			if !isRedirect(a.Status) {
+				broken = false
+				break
+			}
+		}
+		if !broken || len(down) == 0 {
+			continue
+		}
+		target := down[0]
+		if i := slices.IndexFunc(down, func(k string) bool { return strings.HasPrefix(k, "https://") }); i >= 0 {
+			target = down[i]
+		}
+		out = append(out, newFinding(WebPosture, "origin-down", Severity(WebPosture, "origin-down"), target,
+			fmt.Sprintf("%s answers for %s but cannot reach the site behind it: %s", cdn, host, strings.Join(answers, ", ")),
+			map[string]any{"url": target}, refs...))
+	}
+	return out
+}
+
+// originError names the CDN whose error for an unreachable origin a service answered with, or
+// is "". Cloudflare's 52x codes are its own. CloudFront's 502 and 504 are told from an origin's
+// by the title of its error page.
+func originError(a kinds.WebServiceAttrs) string {
+	switch {
+	case a.Status >= 520 && a.Status <= 526 && strings.EqualFold(strings.TrimSpace(a.Server), "cloudflare"):
+		return "Cloudflare"
+	case (a.Status == 502 || a.Status == 504) && strings.Contains(a.Title, "The request could not be satisfied"):
+		return "CloudFront"
+	}
+	return ""
+}
+
+// isRedirect reports whether an HTTP status redirects.
+func isRedirect(status int) bool { return status >= 300 && status < 400 && status != 304 }
+
 // fixedTokens are Server values whose number is part of the product's name and the same on every
 // installation, so it discloses no version: an AWS load balancer of either current kind, and the
 // Windows HTTP API whatever the Windows release.

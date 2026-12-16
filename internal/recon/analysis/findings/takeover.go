@@ -3,11 +3,13 @@ package findings
 import (
 	"fmt"
 	"maps"
+	"net/netip"
 	"slices"
 	"strings"
 
 	"github.com/rafaelh/nyx/internal/knowledge/cloudstorage"
 	"github.com/rafaelh/nyx/internal/knowledge/dnsname"
+	"github.com/rafaelh/nyx/internal/knowledge/weburl"
 	"github.com/rafaelh/nyx/internal/recon/kinds"
 )
 
@@ -50,7 +52,9 @@ func (d *calc) takeovers() []Finding {
 	d.dnsTakeovers(ev)
 	d.httpTakeovers(ev)
 	d.missingStorage(ev)
-	d.danglingAliases(ev) // last: it leaves a name with claimable evidence to that evidence
+	// last: they leave a name with claimable evidence to that evidence
+	d.danglingAliases(ev)
+	d.danglingAddresses(ev)
 	var out []Finding
 	for target, e := range ev {
 		typ := strings.Join(slices.Sorted(maps.Keys(e.types)), ";")
@@ -108,6 +112,95 @@ func (d *calc) danglingAliases(ev evidenceSet) {
 			map[string]any{"cname": a.Target, "provider": dnsname.Registrable(a.Target)},
 			d.chainRefs(a.Hostname, a.Target)...)
 	}
+}
+
+// danglingAddresses: an in-scope name whose own A or AAAA record holds the address of a cloud
+// machine (inventory.CloudMachine) where nothing answers. The probe found no HTTP on port 80 and
+// no HTTPS on 443, no other web service of the name answered and no port of its addresses is
+// known to be open. The address may have been released, and the provider can lend it to another
+// customer, who then serves the name. Nothing shows that it was, so it is low. A name the probe
+// has not reached, as under --passive, has no evidence and no finding.
+func (d *calc) danglingAddresses(ev evidenceSet) {
+	silent := map[string]kinds.Ref{} // origin -> its no_web_service record
+	for _, r := range d.current(kinds.NoWebService) {
+		if d.vis.Shown(kinds.NoWebService, r) {
+			silent[r.Key] = kinds.RefTo(kinds.NoWebService, r.Key)
+		}
+	}
+	if len(silent) == 0 {
+		return
+	}
+	served := map[string]bool{} // hosts with a web service
+	for _, a := range d.serviceAttrs() {
+		served[dnsname.Normalise(a.Host)] = true
+	}
+	// Addresses with a port nyx found open or a third party reports and nyx did not find closed.
+	// These are read whether or not they are shown: an address that is not port-eligible, such as
+	// most cloud machines', hides its ports, but they still show that something answers.
+	open := map[netip.Addr]bool{}
+	for _, r := range d.current(kinds.OpenPort) {
+		if ap, ok := kinds.ParsePortKey(r.Key); ok {
+			open[ap.Addr()] = true
+		}
+	}
+	for _, r := range d.current(kinds.ReportedPort) {
+		if ap, ok := kinds.ParsePortKey(r.Key); ok && !d.in.Inv.PortClosed(ap) {
+			open[ap.Addr()] = true
+		}
+	}
+	for _, h := range d.in.Inv.AddressHosts(d.in.Scope) {
+		if _, seen := ev[h.Hostname]; seen || served[h.Hostname] || slices.ContainsFunc(h.Addrs, func(a netip.Addr) bool { return open[a] }) {
+			continue
+		}
+		plain, okPlain := silent[weburl.Origin("http", h.Hostname, 80)]
+		secure, okSecure := silent[weburl.Origin("https", h.Hostname, 443)]
+		if !okPlain || !okSecure {
+			continue
+		}
+		refs := []kinds.Ref{plain, secure}
+		var where, providers, services []string
+		for _, a := range h.Addrs {
+			r, ok := d.in.Inv.CloudMachine(a)
+			if !ok {
+				continue
+			}
+			label := r.Provider
+			if r.Service != "" {
+				label += " " + r.Service
+			}
+			where = append(where, fmt.Sprintf("%s (%s)", a, label))
+			providers = appendNew(providers, r.Provider)
+			services = appendNew(services, label)
+			refs = append(refs, d.answerRefs(h.Hostname, a)...)
+		}
+		if len(where) == 0 {
+			continue
+		}
+		ev.add(h.Hostname, "dangling-address",
+			fmt.Sprintf("%s has an address record to %s, where nothing answered HTTP on port 80 or HTTPS on 443 and no port is known to be open",
+				h.Hostname, strings.Join(where, ", ")),
+			map[string]any{"provider": strings.Join(providers, ";"), "service": strings.Join(services, ";")},
+			refs...)
+	}
+}
+
+// appendNew appends s to list unless it is empty or already there.
+func appendNew(list []string, s string) []string {
+	if s == "" || slices.Contains(list, s) {
+		return list
+	}
+	return append(list, s)
+}
+
+// answerRefs names the resolution records of name's A or AAAA answers of a.
+func (d *calc) answerRefs(name string, a netip.Addr) []kinds.Ref {
+	var refs []kinds.Ref
+	for _, r := range d.in.Inv.AnswersFor(a) {
+		if r.Name == name {
+			refs = append(refs, resolutionRef(r))
+		}
+	}
+	return refs
 }
 
 // httpTakeovers: a provider-hosted service answering with its unclaimed-resource page.

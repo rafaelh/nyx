@@ -21,7 +21,7 @@ func TestTakeover_DNSTakeoverPassive(t *testing.T) {
 	x.host("ok.example.com", "203.0.113.9")
 	x.mustRun("--passive", "--storage-max-names", "1")
 
-	rows := current(x.rows("risk-takeover.csv"))
+	rows := x.takeovers()
 	if len(rows) != 2 {
 		t.Fatalf("risk-takeover.csv = %v", x.file(clitest.Engagement, "risk-takeover.csv"))
 	}
@@ -64,7 +64,7 @@ func TestTakeover_HTTPTakeover(t *testing.T) {
 	claimed := x.plain("203.0.113.8", 80, page("<html>Welcome to our product</html>"))
 	x.mustRun("--crawl-pages", "0")
 
-	rows := current(x.rows("risk-takeover.csv"))
+	rows := x.takeovers()
 	if len(rows) != 1 || rows[0]["target"] != "app.example.com" || rows[0]["type"] != "http-fingerprint" || rows[0]["severity"] != "high" {
 		t.Fatalf("risk-takeover.csv:\n%s", x.file(clitest.Engagement, "risk-takeover.csv"))
 	}
@@ -109,7 +109,7 @@ func TestTakeover_MissingS3BucketOneFinding(t *testing.T) {
 	})
 	x.mustRun("--crawl-pages", "0", "--storage-max-names", "1")
 
-	rows := current(x.rows("risk-takeover.csv"))
+	rows := x.takeovers()
 	if len(rows) != 1 || rows[0]["target"] != "static.example.com" || rows[0]["type"] != "http-fingerprint;storage-missing" || rows[0]["severity"] != "high" {
 		t.Fatalf("risk-takeover.csv:\n%s", x.file(clitest.Engagement, "risk-takeover.csv"))
 	}
@@ -129,7 +129,7 @@ func TestTakeover_DanglingAzureAccountOneFinding(t *testing.T) {
 	x.dns.CNAME("files.example.com", "acctone.blob.core.windows.net")
 	x.mustRun("--storage-max-names", "1")
 
-	rows := current(x.rows("risk-takeover.csv"))
+	rows := x.takeovers()
 	if len(rows) != 1 || rows[0]["target"] != "files.example.com" || rows[0]["type"] != "dns-nxdomain;storage-missing" || rows[0]["severity"] != "high" {
 		t.Fatalf("risk-takeover.csv:\n%s", x.file(clitest.Engagement, "risk-takeover.csv"))
 	}
@@ -148,7 +148,7 @@ func TestTakeover_MissingBucketByKindOfReference(t *testing.T) {
 	x.mustRun("--storage-max-names", "1")
 
 	byTarget := map[string]map[string]string{}
-	for _, r := range current(x.rows("risk-takeover.csv")) {
+	for _, r := range x.takeovers() {
 		byTarget[r["target"]] = r
 	}
 	if r := byTarget["s3:lost-a"]; r == nil || r["severity"] != "high" || r["type"] != "storage-missing" {
@@ -214,5 +214,32 @@ func TestExposure_PublicDatabasePassive(t *testing.T) {
 	}
 	if got := x.summaryTargets(); !slices.Equal(got, []string{"db.example.com=high"}) {
 		t.Errorf("summary = %v", got)
+	}
+}
+
+// An in-scope A record to a cloud machine's address where nothing answers is a low
+// dangling-address takeover: the world's provider ranges put 203.0.113.0/24 in EC2. A name on
+// such an address that answers is not, and a passive run, which does not probe, finds none.
+func TestTakeover_DanglingAddress(t *testing.T) {
+	t.Parallel()
+	x := newRisk(t)
+	x.names("old.example.com", "www.example.com")
+	x.host("old.example.com", "203.0.113.60")
+	x.host("www.example.com", "203.0.113.61")
+	x.plain("203.0.113.61", 80, page("<html>Welcome</html>"))
+	x.mustPassive()
+	if rows := current(x.rows("risk-takeover.csv")); len(rows) != 0 {
+		t.Fatalf("a passive run found %v", rows)
+	}
+
+	x.mustRun("--crawl-pages", "0")
+	rows := current(x.rows("risk-takeover.csv"))
+	if got := col(rows, "target"); !slices.Equal(got, []string{"example.com", "old.example.com"}) { // the root does not answer either
+		t.Fatalf("risk-takeover.csv:\n%s", x.file(clitest.Engagement, "risk-takeover.csv"))
+	}
+	r := clitest.Find(rows, "target", "old.example.com")
+	if r["type"] != "dangling-address" || r["severity"] != "low" || r["service"] != "aws EC2" ||
+		r["detail"] != "old.example.com has an address record to 203.0.113.60 (aws EC2), where nothing answered HTTP on port 80 or HTTPS on 443 and no port is known to be open" {
+		t.Errorf("row = %v", r)
 	}
 }

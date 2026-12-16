@@ -371,6 +371,36 @@ func (i *Inventory) matchesWildcard(name string, w Wildcard) bool {
 // Addrs maps queried names to normalised A/AAAA addresses. Treat the map as read-only.
 func (i *Inventory) Addrs() map[string][]netip.Addr { return i.addr }
 
+// AddressHost is an in-scope name and the addresses of its own A and AAAA records.
+type AddressHost struct {
+	Hostname string
+	Addrs    []netip.Addr
+}
+
+// AddressHosts returns, sorted by name, the in-scope names that are not wildcard-only and resolve
+// through A or AAAA records of their own, not through an alias.
+func (i *Inventory) AddressHosts(sc *scope.Scope) []AddressHost {
+	var out []AddressHost
+	for _, name := range slices.Sorted(maps.Keys(i.addr)) {
+		if len(i.addr[name]) == 0 || len(i.cn[name]) > 0 || i.wo[name] || !sc.HostInScope(name) {
+			continue
+		}
+		out = append(out, AddressHost{Hostname: name, Addrs: slices.Clone(i.addr[name])})
+	}
+	return out
+}
+
+// CloudMachine returns the provider of an address that a cloud platform lends to a customer's
+// own machine, such as an EC2 or Compute Engine instance, which the provider gives to another
+// customer once it is released. It is false for an address of unknown provider, and for one that
+// fronts sites (a CDN or WAF), serves a SaaS platform, a managed database or shared hosting, or
+// that an alias of a known provider's leads to.
+func (i *Inventory) CloudMachine(a netip.Addr) (provider.Result, bool) {
+	r := i.result(a)
+	ok := r.Provider != "" && r.Evidence != "cname" && (r.Class == "" || r.Class == provider.ClassHyperscaler)
+	return r, ok
+}
+
 // WildcardOnly is the set of names that resolve only because of a wildcard.
 func (i *Inventory) WildcardOnly() map[string]bool { return i.wo }
 

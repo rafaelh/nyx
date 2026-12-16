@@ -176,7 +176,18 @@ var (
 	WebService = define[WebServiceAttrs](Kind{Name: "web_service", Singular: "web service", Category: "web services", Printed: true, HostAttr: "host", Change: LabelWebService})
 	HTTPPort   = define[HTTPPortAttrs](Kind{Name: "http_port"})
 	URL        = define[URLAttrs](Kind{Name: "url", Singular: "url", Category: "urls", HostAttr: "host", Change: "url"})
+	// NoWebService records a hostname's origin where nothing answered HTTP, keyed by the origin
+	// as a web service is. A later answer replaces it, as the probe job's observations are
+	// replaced.
+	NoWebService = define[NoWebServiceAttrs](Kind{Name: "no_web_service", HostAttr: "host"})
 )
+
+// NoWebServiceAttrs: why nothing answered (egress.NoService's reason: refused, timeout,
+// tls-failed or other).
+type NoWebServiceAttrs struct {
+	Host   string `json:"host"`
+	Reason string `json:"reason"`
+}
 
 // WebServiceAttrs holds service evidence from an origin probe.
 type WebServiceAttrs struct {

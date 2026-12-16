@@ -188,8 +188,9 @@ func sharedAddressJobs(v run.View, emit probeEmit) {
 	}
 }
 
-// Run records any live HTTP response. NoService/Refused complete empty. Undecided protocols try
-// HTTPS then HTTP unless the connection itself was refused.
+// Run records any live HTTP response. NoService records no_web_service for the origin, except on a
+// port-detection job, and Refused completes empty. Undecided protocols try HTTPS then HTTP unless
+// the connection itself was refused.
 func (p *Probe) Run(ctx context.Context, c run.Job, e egress.Clients) ([]run.Observation, error) {
 	in := c.Input.(probeInput)
 	in.job = c.Key
@@ -224,6 +225,11 @@ func (p *Probe) Run(ctx context.Context, c run.Job, e egress.Clients) ([]run.Obs
 			if i+1 < len(schemes) && r.Reason != egress.NoServiceRefused {
 				continue
 			}
+			if in.detect { // a detection job's port is open: something answered, if not HTTP
+				return nil, nil
+			}
+			return []run.Observation{kinds.NoWebService.Obs(weburl.Origin(scheme, in.host, in.port),
+				kinds.NoWebServiceAttrs{Host: in.host, Reason: r.Reason})}, nil
 		}
 		return nil, nil
 	}

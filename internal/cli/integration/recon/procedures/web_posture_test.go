@@ -326,3 +326,32 @@ func TestWebPosture_LoginPageTokenCookieIsASessionCookie(t *testing.T) {
 		}
 	}
 }
+
+// A name whose every service is Cloudflare's error for an unreachable origin is one low
+// origin-down finding. A 502 from the site's own server is not.
+func TestWebPosture_OriginDown(t *testing.T) {
+	t.Parallel()
+	x := newWeb(t)
+	x.names("cf.example.com", "bad.example.com")
+	x.host("cf.example.com", "203.0.113.70")
+	x.host("bad.example.com", "203.0.113.71")
+	x.plain("203.0.113.70", 80, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Server", "cloudflare")
+		w.WriteHeader(521)
+		_, _ = w.Write([]byte("<html><title>cf.example.com | 521: Web server is down</title></html>"))
+	})
+	x.plain("203.0.113.71", 80, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Server", "nginx")
+		w.WriteHeader(http.StatusBadGateway)
+	})
+	x.mustRun("--crawl-pages", "0")
+
+	if got, want := x.postureTypes(), []string{"origin-down=http://cf.example.com"}; !slices.Equal(got, want) {
+		t.Fatalf("posture findings = %v, want %v", got, want)
+	}
+	r := clitest.Find(x.postureRows(), "url", "http://cf.example.com")
+	if r["severity"] != "low" ||
+		r["detail"] != "Cloudflare answers for cf.example.com but cannot reach the site behind it: http://cf.example.com answered 521" {
+		t.Errorf("row = %v", r)
+	}
+}
