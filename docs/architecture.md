@@ -20,6 +20,7 @@ flowchart TD
     cli --> console["console"]
     procedures --> run
     procedures --> ipsource["ipsource"]
+    procedures --> lookups
     lookups --> ipsource
     ipsource --> egress["egress"]
     run --> egress
@@ -30,7 +31,8 @@ flowchart TD
 ```
 
 The CLI selects and orders recon procedures. Each procedure implements `run.Procedure`, the
-interface the runner calls. Recon and standalone IP lookups share clients in `ipsource`.
+interface the runner calls. Recon and standalone IP lookups share clients in `ipsource`, and the
+eol-cves procedure searches the NVD with `lookup/cve`'s client, which `nyx cve` uses.
 Production network I/O goes through `egress`, which enforces the contact policy.
 [CLI wiring](../internal/cli/cli.go) · [Procedure contract](../internal/recon/run/procedure.go) · `nyx help passive-boundary`
 

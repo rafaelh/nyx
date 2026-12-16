@@ -270,6 +270,7 @@ var docs = map[string]fileDoc{
 		"end_date":  "When security support for the release cycle ends",
 		"seen":      "Where the version was seen: web or banner",
 		"confirmed": confirmedDoc,
+		"cves":      "The CVEs the NVD lists as affecting the version, as the eol-cves procedure found them. Empty before it has run, and for a product nyx has no CPE name for",
 	}},
 	"risk-origin-exposure.csv": {"Possible origin addresses for names behind a CDN or WAF, one row per name and address", colDocs{
 		"severity":     severityDoc,

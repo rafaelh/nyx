@@ -23,11 +23,6 @@ fixtures; use example.com-style data.
 
 ## New findings nyx had the data for
 
-- **EOL rows to CVEs, then group.** 220 `eol-software` rows were one library (jQuery UI) at two
-  versions. Only 1.12.1 has known CVEs (CVE-2021-41182/3/4). Use `internal/lookup/cve` (or the
-  bundled EOL data) to attach CVE IDs to a product/version, and rank versions with CVEs above plain
-  EOL. `nyx recon findings` already puts each product@version on one line.
-
 - **SPF at the limit and malformed CIDRs.** `spf-lookups` fires only above 10
   (`procedures/risk/email.go`); a record at exactly 10 broke nothing yet, but the next include
   change by any sender will. Add `spf-lookups-at-limit` (Low) at 9–10. Also flag `ip4:`/`ip6:`

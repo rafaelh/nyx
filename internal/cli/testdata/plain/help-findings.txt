@@ -42,8 +42,8 @@ Finding types and default severities:
   same-page             unrelated-names       low      Three or more in-scope hostnames whose names share no word serve the same page, by title and favicon. Names for different tenants or systems that show one site's page suggest requests routed to the wrong site, such as one customer's page under other customers' names
   origin-exposure       confirmed             medium   An address nyx may contact directly serves the hostname behind the CDN or WAF
   origin-exposure       possible              low      DNS history or a related hostname suggests a possible origin address for the hostname behind the CDN or WAF
-  eol-software          eol                   medium   Security support has ended for the observed version. Severity is low for distribution builds or versions reported only by Shodan
-  eol-software          eol-approaching       low      Security support ends within --eol-warn-days
+  eol-software          eol                   medium   Security support has ended for the observed version. Severity is high when the NVD lists CVEs for the version. It is one level lower for versions reported only by Shodan, and low for distribution builds, which may carry the fixes
+  eol-software          eol-approaching       low      Security support ends within --eol-warn-days. Severity is medium when the NVD lists CVEs for the version, unless it is a distribution build or reported only by Shodan
   abusive-network       drop-network          high     The address belongs to a network on Spamhaus DROP or DROPv6
   abusive-network       drop-asn              medium   Spamhaus ASN-DROP lists the announcing AS. No DROP network matches the address
   abusive-network       network               medium   ipapi.is lists the address's network as abusive. Neither Spamhaus list matches

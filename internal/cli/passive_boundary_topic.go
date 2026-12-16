@@ -78,6 +78,9 @@ var passiveBoundarySections = []guideSection{
 			"addresses outside shared infrastructure, and in-scope hostnames of 6 or more characters. " +
 			"nyx ip sends the public addresses it looks up, and the input hostnames of 6 or more " +
 			"characters that resolve to them."),
+		para("The NVD (services.nvd.nist.gov): recon sends the CPE name, such as " +
+			"cpe:2.3:a:jqueryui:jquery_ui:1.12.1, of each product version it found past, or close to, " +
+			"the end of security support. nyx cve sends the CVE IDs it looks up."),
 		para("Cloud providers: published address-range requests and supported cloud-storage endpoint " +
 			"checks."),
 		para("Spamhaus and ipapi.is: only an explicit threat-data update fetches the lists. Recon's local " +

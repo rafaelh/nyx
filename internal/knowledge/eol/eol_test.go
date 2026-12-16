@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -161,6 +162,56 @@ func TestMakefile_DownloadsTheListedProducts(t *testing.T) {
 	for _, want := range []string{"eol-data:", "curl", "internal/knowledge/eol/products.yaml", "internal/knowledge/eol/DATE"} {
 		if !strings.Contains(string(b), want) {
 			t.Errorf("Makefile does not contain %q", want)
+		}
+	}
+}
+
+// A product's CPE names carry the version's dotted number and any letters joined to it, one name
+// for each of the product's NVD vendor names.
+func TestCPEs(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, version string
+		want          []string
+	}{
+		{"jQuery UI", "1.12.1", []string{"cpe:2.3:a:jqueryui:jquery_ui:1.12.1:*:*:*:*:*:*:*"}},
+		{"jquery ui", " 1.12.1 ", []string{"cpe:2.3:a:jqueryui:jquery_ui:1.12.1:*:*:*:*:*:*:*"}},
+		{"OpenSSL", "1.0.2k-fips", []string{"cpe:2.3:a:openssl:openssl:1.0.2k:*:*:*:*:*:*:*"}},
+		{"OpenSSL", "1.0.2K", []string{"cpe:2.3:a:openssl:openssl:1.0.2k:*:*:*:*:*:*:*"}},
+		{"Apache HTTP Server", "v2.4.41", []string{"cpe:2.3:a:apache:http_server:2.4.41:*:*:*:*:*:*:*"}},
+		{"PHP", "7.4.3-4ubuntu2", []string{"cpe:2.3:a:php:php:7.4.3:*:*:*:*:*:*:*"}},
+		{"Magento", "2.4.0", []string{"cpe:2.3:a:magento:magento:2.4.0:*:*:*:*:*:*:*", "cpe:2.3:a:adobe:magento:2.4.0:*:*:*:*:*:*:*"}},
+		{"Joomla", "3.9.1", []string{`cpe:2.3:a:joomla:joomla\!:3.9.1:*:*:*:*:*:*:*`}},
+		{"jQuery", "3", nil},          // a major version alone
+		{"jQuery", "latest", nil},     // no number
+		{"jQuery", "1.12.4rc1a", nil}, // more letters after the joined number
+		{"Vue.js", "2.5.0", nil},      // no CPE
+		{"Unknown Thing", "1.0", nil},
+	} {
+		if got := CPEs(tc.name, tc.version); !slices.Equal(got, tc.want) {
+			t.Errorf("CPEs(%q, %q) = %q, want %q", tc.name, tc.version, got, tc.want)
+		}
+	}
+}
+
+// Each listed CPE is a vendor and product, as a CPE 2.3 name escapes them, and no product lists
+// one twice.
+func TestProducts_CPEsAreVendorAndProduct(t *testing.T) {
+	t.Parallel()
+	var entries []entry
+	if err := yaml.Unmarshal(productsYAML, &entries); err != nil {
+		t.Fatal(err)
+	}
+	part := `(?:[a-z0-9._-]|\\[!-/:-@\[-^{-~])+`
+	valid := regexp.MustCompile(`^` + part + `:` + part + `$`)
+	for _, e := range entries {
+		for i, c := range e.CPE {
+			if !valid.MatchString(c) {
+				t.Errorf("%s: cpe %q is not vendor:product", e.Product, c)
+			}
+			if slices.Contains(e.CPE[:i], c) {
+				t.Errorf("%s: cpe %q listed twice", e.Product, c)
+			}
 		}
 	}
 }

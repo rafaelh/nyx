@@ -362,7 +362,7 @@ func TestEOL_KeyAndFile(t *testing.T) {
 		t.Errorf("ParseKey = %q %q %q", cat, typ, target)
 	}
 	eolFile := file(t, "risk-eol-software.csv")
-	want := "severity target hostnames type product version end_date seen confirmed"
+	want := "severity target hostnames type product version end_date seen confirmed cves"
 	if got := strings.Join(eolFile.Columns, " "); got != want {
 		t.Errorf("columns = %q, want %q", got, want)
 	}

@@ -2,6 +2,7 @@ package procedures_test
 
 import (
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -13,6 +14,9 @@ import (
 	"github.com/rafaelh/nyx/internal/cli/clitest"
 	"github.com/rafaelh/nyx/internal/knowledge/eol"
 )
+
+// nvdHost is the NVD's API host, which the eol-cves procedure asks.
+const nvdHost = "services.nvd.nist.gov"
 
 func (x *web) eolRows() []map[string]string { return x.table(clitest.Engagement, clitest.EOLFile) }
 
@@ -105,6 +109,55 @@ func TestEOL_FindingsFromTechnologiesAndBanners(t *testing.T) {
 	}
 	if slices.Contains(targets, "198.51.100.5:21=low") {
 		t.Errorf("summary %v lists a low finding", targets)
+	}
+}
+
+// The eol-cves procedure asks the NVD once for each end-of-life product version, by its CPE name,
+// and a version the NVD lists CVEs for is a high finding that lists them. A version with none
+// keeps its severity; a re-run with --resume asks again for nothing.
+func TestEOL_CVEsFromTheNVD(t *testing.T) {
+	t.Parallel()
+	x := newWeb(t)
+	x.names("www.example.com")
+	x.host("www.example.com", "198.51.100.5")
+	x.plain("198.51.100.5", 80, serverNamed("nginx/1.18.0", "5.6.40"))
+	const nginxCPE = "cpe:2.3:a:f5:nginx:1.18.0:*:*:*:*:*:*:*"
+	nvd := x.serve(nvdHost, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("cpeName") == nginxCPE {
+			_, _ = w.Write([]byte(`{"totalResults":2,"vulnerabilities":[{"cve":{"id":"CVE-2021-23017"}},{"cve":{"id":"CVE-2021-3618"}}]}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"totalResults":0,"vulnerabilities":[]}`))
+	})
+	x.mustRun("--crawl-pages", "0")
+
+	rows := map[string]map[string]string{}
+	for _, r := range current(x.eolRows()) {
+		rows[r["product"]] = r
+	}
+	if n := rows["Nginx"]; n["severity"] != "high" || n["cves"] != "CVE-2021-3618;CVE-2021-23017" {
+		t.Errorf("Nginx = %v, want high with its two CVEs, oldest first", n)
+	}
+	if p := rows["PHP"]; p["severity"] != "medium" || p["cves"] != "" {
+		t.Errorf("PHP = %v, want medium with no CVE", p)
+	}
+	var asked []string
+	for _, r := range nvd.requestLog() {
+		q, err := url.ParseQuery(r.query())
+		if err != nil || r.path() != "/rest/json/cves/2.0" || !q.Has("noRejected") {
+			t.Errorf("request %s, want a CVE search without rejected CVEs", r.URI)
+		}
+		asked = append(asked, q.Get("cpeName"))
+	}
+	slices.Sort(asked)
+	if want := []string{nginxCPE, "cpe:2.3:a:php:php:5.6.40:*:*:*:*:*:*:*"}; !slices.Equal(asked, want) {
+		t.Errorf("asked the NVD about %q, want %q", asked, want)
+	}
+
+	sent := len(nvd.requestLog())
+	x.mustRun("--crawl-pages", "0", "--resume")
+	if n := len(nvd.requestLog()) - sent; n != 0 {
+		t.Errorf("--resume asked the NVD %d more times", n)
 	}
 }
 

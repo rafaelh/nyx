@@ -136,7 +136,7 @@ var tabs = []Tab{
 			Column{Name: "urls", Type: URL, Sep: ";"}, c("detail")),
 		// The target is the web service's URL, or the ip:port of a banner.
 		risk("eol-software", c("severity"), as("target", URL), l("hostnames"), c("type"), c("product"), c("version"), c("end_date"),
-			c("seen"), c("confirmed")),
+			c("seen"), c("confirmed"), l("cves")),
 		risk("origin-exposure", c("severity"), c("hostname"), c("provider"), c("address"), l("found_by"), c("confirmed_by"),
 			c("confirmed")),
 		risk("abusive-network", c("severity"), c("ip"), l("hostnames"), c("type"), l("drop_networks"), l("drop_asn"), l("networks"),

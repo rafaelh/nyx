@@ -274,11 +274,11 @@ func TestRiskProcedureRegistry(t *testing.T) {
 		contact[s.Name()] = s.Contact()
 	}
 	tail := names[slices.Index(names, "ipowner"):]
-	if want := []string{"ipowner", "netblockowner", "dnsroot", "rdap", "shodan-host", "reverseip", "geolocation", "internetdb", "dnshistory", "email", "nsreverse", "httpprobe", "crawl", "archived-pages", "jsparse", "identifier-pivot", "storage", "takeover", "sensitive-paths", "origincheck", "text-names", "ports", "banner-names", "threatfox"}; !slices.Equal(tail, want) {
+	if want := []string{"ipowner", "netblockowner", "dnsroot", "rdap", "shodan-host", "reverseip", "geolocation", "internetdb", "dnshistory", "email", "nsreverse", "httpprobe", "crawl", "archived-pages", "jsparse", "identifier-pivot", "storage", "takeover", "sensitive-paths", "origincheck", "text-names", "ports", "banner-names", "eol-cves", "threatfox"}; !slices.Equal(tail, want) {
 		t.Errorf("procedure order tail = %v, want %v", tail, want)
 	}
 	for name, want := range map[string]run.Contact{"jsparse": run.Target, "email": run.ThirdParty, "storage": run.ThirdParty, "takeover": run.Target, "sensitive-paths": run.Target,
-		"dnshistory": run.ThirdParty, "origincheck": run.Target, "netblockowner": run.ThirdParty, "text-names": run.None, "banner-names": run.None, "threatfox": run.ThirdParty} {
+		"dnshistory": run.ThirdParty, "origincheck": run.Target, "netblockowner": run.ThirdParty, "text-names": run.None, "banner-names": run.None, "eol-cves": run.ThirdParty, "threatfox": run.ThirdParty} {
 		if contact[name] != want {
 			t.Errorf("%s contact = %v", name, contact[name])
 		}

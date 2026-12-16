@@ -34,6 +34,8 @@ var sourcePatterns = []string{
 	"www.cloudflare.com", "api.fastly.com", "www.digitalocean.com", "docs.oracle.com", "geoip.linode.com",
 	// The storage procedure's; their default answer is "no such bucket".
 	"s3.amazonaws.com", "s3.*.amazonaws.com", "storage.googleapis.com", "*.blob.core.windows.net",
+	// The eol-cves procedure's; its default answer lists no CVE.
+	nvdHost,
 }
 
 // Worlds omit risk procedures by default to avoid unrelated sensitive-path traffic.
@@ -123,6 +125,8 @@ func newWorldWith(t *testing.T, keep ...string) *world {
 		switch {
 		case strings.Contains(p, "amazonaws.com") && !strings.HasPrefix(p, "ip-ranges") || strings.Contains(p, "googleapis.com") || strings.Contains(p, "blob.core.windows.net"):
 			h = missingStorage(p)
+		case p == nvdHost:
+			h = jsonBody(`{"totalResults":0,"vulnerabilities":[]}`)
 		case p == "data.iana.org":
 			// No registry is listed, so an address has nowhere to be looked up.
 			h = jsonBody(`{"version":"1.0","services":[]}`)

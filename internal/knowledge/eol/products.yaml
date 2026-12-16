@@ -2,195 +2,261 @@
 # cycle selects the longest version prefix to try: major (7), minor (7.4) or patch (1.3.5).
 # Lookup falls back to shorter prefixes for products with mixed cycle formats.
 # make eol-data downloads data/<product>.json for each entry.
+# cpe lists the vendor:product parts of the product's CPE names in the NVD, escaped as CPE 2.3
+# escapes them. The NVD has renamed some vendors, so a product can have more than one. A product
+# without one gets no CVE lookup.
 - product: apache-http-server
   cycle: minor
   names: [Apache HTTP Server]
+  cpe: [apache:http_server]
 - product: nginx
   cycle: minor
   names: [Nginx]
+  cpe: [f5:nginx]
 - product: php
   cycle: minor
   names: [PHP]
+  cpe: [php:php]
 - product: tomcat
   cycle: minor
   names: [Apache Tomcat]
+  cpe: [apache:tomcat]
 - product: eclipse-jetty
   cycle: minor
   names: [Jetty]
+  cpe: [eclipse:jetty]
 - product: spring-framework
   cycle: minor
   names: [Spring]
+  cpe: [vmware:spring_framework, pivotal_software:spring_framework]
 - product: rails
   cycle: minor
   names: [Ruby on Rails]
+  cpe: [rubyonrails:rails]
 - product: django
   cycle: minor
   names: [Django]
+  cpe: [djangoproject:django]
 - product: laravel
   cycle: minor
   names: [Laravel]
+  cpe: [laravel:framework, laravel:laravel]
 - product: symfony
   cycle: minor
   names: [Symfony]
+  cpe: [sensiolabs:symfony]
 - product: drupal
   cycle: minor
   names: [Drupal]
+  cpe: [drupal:drupal]
 - product: wordpress
   cycle: minor
   names: [WordPress]
+  cpe: [wordpress:wordpress]
 - product: joomla
   cycle: major
   names: [Joomla]
+  cpe: ['joomla:joomla\!']
 - product: magento
   cycle: patch
   names: [Magento]
+  cpe: [magento:magento, adobe:magento]
 - product: nodejs
   cycle: major
   names: [Node.js]
+  cpe: [nodejs:node.js]
 - product: express
   cycle: major
   names: [Express]
+  cpe: [openjsf:express]
 - product: python
   cycle: minor
   names: [Python]
+  cpe: [python:python]
 - product: ruby
   cycle: patch
   names: [Ruby]
+  cpe: [ruby-lang:ruby]
 - product: jquery
   cycle: major
   names: [jQuery]
+  cpe: [jquery:jquery]
 - product: jquery-ui
   cycle: minor
   names: [jQuery UI]
+  cpe: [jqueryui:jquery_ui]
 - product: bootstrap
   cycle: major
   names: [Bootstrap]
+  cpe: [getbootstrap:bootstrap]
 - product: angularjs
   cycle: minor
   names: [AngularJS]
+  cpe: [angularjs:angular.js]
 - product: angular
   cycle: major
   names: [Angular]
+  cpe: [angular:angular]
 - product: openssl
   cycle: patch
   names: [OpenSSL]
+  cpe: [openssl:openssl]
 - product: mysql
   cycle: minor
   names: [MySQL]
+  cpe: [oracle:mysql]
 - product: mariadb
   cycle: minor
   names: [MariaDB]
+  cpe: [mariadb:mariadb]
 - product: postgresql
   cycle: minor
   names: [PostgreSQL]
+  cpe: [postgresql:postgresql]
 - product: elasticsearch
   cycle: minor
   names: [Elasticsearch]
+  cpe: [elastic:elasticsearch]
 - product: kibana
   cycle: minor
   names: [Kibana]
+  cpe: [elastic:kibana]
 - product: grafana
   cycle: minor
   names: [Grafana]
+  cpe: [grafana:grafana]
 - product: gitlab
   cycle: minor
   names: [GitLab]
+  cpe: [gitlab:gitlab]
 - product: nextcloud
   cycle: major
   names: [Nextcloud]
+  cpe: [nextcloud:nextcloud_server]
 - product: mediawiki
   cycle: minor
   names: [MediaWiki]
+  cpe: [mediawiki:mediawiki]
 - product: phpmyadmin
   cycle: minor
   names: [phpMyAdmin]
+  cpe: [phpmyadmin:phpmyadmin]
 - product: moodle
   cycle: minor
   names: [Moodle]
+  cpe: [moodle:moodle]
 - product: roundcube
   cycle: minor
   names: [RoundCube]
+  cpe: [roundcube:webmail]
 - product: zabbix
   cycle: minor
   names: [Zabbix]
+  cpe: [zabbix:zabbix]
 - product: vue
   cycle: minor
   names: [Vue.js]
 - product: react
   cycle: major
   names: [React]
+  cpe: [facebook:react]
 - product: emberjs
   cycle: minor
   names: [Ember.js]
+  cpe: [emberjs:ember.js]
 - product: nextjs
   cycle: major
   names: [Next.js]
+  cpe: [vercel:next.js, zeit:next.js]
 - product: jenkins
   cycle: minor
   names: [Jenkins]
+  cpe: [jenkins:jenkins]
 - product: bitbucket
   cycle: minor
   names: [Atlassian Bitbucket]
+  cpe: [atlassian:bitbucket]
 - product: artifactory
   cycle: minor
   names: [Artifactory, Artifactory Web Server]
+  cpe: [jfrog:artifactory]
 - product: discourse
   cycle: minor
   names: [Discourse]
+  cpe: [discourse:discourse]
 - product: concrete-cms
   cycle: minor
   names: [Concrete CMS]
+  cpe: [concretecms:concrete_cms]
 - product: backdrop
   cycle: minor
   names: [Backdrop]
+  cpe: [backdropcms:backdrop_cms]
 - product: umbraco
   cycle: major
   names: [Umbraco]
+  cpe: [umbraco:umbraco_cms]
 - product: shopware
   cycle: minor
   names: [Shopware]
+  cpe: [shopware:shopware]
 - product: sonarqube-server
   cycle: minor
   names: [SonarQube]
+  cpe: [sonarsource:sonarqube]
 - product: gerrit
   cycle: minor
   names: [Gerrit]
+  cpe: [google:gerrit]
 - product: youtrack
   cycle: minor
   names: [YouTrack]
+  cpe: [jetbrains:youtrack]
 - product: apache-apisix
   cycle: minor
   names: [Apache APISIX]
+  cpe: [apache:apisix]
 - product: kong-gateway
   cycle: minor
   names: [Kong]
+  cpe: [konghq:kong_gateway]
 - product: neos
   cycle: minor
   names: [Neos CMS]
+  cpe: [neos:neos_cms]
 - product: perl
   cycle: minor
   names: [Perl]
+  cpe: [perl:perl]
 - product: lua
   cycle: minor
   names: [Lua]
+  cpe: [lua:lua]
 - product: apache-couchdb
   cycle: minor
   names: [CouchDB]
+  cpe: [apache:couchdb]
 - product: apache-subversion
   cycle: minor
   names: [Subversion]
+  cpe: [apache:subversion]
 - product: jekyll
   cycle: major
   names: [Jekyll]
+  cpe: [jekyllrb:jekyll]
 - product: vinyl-cache
   cycle: minor
   names: [Varnish]
+  cpe: [varnish_cache_project:varnish_cache, varnish-software:varnish_cache]
 - product: postfix
   cycle: minor
   names: [Postfix]
+  cpe: [postfix:postfix]
 - product: exim
   cycle: minor
   names: [Exim]
+  cpe: [exim:exim]
 - product: proftpd
   cycle: patch
   names: [ProFTPD]
+  cpe: [proftpd:proftpd]

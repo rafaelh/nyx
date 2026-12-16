@@ -98,6 +98,11 @@ var threatDataSections = []guideSection{
 			"port banners and reports an eol-software finding when support has ended, or ends within " +
 			"eol_warn_days (default 90, 0 turns it off). A version whose release cycle has no record gives " +
 			"no finding."),
+		para("The build also names the NVD's CPE name for most products. The eol-cves procedure asks the " +
+			"NVD which CVEs affect each version with a finding, lists them in the finding's cves column, " +
+			"and raises the finding one level when there are any, unless it is a distribution build, " +
+			"which may carry the fixes. The NVD's answer is current; the CPE names change only with a " +
+			"new build."),
 		para("This data changes only with a new build. Recon warns when the build's copy is over twelve " +
 			"months old."),
 	}},

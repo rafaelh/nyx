@@ -82,62 +82,73 @@ func (f *Failure) Error() string { return f.Err.Message }
 // Get retries transient CVE lookup failures within ctx's deadline. It returns *Failure, except
 // external cancellation returns the context error directly.
 func (c *Client) Get(ctx context.Context, id string) (Record, error) {
+	var rec Record
+	err := c.send(ctx, id, "cveId="+id, func(resp egress.ThirdPartyResponse) *clierr.Error {
+		var fail *clierr.Error
+		rec, fail = decode(resp)
+		return fail
+	})
+	return rec, err
+}
+
+// send makes the request with query, paced by the window and retried as Get documents, and hands
+// a 200 answer to accept, whose failure is not retried. label names the request in debug lines.
+func (c *Client) send(ctx context.Context, label, query string, accept func(egress.ThirdPartyResponse) *clierr.Error) error {
 	for attempt := 1; ; attempt++ {
 		if err := c.halted(); err != nil {
-			return Record{}, err
+			return err
 		}
 		// After expiry, report timeout rather than an unavailable window slot.
 		if deadline, has := ctx.Deadline(); ctx.Err() != nil || has && !time.Now().Before(deadline) {
-			c.debugf("nvd %s attempt %d: not sent, the call has ended", id, attempt)
-			return Record{}, ended(ctx)
+			c.debugf("nvd %s attempt %d: not sent, the call has ended", label, attempt)
+			return ended(ctx)
 		}
 		wait, ok := c.win.reserve(ctx)
 		if !ok {
 			msg := fmt.Sprintf("the NVD allows %d requests per %s, and the next is due after the deadline", c.win.n, c.win.size)
-			c.debugf("nvd %s attempt %d: not sent, %s", id, attempt, msg)
-			return Record{}, c.rateLimited(msg, wait)
+			c.debugf("nvd %s attempt %d: not sent, %s", label, attempt, msg)
+			return c.rateLimited(msg, wait)
 		}
 		if err := sleep(ctx, wait); err != nil {
-			return Record{}, ended(ctx)
+			return ended(ctx)
 		}
 		if err := c.halted(); err != nil {
-			return Record{}, err
+			return err
 		}
-		a := c.attempt(ctx, id)
-		at := fmt.Sprintf("nvd %s attempt %d", id, attempt)
+		a := c.attempt(ctx, query, accept)
+		at := fmt.Sprintf("nvd %s attempt %d", label, attempt)
 		if wait > 0 {
 			at += fmt.Sprintf(" (after a wait of %s for the rate limit)", wait.Round(time.Millisecond))
 		}
 		switch {
 		case a.ended:
 			c.debugf("%s: cut off", at)
-			return Record{}, ended(ctx)
+			return ended(ctx)
 		case a.fail == nil:
 			c.debugf("%s: %s", at, a.status)
-			return a.rec, nil
+			return nil
 		case !a.retry:
 			c.debugf("%s: %s", at, a.status)
-			return Record{}, &Failure{Err: a.fail}
+			return &Failure{Err: a.fail}
 		}
 		d := c.retryDelay(a.retryAfter, attempt)
 		if attempt == maxAttempts {
 			c.debugf("%s: %s, not retried again", at, a.status)
-			return Record{}, c.exhausted(a, d)
+			return c.exhausted(a, d)
 		}
 		if deadline, ok := ctx.Deadline(); ok && time.Now().Add(d).After(deadline) {
 			c.debugf("%s: %s, its retry in %s is after the deadline", at, a.status, d.Round(time.Millisecond))
-			return Record{}, c.retryPastDeadline(a, d)
+			return c.retryPastDeadline(a, d)
 		}
 		c.debugf("%s: %s, retry in %s", at, a.status, d.Round(time.Millisecond))
 		if err := sleep(ctx, d); err != nil {
-			return Record{}, ended(ctx)
+			return ended(ctx)
 		}
 	}
 }
 
-// attempted captures a request's record, retryable failure or interrupted context.
+// attempted captures a request's retryable failure or interrupted context.
 type attempted struct {
-	rec        Record
 	fail       *clierr.Error
 	status     string // what the NVD answered, for --debug
 	retry      bool
@@ -146,9 +157,9 @@ type attempted struct {
 	ended      bool
 }
 
-// attempt makes and classifies one request.
-func (c *Client) attempt(ctx context.Context, id string) attempted {
-	req := egress.ThirdPartyRequest{Method: "GET", URL: "https://" + Host + "/rest/json/cves/2.0?cveId=" + id, Accept: "application/json"}
+// attempt makes and classifies one request, handing a 200 answer to accept.
+func (c *Client) attempt(ctx context.Context, query string, accept func(egress.ThirdPartyResponse) *clierr.Error) attempted {
+	req := egress.ThirdPartyRequest{Method: "GET", URL: "https://" + Host + "/rest/json/cves/2.0?" + query, Accept: "application/json"}
 	if c.cfg.Keyed {
 		req.KeySource = "nvd"
 	}
@@ -170,7 +181,7 @@ func (c *Client) attempt(ctx context.Context, id string) attempted {
 	}
 	a := attempted{status: fmt.Sprintf("HTTP %d", resp.Status), retryAfter: resp.HeaderValue("Retry-After")}
 	if resp.Status == 200 {
-		a.rec, a.fail = decode(resp)
+		a.fail = accept(resp)
 		return a
 	}
 	message := resp.HeaderValue("message")

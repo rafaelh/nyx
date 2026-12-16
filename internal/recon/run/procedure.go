@@ -371,6 +371,9 @@ func (v View) Warn(format string, a ...any) { v.r.warn(format, a...) }
 
 func (v View) Settings() config.Settings { return v.r.cfg.Settings }
 
+// Today is the run's date in UTC, YYYY-MM-DD, as the derived findings take it.
+func (v View) Today() string { return v.r.today() }
+
 // Inputs returns the engagement's stored scope inputs and exclusions.
 func (v View) Inputs() input.Parsed { return v.r.inputs }
 

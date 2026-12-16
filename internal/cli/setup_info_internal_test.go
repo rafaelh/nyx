@@ -26,7 +26,7 @@ func TestKeyTurnsOn(t *testing.T) {
 		"chaos":          {"Turns on chaos"},
 		"github":         {"github"},
 		"certspotter":    {"Adds to certspotter", "also works without a key"},
-		"nvd":            {"Increases cve requests from 5 per 30 seconds to 50"},
+		"nvd":            {"Adds to eol-cves", "also works without a key", "increases cve requests from 5 per 30 seconds to 50"},
 		"abusech":        {"Turns on threatfox", "adds ThreatFox IOCs to ip"},
 	} {
 		for _, w := range wants {

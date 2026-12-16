@@ -1,6 +1,7 @@
 // Package eol matches detected product versions to embedded endoflife.date security-support
-// cycles without I/O. products.yaml maps detection names and version patterns to product data;
-// DATE records the snapshot date. make eol-data refreshes product JSON and DATE.
+// cycles without I/O. products.yaml maps detection names and version patterns to product data,
+// and names each product's CPEs, for looking up its CVEs in the NVD; DATE records the snapshot
+// date. make eol-data refreshes product JSON and DATE.
 package eol
 
 import (
@@ -36,6 +37,7 @@ type cycleRecord struct {
 type product struct {
 	parts  int
 	cycles []cycleRecord
+	cpes   []string // vendor:product
 }
 
 // products maps a lower-cased name to its product.
@@ -48,6 +50,7 @@ type entry struct {
 	Product string   `yaml:"product"`
 	Cycle   string   `yaml:"cycle"`
 	Names   []string `yaml:"names"`
+	CPE     []string `yaml:"cpe"`
 }
 
 // load reads embedded product mappings and cycles. Invalid product files are skipped; tests
@@ -63,7 +66,7 @@ var load = sync.OnceValue(func() products {
 		if err != nil {
 			continue
 		}
-		p := &product{parts: cycleParts[e.Cycle]}
+		p := &product{parts: cycleParts[e.Cycle], cpes: e.CPE}
 		if json.Unmarshal(b, &p.cycles) != nil || p.parts == 0 {
 			continue
 		}
@@ -115,6 +118,31 @@ func Lookup(name, version string) (cycle, end string, ok bool) {
 		return "", "", false
 	}
 	return find(p.parts, p.cycles, version)
+}
+
+// cpeVersion is the part of a version a CPE name takes: the dotted number of at least two parts,
+// ignoring a leading v, and letters with any number joined to it, which OpenSSL and OpenSSH
+// versions have. "1.0.2k-fips", "8.2p1" and "v2.4.41" give 1.0.2k, 8.2p1 and 2.4.41.
+var cpeVersion = regexp.MustCompile(`^v?(\d+(?:\.\d+)+(?:[a-z]+\d*)?)(?:$|[^a-z0-9.])`)
+
+// CPEs are the CPE 2.3 names of a detected product name at version, one for each of the product's
+// NVD vendor names, such as cpe:2.3:a:jqueryui:jquery_ui:1.12.1:*:*:*:*:*:*:*. There are none for
+// an unknown product, a product without a CPE, or a version that is not a dotted number of at
+// least two parts: a major version alone matches too many ranges to say which CVEs apply.
+func CPEs(name, version string) []string {
+	p := load().byName[strings.ToLower(strings.TrimSpace(name))]
+	if p == nil || len(p.cpes) == 0 {
+		return nil
+	}
+	m := cpeVersion.FindStringSubmatch(strings.ToLower(strings.TrimSpace(version)))
+	if m == nil {
+		return nil
+	}
+	out := make([]string, len(p.cpes))
+	for i, c := range p.cpes {
+		out[i] = "cpe:2.3:a:" + c + ":" + m[1] + ":*:*:*:*:*:*:*"
+	}
+	return out
 }
 
 // DataDate is the day (YYYY-MM-DD) the embedded data was taken.

@@ -27,8 +27,9 @@ func TestPorts_RegisteredAfterCrawl(t *testing.T) {
 		names = append(names, s.Name())
 	}
 	n := len(names)
-	if n < 4 || names[n-3] != "ports" || names[n-2] != "banner-names" || names[n-1] != "threatfox" || slices.Index(names, "crawl") < 0 {
-		t.Errorf("procedure order ends %v, want ports, banner-names then threatfox last, after crawl", names[max(0, n-4):])
+	if n < 5 || names[n-4] != "ports" || names[n-3] != "banner-names" || names[n-2] != "eol-cves" || names[n-1] != "threatfox" ||
+		slices.Index(names, "crawl") < 0 {
+		t.Errorf("procedure order ends %v, want ports, banner-names, eol-cves then threatfox last, after crawl", names[max(0, n-5):])
 	}
 	for _, s := range clitest.DefaultProcedureList() {
 		if s.Name() == "ports" && s.Contact() != run.Target {

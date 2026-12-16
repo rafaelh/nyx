@@ -30,6 +30,7 @@ import (
 	"github.com/rafaelh/nyx/internal/recon/procedures/asn"
 	"github.com/rafaelh/nyx/internal/recon/procedures/dns"
 	"github.com/rafaelh/nyx/internal/recon/procedures/dnshistory"
+	"github.com/rafaelh/nyx/internal/recon/procedures/eolcves"
 	"github.com/rafaelh/nyx/internal/recon/procedures/github"
 	"github.com/rafaelh/nyx/internal/recon/procedures/ipdetail"
 	"github.com/rafaelh/nyx/internal/recon/procedures/nsreverse"
@@ -201,6 +202,7 @@ func withDefaults(d Deps) Deps {
 // web probing. dnshistory follows reverseip so both can use earlier address/name discoveries.
 // banner-names follows ports, so the banners a pass's sweep keeps are read in the same pass, and
 // text-names follows the web procedures and origincheck for the names their responses kept.
+// eol-cves follows the web procedures, ports and banner-names, whose versions it looks up.
 // threatfox runs last: it sends one request for each address and hostname at the source's pace,
 // so earlier it would hold up the web, port and risk procedures on a large engagement, and here it
 // still follows ipowner's classification of shared addresses and the names web and crawl find.
@@ -212,7 +214,7 @@ func defaultProcedures() []run.Procedure {
 		github.New(), shodan.New(), shodan.NewDNS(), providerranges.New(),
 		dns.NewResolve(), dns.NewWildcard(nil), dns.NewPermutations(), dns.NewLearnedNames(), dns.NewDNSRecords(), dns.NewRDNS(), dns.NewInNetblock(), dns.NewIPOwner(), dns.NewNetblockOwner(), dns.NewDNSRoot(), rdap.New(), shodan.NewHost(), reverseip.New(), ipdetail.NewGeolocation(), ipdetail.NewInternetDB(),
 		dnshistory.New(), risk.NewEmail(), nsreverse.New(), web.NewProbe(), web.NewCrawl(), web.NewArchivedPages(), web.NewJSParse(), shodan.NewPivot(),
-		risk.NewStorage(), risk.NewTakeover(), risk.NewSensitivePaths(), web.NewOriginCheck(), web.NewTextNames(), ports.New(), ports.NewBannerNames(), threatfox.New())
+		risk.NewStorage(), risk.NewTakeover(), risk.NewSensitivePaths(), web.NewOriginCheck(), web.NewTextNames(), ports.New(), ports.NewBannerNames(), eolcves.New(), threatfox.New())
 }
 
 // streams holds terminal capabilities for stdout and stderr. Colour depth is fixed per
