@@ -308,6 +308,7 @@ var (
 	StorageRef     = define[StorageRefAttrs](Kind{Name: "storage_ref", HostAttr: "page_host"})
 	SensitiveHit   = define[SensitiveHitAttrs](Kind{Name: "sensitive_hit"})
 	EmailPosture   = define[EmailPostureAttrs](Kind{Name: "email_posture", HostKey: true, Change: "email posture"})
+	DNSPosture     = define[DNSPostureAttrs](Kind{Name: "dns_posture", HostKey: true})
 )
 
 // TakeoverHTTPAttrs records an unclaimed-resource page on a provider-hosted service.
@@ -390,6 +391,15 @@ type EmailPostureAttrs struct {
 	DKIMSelectors string `json:"dkim_selectors"` // ";"-joined
 	DKIMErrors    string `json:"dkim_errors"`    // ";"-joined
 	MTASTS        string `json:"mta_sts"`        // "present", "absent", or "" for a root with no mail host
+}
+
+// DNSPostureAttrs: the CAA and DNSSEC state of a root domain. Zone is empty when no zone apex
+// was found at or above the root, up to its registrable domain: the name does not exist.
+type DNSPostureAttrs struct {
+	Zone   string   `json:"zone"`          // the zone apex that holds the root
+	CAA    []string `json:"caa,omitempty"` // the CAA records that apply to the root
+	CAAAt  string   `json:"caa_at"`        // the name that holds them: the root or a parent domain
+	Signed bool     `json:"signed"`        // the zone's parent holds a DS record for it
 }
 
 // NetblockOwnerAttrs: who announces a unit of an in-scope netblock.

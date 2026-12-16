@@ -120,6 +120,7 @@ func TestRowOffers_FindingChangesMatchTheirRiskRows(t *testing.T) {
 		{Category: findings.Storage, Type: "public", Target: "https://acme-backup.s3.amazonaws.com/"},
 		{Category: findings.SensitivePaths, Type: "/.git/config", Target: "https://www.example.com:8443/.git/config"},
 		{Category: findings.Email, Type: "dmarc-none", Target: "example.com"},
+		{Category: findings.DNS, Type: "caa-missing", Target: "example.com"},
 		{Category: findings.Ports, Type: "risky-port", Target: "192.0.2.10:3389"},
 		{Category: findings.Ports, Type: "risky-port", Target: "[2001:db8::1]:23"},
 		{Category: findings.Certificates, Type: "expired", Target: "https://www.example.com"},

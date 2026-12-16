@@ -440,7 +440,7 @@ func findingAsset(category string, value func(string) string) string {
 		return origin(value("url"))
 	case "sensitive-paths":
 		return origin(schema.Key{Column: "url", Less: "path"}.Of(value))
-	case "email":
+	case "email", "dns":
 		return value("root")
 	case "ports":
 		return schema.Key{Column: "ip", Port: "port"}.Of(value)

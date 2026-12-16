@@ -16,7 +16,8 @@ import (
 
 // DNSRoot collects each in-scope input root's NS, SOA, TXT, CAA and MX records for later pivots,
 // plus external DNS/TXT-verification dependencies. A separate job queries a fixed SRV service
-// list. All queries use public resolvers without zone transfers. NS jobs also collect server
+// list, and another the root's posture: its zone, the CAA records that apply and whether the zone
+// is signed with DNSSEC (see runPosture). All queries use public resolvers without zone transfers. NS jobs also collect server
 // addresses solely for SelfHosted decisions; serveraddr.KeyToken versions that work. The records
 // become observations through the handler dnsrecords shares, and only records the root owns are
 // kept. As with resolve, scope is not in the keys: a target that a scope change makes a hostname
@@ -27,7 +28,7 @@ type DNSRoot struct{ recordProcedure }
 func NewDNSRoot() *DNSRoot { return &DNSRoot{recordProcedure{base{"dnsroot"}}} }
 
 func (*DNSRoot) Describe() run.Description {
-	return run.Description{Does: "NS, SOA, TXT, CAA, MX and SRV records of each root, and the third parties they show"}
+	return run.Description{Does: "NS, SOA, TXT, CAA, MX and SRV records of each root, and the third parties they show; whether CAA and DNSSEC protect the root"}
 }
 
 // rootType is a record type asked of a name, one job each, so a type that keeps failing never
@@ -62,7 +63,7 @@ var srvKeyToken = config.ListHash(srvServices)
 // srvType selects the multi-name SRV job rather than a single query.
 var srvType = rootType{"SRV", egress.TypeSRV}
 
-// Jobs emits root/type jobs and one root/SRV job. SRV keys include the service-list hash
+// Jobs emits root/type jobs, one root/SRV job and one root/posture job. SRV keys include the service-list hash
 // because that job queries several names rather than one record type at the root. A root's spf
 // and mx third parties are email's, which filters them its own way, so its jobs write none.
 func (*DNSRoot) Jobs(ctx context.Context, v run.View) iter.Seq2[run.Job, error] {
@@ -83,6 +84,10 @@ func (*DNSRoot) Jobs(ctx context.Context, v run.View) iter.Seq2[run.Job, error] 
 			if !yield(run.Job{Key: root + "|SRV|" + srvKeyToken, Input: in}, nil) {
 				return
 			}
+			in.t = postureType
+			if !yield(run.Job{Key: root + "|posture", Input: in}, nil) {
+				return
+			}
 		}
 	}
 }
@@ -90,6 +95,9 @@ func (*DNSRoot) Jobs(ctx context.Context, v run.View) iter.Seq2[run.Job, error] 
 // Run completes empty for NXDOMAIN/NODATA. SERVFAIL retries only this root/type job.
 func (*DNSRoot) Run(ctx context.Context, c run.Job, e egress.Clients) ([]run.Observation, error) {
 	in := c.Input.(recordInput)
+	if in.t == postureType {
+		return runPosture(ctx, in, e)
+	}
 	obs, servers, err := runRecord(ctx, in, e)
 	if err != nil || in.t != nsType {
 		return obs, err

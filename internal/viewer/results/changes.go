@@ -112,7 +112,7 @@ func findingColumns(key, severity string) (file string, cols [][2]string) {
 		return file, [][2]string{{"url", target}}
 	case "sensitive-paths":
 		return file, [][2]string{{"path", typ}, {"url", target}}
-	case "email":
+	case "email", "dns":
 		return file, [][2]string{{"root", target}}
 	case "ports":
 		return file, portColumns(target)

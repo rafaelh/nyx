@@ -11,7 +11,7 @@ var attrTypes = []any{
 	HostnameAttrs{}, NetblockAttrs{}, ExcludedAttrs{}, ResolutionAttrs{}, UnresolvedAttrs{}, WildcardAttrs{},
 	IPOwnerAttrs{}, IPGeoAttrs{}, IPInternetDBAttrs{}, IPHostnameAttrs{}, ProviderRangeAttrs{}, WebServiceAttrs{}, HTTPPortAttrs{}, URLAttrs{},
 	OpenPortAttrs{}, TakeoverHTTPAttrs{}, StorageAttrs{}, StorageAccountAttrs{}, StorageObjectAttrs{},
-	StorageRefAttrs{}, SensitiveHitAttrs{}, EmailPostureAttrs{}, NetblockOwnerAttrs{}, ASNAttrs{},
+	StorageRefAttrs{}, SensitiveHitAttrs{}, EmailPostureAttrs{}, DNSPostureAttrs{}, NetblockOwnerAttrs{}, ASNAttrs{},
 	CandidateRankAttrs{}, CodeMentionAttrs{}, DNSClaimAttrs{}, HistoricalAddressAttrs{}, OriginCheckAttrs{},
 	PortCheckAttrs{}, RegistrationAttrs{}, ReportedPortAttrs{}, ScriptAttrs{}, ServerAddressAttrs{},
 	ShodanNetblockAttrs{}, TextHostnameAttrs{}, ThirdPartyAttrs{}, WebIdentifierAttrs{}, WebPostureAttrs{},

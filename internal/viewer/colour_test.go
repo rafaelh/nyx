@@ -39,7 +39,7 @@ var fileRoleCols = []roleColumn{
 	{"scope.csv", "value", schema.ByColumn}, {"candidates.csv", "value", schema.ByColumn},
 	{"resolutions.csv", "value", schema.ByColumn}, {"changes.csv", "key", schema.ByColumn},
 	{"excluded.csv", "value", schema.ByContent}, {"technologies.csv", "host", schema.ByContent},
-	{"risk-email.csv", "root", schema.Host}, {"code-mentions.csv", "snippet", schema.Code},
+	{"risk-email.csv", "root", schema.Host}, {"risk-dns.csv", "root", schema.Host}, {"code-mentions.csv", "snippet", schema.Code},
 	{"risk-eol-software.csv", "target", schema.URL},
 	{"risk-storage.csv", "name", schema.Text}, {"storage-unattributed.csv", "name", schema.Text},
 	{"risk-threatfox.csv", "asset", schema.ByContent},
@@ -376,7 +376,7 @@ func TestColour_EveryColumnOfEveryFileTakesItsRole(t *testing.T) {
 		t.Run(fmt.Sprint("depth ", int(d)), func(t *testing.T) {
 			t.Parallel()
 			res, samples := everyFile()
-			h := open(t, res, atSize(600, 80), atDepth(d))
+			h := open(t, res, atSize(600, 100), atDepth(d))
 			for _, s := range samples {
 				h.toTab(fileTab(s.file))
 				h.press("Z") // unfold the files that start folded

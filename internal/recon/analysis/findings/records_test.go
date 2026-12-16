@@ -40,7 +40,7 @@ func TestFiles(t *testing.T) {
 		names = append(names, f.Name)
 	}
 	want := []string{"risk-takeover.csv", "risk-storage.csv", "risk-sensitive-paths.csv",
-		"risk-email.csv", "risk-ports.csv", "risk-certificates.csv", "risk-web-posture.csv", "risk-origin-exposure.csv",
+		"risk-email.csv", "risk-dns.csv", "risk-ports.csv", "risk-certificates.csv", "risk-web-posture.csv", "risk-origin-exposure.csv",
 		"risk-eol-software.csv", "risk-abusive-network.csv", "risk-exposure.csv", "risk-wildcard.csv", "risk-same-page.csv", "risk-threatfox.csv"}
 	if !slices.Equal(names, want) {
 		t.Errorf("files = %v, want %v", names, want)

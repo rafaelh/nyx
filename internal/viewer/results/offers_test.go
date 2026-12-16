@@ -182,6 +182,9 @@ func writeOffersFixture(t *testing.T, dir string) {
 		"risk-email.csv": {
 			{"severity": "medium", "root": "example.com", "type": "dmarc-none", "detail": "DMARC policy is none"},
 		},
+		"risk-dns.csv": {
+			{"severity": "low", "root": "example.com", "type": "caa-missing", "detail": "no CAA record applies to example.com"},
+		},
 		"risk-ports.csv": {
 			{"severity": "high", "ip": "192.0.2.10", "port": "3389", "hostnames": "www.example.com", "confirmed": "yes"},
 			{"severity": "high", "ip": "2001:db8::1", "port": "23", "confirmed": "yes"},
@@ -508,6 +511,9 @@ func TestRowOffers(t *testing.T) {
 		}, maybe: []notes.Value{webURL("https://www.example.com:8443")}},
 		{file: "risk-email.csv", col: "root", value: "example.com", want: []notes.Value{
 			hostname("example.com"), finding("email example.com"),
+		}},
+		{file: "risk-dns.csv", col: "root", value: "example.com", want: []notes.Value{
+			hostname("example.com"), finding("dns example.com"),
 		}},
 		{file: "risk-ports.csv", col: "port", value: "3389", want: []notes.Value{
 			ip("192.0.2.10"), ipPort("192.0.2.10:3389"), hostname("www.example.com"), finding("ports 192.0.2.10:3389"),

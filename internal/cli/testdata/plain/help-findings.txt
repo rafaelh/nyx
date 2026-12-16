@@ -27,6 +27,8 @@ Finding types and default severities:
   email                 dmarc-none            low      The DMARC policy is none (monitor only)
   email                 no-mx-spf             low      The domain has no mail exchanger (absent or null MX) and lacks a v=spf1 -all record
   email                 mta-sts-missing       low      A domain with a mail exchanger has zero or multiple MTA-STS policy records at _mta-sts
+  dns                   caa-missing           low      No CAA record at the input root or a parent domain limits which certificate authorities may issue for it, so any of them may
+  dns                   dnssec-unsigned       low      The zone that holds the input root is not signed with DNSSEC: its parent zone has no DS record for it, so resolvers cannot detect forged answers
   ports                 risky-port            medium   A port on the risky-port list is open. Severity is low if only Shodan reports it
   certificates          expired               medium   The certificate has expired
   certificates          expiring              low      The certificate expires within --cert-expiry-days

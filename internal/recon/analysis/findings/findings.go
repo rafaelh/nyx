@@ -90,6 +90,7 @@ func (d *calc) findings() []Finding {
 	out = append(out, d.storage()...)
 	out = append(out, d.sensitivePaths()...)
 	out = append(out, d.email()...)
+	out = append(out, d.dnsPosture()...)
 	out = append(out, d.ports()...)
 	out = append(out, d.certificates()...)
 	out = append(out, d.webPosture()...)

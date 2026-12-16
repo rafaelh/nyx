@@ -216,6 +216,12 @@ var docs = map[string]fileDoc{
 		"type":     "What was found, such as spf-missing, dmarc-none or mta-sts-missing",
 		"detail":   detailDoc,
 	}},
+	"risk-dns.csv": {"Input roots that no CAA record protects, or whose zone DNSSEC does not sign", colDocs{
+		"severity": severityDoc,
+		"root":     "The input root",
+		"type":     "What was found: caa-missing or dnssec-unsigned",
+		"detail":   detailDoc,
+	}},
 	"risk-ports.csv": {"Open ports on the risky-port list", colDocs{
 		"severity":  severityDoc,
 		"ip":        "The address",

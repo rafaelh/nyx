@@ -128,6 +128,8 @@ func TestSeverityTable(t *testing.T) {
 		"email/dmarc-none":               "low",
 		"email/no-mx-spf":                "low",
 		"email/mta-sts-missing":          "low",
+		"dns/caa-missing":                "low",
+		"dns/dnssec-unsigned":            "low",
 		"ports/risky-port":               "medium",
 		"certificates/expired":           "medium",
 		"certificates/expiring":          "low",

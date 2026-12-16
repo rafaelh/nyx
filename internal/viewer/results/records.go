@@ -39,9 +39,9 @@ func (tc Technology) fitsRecord(sec Section, row []Cell) bool {
 }
 
 // Fits reports whether f belongs in the detail of row of sec. In the resolutions file, an A or
-// AAAA record shows every finding but email and takeover ones; a CNAME record, takeover ones; an
-// MX or TXT record, email ones; any other record, none. A row of any other file shows every
-// finding.
+// AAAA record shows every finding but email, dns and takeover ones; a CNAME record, takeover ones;
+// an MX or TXT record, email ones; a CAA, SOA or NS record, dns ones; any other record, none. A
+// row of any other file shows every finding.
 func (f Finding) Fits(sec Section, row []Cell) bool {
 	typ, ok := recordType(sec, row)
 	if !ok {
@@ -49,11 +49,13 @@ func (f Finding) Fits(sec Section, row []Cell) bool {
 	}
 	switch typ {
 	case "A", "AAAA":
-		return f.Category != "email" && f.Category != "takeover"
+		return f.Category != "email" && f.Category != "dns" && f.Category != "takeover"
 	case "CNAME":
 		return f.Category == "takeover"
 	case "MX", "TXT":
 		return f.Category == "email"
+	case "CAA", "SOA", "NS":
+		return f.Category == "dns"
 	}
 	return false
 }

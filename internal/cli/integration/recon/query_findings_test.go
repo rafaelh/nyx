@@ -260,8 +260,8 @@ func TestFindingsQuery_RefusesUnknownCategory(t *testing.T) {
 		args       []string
 		input, say string
 	}{
-		{[]string{"--category", "dns"}, "category", "email"},
-		{[]string{"--exclude-category", "dns"}, "exclude-category", "email"},
+		{[]string{"--category", "mail"}, "category", "email"},
+		{[]string{"--exclude-category", "mail"}, "exclude-category", "email"},
 		{[]string{"--type", "origin-exposure"}, "type", "--category origin-exposure"},
 		{[]string{"--exclude-type", "origin-exposure"}, "exclude-type", "--exclude-category origin-exposure"},
 	} {

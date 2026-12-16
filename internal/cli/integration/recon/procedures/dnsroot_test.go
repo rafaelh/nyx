@@ -358,7 +358,7 @@ func TestDNSRoot_RedoMarksVanishedRecords(t *testing.T) {
 	}
 }
 
-// One job per root and type, run under --passive; the jobs are in the
+// One job per root and type, and a posture job, run under --passive; the jobs are in the
 // state database and no transfer is attempted.
 func TestDNSRoot_JobsAndPassive(t *testing.T) {
 	t.Parallel()
@@ -376,13 +376,15 @@ func TestDNSRoot_JobsAndPassive(t *testing.T) {
 		k = strings.TrimSuffix(k, "|addrs") // the NS key carries a token for its address lookups
 		got = append(got, k)
 	}
-	want := []string{"example.com|CAA", "example.com|MX", "example.com|NS", "example.com|SOA", "example.com|SRV", "example.com|TXT"}
+	want := []string{"example.com|CAA", "example.com|MX", "example.com|NS", "example.com|SOA", "example.com|SRV", "example.com|TXT",
+		"example.com|posture"}
 	if !slices.Equal(got, want) {
 		t.Errorf("jobs = %v, want %v", got, want)
 	}
-	for _, ty := range []string{"NS", "SOA", "TXT", "CAA", "MX"} {
-		if n := w.dns.Count("example.com", ty); n != 1 {
-			t.Errorf("%s queried %d times, want once", ty, n)
+	// The posture job asks SOA and CAA again, as a climb of its own.
+	for ty, want := range map[string]int{"NS": 1, "SOA": 2, "TXT": 1, "CAA": 2, "MX": 1} {
+		if n := w.dns.Count("example.com", ty); n != want {
+			t.Errorf("%s queried %d times, want %d", ty, n, want)
 		}
 	}
 	if len(w.dns.Queried("AXFR"))+len(w.dns.Queried("IXFR")) != 0 {

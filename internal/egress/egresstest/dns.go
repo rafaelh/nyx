@@ -34,6 +34,7 @@ type DNS struct {
 	ns       map[string][]string
 	soa      map[string]soaRecord
 	caa      map[string][]caaRecord
+	ds       map[string][]string // the parent's DS records of a zone, as digests
 	srv      map[string][]srvRecord
 	typeRC   map[string]int // "name|TYPE" -> rcode
 	queries  map[string]int
@@ -88,7 +89,7 @@ func NewDNS(tb testing.TB) *DNS {
 		addrs: map[string][]netip.Addr{}, cnames: map[string]string{}, rcodes: map[string]int{},
 		sufRcode: map[string]int{}, drop: map[string]bool{}, dropType: map[string]bool{}, wild: map[string]wildcard{},
 		ptr: map[string][]string{}, txt: map[string][]string{}, mx: map[string][]mxRecord{}, queries: map[string]int{},
-		ns: map[string][]string{}, soa: map[string]soaRecord{}, caa: map[string][]caaRecord{}, srv: map[string][]srvRecord{}, typeRC: map[string]int{},
+		ns: map[string][]string{}, soa: map[string]soaRecord{}, caa: map[string][]caaRecord{}, ds: map[string][]string{}, srv: map[string][]srvRecord{}, typeRC: map[string]int{},
 		slow: map[string]time.Duration{}, noData: map[string]bool{}, anySuf: map[string]anyAnswer{},
 		truncUDP: map[string]bool{},
 	}
@@ -383,6 +384,13 @@ func (d *DNS) CAA(name string, flags int, tag, value string) {
 	d.caa[dnsname.Normalise(name)] = append(d.caa[dnsname.Normalise(name)], caaRecord{uint8(flags), tag, value})
 }
 
+// DS gives name a DS record with digest, as its parent zone would for a signed zone.
+func (d *DNS) DS(name, digest string) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.ds[dnsname.Normalise(name)] = append(d.ds[dnsname.Normalise(name)], digest)
+}
+
 // SRV accepts "." as the unavailable-service target.
 func (d *DNS) SRV(name string, priority, weight, port int, target string) {
 	d.mu.Lock()
@@ -413,6 +421,7 @@ func (d *DNS) ClearRoot(name string) {
 	delete(d.soa, n)
 	delete(d.txt, n)
 	delete(d.caa, n)
+	delete(d.ds, n)
 }
 
 // Count tracks requests by name and DNS type.
@@ -475,7 +484,8 @@ func (d *DNS) known(name string) bool {
 	_, s := d.soa[name]
 	_, k := d.caa[name]
 	_, v := d.srv[name]
-	return a || c || p || x || m || n || s || k || v
+	_, ds := d.ds[name]
+	return a || c || p || x || m || n || s || k || v || ds
 }
 
 func (d *DNS) serve(w mdns.ResponseWriter, r *mdns.Msg) {
@@ -670,6 +680,10 @@ func (d *DNS) records(cur string, qtype uint16, wild *wildcard) []mdns.RR {
 	case mdns.TypeCAA:
 		for _, c := range d.caa[cur] {
 			rrs = append(rrs, &mdns.CAA{Hdr: h, Flag: c.flags, Tag: c.tag, Value: c.value})
+		}
+	case mdns.TypeDS:
+		for _, digest := range d.ds[cur] {
+			rrs = append(rrs, &mdns.DS{Hdr: h, KeyTag: 12345, Algorithm: mdns.ECDSAP256SHA256, DigestType: mdns.SHA256, Digest: digest})
 		}
 	case mdns.TypeSRV:
 		for _, v := range d.srv[cur] {

@@ -15,6 +15,7 @@ const (
 	StorageUnattributed = "storage-unattributed"
 	SensitivePaths      = "sensitive-paths"
 	Email               = "email"
+	DNS                 = "dns"
 	Ports               = "ports"
 	Certificates        = "certificates"
 	WebPosture          = "web-posture"
@@ -65,6 +66,8 @@ var table = []Row{
 	{Email, "dmarc-none", Low, "The DMARC policy is none (monitor only)"},
 	{Email, "no-mx-spf", Low, "The domain has no mail exchanger (absent or null MX) and lacks a v=spf1 -all record"},
 	{Email, "mta-sts-missing", Low, "A domain with a mail exchanger has zero or multiple MTA-STS policy records at _mta-sts"},
+	{DNS, "caa-missing", Low, "No CAA record at the input root or a parent domain limits which certificate authorities may issue for it, so any of them may"},
+	{DNS, "dnssec-unsigned", Low, "The zone that holds the input root is not signed with DNSSEC: its parent zone has no DS record for it, so resolvers cannot detect forged answers"},
 	{Ports, "risky-port", Medium, "A port on the risky-port list is open. Severity is low if only Shodan reports it"},
 	{Certificates, "expired", Medium, "The certificate has expired"},
 	{Certificates, "expiring", Low, "The certificate expires within --cert-expiry-days"},

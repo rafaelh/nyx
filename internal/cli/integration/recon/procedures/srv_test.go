@@ -189,6 +189,10 @@ func TestSRV_ExistingEngagementRunsOnlyTheNewJob(t *testing.T) {
 		t.Fatalf("setup: %v", k)
 	}
 	w.dns.SRV("_sip._tls.example.com", 10, 60, 5061, "sip.example.com")
+	before := map[string]int{}
+	for _, ty := range []string{"NS", "SOA", "TXT", "CAA"} {
+		before[ty] = w.dns.Count("example.com", ty)
+	}
 	runRoot(t, w, "--resume", "-e", clitest.Engagement)
 
 	if k := srvJobs(w); len(k) != 1 {
@@ -197,9 +201,9 @@ func TestSRV_ExistingEngagementRunsOnlyTheNewJob(t *testing.T) {
 	if resolutionRow(w, "_sip._tls.example.com", "SRV") == nil {
 		t.Errorf("the new job recorded nothing:\n%s", w.file(clitest.Engagement, "resolutions.csv"))
 	}
-	for _, ty := range []string{"NS", "SOA", "TXT", "CAA"} {
-		if n := w.dns.Count("example.com", ty); n != 1 {
-			t.Errorf("%s queried %d times, want once: the job was already done", ty, n)
+	for ty, n := range before {
+		if got := w.dns.Count("example.com", ty); got != n {
+			t.Errorf("%s queried %d more times, want none: the jobs were already done", ty, got-n)
 		}
 	}
 	for _, s := range srvServices {

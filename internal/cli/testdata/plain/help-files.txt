@@ -233,6 +233,13 @@ risk-email.csv:
   type                   What was found, such as spf-missing, dmarc-none or mta-sts-missing
   detail                 Summary of the evidence for the finding
 
+risk-dns.csv:
+  Input roots that no CAA record protects, or whose zone DNSSEC does not sign
+  severity               Finding severity (high, medium or low)
+  root                   The input root
+  type                   What was found: caa-missing or dnssec-unsigned
+  detail                 Summary of the evidence for the finding
+
 risk-ports.csv:
   Open ports on the risky-port list
   severity               Finding severity (high, medium or low)
@@ -390,6 +397,7 @@ Key hostname:
     risk-takeover.csv.target
     risk-exposure.csv.hostname
     risk-email.csv.root
+    risk-dns.csv.root
     risk-wildcard.csv.zone
     risk-same-page.csv.hostname
     risk-origin-exposure.csv.hostname

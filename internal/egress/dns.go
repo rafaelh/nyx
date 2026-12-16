@@ -27,6 +27,7 @@ const (
 	TypeSOA   = dns.TypeSOA
 	TypeCAA   = dns.TypeCAA
 	TypeSRV   = dns.TypeSRV
+	TypeDS    = dns.TypeDS
 )
 
 // DNS response codes returned in DNSResult.RCode.

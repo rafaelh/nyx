@@ -63,16 +63,18 @@ func TestTechnologies_AboutFitTheRecordType(t *testing.T) {
 }
 
 // A resolution's detail shows the findings that fit its record type: an A or AAAA record all but
-// email and takeover ones, a CNAME record takeover ones, an MX or TXT record email ones, and any
-// other record none. A row of another file shows every finding.
+// email, dns and takeover ones, a CNAME record takeover ones, an MX or TXT record email ones, a
+// CAA, SOA or NS record dns ones, and any other record none. A row of another file shows every
+// finding.
 func TestFinding_FitsTheRecordType(t *testing.T) {
 	t.Parallel()
 	resolutions := csvSection(t, ResolutionsFile, defaultHeader(t, ResolutionsFile),
 		fields{"type": "A"}, fields{"type": "AAAA"}, fields{"type": "CNAME"}, fields{"type": "MX"},
 		fields{"type": "TXT"}, fields{"type": "NS"}, fields{"type": "SOA"}, fields{"type": "AAAA-historical"},
+		fields{"type": "CAA"},
 	)
 	ips := csvSection(t, "ips.csv", defaultHeader(t, "ips.csv"), fields{"ip": "192.0.2.7"})
-	categories := []string{"email", "takeover", "ports", "web-posture"}
+	categories := []string{"email", "dns", "takeover", "ports", "web-posture"}
 	for _, c := range []struct {
 		sec  Section
 		row  int
@@ -83,9 +85,10 @@ func TestFinding_FitsTheRecordType(t *testing.T) {
 		{resolutions, 2, []string{"takeover"}},
 		{resolutions, 3, []string{"email"}},
 		{resolutions, 4, []string{"email"}},
-		{resolutions, 5, nil},
-		{resolutions, 6, nil},
+		{resolutions, 5, []string{"dns"}},
+		{resolutions, 6, []string{"dns"}},
 		{resolutions, 7, []string{"ports", "web-posture"}},
+		{resolutions, 8, []string{"dns"}},
 		{ips, 0, categories},
 	} {
 		var got []string

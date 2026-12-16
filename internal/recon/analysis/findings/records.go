@@ -53,6 +53,7 @@ var categories = []category{
 		fromKey: func(_, typ, target string) map[string]string { return map[string]string{"path": typ, "url": target} },
 	},
 	{name: Email, fromKey: targetAs("root")},
+	{name: DNS, fromKey: targetAs("root")},
 	{
 		name: Ports,
 		fromKey: func(_, _, target string) map[string]string {

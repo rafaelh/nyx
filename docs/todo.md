@@ -23,9 +23,6 @@ fixtures; use example.com-style data.
 
 ## New findings nyx had the data for
 
-- **CAA and DNSSEC.** Not checked. Add `dns/caa-missing` (Low) and `dns/dnssec-unsigned` (info or
-  Low) for input roots. Both need only DNS queries (DS from the parent; CAA at the apex).
-
 - **One certificate across unrelated systems.** A single wildcard cert was served by ALBs and by
   two VPN appliances, so one appliance compromise exposes every host. `web-services.csv` has
   `tls_subject` and `server`. Flag a wildcard subject served by more than N distinct server

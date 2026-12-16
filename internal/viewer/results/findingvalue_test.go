@@ -22,6 +22,7 @@ func TestFinding_Value(t *testing.T) {
 		{"risk-storage.csv", "name", "acme-backup", "storage https://s3.amazonaws.com/acme-backup"},
 		{"risk-sensitive-paths.csv", "path", "/.git/config", "sensitive-paths https://www.example.com:8443"},
 		{"risk-email.csv", "root", "example.com", "email example.com"},
+		{"risk-dns.csv", "root", "example.com", "dns example.com"},
 		{"risk-ports.csv", "port", "3389", "ports 192.0.2.10:3389"},
 		{"risk-ports.csv", "port", "23", "ports [2001:db8::1]:23"},
 		{"risk-certificates.csv", "type", "expired", "certificates https://www.example.com"},

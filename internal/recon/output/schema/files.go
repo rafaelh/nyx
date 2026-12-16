@@ -125,6 +125,7 @@ var tabs = []Tab{
 			c("object_count"), l("first_keys"), l("referenced_by")),
 		risk("sensitive-paths", c("severity"), c("url"), c("path"), c("status"), c("size"), c("signature")),
 		risk("email", c("severity"), as("root", Host), c("type"), c("detail")),
+		risk("dns", c("severity"), as("root", Host), c("type"), c("detail")),
 		risk("ports", c("severity"), c("ip"), c("port"), c("banner"), l("hostnames"), c("confirmed")),
 		risk("certificates", c("severity"), c("url"), l("type"), c("tls_subject"), c("tls_issuer"), c("tls_expiry")),
 		risk("web-posture", c("severity"), c("url"), c("type"), c("detail")),
