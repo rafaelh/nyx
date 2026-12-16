@@ -204,7 +204,7 @@ func TestTableIsTheWrittenFile(t *testing.T) {
 			}
 		}
 	}
-	if _, rows := m.Table("web-services.csv"); len(rows) != 1 || rows[0][5] != "'=SUM(1) red" {
+	if h, rows := m.Table("web-services.csv"); len(rows) != 1 || rows[0][slices.Index(h, "title")] != "'=SUM(1) red" {
 		t.Errorf("web-services.csv rows = %q, want the title cleaned and its formula quoted", rows)
 	}
 	if written < 3 {

@@ -149,6 +149,7 @@ func TestSeverityTable(t *testing.T) {
 		"abusive-network/asn":            "low",
 		"threatfox/ioc":                  "high",
 		"exposure/public-database":       "high",
+		"exposure/non-production":        "low",
 		"wildcard/live-app":              "low",
 		"wildcard/default-vhost":         "medium",
 		"same-page/unrelated-names":      "low",

@@ -16,6 +16,7 @@ import (
 	"strings"
 
 	"github.com/rafaelh/nyx/internal/atomicfile"
+	"github.com/rafaelh/nyx/internal/input"
 	"github.com/rafaelh/nyx/internal/knowledge/dnsname"
 	"github.com/rafaelh/nyx/internal/knowledge/ipaddr"
 	"github.com/rafaelh/nyx/internal/recon/analysis/findings"
@@ -270,21 +271,36 @@ var (
 	emailPostureFile  = schema.MustLookup("email-posture.csv")
 )
 
-// webServiceCells follows the order of web-services.csv's columns. Nil posture leaves its cells blank for older
-// engagements until httpprobe is redone. ids supplies identifier cells.
+// webServiceCells are a web-services.csv row's cells. Nil posture leaves its cells blank for older
+// engagements until httpprobe is redone. ids supplies identifier cells, in identifierCells' order.
 func webServiceCells(key string, a kinds.WebServiceAttrs, p *kinds.WebPostureAttrs, ids [4]string) []string {
-	cells := []string{key, a.Host, nonZero(a.Port), a.Scheme, nonZero(a.Status), a.Title, a.Challenge, a.Server, a.Technologies,
-		a.Redirect, a.FinalURL, a.TLSSubject, a.TLSSANs, a.TLSIssuer, a.TLSExpiry, a.TLSVersion, a.TLSCipher, kinds.TLSTrust(a)}
-	if p == nil {
-		cells = append(cells, "", "", "", "")
-	} else {
-		hsts := ""
-		if p.HSTS != nil {
-			hsts = yesNo(*p.HSTS)
-		}
-		cells = append(cells, hsts, insecureCookies(*p), yesNo(p.DirectoryListing), p.VersionDisclosure)
+	v := map[string]string{
+		"url": key, "host": a.Host, "environment": environment(a.Host), "port": nonZero(a.Port), "scheme": a.Scheme,
+		"status": nonZero(a.Status), "title": a.Title, "challenge": a.Challenge, "server": a.Server, "technologies": a.Technologies,
+		"redirect": a.Redirect, "final_url": a.FinalURL, "tls_subject": a.TLSSubject, "tls_sans": a.TLSSANs, "tls_issuer": a.TLSIssuer,
+		"tls_expiry": a.TLSExpiry, "tls_version": a.TLSVersion, "tls_cipher": a.TLSCipher, "tls_trust": kinds.TLSTrust(a),
+		"hsts": "", "insecure_cookies": "", "directory_listing": "", "version_disclosure": "",
+		"analytics_ids": ids[0], "pixel_ids": ids[1], "favicon_hash": ids[2], "copyright": ids[3],
 	}
-	return append(cells, ids[:]...)
+	if p != nil {
+		if p.HSTS != nil {
+			v["hsts"] = yesNo(*p.HSTS)
+		}
+		v["insecure_cookies"], v["directory_listing"], v["version_disclosure"] = insecureCookies(*p), yesNo(p.DirectoryListing), p.VersionDisclosure
+	}
+	return bindCells(webServicesFile, v)
+}
+
+// environment is web-services.csv's environment of a host: non-prod when a word of its name marks
+// a non-production environment, prod for any other name, and blank for an address.
+func environment(host string) string {
+	if _, isIP := input.IPLiteral(host); isIP || host == "" {
+		return ""
+	}
+	if dnsname.NonProduction(host) != "" {
+		return "non-prod"
+	}
+	return "prod"
 }
 
 // identifierCells groups current identifiers by service, sorting and semicolon-joining each

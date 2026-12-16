@@ -97,7 +97,11 @@ func TestSamePage_RelatedOrFewNames(t *testing.T) {
 		for _, h := range hosts {
 			f.page(h, "Shared Page", "-1")
 		}
-		t.Run(name, func(t *testing.T) { wantSet(t, f.derive(t)) })
+		t.Run(name, func(t *testing.T) {
+			// The tenant's uat and dev names are non-production exposures, which this is not about.
+			got := slices.DeleteFunc(f.derive(t), func(x findings.Finding) bool { return x.Category != findings.SamePage })
+			wantSet(t, got)
+		})
 	}
 }
 

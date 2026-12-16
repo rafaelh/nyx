@@ -355,3 +355,36 @@ func TestWebPosture_OriginDown(t *testing.T) {
 		t.Errorf("row = %v", r)
 	}
 }
+
+// A host whose name has a non-production word and that answers HTTP 200 is one low
+// non-production exposure, and web-services.csv tags each service's environment. A production
+// name that answers, and a test name that only refuses, are not findings.
+func TestExposure_NonProduction(t *testing.T) {
+	t.Parallel()
+	x := newWeb(t)
+	x.names("uat.example.com", "www.example.com", "dev-admin.example.com")
+	x.host("uat.example.com", "203.0.113.80")
+	x.host("www.example.com", "203.0.113.81")
+	x.host("dev-admin.example.com", "203.0.113.82")
+	x.plain("203.0.113.80", 80, page("<html><title>Portal (UAT)</title></html>"))
+	x.plain("203.0.113.81", 80, page("<html><title>Welcome</title></html>"))
+	x.plain("203.0.113.82", 80, func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusForbidden) })
+	x.mustRun("--crawl-pages", "0")
+
+	rows := current(x.table(clitest.Engagement, "risk-exposure.csv"))
+	if len(rows) != 1 {
+		t.Fatalf("risk-exposure.csv:\n%s", x.file(clitest.Engagement, "risk-exposure.csv"))
+	}
+	if r := rows[0]; r["hostname"] != "uat.example.com" || r["type"] != "non-production" || r["severity"] != "low" ||
+		!strings.HasPrefix(r["detail"], `uat.example.com has the non-production word "uat" in its name and answers HTTP 200 from the internet at http://uat.example.com.`) {
+		t.Errorf("row = %v", r)
+	}
+	svcs := current(x.table(clitest.Engagement, "web-services.csv"))
+	for url, want := range map[string]string{
+		"http://uat.example.com": "non-prod", "http://www.example.com": "prod", "http://dev-admin.example.com": "non-prod",
+	} {
+		if got := clitest.Find(svcs, "url", url)["environment"]; got != want {
+			t.Errorf("%s environment = %q, want %q", url, got, want)
+		}
+	}
+}

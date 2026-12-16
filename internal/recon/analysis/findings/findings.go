@@ -85,6 +85,7 @@ func (d *calc) findings() []Finding {
 	var out []Finding
 	out = append(out, d.takeovers()...)
 	out = append(out, d.publicDatabases()...)
+	out = append(out, d.nonProduction()...)
 	out = append(out, d.storage()...)
 	out = append(out, d.sensitivePaths()...)
 	out = append(out, d.email()...)

@@ -83,6 +83,7 @@ var docs = map[string]fileDoc{
 	"web-services.csv": {"HTTP and HTTPS services with response details, TLS settings and web security observations", colDocs{
 		"url":                "Service origin (scheme and host, plus the port if non-default)",
 		"host":               "The host name or address the service was probed on",
+		"environment":        "non-prod when a word of the host name marks a test system (qa, uat, test, dev, beta, staging, pentest and similar), else prod; blank for an address",
 		"port":               "The service's port",
 		"scheme":             "http or https",
 		"status":             "The HTTP status of the first response",
@@ -179,14 +180,14 @@ var docs = map[string]fileDoc{
 		"cname":    "The alias target",
 		"detail":   detailDoc,
 	}},
-	"risk-exposure.csv": {"Managed databases that in-scope names lead to and that are open to the internet", colDocs{
+	"risk-exposure.csv": {"Managed databases that in-scope names lead to and that are open to the internet, and non-production hosts that answer HTTP 200 from it", colDocs{
 		"severity":  severityDoc,
-		"hostname":  "The in-scope name that is an alias of the database endpoint",
-		"type":      "What was found: public-database, a database endpoint that resolves to a public address",
-		"provider":  "The cloud provider",
-		"service":   "The database service, such as RDS, Redshift or Cloud SQL",
-		"cname":     "The database endpoint the name's alias chain passes through",
-		"addresses": "The public addresses the name resolves to",
+		"hostname":  "The in-scope name: an alias of the database endpoint, or the non-production host",
+		"type":      "What was found: public-database, a database endpoint that resolves to a public address, or non-production, a test system's name that answers HTTP 200",
+		"provider":  "The cloud provider; blank for non-production",
+		"service":   "The database service, such as RDS, Redshift or Cloud SQL; blank for non-production",
+		"cname":     "The database endpoint the name's alias chain passes through; blank for non-production",
+		"addresses": "The public addresses the name resolves to; blank for non-production",
 		"detail":    detailDoc,
 	}},
 	"risk-storage.csv": {"Cloud-storage buckets that exist, are public or are listable, and that something in scope references", colDocs{

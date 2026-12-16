@@ -87,6 +87,7 @@ var table = []Row{
 	{AbusiveNetwork, "network", Medium, "ipapi.is lists the address's network as abusive. Neither Spamhaus list matches"},
 	{AbusiveNetwork, "asn", Low, "ipapi.is lists the announcing AS as abusive. No listed network or Spamhaus entry matches"},
 	{Exposure, "public-database", High, "An in-scope name is an alias of a managed database endpoint, such as Amazon RDS, that resolves to a public address. The provider gives one a public address only when the database accepts connections from the internet"},
+	{Exposure, "non-production", Low, "An in-scope hostname with a non-production word in its name, such as qa, uat, test, dev, beta, staging or pentest, answered HTTP 200 from the internet. Test systems often run development settings, test accounts or older builds"},
 	{ThreatFox, "ioc", High, "ThreatFox lists the address or hostname as an indicator of compromise, such as a botnet C2 server or a payload-delivery site. nyx applies no confidence or age filter"},
 }
 

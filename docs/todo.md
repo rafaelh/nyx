@@ -23,11 +23,6 @@ fixtures; use example.com-style data.
 
 ## New findings nyx had the data for
 
-- **Non-production hosts on a production domain.** Hostnames with qa, uat, test, dev, beta,
-  staging or pentest labels were public, and one ran in development mode. Tag an environment
-  (prod/non-prod) on hostnames, as a column in `subdomains`/`web-services`. Raise a Low review item
-  for non-prod hosts that answer HTTP 200 from the internet.
-
 - **EOL rows to CVEs, then group.** 220 `eol-software` rows were one library (jQuery UI) at two
   versions. Only 1.12.1 has known CVEs (CVE-2021-41182/3/4). Use `internal/lookup/cve` (or the
   bundled EOL data) to attach CVE IDs to a product/version, and rank versions with CVEs above plain

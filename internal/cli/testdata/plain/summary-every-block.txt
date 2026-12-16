@@ -1,7 +1,7 @@
 Summary
   candidates                        34
   code mentions                     0
-  findings                          6
+  findings                          7
   hosts                             4
   ips                               0
   open ports (confirmed)            0
@@ -50,7 +50,7 @@ Since last run
   new web services 2
   new open ports   2
   new candidates   34
-  new findings     5
+  new findings     6
   gone findings    0
 New findings (high and medium)
   high     email a.com - SPF allows anyone to send: v=spf1 +all

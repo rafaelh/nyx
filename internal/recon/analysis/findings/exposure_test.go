@@ -120,3 +120,78 @@ func TestPublicDatabase_Services(t *testing.T) {
 		}
 	}
 }
+
+// A named host with a non-production word in its name that answers HTTP 200 is one low exposure,
+// whatever its other services answered, with the services that answered as its evidence.
+func TestNonProduction(t *testing.T) {
+	t.Parallel()
+	f := newFixture()
+	f.host("uat2-portal.example.com", "203.0.113.10")
+	f.service("https://uat2-portal.example.com", "uat2-portal.example.com", 200)
+	f.service("https://uat2-portal.example.com:8443", "uat2-portal.example.com", 200)
+	f.service("http://uat2-portal.example.com", "uat2-portal.example.com", 301)
+	got := f.derive(t)
+	wantSet(t, got, "exposure/non-production=low")
+	if len(got) != 1 {
+		return
+	}
+	x := got[0]
+	if x.Key() != "exposure|non-production|uat2-portal.example.com" || x.Attrs["hostname"] != "uat2-portal.example.com" {
+		t.Errorf("key %q, attrs %v", x.Key(), x.Attrs)
+	}
+	if want := `uat2-portal.example.com has the non-production word "uat" in its name and answers HTTP 200 from the internet at https://uat2-portal.example.com, https://uat2-portal.example.com:8443. Test and staging systems often run debug or development settings, test accounts or older builds; check whether it should be public`; x.Detail != want {
+		t.Errorf("detail = %q, want %q", x.Detail, want)
+	}
+	want := []kinds.Ref{
+		{Kind: "web_service", Key: "https://uat2-portal.example.com"},
+		{Kind: "web_service", Key: "https://uat2-portal.example.com:8443"},
+	}
+	if !slices.Equal(x.Evidence, want) {
+		t.Errorf("evidence = %v, want %v", x.Evidence, want)
+	}
+}
+
+// Only a named host with a non-production word that served a page with HTTP 200 qualifies.
+func TestNonProduction_Not(t *testing.T) {
+	t.Parallel()
+	for name, mod := range map[string]func(*fixture){
+		"a production name": func(f *fixture) {
+			f.host("portal.example.com", "203.0.113.10")
+			f.service("https://portal.example.com", "portal.example.com", 200)
+		},
+		"a word inside a longer one": func(f *fixture) {
+			f.host("developer.example.com", "203.0.113.10")
+			f.service("https://developer.example.com", "developer.example.com", 200)
+		},
+		"a redirect to sign in": func(f *fixture) {
+			f.host("qa.example.com", "203.0.113.10")
+			f.service("https://qa.example.com", "qa.example.com", 302)
+		},
+		"forbidden": func(f *fixture) {
+			f.host("qa.example.com", "203.0.113.10")
+			f.service("https://qa.example.com", "qa.example.com", 403)
+		},
+		"a bot challenge": func(f *fixture) {
+			f.host("qa.example.com", "203.0.113.10")
+			f.service("https://qa.example.com", "qa.example.com", 200, "challenge", "cloudflare")
+		},
+		"the service is gone": func(f *fixture) {
+			f.host("qa.example.com", "203.0.113.10")
+			f.service("https://qa.example.com", "qa.example.com", 200)
+			f.recs["web_service"][0].Current = false
+		},
+		"a name only through a wildcard": func(f *fixture) {
+			f.wildcard("w.example.com", "203.0.113.20")
+			f.host("dev.w.example.com", "203.0.113.20")
+			f.service("https://dev.w.example.com", "dev.w.example.com", 200)
+		},
+	} {
+		f := newFixture()
+		mod(f)
+		for _, x := range f.derive(t) {
+			if x.Type == "non-production" {
+				t.Errorf("%s: unexpected %v", name, x)
+			}
+		}
+	}
+}

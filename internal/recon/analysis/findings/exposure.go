@@ -6,7 +6,9 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/rafaelh/nyx/internal/input"
 	"github.com/rafaelh/nyx/internal/knowledge/addrkind"
+	"github.com/rafaelh/nyx/internal/knowledge/dnsname"
 	"github.com/rafaelh/nyx/internal/knowledge/provider"
 	"github.com/rafaelh/nyx/internal/recon/kinds"
 )
@@ -61,6 +63,39 @@ func (d *calc) publicDatabases() []Finding {
 			ph.Hostname, ph.CNAME, ph.Provider, ph.Service, noun, strings.Join(list, ", "))
 		attrs := map[string]any{"hostname": ph.Hostname, "provider": ph.Provider, "service": ph.Service, "cname": ph.CNAME, "addresses": list}
 		out = append(out, newFinding(Exposure, "public-database", Severity(Exposure, "public-database"), ph.Hostname, detail, attrs, refs...))
+	}
+	return out
+}
+
+// nonProduction derives one finding per named host whose name marks a non-production
+// environment (dnsname.NonProduction), such as qa.example.com, and that answered HTTP 200 from the
+// internet on one of its web services, bot challenges aside. A name that exists only through a
+// wildcard is no host of its own and is left out. The evidence is the services that answered.
+func (d *calc) nonProduction() []Finding {
+	attrs := d.serviceAttrs()
+	wo := d.in.Inv.WildcardOnly()
+	byHost := map[string][]string{} // host -> the keys of its services that answered 200
+	for key, a := range attrs {
+		if a.Status != 200 || a.Challenge != "" || wo[a.Host] || dnsname.NonProduction(a.Host) == "" {
+			continue
+		}
+		if _, isIP := input.IPLiteral(a.Host); isIP {
+			continue
+		}
+		byHost[a.Host] = append(byHost[a.Host], key)
+	}
+	var out []Finding
+	for host, keys := range byHost {
+		slices.Sort(keys)
+		refs := make([]kinds.Ref, len(keys))
+		for i, k := range keys {
+			refs[i] = kinds.RefTo(kinds.WebService, k)
+		}
+		detail := fmt.Sprintf("%s has the non-production word %q in its name and answers HTTP 200 from the internet at %s. "+
+			"Test and staging systems often run debug or development settings, test accounts or older builds; "+
+			"check whether it should be public", host, dnsname.NonProduction(host), strings.Join(keys, ", "))
+		out = append(out, newFinding(Exposure, "non-production", Severity(Exposure, "non-production"), host, detail,
+			map[string]any{"hostname": host}, refs...))
 	}
 	return out
 }
