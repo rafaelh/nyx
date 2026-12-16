@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -123,7 +124,7 @@ func TestSourceHostnameIsResolvedThroughNyxsResolver(t *testing.T) {
 }
 
 // listenBothFamilies reserves the same port on IPv4 and IPv6 loopback.
-// When refuseIPv4 is set the IPv4 socket stays bound without listening.
+// When refuseIPv4 is set the port refuses connections on IPv4 loopback: see reserveRefusedPort.
 func listenBothFamilies(t *testing.T, refuseIPv4 bool) (v4, v6 net.Listener) {
 	t.Helper()
 	for range 20 {
@@ -145,8 +146,22 @@ func listenBothFamilies(t *testing.T, refuseIPv4 bool) (v4, v6 net.Listener) {
 	return nil, nil
 }
 
+// reserveRefusedPort makes port refuse connections on 127.0.0.1, reporting false when it is in
+// use there. It keeps the port bound without listening, as egresstest.ClosedAddr does, except on
+// macOS, which drops a SYN to such a socket instead of refusing it: there it only checks that the
+// port is free.
 func reserveRefusedPort(t *testing.T, port int) bool {
 	t.Helper()
+	if runtime.GOOS == "darwin" {
+		l, err := net.ListenTCP("tcp4", &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1), Port: port})
+		if err != nil {
+			return false
+		}
+		if err := l.Close(); err != nil {
+			t.Fatal(err)
+		}
+		return true
+	}
 	fd, err := unix.Socket(unix.AF_INET, unix.SOCK_STREAM, 0)
 	if err != nil {
 		t.Fatal(err)
