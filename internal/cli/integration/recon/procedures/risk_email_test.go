@@ -83,7 +83,11 @@ func TestEmail_Posture(t *testing.T) {
 		{"ten lookups", func(m *mail) {
 			m.spf = []string{includes(10)}
 			m.extra = func(d *egresstest.DNS) { serveIncludes(d, 10) }
-		}, nil, map[string]string{"spf_lookups": "10"}},
+		}, []string{"spf-lookups-at-limit"}, map[string]string{"spf_lookups": "10"}},
+		{"eight lookups", func(m *mail) {
+			m.spf = []string{includes(8)}
+			m.extra = func(d *egresstest.DNS) { serveIncludes(d, 8) }
+		}, nil, map[string]string{"spf_lookups": "8"}},
 		{"include chain over 10", func(m *mail) {
 			m.spf = []string{includes(11)}
 			m.extra = func(d *egresstest.DNS) { serveIncludes(d, 11) }
@@ -95,6 +99,9 @@ func TestEmail_Posture(t *testing.T) {
 				d.TXT("r.t.test", "v=spf1 mx mx -all")
 			}
 		}, []string{"spf-lookups"}, map[string]string{"spf_lookups": "13"}},
+		{"a network with host bits set", func(m *mail) {
+			m.spf = []string{"v=spf1 ip4:203.0.113.227/27 ip4:203.0.113.5 -all"}
+		}, []string{"spf-cidr-host-bits"}, nil},
 		{"include loop", func(m *mail) {
 			m.spf = []string{"v=spf1 include:a.t.test -all"}
 			m.extra = func(d *egresstest.DNS) {
@@ -112,7 +119,7 @@ func TestEmail_Posture(t *testing.T) {
 				serveIncludes(d, 10)
 				d.TXT("r.t.test", "v=spf1 a -all")
 			}
-		}, nil, map[string]string{"spf_lookups": "10"}},
+		}, []string{"spf-lookups-at-limit"}, map[string]string{"spf_lookups": "10"}},
 		{"a macro include is counted, not followed", func(m *mail) {
 			m.spf = []string{"v=spf1 include:%{i}._spf.t.test -all"}
 		}, nil, map[string]string{"spf_lookups": "1"}},

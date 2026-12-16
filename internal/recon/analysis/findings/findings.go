@@ -14,6 +14,7 @@ import (
 
 	"github.com/rafaelh/nyx/internal/config"
 	"github.com/rafaelh/nyx/internal/input"
+	"github.com/rafaelh/nyx/internal/knowledge/spf"
 	"github.com/rafaelh/nyx/internal/recon/analysis/attribution"
 	"github.com/rafaelh/nyx/internal/recon/inventory"
 	"github.com/rafaelh/nyx/internal/recon/kinds"
@@ -299,38 +300,65 @@ func (d *calc) email() []Finding {
 			out = append(out, newFinding(Email, typ, Severity(Email, typ), root, detail, map[string]any{"root": root}, kinds.RefTo(kinds.EmailPosture, r.Key)))
 		}
 		a := kinds.EmailPosture.Attrs(r)
-		spf := a.SPF
+		record := a.SPF
 		invalid := a.SPFError != "" || a.SPFRecords > 1
 		switch {
 		case invalid:
 			add("spf-invalid", "SPF is invalid: "+a.SPFError)
-		case spf == "":
+		case record == "":
 			add("spf-missing", "no SPF record")
 		default:
-			if n := a.SPFLookups; n > 10 {
+			switch n := a.SPFLookups; {
+			case n > 10:
 				add("spf-lookups", fmt.Sprintf("SPF needs %d DNS lookups (the limit is 10)", n))
+			case n >= 9:
+				add("spf-lookups-at-limit", fmt.Sprintf("SPF needs %d DNS lookups (the limit is 10); one more include breaks it", n))
 			}
+		}
+		if terms := hostBitTerms(record); len(terms) > 0 {
+			add("spf-cidr-host-bits", "SPF networks with host bits set, which authorise the whole block: "+strings.Join(terms, "; "))
 		}
 		// Report the all mechanism SPF evaluation reached (the root's record, or the record it
 		// redirects to) even when an included record makes SPF invalid.
 		switch a.SPFAll {
 		case "+all":
-			add("spf-all-plus", "SPF allows anyone to send: "+spf)
+			add("spf-all-plus", "SPF allows anyone to send: "+record)
 		case "?all":
-			add("spf-all-neutral", "SPF ends in ?all: "+spf)
+			add("spf-all-neutral", "SPF ends in ?all: "+record)
 		}
 		if a.DMARC == "" {
 			add("dmarc-missing", "no DMARC record")
 		} else if a.DMARCPolicy == "none" {
 			add("dmarc-none", "the applicable DMARC policy is none: "+a.DMARC)
 		}
-		if a.MX == "" && !strings.EqualFold(strings.Join(strings.Fields(spf), " "), "v=spf1 -all") {
+		if a.MX == "" && !strings.EqualFold(strings.Join(strings.Fields(record), " "), "v=spf1 -all") {
 			add("no-mx-spf", "no MX record, and the domain does not say it sends no mail (v=spf1 -all)")
 		}
 		// mta_sts is empty for a root with no mail host, which has no policy to publish.
 		if a.MTASTS == "absent" {
 			add("mta-sts-missing", "the domain receives mail but publishes no single MTA-STS policy record (v=STSv1) at _mta-sts."+root)
 		}
+	}
+	return out
+}
+
+// hostBitTerms gives the ip4 and ip6 mechanisms of an SPF record that take effect and whose
+// address has bits set beyond the prefix length, such as ip4:192.0.2.227/27, each with the network
+// it authorises. Such a term is usually a typo for a single address, yet receivers mask it and
+// accept the whole block.
+func hostBitTerms(record string) []string {
+	var out []string
+	p := spf.Parse(record)
+	for _, t := range p.Terms {
+		n, ok := t.Network()
+		if !ok || !p.Applies(t) {
+			continue
+		}
+		written, err := netip.ParsePrefix(t.Value)
+		if err != nil || written.Addr() == n.Addr() {
+			continue // a bare address, or a prefix with no host bits
+		}
+		out = append(out, fmt.Sprintf("%s:%s authorises %s", t.Name, t.Value, n))
 	}
 	return out
 }

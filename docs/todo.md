@@ -23,12 +23,6 @@ fixtures; use example.com-style data.
 
 ## New findings nyx had the data for
 
-- **SPF at the limit and malformed CIDRs.** `spf-lookups` fires only above 10
-  (`procedures/risk/email.go`); a record at exactly 10 broke nothing yet, but the next include
-  change by any sender will. Add `spf-lookups-at-limit` (Low) at 9–10. Also flag `ip4:`/`ip6:`
-  mechanisms whose address has host bits set for the prefix (e.g. `.227/27`): they're usually a
-  typo, and they authorise the whole block.
-
 - **CAA and DNSSEC.** Not checked. Add `dns/caa-missing` (Low) and `dns/dnssec-unsigned` (info or
   Low) for input roots. Both need only DNS queries (DS from the parent; CAA at the apex).
 

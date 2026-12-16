@@ -59,6 +59,8 @@ var table = []Row{
 	{Email, "spf-all-neutral", Medium, "The SPF policy ends in ?all (neutral)"},
 	{Email, "spf-invalid", Medium, "The domain has multiple SPF records or an include that fails to resolve"},
 	{Email, "spf-lookups", Low, "Evaluating the SPF policy requires more than 10 DNS lookups"},
+	{Email, "spf-lookups-at-limit", Low, "Evaluating the SPF policy requires 9 or 10 DNS lookups. It works, but one more include by any sender breaks it"},
+	{Email, "spf-cidr-host-bits", Low, "An ip4 or ip6 mechanism in the root's SPF record has host bits set for its prefix, such as ip4:192.0.2.227/27. It is usually a typo, and it authorises the whole block"},
 	{Email, "dmarc-missing", Medium, "The domain has no DMARC record"},
 	{Email, "dmarc-none", Low, "The DMARC policy is none (monitor only)"},
 	{Email, "no-mx-spf", Low, "The domain has no mail exchanger (absent or null MX) and lacks a v=spf1 -all record"},
