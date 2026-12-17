@@ -19,7 +19,7 @@ var listColumns = []struct {
 	{";", "provider-hosts.csv", []string{"provider", "service"}},
 	{";", "resolutions.csv", []string{"source"}},
 	{";", "open-ports.csv", []string{"hostnames", "source", "technologies"}},
-	{";", "web-services.csv", []string{"technologies", "tls_sans", "insecure_cookies", "version_disclosure", "analytics_ids", "pixel_ids", "favicon_hash", "copyright"}},
+	{";", "web-services.csv", []string{"technologies", "tls_sans", "cookie_missing_flags", "version_disclosure", "analytics_ids", "pixel_ids", "favicon_hash", "copyright"}},
 	{";", "email-posture.csv", []string{"mx", "dkim_selectors", "mx_self_hosted"}},
 	{";", "candidates.csv", []string{"sources"}},
 	{";", "code-mentions.csv", []string{"hostnames"}},

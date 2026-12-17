@@ -60,14 +60,14 @@ func TestWebPosture_ColumnsAndFindingsFromLoopbackServices(t *testing.T) {
 	// web-services.csv gains the posture columns.
 	b := x.service("https://bad.example.com")
 	if b["hsts"] != "no" || b["directory_listing"] != "yes" || b["version_disclosure"] != "Apache/2.4.41 (Ubuntu);PHP/8.2.1" ||
-		b["insecure_cookies"] != "AWSALB(secure)(httponly);jsonly(httponly);sid(secure)(httponly)" {
+		b["cookie_missing_flags"] != "AWSALB(secure)(httponly);jsonly(httponly);sid(secure)(httponly)" {
 		t.Errorf("bad = %v", b)
 	}
 	if p := x.service("http://plain.example.com"); p["hsts"] != "" || p["directory_listing"] != "no" || p["version_disclosure"] != "" ||
-		p["insecure_cookies"] != "c(httponly)" { // over HTTP only HttpOnly is judged
+		p["cookie_missing_flags"] != "c(httponly)" { // over HTTP only HttpOnly is judged
 		t.Errorf("plain = %v", p)
 	}
-	if g := x.service("https://good.example.com"); g["hsts"] != "yes" || g["directory_listing"] != "no" || g["version_disclosure"] != "" || g["insecure_cookies"] != "" {
+	if g := x.service("https://good.example.com"); g["hsts"] != "yes" || g["directory_listing"] != "no" || g["version_disclosure"] != "" || g["cookie_missing_flags"] != "" {
 		t.Errorf("good = %v", g)
 	}
 	if strings.Contains(x.file(clitest.Engagement, "web-services.csv"), "TOPSECRET") {
@@ -140,7 +140,7 @@ func TestWebPosture_RedirectChainDecidesWhatIsRead(t *testing.T) {
 		t.Errorf("files = %v", f)
 	}
 	// The cookie set by the redirect response counts, though it is not on the final page.
-	if c := x.service("http://cookie.example.com"); c["insecure_cookies"] != "hop(httponly)" {
+	if c := x.service("http://cookie.example.com"); c["cookie_missing_flags"] != "hop(httponly)" {
 		t.Errorf("cookie = %v, want hop(httponly): a cookie of a redirect response counts, one with HttpOnly does not", c)
 	}
 	// Every service is HTTP, so the cookies make no finding; only the listing does.
@@ -229,7 +229,7 @@ func TestWebPosture_ExistingEngagementGainsPostureOnlyAfterRedo(t *testing.T) {
 	if s.hits() != before {
 		t.Errorf("a plain re-run sent %d requests to a probed service", s.hits()-before)
 	}
-	if r := x.service("https://www.example.com"); r["hsts"] != "" || r["insecure_cookies"] != "" || r["directory_listing"] != "" || r["version_disclosure"] != "" {
+	if r := x.service("https://www.example.com"); r["hsts"] != "" || r["cookie_missing_flags"] != "" || r["directory_listing"] != "" || r["version_disclosure"] != "" {
 		t.Errorf("posture columns without a redo = %v, want blank", r)
 	}
 	if got := x.postureTypes(); len(got) != 0 {
@@ -241,7 +241,7 @@ func TestWebPosture_ExistingEngagementGainsPostureOnlyAfterRedo(t *testing.T) {
 		t.Fatal("--redo httpprobe did not probe again")
 	}
 	if r := x.service("https://www.example.com"); r["hsts"] != "no" || r["directory_listing"] != "yes" || r["version_disclosure"] != "Apache/2.4.41" ||
-		r["insecure_cookies"] != "sid(secure)" { // the cookie has HttpOnly but not Secure
+		r["cookie_missing_flags"] != "sid(secure)" { // the cookie has HttpOnly but not Secure
 		t.Errorf("posture columns after the redo = %v", r)
 	}
 	want := []string{
@@ -286,7 +286,7 @@ func TestWebPosture_FixedConditionGoesNotCurrentAfterRedo(t *testing.T) {
 		}
 	}
 	svc := x.service("https://www.example.com")
-	if svc["hsts"] != "yes" || svc["directory_listing"] != "no" || svc["version_disclosure"] != "" || svc["insecure_cookies"] != "" {
+	if svc["hsts"] != "yes" || svc["directory_listing"] != "no" || svc["version_disclosure"] != "" || svc["cookie_missing_flags"] != "" {
 		t.Errorf("columns after the fix = %v", svc)
 	}
 

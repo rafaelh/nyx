@@ -97,7 +97,7 @@ web-services.csv:
   tls_cipher             The cipher suite the service negotiated
   tls_trust              Certificate validation result (trusted, expired, hostname-mismatch, self-signed or untrusted-chain). Blank without TLS
   hsts                   yes or no for whether an HTTPS service sent Strict-Transport-Security; blank when not assessed
-  insecure_cookies       Cookies set without a flag, each as name(secure), name(httponly) or name(secure)(httponly) for the flags it lacks (separator ";")
+  cookie_missing_flags   Cookies set without the Secure or HttpOnly flag, each as its name followed by the flags it lacks: name(secure), name(httponly) or name(secure)(httponly) (separator ";")
   directory_listing      yes when the page is an automatic directory listing
   version_disclosure     The Server or X-Powered-By values of the first response that carry a version (separator ";")
   analytics_ids          Google Analytics and Tag Manager IDs the service's pages carry (separator ";")

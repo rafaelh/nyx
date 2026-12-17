@@ -236,7 +236,7 @@ func fullWebRow() map[string]string {
 		"tls_version": "TLS 1.3", "tls_cipher": "TLS_AES_128_GCM_SHA256", "tls_trust": "trusted", "hsts": "yes",
 		"directory_listing": "no", "analytics_ids": "UA-1", "favicon_hash": "123", "current": "true",
 		"first_seen": "2026-10-01", "last_seen": "2026-10-30",
-		// redirect, insecure_cookies, version_disclosure, pixel_ids and copyright are empty
+		// redirect, cookie_missing_flags, version_disclosure, pixel_ids and copyright are empty
 	}
 }
 

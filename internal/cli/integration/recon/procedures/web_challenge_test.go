@@ -30,7 +30,7 @@ func TestChallenge_FirstSightingIsMarked(t *testing.T) {
 	x.mustRun()
 
 	svc := x.service("http://a.example.com")
-	if svc["status"] != "202" || svc["challenge"] != "SiteGround" || svc["insecure_cookies"] != "" || svc["current"] != "true" {
+	if svc["status"] != "202" || svc["challenge"] != "SiteGround" || svc["cookie_missing_flags"] != "" || svc["current"] != "true" {
 		t.Errorf("service = %v, want status 202, challenge SiteGround and no posture", svc)
 	}
 	root := clitest.Find(x.urls(), "url", "http://a.example.com/")

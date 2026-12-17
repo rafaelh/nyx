@@ -73,7 +73,7 @@ var tabs = []Tab{
 		{Name: "web-services.csv", Columns: []Column{
 			c("url"), c("host"), c("port"), c("scheme"), c("status"), c("title"), c("environment"), c("challenge"), c("server"), l("technologies"), c("redirect"),
 			c("final_url"), c("tls_subject"), l("tls_sans"), c("tls_issuer"), c("tls_expiry"), c("tls_version"), c("tls_cipher"), c("tls_trust"),
-			c("hsts"), l("insecure_cookies"), c("directory_listing"), l("version_disclosure"), l("analytics_ids"), l("pixel_ids"),
+			c("hsts"), l("cookie_missing_flags"), c("directory_listing"), l("version_disclosure"), l("analytics_ids"), l("pixel_ids"),
 			l("favicon_hash"), l("copyright"),
 		}, GroupBy: "host", GroupFromURL: "url", Findings: []Link{
 			link("web-posture", col("url"), col("url")),

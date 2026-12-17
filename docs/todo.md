@@ -23,11 +23,6 @@ fixtures; use example.com-style data.
 
 ## Triage and workflow
 
-- **Unambiguous cookie column.** `web-services.csv` `insecure_cookies` lists the flags a cookie
-  *lacks*, as `sess(secure)(httponly)`. A reviewer (and an agent) read that as the flags it
-  *has*. Rename it to `cookie_missing_flags`, or use `sess:-secure,-httponly`. Update
-  `output/schema` and docs together (see CLAUDE.md on CSV columns).
-
 - **Wildcard matches in the CSVs.** Only `nyx recon scope` said that names such as
   `ldapadmin.<root>` matched a wildcard and weren't real records. In `resolutions.csv` and
   `subdomains.txt` they look like real hosts, which invites false leads. Add an `is_wildcard_match`

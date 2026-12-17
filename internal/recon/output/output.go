@@ -299,14 +299,14 @@ func webServiceCells(key string, a kinds.WebServiceAttrs, p *kinds.WebPostureAtt
 		"status": nonZero(a.Status), "title": a.Title, "challenge": a.Challenge, "server": a.Server, "technologies": a.Technologies,
 		"redirect": a.Redirect, "final_url": a.FinalURL, "tls_subject": a.TLSSubject, "tls_sans": a.TLSSANs, "tls_issuer": a.TLSIssuer,
 		"tls_expiry": a.TLSExpiry, "tls_version": a.TLSVersion, "tls_cipher": a.TLSCipher, "tls_trust": kinds.TLSTrust(a),
-		"hsts": "", "insecure_cookies": "", "directory_listing": "", "version_disclosure": "",
+		"hsts": "", "cookie_missing_flags": "", "directory_listing": "", "version_disclosure": "",
 		"analytics_ids": ids[0], "pixel_ids": ids[1], "favicon_hash": ids[2], "copyright": ids[3],
 	}
 	if p != nil {
 		if p.HSTS != nil {
 			v["hsts"] = yesNo(*p.HSTS)
 		}
-		v["insecure_cookies"], v["directory_listing"], v["version_disclosure"] = insecureCookies(*p), yesNo(p.DirectoryListing), p.VersionDisclosure
+		v["cookie_missing_flags"], v["directory_listing"], v["version_disclosure"] = cookieMissingFlags(*p), yesNo(p.DirectoryListing), p.VersionDisclosure
 	}
 	return bindCells(webServicesFile, v)
 }
@@ -371,8 +371,8 @@ func yesNo(b bool) string {
 	return "no"
 }
 
-// insecureCookies sorts cookie names with their missing flags and joins them with semicolons.
-func insecureCookies(p kinds.WebPostureAttrs) string {
+// cookieMissingFlags sorts cookie names with their missing flags and joins them with semicolons.
+func cookieMissingFlags(p kinds.WebPostureAttrs) string {
 	lacks := map[string]string{}
 	for n := range strings.SplitSeq(p.CookiesNoSecure, ";") {
 		lacks[n] += "(secure)"
@@ -385,7 +385,7 @@ func insecureCookies(p kinds.WebPostureAttrs) string {
 	for _, n := range slices.Sorted(maps.Keys(lacks)) {
 		out = append(out, n+lacks[n])
 	}
-	return webServicesFile.Join("insecure_cookies", out)
+	return webServicesFile.Join("cookie_missing_flags", out)
 }
 
 // vis reuses render visibility, constructing it only for direct Rows calls in tests.
