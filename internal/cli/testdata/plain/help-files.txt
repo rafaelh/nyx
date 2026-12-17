@@ -267,6 +267,17 @@ risk-web-posture.csv:
   type                   What was found: missing-hsts, insecure-session, insecure-cookie, directory-listing, version-disclosure or origin-down
   detail                 Summary of the evidence for the finding
 
+risk-shared-certificate.csv:
+  Wildcard certificates that systems of different kinds present, one row per
+  certificate name
+  severity               Finding severity (high, medium or low)
+  wildcard               The wildcard name in the certificate's subject, such as *.example.com
+  type                   What was found: wildcard, a wildcard certificate that services of two or more server products present
+  servers                The server products that present it, from the Server header without its version, such as awselb or nginx (separator ";")
+  hostnames              The in-scope hostnames whose services present it, including those with no Server header (separator ";")
+  urls                   The web services that present it (separator ";")
+  detail                 Summary of the evidence for the finding
+
 risk-wildcard.csv:
   Wildcard DNS zones where a name that does not exist reaches a live site, one
   row per zone
@@ -411,6 +422,7 @@ Key hostname:
     open-ports.csv.hostnames
     code-mentions.csv.hostnames
     risk-ports.csv.hostnames
+    risk-shared-certificate.csv.hostnames
     risk-wildcard.csv.same_page_as
     risk-same-page.csv.hostnames
     risk-eol-software.csv.hostnames
@@ -475,4 +487,5 @@ Key url:
     storage-unattributed.csv.url
   Each of the values in the list, separated by ";": the whole URL, compared
   ignoring case:
+    risk-shared-certificate.csv.urls
     risk-same-page.csv.urls

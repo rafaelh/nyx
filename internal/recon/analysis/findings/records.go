@@ -177,6 +177,14 @@ var categories = []category{
 		fromKey: targetAs("hostname"),
 	},
 	{
+		// One per wildcard name. Console text counts the server products that present it.
+		name: SharedCertificate,
+		found: func(f Finding) string {
+			return fmt.Sprintf("wildcard certificate %s presented by %d server products", f.Target, len(attrStrings(f.Attrs["servers"])))
+		},
+		fromKey: targetAs("wildcard"),
+	},
+	{
 		// One per address or hostname, whatever its indicators. Console text counts them.
 		name: ThreatFox,
 		found: func(f Finding) string {

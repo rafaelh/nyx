@@ -97,6 +97,8 @@ func newFinding(text string) (Value, error) {
 		s, ok = Origin(asset)
 	case "email", "dns", "exposure", "wildcard", "same-page":
 		s, ok = hostnameKey(asset)
+	case "shared-certificate":
+		s, ok = wildcardNameKey(asset)
 	case "ports":
 		s, ok = ipPortKey(asset)
 	case "eol-software":

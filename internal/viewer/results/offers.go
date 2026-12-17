@@ -462,6 +462,8 @@ func findingAsset(category string, value func(string) string) string {
 		return value("hostname")
 	case "wildcard":
 		return value("zone")
+	case "shared-certificate":
+		return value("wildcard")
 	case "storage":
 		return value("url")
 	}

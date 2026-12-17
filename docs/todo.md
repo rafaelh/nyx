@@ -23,11 +23,6 @@ fixtures; use example.com-style data.
 
 ## New findings nyx had the data for
 
-- **One certificate across unrelated systems.** A single wildcard cert was served by ALBs and by
-  two VPN appliances, so one appliance compromise exposes every host. `web-services.csv` has
-  `tls_subject` and `server`. Flag a wildcard subject served by more than N distinct server
-  products, and list them.
-
 - **Secrets in code-mention snippets.** A public repo snippet next to an in-scope hostname contained
   `*_DB_PASS=<value>`. `code-mentions.csv` stores the snippet but nothing scans it. Run a small
   secret-pattern set (`PASS(WORD)?=`, `SECRET`, `TOKEN`, AWS key IDs, private-key headers) over

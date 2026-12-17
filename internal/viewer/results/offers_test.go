@@ -225,6 +225,11 @@ func writeOffersFixture(t *testing.T, dir string) {
 				"urls": "https://acme.example.com;https://beta.example.com;https://gamma.example.com",
 				"detail": "3 hostnames whose names share no word serve the page titled \"Acme Portal\""},
 		},
+		"risk-shared-certificate.csv": {
+			{"severity": "low", "wildcard": "*.example.com", "type": "wildcard", "servers": "awselb;fortigate",
+				"hostnames": "lb.example.com;vpn.example.com", "urls": "https://lb.example.com;https://vpn.example.com",
+				"detail": "The wildcard certificate *.example.com is presented by 2 server products"},
+		},
 		"risk-abusive-network.csv": {
 			{"severity": "high", "ip": "203.0.113.5", "hostnames": "bad.example.com", "type": "drop-network",
 				"drop_networks": "203.0.113.0/24", "asn": "AS64511", "drop_networks_updated": "2026-12-01"},
@@ -555,6 +560,12 @@ func TestRowOffers(t *testing.T) {
 			hostname("acme.example.com"), hostname("beta.example.com"), hostname("gamma.example.com"),
 			webURL("https://acme.example.com"), webURL("https://beta.example.com"), webURL("https://gamma.example.com"),
 			finding("same-page acme.example.com"),
+		}},
+		// Each hostname and service that presents the certificate; the wildcard is no hostname.
+		{file: "risk-shared-certificate.csv", col: "wildcard", value: "*.example.com", want: []notes.Value{
+			hostname("lb.example.com"), hostname("vpn.example.com"),
+			webURL("https://lb.example.com"), webURL("https://vpn.example.com"),
+			finding("shared-certificate *.example.com"),
 		}},
 		// The listed networks and AS numbers offer nothing.
 		{file: "risk-abusive-network.csv", col: "ip", value: "203.0.113.5", want: []notes.Value{

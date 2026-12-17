@@ -238,6 +238,15 @@ var docs = map[string]fileDoc{
 		"tls_issuer":  "The certificate's issuer",
 		"tls_expiry":  "When the certificate expires, as YYYY-MM-DD",
 	}},
+	"risk-shared-certificate.csv": {"Wildcard certificates that systems of different kinds present, one row per certificate name", colDocs{
+		"severity":  severityDoc,
+		"wildcard":  "The wildcard name in the certificate's subject, such as *.example.com",
+		"type":      "What was found: wildcard, a wildcard certificate that services of two or more server products present",
+		"servers":   "The server products that present it, from the Server header without its version, such as awselb or nginx",
+		"hostnames": "The in-scope hostnames whose services present it, including those with no Server header",
+		"urls":      "The web services that present it",
+		"detail":    detailDoc,
+	}},
 	"risk-web-posture.csv": {"Web posture findings: missing HSTS, insecure cookies, directory listings, version disclosure, a CDN whose origin is down", colDocs{
 		"severity": severityDoc,
 		"url":      "The web service's origin",

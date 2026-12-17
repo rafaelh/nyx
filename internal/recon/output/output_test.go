@@ -230,7 +230,7 @@ func TestDefaultRegistry(t *testing.T) {
 			}
 		}
 	}
-	if strings.Join(names, ",") != "scope.csv,candidates.csv,excluded.csv,subdomains.txt,unresolved.txt,wildcard-excluded.txt,resolutions.csv,ips.csv,provider-hosts.csv,web-services.csv,urls.csv,technologies.csv,unfetched-urls.csv,open-ports.csv,email-posture.csv,third-parties.csv,code-mentions.csv,risk-takeover.csv,risk-exposure.csv,risk-storage.csv,risk-sensitive-paths.csv,risk-email.csv,risk-dns.csv,risk-ports.csv,risk-certificates.csv,risk-web-posture.csv,risk-wildcard.csv,risk-same-page.csv,risk-eol-software.csv,risk-origin-exposure.csv,risk-abusive-network.csv,risk-threatfox.csv,storage-unattributed.csv,changes.csv" {
+	if strings.Join(names, ",") != "scope.csv,candidates.csv,excluded.csv,subdomains.txt,unresolved.txt,wildcard-excluded.txt,resolutions.csv,ips.csv,provider-hosts.csv,web-services.csv,urls.csv,technologies.csv,unfetched-urls.csv,open-ports.csv,email-posture.csv,third-parties.csv,code-mentions.csv,risk-takeover.csv,risk-exposure.csv,risk-storage.csv,risk-sensitive-paths.csv,risk-email.csv,risk-dns.csv,risk-ports.csv,risk-certificates.csv,risk-web-posture.csv,risk-shared-certificate.csv,risk-wildcard.csv,risk-same-page.csv,risk-eol-software.csv,risk-origin-exposure.csv,risk-abusive-network.csv,risk-threatfox.csv,storage-unattributed.csv,changes.csv" {
 		t.Errorf("default files = %v", names)
 	}
 }

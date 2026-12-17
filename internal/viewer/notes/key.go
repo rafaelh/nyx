@@ -114,6 +114,13 @@ func hostnameKey(text string) (string, bool) {
 	return h, isHostname(h)
 }
 
+// wildcardNameKey is a wildcard certificate name, such as *.example.com, normalised as a hostname.
+func wildcardNameKey(text string) (string, bool) {
+	h := dnsname.Normalise(text)
+	base, ok := strings.CutPrefix(h, "*.")
+	return h, ok && isHostname(base)
+}
+
 // isHostname reports whether the normalised h is a dotted hostname. A name of only digits and
 // dots, such as an invalid address, is not one, as input.ParseHostname says.
 func isHostname(h string) bool {
@@ -223,6 +230,8 @@ func findingKey(text string) (string, bool) {
 		s, ok = Origin(asset)
 	case "email", "dns", "exposure", "wildcard", "same-page":
 		s, ok = hostnameKey(asset)
+	case "shared-certificate":
+		s, ok = wildcardNameKey(asset)
 	case "ports":
 		s, ok = ipPortKey(asset)
 	case "eol-software":

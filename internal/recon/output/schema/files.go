@@ -129,6 +129,9 @@ var tabs = []Tab{
 		risk("ports", c("severity"), c("ip"), c("port"), c("banner"), l("hostnames"), c("confirmed")),
 		risk("certificates", c("severity"), c("url"), l("type"), c("tls_subject"), c("tls_issuer"), c("tls_expiry")),
 		risk("web-posture", c("severity"), c("url"), c("type"), c("detail")),
+		// The wildcard is a certificate's name, not a host name.
+		risk("shared-certificate", c("severity"), c("wildcard"), c("type"), l("servers"), l("hostnames"),
+			Column{Name: "urls", Type: URL, Sep: ";"}, c("detail")),
 		// The zone is a wildcard's, and the url its representative's service.
 		risk("wildcard", c("severity"), as("zone", Host), c("type"), c("url"), c("status"), c("title"),
 			Column{Name: "same_page_as", Type: Host, Sep: ";"}, l("addresses"), c("cname"), c("detail")),
