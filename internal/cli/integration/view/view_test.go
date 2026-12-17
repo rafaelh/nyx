@@ -241,6 +241,80 @@ func TestView_NoArgumentOpensTheCurrentDirectory(t *testing.T) {
 	opened(t, h, code)
 }
 
+// With no argument, nyx view opens the output_dir the config file sets, not the working directory,
+// and an output_dir that is relative is read from the working directory.
+func TestView_NoArgumentOpensTheConfiguredOutputDir(t *testing.T) {
+	t.Parallel()
+	for _, relative := range []bool{false, true} {
+		t.Run(fmt.Sprintf("relative=%v", relative), func(t *testing.T) {
+			t.Parallel()
+			h := viewHarness(t)
+			h.CWD = clitest.ResultsDir(t, "cwd-host.example.com")
+			out := t.TempDir()
+			clitest.WriteResults(t, filepath.Join(out, "acme"), map[string]string{"scope.csv": clitest.ScopeCSV("out-host.example.com")})
+			if relative {
+				rel, err := filepath.Rel(h.CWD, out)
+				if err != nil {
+					t.Fatal(err)
+				}
+				h.Set("output_dir", rel)
+			} else {
+				h.Set("output_dir", out)
+			}
+			code := view(h, nil, "out-host.example.com", "q")
+			opened(t, h, code)
+			if strings.Contains(clitest.ScreenText(h.Stdout.String()), "cwd-host.example.com") {
+				t.Error("nyx view showed the working directory's results, not output_dir's")
+			}
+		})
+	}
+}
+
+// --config names the file whose output_dir nyx view opens without an argument.
+func TestView_NoArgumentReadsTheNamedConfigFile(t *testing.T) {
+	t.Parallel()
+	h := viewHarness(t)
+	out := clitest.ResultsDir(t, "named-host.example.com")
+	path := filepath.Join(t.TempDir(), "nyx.yaml")
+	clitest.WriteFile(t, filepath.Dir(path), "nyx.yaml", "output_dir: "+out+"\n")
+	code := view(h, []string{"--config", path}, "named-host.example.com", "q")
+	opened(t, h, code)
+}
+
+// Without an argument, a config file nyx view cannot read output_dir from is refused before
+// anything is drawn: a missing --config file, an unparseable file, or an empty output_dir.
+func TestView_NoArgumentRefusesABadConfigFile(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name string
+		args func(t *testing.T, h *clitest.Harness) []string
+	}{
+		{"a missing --config file", func(t *testing.T, _ *clitest.Harness) []string {
+			return []string{"--config", filepath.Join(t.TempDir(), "absent.yaml")}
+		}},
+		{"unparseable", func(t *testing.T, h *clitest.Harness) []string {
+			clitest.WriteFile(t, filepath.Dir(h.ConfigPath()), "config.yaml", "output_dir: [\nbogus: 1\n")
+			return nil
+		}},
+		{"an empty output_dir", func(t *testing.T, h *clitest.Harness) []string {
+			h.Set("output_dir", "")
+			return nil
+		}},
+	} {
+		for _, jsonMode := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s json=%v", c.name, jsonMode), func(t *testing.T) {
+				t.Parallel()
+				h := viewHarness(t)
+				h.CWD = clitest.ResultsDir(t, "cwd-host.example.com")
+				f := viewFailed(t, h, 2, jsonMode, c.args(t, h)...)
+				if f.Message == "" {
+					t.Errorf("error %+v: want a message", f)
+				}
+			})
+		}
+	}
+}
+
 // One argument opens that directory, not the working directory.
 func TestView_OneArgumentOpensThatDirectory(t *testing.T) {
 	t.Parallel()
@@ -527,7 +601,8 @@ func TestView_ChecksInOrder(t *testing.T) {
 	}
 }
 
-// A missing config file and an invalid one each leave nyx view working, with no hint about it.
+// Given a directory, nyx view reads no config file: a missing one and an invalid one each leave it
+// working, with no hint about it.
 func TestView_OpensWhateverTheConfigFile(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct {

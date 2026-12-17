@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"path/filepath"
@@ -17,6 +18,7 @@ import (
 
 // newViewCommand builds the full-screen results viewer command.
 func newViewCommand(inv *invocation) *cobra.Command {
+	var configPath string
 	cmd := &cobra.Command{
 		Use:   "view [directory]",
 		Short: "Read the files nyx recon wrote, as tables in a full-screen viewer",
@@ -37,32 +39,36 @@ func newViewCommand(inv *invocation) *cobra.Command {
 			"results shows, and shows while notes.md holds an entry or cannot be read cleanly; enter on a note there\n" +
 			"opens it.\n" +
 			"\n" +
-			"The directory is the one argument, and is the current directory when you give none. It is opened when it\n" +
-			"holds .nyx/state.db or any of the output files; otherwise its immediate subdirectories (one level) are looked\n" +
-			"at, and the viewer opens on the one that holds results, or first shows a list to choose from when several do.\n" +
-			"It reads the .csv and .txt files directly in that directory, and notes.md: when it opens, when you press r,\n" +
-			"and when their sizes or times change, which it checks every two seconds while the terminal has focus. It\n" +
-			"contacts no network, opens no state database and does not read the config file, so it can be left open while\n" +
-			"nyx recon is running, and notes can be saved then too. S, or Setup at the right of the tabs, switches to nyx\n" +
-			"setup in the same window, which reads the config file then; V there switches back. It needs a terminal on\n" +
-			"stdin and stdout; without one, use nyx recon export for JSON lines. With --json an error is written as the\n" +
-			"JSON error, and that is the only effect. The files are described in docs/output.md in nyx's repository.",
+			"The directory is the one argument. When you give none it is output_dir from the config file (--config, or\n" +
+			"the default file), which is the current directory unless set; only output_dir is read from the file. The\n" +
+			"directory is opened when it holds .nyx/state.db or any of the output files; otherwise its immediate\n" +
+			"subdirectories (one level) are looked at, and the viewer opens on the one that holds results, or first shows\n" +
+			"a list to choose from when several do. It reads the .csv and .txt files directly in that directory, and\n" +
+			"notes.md: when it opens, when you press r, and when their sizes or times change, which it checks every two\n" +
+			"seconds while the terminal has focus. It contacts no network and opens no state database, so it can be left\n" +
+			"open while nyx recon is running, and notes can be saved then too. S, or Setup at the right of the tabs,\n" +
+			"switches to nyx setup in the same window, which reads the whole config file then; V there switches back. It\n" +
+			"needs a terminal on stdin and stdout; without one, use nyx recon export for JSON lines. With --json an error\n" +
+			"is written as the JSON error, and that is the only effect. The files are described in docs/output.md in nyx's\n" +
+			"repository.",
 		Example: "  nyx view\n" +
 			"  nyx view ./output/acme",
 		Args: cobra.ArbitraryArgs,
 		RunE: func(c *cobra.Command, positional []string) error {
-			return inv.start(c, runView(c.Context(), inv, positional))
+			return inv.start(c, runView(c.Context(), inv, positional, configPath))
 		},
 	}
 	f := cmd.Flags()
 	f.SortFlags = false
+	f.StringVar(&configPath, "config", "", configFlagUsage)
 	f.BoolP("help", "h", false, "Help for view")
 	return cmd
 }
 
 // runView checks the arguments, then the terminal, then finds the results before it starts the
-// viewer. It reads no config file and opens no engagement.
-func runView(ctx context.Context, inv *invocation, positional []string) error {
+// viewer. Without a directory it reads output_dir, and only that, from the config file at
+// configPath (the default file when it is ""). It opens no engagement.
+func runView(ctx context.Context, inv *invocation, positional []string, configPath string) error {
 	d := inv.d
 	if err := inv.problems().Err(); err != nil {
 		return err
@@ -76,9 +82,14 @@ func runView(ctx context.Context, inv *invocation, positional []string) error {
 			Message: "nyx view needs a terminal for stdin and stdout",
 			Hint:    "read the output files directly, or use nyx recon export for JSON lines"}
 	}
-	dir := "."
+	var dir string
 	if len(positional) == 1 {
 		dir = positional[0]
+	} else {
+		var err error
+		if dir, err = config.LoadOutputDir(configPath, configPath != "", d.Env); err != nil {
+			return err
+		}
 	}
 	if !filepath.IsAbs(dir) {
 		// Resolve paths from the same working directory as the rest of nyx.
@@ -101,9 +112,15 @@ func runView(ctx context.Context, inv *invocation, positional []string) error {
 	}
 	first := viewer.New(ctx, found, inv.viewerOptions())
 	return inv.runScreens(ctx, first, func() (screen.Screen, error) {
-		path := config.DefaultConfigPath(d.Env)
+		path := cmp.Or(configPath, config.DefaultConfigPath(d.Env))
 		if path == "" {
 			return nil, errors.New("no config file path: neither XDG_CONFIG_HOME nor HOME is set")
+		}
+		if !filepath.IsAbs(path) {
+			// Resolve paths from the same working directory as nyx setup.
+			if cwd, err := d.Getwd(); err == nil {
+				path = filepath.Join(cwd, path)
+			}
 		}
 		return openSetup(ctx, inv, path)
 	})
