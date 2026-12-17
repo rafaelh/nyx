@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/rafaelh/nyx/internal/clierr"
+	"github.com/rafaelh/nyx/internal/recon/kinds"
 	"github.com/rafaelh/nyx/internal/recon/query"
 	"github.com/rafaelh/nyx/internal/term/sanitize"
 )
@@ -74,6 +75,7 @@ func writeAssetText(d *textDoc, v *query.AssetView, it query.Item) {
 		for _, e := range s.entries {
 			d.line("  %s: %s", e.File, fieldsText(e.Row))
 			writeNotesText(d, "    ", e.Notes)
+			writeResponsesText(d, "    ", e.Responses)
 		}
 		d.blank()
 	}
@@ -98,6 +100,25 @@ func writeNotesText(d *textDoc, indent string, ns []query.Note) {
 		}
 		d.line("%s%s:", indent, head)
 		writeNoteBody(d, indent+"  ", n.Text)
+	}
+}
+
+// writeResponsesText writes the security headers kept from each response of a web service, under
+// a line naming the response's URL and status, indented a further two spaces.
+func writeResponsesText(d *textDoc, indent string, rs []kinds.ResponseHeaders) {
+	for _, r := range rs {
+		head := sanitize.Squash(r.URL)
+		if r.Status != 0 {
+			head += fmt.Sprintf(" (%d)", r.Status)
+		}
+		if len(r.Headers) == 0 {
+			d.line("%sresponse %s: no security headers", indent, head)
+			continue
+		}
+		d.line("%sresponse %s:", indent, head)
+		for _, h := range r.Headers {
+			d.line("%s  %s", indent, sanitize.Squash(h))
+		}
 	}
 }
 

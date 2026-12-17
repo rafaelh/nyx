@@ -133,6 +133,10 @@ type AssetEntry struct {
 	Assets []string `json:"assets"`
 	// Notes are the notes on the entry's own values: never nil, and empty for a provider.
 	Notes []Note `json:"notes"`
+	// Responses are, for a row of web-services.csv, the security headers of each response the
+	// probe read, first to last. A service probed before nyx kept them, or answered by a bot
+	// challenge, has none.
+	Responses []kinds.ResponseHeaders `json:"responses,omitempty"`
 }
 
 // AssetView is what the engagement records about one hostname, address or URL, and the assets
@@ -178,7 +182,7 @@ var (
 		return file != "ips.csv" || len(others) > 0
 	}, resolutionValues}
 	openPortKind   = assetKind{[]string{"open-ports.csv"}, nil, portValue}
-	webServiceKind = assetKind{[]string{"web-services.csv", "urls.csv"}, nil, urlValue}
+	webServiceKind = assetKind{[]string{webServicesFile, "urls.csv"}, nil, urlValue}
 	technologyKind = assetKind{[]string{"technologies.csv"}, nil, technologyValue}
 	providerKind   = assetKind{[]string{"ips.csv", "provider-hosts.csv"}, func(file string, sec results.Section, row []results.Cell, _ []string) bool {
 		return file != "ips.csv" || sec.Value(row, "provider") != "" || sec.Value(row, "service") != ""
@@ -243,10 +247,30 @@ func (m *Model) entries(it Item, k *assetKind, l *labeller) []AssetEntry {
 			if k.own != nil {
 				entryNotes = m.notesOn(k.own(sec, row, others)...)
 			}
-			out = append(out, AssetEntry{File: file, Row: fieldsOf(sec, row), Assets: nonNil(others), Notes: entryNotes})
+			e := AssetEntry{File: file, Row: fieldsOf(sec, row), Assets: nonNil(others), Notes: entryNotes}
+			if file == webServicesFile {
+				e.Responses = m.responsesOf(sec.Value(row, "url"))
+			}
+			out = append(out, e)
 		}
 	}
 	return out
+}
+
+const webServicesFile = "web-services.csv"
+
+// responsesOf are the security headers the current posture record of the web service keyed url
+// kept, as web-services.csv reads its posture columns from that record.
+func (m *Model) responsesOf(url string) []kinds.ResponseHeaders {
+	if m.responses == nil {
+		m.responses = map[string][]kinds.ResponseHeaders{}
+		for _, r := range m.Snapshot.Records[kinds.WebPosture.Name()] {
+			if r.Current {
+				m.responses[r.Key] = kinds.WebPosture.Attrs(r).Responses
+			}
+		}
+	}
+	return m.responses[url]
 }
 
 // isAsset reports whether n is the asset itself.

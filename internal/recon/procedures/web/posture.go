@@ -18,6 +18,8 @@ import (
 // directory-listing readers.
 type hop struct {
 	https  bool
+	url    string
+	status int                 // zero for hopAt
 	origin string              // scheme://host[:port], in Origin's form
 	header map[string][]string // canonical keys, as a real response has them
 	body   []byte
@@ -35,13 +37,13 @@ type hop struct {
 
 func newHop(r egress.Response) *hop {
 	h := hopAt(r.URL(), r.ContentType(), r.Header, r.Body)
-	h.resp = r
+	h.resp, h.status = r, r.Status
 	return h
 }
 
 // hopAt creates posture input for a URL/media-type pair.
 func hopAt(url, contentType string, header map[string][]string, body []byte) *hop {
-	return &hop{https: strings.HasPrefix(url, "https://"), origin: originOf(url), header: header, body: body, isHTML: contentType == "text/html"}
+	return &hop{https: strings.HasPrefix(url, "https://"), url: url, origin: originOf(url), header: header, body: body, isHTML: contentType == "text/html"}
 }
 
 // page is the parsed body of an HTML response.
@@ -69,7 +71,7 @@ func (h *hop) technologies() []string {
 // HttpOnly and SameSite state; Secure is judged only over HTTPS. A cookie value is read only to
 // judge whether it looks like a random token, which is recorded only when the last same-origin
 // page is a login form; values are never kept. Directory evidence comes from the last same-origin
-// page.
+// page. Every response's security headers are kept, for a reviewer to check the findings by.
 func posture(host string, chain []*hop) kinds.WebPostureAttrs {
 	first := chain[0]
 	a := kinds.WebPostureAttrs{Host: host}
@@ -98,7 +100,59 @@ func posture(host string, chain []*hop) kinds.WebPostureAttrs {
 	a.LoginTokenCookies = joinTrue(tokens)
 	a.DirectoryListing = own.isDirectoryListing()
 	a.VersionDisclosure = versionHeaders(first)
+	for _, h := range chain {
+		a.Responses = append(a.Responses, kinds.ResponseHeaders{URL: h.url, Status: h.status, Headers: securityHeaders(h.header)})
+	}
 	return a
+}
+
+// Kept header lines are cut to maxHeaderLine bytes, and a response keeps lines only until they
+// reach maxKeptHeaders bytes in all, so a hostile server cannot fill the engagement. A real
+// Content-Security-Policy, the longest of them, fits several times over.
+const (
+	maxHeaderLine  = 8 << 10
+	maxKeptHeaders = 32 << 10
+	cutMark        = " [cut]"
+	removedValue   = "[removed]"
+)
+
+// securityHeaders are the "Name: value" lines of the security headers in header, sanitised, in
+// kinds.SecurityHeaders order and then the order they arrived. A cookie's value is removed.
+func securityHeaders(header map[string][]string) []string {
+	var out []string
+	kept := 0
+	for _, name := range kinds.SecurityHeaders {
+		for _, v := range header[name] {
+			v = strings.TrimSpace(sanitize.Text(v))
+			if name == "Set-Cookie" {
+				v = withoutCookieValue(v)
+			}
+			line := name + ": " + v
+			if len(line) > maxHeaderLine {
+				line = strings.ToValidUTF8(line[:maxHeaderLine-len(cutMark)], "") + cutMark
+			}
+			if kept += len(line); kept > maxKeptHeaders {
+				return append(out, "(further headers not kept)")
+			}
+			out = append(out, line)
+		}
+	}
+	return out
+}
+
+// withoutCookieValue is a Set-Cookie line with its value replaced by removedValue, keeping the
+// name and attributes. A pair without "=" is all value, as browsers read it.
+func withoutCookieValue(line string) string {
+	pair, attrs, hasAttrs := strings.Cut(line, ";")
+	name, _, hasValue := strings.Cut(pair, "=")
+	if !hasValue {
+		name = ""
+	}
+	out := strings.TrimSpace(name) + "=" + removedValue
+	if hasAttrs {
+		out += ";" + attrs
+	}
+	return out
 }
 
 // joinTrue sorts the names marked true and joins them with semicolons.

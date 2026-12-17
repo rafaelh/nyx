@@ -86,7 +86,8 @@ Choose a command:
 
   nyx recon asset -e E <item>
     Show records for one hostname, IP address or URL, with their output files
-    and any notes.
+    and any notes. Each web service lists the security headers of every response
+    the probe read, cookie values removed.
 
   nyx recon findings -e E [--min-severity S] [--asset A] [--contactable]
     List current findings by severity, with the affected assets, notes and

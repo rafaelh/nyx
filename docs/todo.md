@@ -23,11 +23,6 @@ fixtures; use example.com-style data.
 
 ## Triage and workflow
 
-- **Keep raw security headers.** To check the cookie finding, the reviewer had to re-request the
-  page. Store the final response's `Set-Cookie`, `Server`, `Location`, `Strict-Transport-Security`,
-  `Content-Security-Policy` and `X-Frame-Options` on the web record, viewable in `nyx recon asset`.
-  Then most web-posture findings can be checked offline.
-
 - **Re-check one finding.** Add `nyx recon verify -e E <finding value>`, which re-runs just the job
   behind one finding within the recorded contact verdict, and reports whether it still holds. This
   is useful when rechecking whether a fix landed.

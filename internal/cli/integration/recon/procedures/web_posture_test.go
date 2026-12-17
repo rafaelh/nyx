@@ -1,7 +1,9 @@
 package procedures_test
 
 import (
+	"encoding/json"
 	"net/http"
+	"reflect"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -386,5 +388,85 @@ func TestExposure_NonProduction(t *testing.T) {
 		if got := clitest.Find(svcs, "url", url)["environment"]; got != want {
 			t.Errorf("%s environment = %q, want %q", url, got, want)
 		}
+	}
+}
+
+// nyx recon asset shows the security headers of each response the probe read, so a posture
+// finding can be checked without asking the service again; cookie values are never kept.
+func TestWebPosture_AssetShowsKeptSecurityHeaders(t *testing.T) {
+	t.Parallel()
+	x := newWeb(t)
+	x.names("www.example.com")
+	x.host("www.example.com", "203.0.113.5")
+	x.plain("203.0.113.5", 80, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Server", "nginx/1.25.3")
+		if r.URL.Path == "/" {
+			w.Header().Add("Set-Cookie", "hop=TOPSECRET; Path=/")
+			http.Redirect(w, r, "/home", http.StatusFound)
+			return
+		}
+		w.Header().Set("X-Frame-Options", "SAMEORIGIN")
+		w.Header().Set("Content-Security-Policy", "default-src 'self'")
+		_, _ = w.Write([]byte("<title>Home</title>"))
+	})
+	x.mustRun("--crawl-pages", "0")
+
+	const url = "http://www.example.com"
+	if code := x.h.Run("recon", "asset", "--output-dir", x.h.OutputDir, "--json", "-e", clitest.Engagement, url); code != 0 {
+		t.Fatalf("nyx recon asset --json: exit %d\n%s", code, x.h.Stdout.String())
+	}
+	type response struct {
+		URL     string   `json:"url"`
+		Status  int      `json:"status"`
+		Headers []string `json:"headers"`
+	}
+	var env struct {
+		Data struct {
+			WebServices []struct {
+				File      string     `json:"file"`
+				Responses []response `json:"responses"`
+			} `json:"web_services"`
+		} `json:"data"`
+	}
+	jsonOut := x.h.Stdout.String()
+	if err := json.Unmarshal([]byte(jsonOut), &env); err != nil {
+		t.Fatalf("nyx recon asset --json: %v\n%s", err, jsonOut)
+	}
+	want := []response{
+		{URL: url + "/", Status: 302, Headers: []string{
+			"Location: /home", "Server: nginx/1.25.3", "Set-Cookie: hop=[removed]; Path=/",
+		}},
+		{URL: url + "/home", Status: 200, Headers: []string{
+			"Server: nginx/1.25.3", "Content-Security-Policy: default-src 'self'", "X-Frame-Options: SAMEORIGIN",
+		}},
+	}
+	var got []response
+	for _, e := range env.Data.WebServices {
+		if e.File == "web-services.csv" {
+			got = append(got, e.Responses...)
+		} else if e.Responses != nil {
+			t.Errorf("a row of %s has responses: %v", e.File, e.Responses)
+		}
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("responses = %+v\nwant %+v", got, want)
+	}
+
+	if code := x.h.Run("recon", "asset", "--output-dir", x.h.OutputDir, "-e", clitest.Engagement, url); code != 0 {
+		t.Fatalf("nyx recon asset: exit %d\n%s", code, x.h.Stdout.String())
+	}
+	out := x.h.Stdout.String()
+	for _, line := range []string{
+		"    response http://www.example.com/ (302):\n      Location: /home\n",
+		"      Set-Cookie: hop=[removed]; Path=/\n",
+		"    response http://www.example.com/home (200):\n",
+		"      X-Frame-Options: SAMEORIGIN\n",
+	} {
+		if !strings.Contains(out, line) {
+			t.Errorf("nyx recon asset lacks %q:\n%s", line, out)
+		}
+	}
+	if strings.Contains(out, "TOPSECRET") || strings.Contains(jsonOut, "TOPSECRET") {
+		t.Error("nyx recon asset shows a cookie value")
 	}
 }

@@ -93,7 +93,8 @@ var agentSections = []guideSection{
 		command("nyx recon scope -e E [<item>...] [--org NAME]",
 			"Check the scope of at least one item or organisation. For a host, address or URL, also read its contact verdict."),
 		command("nyx recon asset -e E <item>",
-			"Show records for one hostname, IP address or URL, with their output files and any notes."),
+			"Show records for one hostname, IP address or URL, with their output files and any notes. "+
+				"Each web service lists the security headers of every response the probe read, cookie values removed."),
 		command("nyx recon findings -e E [--min-severity S] [--asset A] [--contactable]",
 			"List current findings by severity, with the affected assets, notes and values used to identify findings in notes. "+
 				"--category and --type keep only the categories and types given, and --exclude-category and "+

@@ -1,7 +1,12 @@
 package web
 
 import (
+	"fmt"
+	"reflect"
+	"strings"
 	"testing"
+
+	"github.com/rafaelh/nyx/internal/recon/kinds"
 )
 
 type hdr = map[string][]string
@@ -109,6 +114,9 @@ func TestPosture_CookieNamesAreSanitisedAndValuesNeverKept(t *testing.T) {
 	}}, "")))
 	if a.CookiesNoSecure != "sid" || a.CookiesNoHTTPOnly != "sid" {
 		t.Errorf("cookie names = %q, %q; want the sanitised name sid", a.CookiesNoSecure, a.CookiesNoHTTPOnly)
+	}
+	if s := fmt.Sprint(kinds.WebPosture.Obs("https://a.example.com", a).Attrs); strings.Contains(s, "SECRET") {
+		t.Errorf("a cookie value is stored: %s", s)
 	}
 }
 
@@ -304,5 +312,72 @@ func TestHopParsesItsPageOnce(t *testing.T) {
 	}
 	if _, ok := resp("https://a.example.com/", hdr{}, "<title>x</title>").page(); ok {
 		t.Error("a response with no media type has a page")
+	}
+}
+
+// Each response of the chain keeps its URL, status and security headers, in kinds.SecurityHeaders
+// order; other headers are left out, and a cookie keeps its name and attributes but not its value.
+func TestPosture_KeepsSecurityHeadersOfEveryResponse(t *testing.T) {
+	t.Parallel()
+	first := resp("https://a.example.com/", hdr{
+		"Set-Cookie": {"hop=SECRET1; Path=/; HttpOnly", "orphan"},
+		"Location":   {"https://a.example.com/home"},
+		"Server":     {"nginx/1.25.3"},
+		"Date":       {"Thu, 17 Dec 2026 00:00:00 GMT"},
+	}, "")
+	first.status = 302
+	last := resp("https://a.example.com/home", hdr{
+		"Strict-Transport-Security": {"max-age=31536000"},
+		"Content-Security-Policy":   {"default-src 'self'"},
+		"X-Frame-Options":           {"DENY"},
+		"X-Powered-By":              {"PHP/8.2.1"},
+		"Set-Cookie":                {"sid=SECRET2;Secure; HttpOnly; SameSite=Lax"},
+	}, "")
+	last.status = 200
+	got := posture("a.example.com", chainOf(first, last)).Responses
+	want := []kinds.ResponseHeaders{
+		{URL: "https://a.example.com/", Status: 302, Headers: []string{
+			"Location: https://a.example.com/home", "Server: nginx/1.25.3",
+			"Set-Cookie: hop=[removed]; Path=/; HttpOnly", "Set-Cookie: =[removed]",
+		}},
+		{URL: "https://a.example.com/home", Status: 200, Headers: []string{
+			"X-Powered-By: PHP/8.2.1", "Strict-Transport-Security: max-age=31536000",
+			"Content-Security-Policy: default-src 'self'", "X-Frame-Options: DENY",
+			"Set-Cookie: sid=[removed];Secure; HttpOnly; SameSite=Lax",
+		}},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("responses =\n%#v\nwant\n%#v", got, want)
+	}
+}
+
+// A response with none of the headers is still listed; values are sanitised, a long one is cut,
+// and a response keeps no more than maxKeptHeaders bytes of them.
+func TestPosture_KeptHeadersAreSanitisedAndBounded(t *testing.T) {
+	t.Parallel()
+	if got := posture("a.example.com", chainOf(resp("http://a.example.com/", hdr{}, ""))).Responses; len(got) != 1 || got[0].Headers != nil {
+		t.Errorf("responses = %#v, want one with no headers", got)
+	}
+	long := strings.Repeat("a", maxHeaderLine)
+	many := make([]string, 10)
+	for i := range many {
+		many[i] = long
+	}
+	got := posture("a.example.com", chainOf(resp("https://a.example.com/", hdr{
+		"Server":                  {"\x1b[31mnginx\x07"},
+		"Content-Security-Policy": many,
+	}, ""))).Responses[0].Headers
+	if got[0] != "Server: nginx" {
+		t.Errorf("server line = %q, want it sanitised", got[0])
+	}
+	total := 0
+	for _, l := range got {
+		total += len(l)
+		if len(l) > maxHeaderLine {
+			t.Errorf("a line of %d bytes was kept, over %d", len(l), maxHeaderLine)
+		}
+	}
+	if !strings.HasSuffix(got[1], cutMark) || got[len(got)-1] != "(further headers not kept)" || total > maxKeptHeaders+64 {
+		t.Errorf("kept %d lines, %d bytes, ending %q; want long lines cut and the rest left out", len(got), total, got[len(got)-1])
 	}
 }

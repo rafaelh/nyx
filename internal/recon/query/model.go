@@ -88,11 +88,12 @@ type Model struct {
 	files      []output.File
 	rows       map[string][]output.Row
 	rec        recorded
-	sections   map[string]results.Section // the files as nyx view reads them, built on first use
-	contacted  map[netip.Addr]bool        // the addresses with a contact record, built on first use
-	types      map[string]string          // finding types by risk row, built on first use
-	labelCache map[string]Label           // labels by the item as given
-	notes      noteIndex                  // the notes by the key their value compares by
+	sections   map[string]results.Section         // the files as nyx view reads them, built on first use
+	contacted  map[netip.Addr]bool                // the addresses with a contact record, built on first use
+	responses  map[string][]kinds.ResponseHeaders // web posture's kept headers by service, built on first use
+	types      map[string]string                  // finding types by risk row, built on first use
+	labelCache map[string]Label                   // labels by the item as given
+	notes      noteIndex                          // the notes by the key their value compares by
 }
 
 // Build rebuilds the model from r. It reads only through r, so every part agrees, and keeps
