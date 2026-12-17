@@ -128,8 +128,8 @@ func TestNSReverse_MarkersInBothFiles(t *testing.T) {
 		t.Errorf("email-posture.csv = %v, want mx_self_hosted mail.example.com;mail.nbhosted.test", posture)
 	}
 	cols := strings.Split(strings.SplitN(x.file(clitest.Engagement, "resolutions.csv"), "\n", 2)[0], ",")
-	if i := slices.Index(cols, "source"); i < 0 || cols[i+1] != "self_hosted" || cols[i+2] != "historical_first_seen" {
-		t.Errorf("resolutions.csv columns = %v, want self_hosted after source and before the historical dates", cols)
+	if i := slices.Index(cols, "source"); i < 0 || cols[i+1] != "self_hosted" || cols[i+2] != "wildcard_match" || cols[i+3] != "historical_first_seen" {
+		t.Errorf("resolutions.csv columns = %v, want self_hosted and wildcard_match after source and before the historical dates", cols)
 	}
 	cols = strings.Split(strings.SplitN(x.file(clitest.Engagement, "email-posture.csv"), "\n", 2)[0], ",")
 	if i := slices.Index(cols, "mta_sts"); i < 0 || cols[i+1] != "mx_self_hosted" {

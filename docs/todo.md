@@ -23,11 +23,6 @@ fixtures; use example.com-style data.
 
 ## Triage and workflow
 
-- **Wildcard matches in the CSVs.** Only `nyx recon scope` said that names such as
-  `ldapadmin.<root>` matched a wildcard and weren't real records. In `resolutions.csv` and
-  `subdomains.txt` they look like real hosts, which invites false leads. Add an `is_wildcard_match`
-  column (or a source value of `wildcard`).
-
 - **Keep raw security headers.** To check the cookie finding, the reviewer had to re-request the
   page. Store the final response's `Set-Cookie`, `Server`, `Location`, `Strict-Transport-Security`,
   `Content-Security-Policy` and `X-Frame-Options` on the web record, viewable in `nyx recon asset`.

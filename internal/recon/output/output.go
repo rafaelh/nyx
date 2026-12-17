@@ -532,10 +532,19 @@ func unresolvedRows(s Snapshot) []Row {
 // resolutionRows merges confirmed answers and third-party claims by key. source lists resolve,
 // the claimant or both. Confirmed answers supply dates and current status when available.
 // Historical addresses follow as separate rows with source dates in extra columns; their
-// separate kind prevents merging with current answers.
+// separate kind prevents merging with current answers. Every row of a wildcard-only name is
+// marked, so that it is not read as a real host.
 func resolutionRows(s Snapshot) []Row {
 	var rows []Row
 	at := map[string]int{}
+	wo := s.Inv.WildcardOnly()
+	source := slices.Index(resolutionsFile.Names(), "source")
+	row := func(r store.Record, name, typ, value, src, selfHosted, firstSeen, lastSeen string) Row {
+		return recordRow(r, bindCells(resolutionsFile, map[string]string{
+			"name": name, "type": typ, "value": value, "source": src, "self_hosted": selfHosted,
+			"wildcard_match": yesNo(wo[name]), "historical_first_seen": firstSeen, "historical_last_seen": lastSeen,
+		})...)
+	}
 	for _, r := range s.of(kinds.Resolution) {
 		a := kinds.Resolution.Attrs(r) // recover retired-record identity from its key
 		// Only current NS rows of an input root can identify self-hosted servers: old rows have
@@ -554,14 +563,14 @@ func resolutionRows(s Snapshot) []Row {
 				at[claim] = len(rows)
 			}
 		}
-		rows = append(rows, recordRow(r, a.Name, a.Type, a.Value, "resolve", selfHosted, "", ""))
+		rows = append(rows, row(r, a.Name, a.Type, a.Value, "resolve", selfHosted, "", ""))
 	}
 	for _, r := range s.of(kinds.DNSClaim) {
 		a := kinds.DNSClaim.Attrs(r) // a claim no longer current keeps its key but not its source
 		if i, ok := at[r.Key]; ok {
 			switch {
 			case r.Current && rows[i].Current:
-				rows[i].Cells[3] = resolutionsFile.Join("source", []string{rows[i].Cells[3], a.Source})
+				rows[i].Cells[source] = resolutionsFile.Join("source", []string{rows[i].Cells[source], a.Source})
 				continue
 			case !r.Current:
 				// A gone claim adds nothing to nyx's own answer, and its source is lost.
@@ -569,7 +578,7 @@ func resolutionRows(s Snapshot) []Row {
 			}
 			// A current claim of an answer nyx no longer sees gets its own current row.
 		}
-		rows = append(rows, recordRow(r, a.Name, a.Type, a.Value, a.Source, "", "", ""))
+		rows = append(rows, row(r, a.Name, a.Type, a.Value, a.Source, "", "", ""))
 	}
 	vis := s.vis()
 	for _, r := range s.of(kinds.HistoricalAddress) {
@@ -577,7 +586,7 @@ func resolutionRows(s Snapshot) []Row {
 			continue
 		}
 		a := kinds.HistoricalAddress.Attrs(r)
-		rows = append(rows, recordRow(r, a.Host, a.Type+"-historical", a.Addr, "dnshistory", "", a.FirstSeen, a.LastSeen))
+		rows = append(rows, row(r, a.Host, a.Type+"-historical", a.Addr, "dnshistory", "", a.FirstSeen, a.LastSeen))
 	}
 	return rows
 }

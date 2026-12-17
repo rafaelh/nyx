@@ -51,7 +51,7 @@ var tabs = []Tab{
 		{Name: "unresolved.txt", Format: TXT},
 		{Name: "wildcard-excluded.txt", Format: TXT},
 		{Name: "resolutions.csv", Columns: []Column{
-			c("name"), c("type"), by("value", "type"), l("source"), c("self_hosted"), c("historical_first_seen"), c("historical_last_seen"),
+			c("name"), c("type"), by("value", "type"), l("source"), c("self_hosted"), c("wildcard_match"), c("historical_first_seen"), c("historical_last_seen"),
 		}, GroupBy: "name", Findings: []Link{link("threatfox", col("name"), col("asset")), link("exposure", col("name"), col("hostname"))}},
 		{Name: "ips.csv", Columns: []Column{
 			c("ip"), c("asn"), c("owner"), l("provider"), l("service"), c("in_scope"), c("port_eligible"), l("hostnames"),

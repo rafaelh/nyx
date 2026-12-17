@@ -22,7 +22,7 @@ var namedCols = map[schema.Type][]string{
 	schema.Address:  {"ip", "address", "addresses", "registrant_netblock", "asn"},
 	schema.URL:      {"url", "final_url", "redirect"},
 	schema.Status:   {"status"},
-	schema.YesNo:    {"confirmed", "self_hosted", "hsts", "directory_listing", "public", "in_scope", "port_eligible", "resolves", "exists", "listable", "current"},
+	schema.YesNo:    {"confirmed", "self_hosted", "hsts", "directory_listing", "public", "in_scope", "port_eligible", "resolves", "exists", "listable", "current", "wildcard_match"},
 	schema.Date:     {"first_seen", "last_seen", "tls_expiry", "end_date", "historical_first_seen", "historical_last_seen", "shodan_last_seen"},
 	schema.Number:   {"port", "evidence_count", "spf_lookups", "depth", "object_count", "size"},
 }

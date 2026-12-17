@@ -641,6 +641,23 @@ func TestWildcards(t *testing.T) {
 	if hosts := w.lines(clitest.Engagement, "subdomains.txt"); slices.Contains(hosts, "junk1.example.com") || !slices.Contains(hosts, "real.example.com") {
 		t.Errorf("subdomains.txt = %v", hosts)
 	}
+	// resolutions.csv keeps a wildcard-only name's answers but marks them, so they are not read
+	// as a real host's.
+	want := map[string]string{"junk1.example.com": "yes", "junk2.example.com": "yes", "real.example.com": "no", "example.com": "no"}
+	seen := map[string]bool{}
+	for _, r := range w.table(clitest.Engagement, "resolutions.csv") {
+		if m, ok := want[r["name"]]; ok {
+			seen[r["name"]] = true
+			if r["wildcard_match"] != m {
+				t.Errorf("resolutions.csv row %v: wildcard_match = %q, want %q", r, r["wildcard_match"], m)
+			}
+		}
+	}
+	for name := range want {
+		if !seen[name] {
+			t.Errorf("resolutions.csv has no row for %s", name)
+		}
+	}
 	if got := w.probed(); !slices.Equal(got, []string{"example.com", "junk1.example.com", "real.example.com"}) {
 		t.Errorf("ProbeHostnames = %v: want real plus one representative", got)
 	}
@@ -1041,7 +1058,7 @@ func TestPlumbing_FilesAndCounts(t *testing.T) {
 	if snapshot["provider-hosts.csv"] != "" || snapshot["wildcard-excluded.txt"] != "" {
 		t.Errorf("files with no rows were written: %q %q", snapshot["provider-hosts.csv"], snapshot["wildcard-excluded.txt"])
 	}
-	if hdr, _, _ := strings.Cut(snapshot["resolutions.csv"], "\n"); hdr != "name,type,value,source,self_hosted,historical_first_seen,historical_last_seen,current,first_seen,last_seen" {
+	if hdr, _, _ := strings.Cut(snapshot["resolutions.csv"], "\n"); hdr != "name,type,value,source,self_hosted,wildcard_match,historical_first_seen,historical_last_seen,current,first_seen,last_seen" {
 		t.Errorf("resolutions.csv header = %q", hdr)
 	}
 	if r := clitest.Find(w.table(clitest.Engagement, "ips.csv"), "ip", "203.0.113.5"); r == nil || r["first_seen"] != "2026-11-01" || r["asn"] != "AS64500" {

@@ -285,7 +285,7 @@ var namedTypes = func() map[string]Type {
 		Host:    {"host", "hostname", "hostnames", "name", "target"},
 		Address: {"ip", "address", "addresses", "registrant_netblock", "asn"},
 		URL:     {"url", "final_url", "redirect"},
-		YesNo:   {"confirmed", "self_hosted", "hsts", "directory_listing", "public", "in_scope", "port_eligible", "resolves", "exists", "listable", "current"},
+		YesNo:   {"confirmed", "self_hosted", "hsts", "directory_listing", "public", "in_scope", "port_eligible", "resolves", "exists", "listable", "current", "wildcard_match"},
 		Date:    {"first_seen", "last_seen", "tls_expiry", "end_date", "historical_first_seen", "historical_last_seen", "shodan_last_seen"},
 		Number:  {"port", "evidence_count", "spf_lookups", "depth", "object_count", "size"},
 	} {
