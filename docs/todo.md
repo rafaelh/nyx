@@ -23,13 +23,6 @@ fixtures; use example.com-style data.
 
 ## Triage and workflow
 
-- **Ownership from CNAME chains.** Port checks were refused on the database's public address
-  ("shared-infrastructure / owner unknown"). But an in-scope name CNAMEd through a
-  customer-specific RDS, ELB or Global Accelerator hostname is strong evidence the address is
-  dedicated to the target. Treat the end of such a chain as dedicated for port checks (single
-  ports, e.g. the database port). Record why in the contact verdict. This relates to "Dedicated
-  cloud addresses" below.
-
 - **Stale Shodan-only records.** Two NS records from Shodan history were listed as `current=true`
   in `resolutions.csv`, while whois and the parent zone showed only the live NS. Records seen only
   by Shodan, and not confirmed by a live resolve, should be marked historical.

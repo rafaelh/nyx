@@ -40,7 +40,10 @@ var passiveBoundarySections = []guideSection{
 	}},
 	{"eligibility", "Which addresses nyx contacts", []guideItem{
 		para("Outside an in-scope netblock, port checks require a known, dedicated address of an " +
-			"in-scope hostname. For hostname requests, redirects and origin checks, nyx rejects " +
+			"in-scope hostname. A cloud address counts as dedicated when an in-scope hostname is an " +
+			"alias of a customer-specific endpoint that resolves to it, such as an Amazon RDS database, " +
+			"an Elastic Load Balancer or a Global Accelerator, and nothing shows it is shared; " +
+			"nyx recon scope names the alias. For hostname requests, redirects and origin checks, nyx rejects " +
 			"non-public destinations, including loopback, private and link-local addresses, unless the " +
 			"address belongs to an in-scope netblock (--cidr or an --asn expansion). Exclusions still " +
 			"apply. This keeps a target-controlled DNS answer from directing requests into your network."),

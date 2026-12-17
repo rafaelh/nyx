@@ -119,3 +119,66 @@ func TestPortCheck_PortEligibleUnchanged(t *testing.T) {
 		}
 	}
 }
+
+// An in-scope name that is an alias of a customer-specific endpoint (Ownership.DedicatedBy)
+// lets its address be port-checked, whatever else its owner says, and the result says so. A
+// name not in scope by name, or one that does not resolve to the address, does not; nor does
+// it lift an exclusion, or admit an address no in-scope name uses.
+func TestPortCheck_DedicatedAlias(t *testing.T) {
+	t.Parallel()
+	s := portWorld(t)
+	by := func(o scope.Ownership, names ...string) scope.Ownership {
+		o.DedicatedBy = names
+		return o
+	}
+	cases := []struct {
+		name  string
+		addr  string
+		owner scope.Ownership
+		cname bool
+		want  scope.PortResult
+	}{
+		{"hyperscaler with an in-scope alias", "203.0.113.5", by(hyperscalerOwner, "www.example.com"), true, scope.PortDedicatedAlias},
+		{"shared class with an in-scope alias", "203.0.113.5", by(infraOwner, "www.example.com"), true, scope.PortDedicatedAlias},
+		{"an alias's name in another case", "203.0.113.5", by(hyperscalerOwner, "WWW.Example.com."), true, scope.PortDedicatedAlias},
+		{"a dedicated owner needs no alias", "203.0.113.5", by(dedicatedOwner, "www.example.com"), false, scope.PortOK},
+		{"an in-scope netblock needs no alias", "198.51.100.1", by(hyperscalerOwner, "www.example.com"), true, scope.PortOK},
+		{"a candidate alias", "203.0.113.40", by(hyperscalerOwner, "other.example.org"), true, scope.PortSharedInfrastructure},
+		{"a wildcard-only alias", "203.0.113.20", by(hyperscalerOwner, "wild.example.com"), true, scope.PortSharedInfrastructure},
+		{"an alias that resolves elsewhere", "8.8.4.4", by(hyperscalerOwner, "www.example.com"), false, scope.PortCloudNotDedicated},
+		{"an excluded CIDR", "192.0.2.9", by(hyperscalerOwner, "www.example.com"), true, scope.PortExcluded},
+	}
+	for _, c := range cases {
+		a := netip.MustParseAddr(c.addr)
+		owner := func(netip.Addr) scope.Ownership { return c.owner }
+		cname := func(netip.Addr) bool { return c.cname }
+		got := s.PortCheck(a, owner, cname)
+		if got != c.want {
+			t.Errorf("%s: PortCheck(%s) = %d, want %d", c.name, c.addr, got, c.want)
+		}
+		ok, why, _ := s.PortEligible(a, owner)
+		if ok != got.Allowed() || ok != s.PortAllowed(a, owner) || (ok && why != "") {
+			t.Errorf("%s: PortEligible = %v %q, PortAllowed = %v; PortCheck = %d", c.name, ok, why, s.PortAllowed(a, owner), got)
+		}
+	}
+	// An in-scope alias on an excluded host's address: shared infrastructure would lift the
+	// exclusion by name, but a dedicated address may be the excluded host's own.
+	shared := scope.New(scope.Config{
+		Roots:      []string{"example.com"},
+		Exclusions: excl(t, "admin.example.com"),
+		Resolutions: map[string][]netip.Addr{
+			"admin.example.com": addrs("203.0.113.6"),
+			"db.example.com":    addrs("203.0.113.6"),
+		},
+	})
+	a := netip.MustParseAddr("203.0.113.6")
+	for _, o := range []scope.Ownership{infraOwner, by(infraOwner, "db.example.com")} {
+		want := scope.PortSharedInfrastructure
+		if len(o.DedicatedBy) > 0 {
+			want = scope.PortExcluded
+		}
+		if got := shared.PortCheck(a, func(netip.Addr) scope.Ownership { return o }, nil); got != want {
+			t.Errorf("excluded host's address, %+v: PortCheck = %d, want %d", o, got, want)
+		}
+	}
+}

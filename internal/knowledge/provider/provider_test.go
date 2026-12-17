@@ -142,3 +142,28 @@ func TestClassifyIndexMatchesLinearScan(t *testing.T) {
 		t.Errorf("nil ranges: got %+v", got)
 	}
 }
+
+// RDS, ELB and Global Accelerator names are customer-specific endpoints, and only a name below
+// the suffix is one; a shared provider's names are not.
+func TestDedicatedTo(t *testing.T) {
+	t.Parallel()
+	db := provider.Default()
+	for target, want := range map[string]bool{
+		"acme.c1abc.ap-southeast-2.rds.amazonaws.com":          true,
+		"acme-123.ap-southeast-2.elb.amazonaws.com":            true,
+		"dualstack.acme-123.ap-southeast-2.elb.amazonaws.com.": true,
+		"A1B2C3.awsglobalaccelerator.com":                      true,
+		"elb.amazonaws.com":                                    false, // the suffix itself
+		"d111.cloudfront.net":                                  false,
+		"acme.cache.amazonaws.com":                             false,
+		"foo.azurewebsites.net":                                false,
+	} {
+		e, ok := db.CNAMEEntry(target)
+		if !ok {
+			t.Fatalf("CNAMEEntry(%q) matched nothing", target)
+		}
+		if got := e.DedicatedTo(target); got != want {
+			t.Errorf("%s (%s): DedicatedTo = %v, want %v", target, e.Service, got, want)
+		}
+	}
+}

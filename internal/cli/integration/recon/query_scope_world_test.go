@@ -81,6 +81,8 @@ const (
 	scopeQByAddrIn     = "198.51.100.20"
 	scopeQAzureAddr    = "20.0.0.1"       // app.a.com's address: an Azure ASN
 	scopeQCDNAddr      = "104.16.0.5"     // cdn.a.com's address: a CDN's ASN
+	scopeQRDSAddr      = "52.95.0.10"     // db.a.com's address: Amazon's ASN, through an RDS endpoint
+	scopeQRDSEndpoint  = "acme.c1abc.ap-southeast-2.rds.amazonaws.com"
 	scopeQDedicated    = "64.225.1.77"    // b.org's address outside the netblock, in a dedicated provider range
 	scopeQDedicatedNew = "64.225.9.9"     // unrecorded, in the same dedicated provider range
 	scopeQPagesAddr    = "185.199.109.10" // unrecorded, in nyx's built-in GitHub Pages range
@@ -96,6 +98,7 @@ const (
 // secret.a.com, 198.51.100.192/26 and 81.2.70.0/24. The run records:
 //   - www.a.com at 198.51.100.5, inside the netblock;
 //   - app.a.com at 20.0.0.1 (Azure's ASN) and cdn.a.com at 104.16.0.5 (Cloudflare's ASN);
+//   - db.a.com, an alias of an RDS endpoint, at 52.95.0.10 (Amazon's ASN);
 //   - admin.a.com, excluded, and evil.example, a candidate;
 //   - b.org as a candidate root and as a hostname in scope by its lookup address 198.51.100.20,
 //     also at 64.225.1.77 in a DigitalOcean range;
@@ -116,6 +119,9 @@ func newScopeQWorld(t *testing.T) *clitest.Harness {
 		kinds.IPOwner.Obs(scopeQAzureAddr, kinds.IPOwnerAttrs{ASN: 8075, Holder: "MICROSOFT-CORP-MSN-AS-BLOCK"}),
 		testkit.Obs("hostname", "cdn.a.com"), testkit.ResolutionObs("cdn.a.com", "A", scopeQCDNAddr), testkit.Obs("ip", scopeQCDNAddr),
 		kinds.IPOwner.Obs(scopeQCDNAddr, kinds.IPOwnerAttrs{ASN: 13335, Holder: "CLOUDFLARENET"}),
+		testkit.Obs("hostname", "db.a.com"), testkit.ResolutionObs("db.a.com", "CNAME", scopeQRDSEndpoint),
+		testkit.ResolutionObs("db.a.com", "A", scopeQRDSAddr), testkit.Obs("ip", scopeQRDSAddr),
+		kinds.IPOwner.Obs(scopeQRDSAddr, kinds.IPOwnerAttrs{ASN: 16509, Holder: "AMAZON-02"}),
 		testkit.Obs("hostname", "admin.a.com"),
 		testkit.Obs("hostname", "evil.example"),
 		kinds.Root.Obs("b.org"), testkit.Obs("hostname", "b.org"),

@@ -13,6 +13,7 @@ type Owners interface {
 	SharedInfrastructure(netip.Addr) bool
 	OwnerKnown(netip.Addr, *scope.Scope) bool
 	CNAMEShared(netip.Addr) bool
+	DedicatedBy(netip.Addr) []string
 }
 
 // NewPolicy is the Policy for a scope and its inventory under the settings: the one a run
@@ -30,6 +31,7 @@ func NewPolicy(sc *scope.Scope, owners Owners, s config.Settings, passive bool, 
 		SharedInfrastructure: owners.SharedInfrastructure,
 		OwnerUnknown:         func(a netip.Addr) bool { return !owners.OwnerKnown(a, sc) },
 		CNAMEShared:          owners.CNAMEShared,
+		DedicatedBy:          owners.DedicatedBy,
 		Excluded:             excluded,
 	}
 }
@@ -68,7 +70,8 @@ func (p *Policy) WebDecision(scheme, host string, port int, public func(netip.Ad
 // PortDecision is the decision for port checks of an address on the configured ports. Its Reason
 // is what a connection to a configured port is refused with, and Port tells the shared-or-unknown
 // refusals apart. A refusal made before the scope is asked (no policy, passive-only or no
-// configured ports) leaves Port at its zero value.
+// configured ports) leaves Port at its zero value. An allowed decision's Port says whether an
+// in-scope alias of a customer-specific endpoint allowed it (scope.PortDedicatedAlias).
 func (p *Policy) PortDecision(a netip.Addr) Decision {
 	if r, refused := p.targetRefusal(); refused {
 		return Decision{Reason: r.Reason}
@@ -77,6 +80,6 @@ func (p *Policy) PortDecision(a netip.Addr) Decision {
 		return Decision{Reason: "no ports are configured"}
 	}
 	d := Decision{Port: p.Scope.PortCheck(a, p.owner, p.CNAMEShared)}
-	d.Allowed, d.Reason = d.Port == scope.PortOK, p.Scope.PortRefusal(a, d.Port)
+	d.Allowed, d.Reason = d.Port.Allowed(), p.Scope.PortRefusal(a, d.Port)
 	return d
 }

@@ -14,6 +14,10 @@
 #                    alias of one that resolves to a public address is a public-database finding.
 #                    Leave out a service whose name always resolves to a public gateway, such as
 #                    Azure SQL Database (database.windows.net), as the address proves nothing.
+#   dedicated: true  each name below the suffix is one customer's own endpoint, such as a load
+#                    balancer or a database, and its addresses serve only that endpoint. An
+#                    address an in-scope alias of one resolves to is port-checked as the
+#                    organisation's own, unless other evidence shows it is shared.
 #   nxdomain: true   flag dangling chains into claimable resources
 #   body: <RE2>      identify an unclaimed-resource response
 # Static ranges also identify SaaS reached through apex A records.
@@ -33,16 +37,16 @@
 # not been rechecked against live data.
 cname:
   - {suffix: cloudfront.net, provider: aws, service: CloudFront, class: cdn}
-  - {suffix: elb.amazonaws.com, provider: aws, service: ELB}
+  - {suffix: elb.amazonaws.com, provider: aws, service: ELB, dedicated: true}
   - {suffix: s3.amazonaws.com, provider: aws, service: S3, body: 'NoSuchBucket'}
   - {suffix: s3-website.amazonaws.com, provider: aws, service: S3}
   - {suffix: execute-api.amazonaws.com, provider: aws, service: API Gateway}
   - {suffix: elasticbeanstalk.com, provider: aws, service: Elastic Beanstalk, nxdomain: true}
-  - {suffix: awsglobalaccelerator.com, provider: aws, service: Global Accelerator}
+  - {suffix: awsglobalaccelerator.com, provider: aws, service: Global Accelerator, dedicated: true}
   - {suffix: awsapprunner.com, provider: aws, service: App Runner}
   - {suffix: amplifyapp.com, provider: aws, service: Amplify}
   - {suffix: on.aws, provider: aws, service: Lambda}
-  - {suffix: rds.amazonaws.com, provider: aws, service: RDS, class: database}
+  - {suffix: rds.amazonaws.com, provider: aws, service: RDS, class: database, dedicated: true}
   - {suffix: docdb.amazonaws.com, provider: aws, service: DocumentDB, class: database}
   - {suffix: neptune.amazonaws.com, provider: aws, service: Neptune, class: database}
   - {suffix: redshift.amazonaws.com, provider: aws, service: Redshift, class: database}

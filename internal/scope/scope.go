@@ -342,6 +342,11 @@ type Ownership struct {
 	// (provider.Result.SharedInfrastructure), which implies Shared. Only it lifts an exclusion by
 	// name: a hyperscaler's machine may be the excluded host's own.
 	Infrastructure bool
+	// DedicatedBy are the non-wildcard-only names that resolve to the address through a CNAME
+	// chain ending at a customer-specific endpoint (provider.Entry.DedicatedTo), with no evidence
+	// that the address is shared. One that is in scope by name makes the address the
+	// organisation's own for port checks, whatever Shared and Infrastructure say.
+	DedicatedBy []string
 }
 
 // Owner supplies the Ownership of an address.
@@ -349,17 +354,19 @@ type Owner func(netip.Addr) Ownership
 
 // PortEligible applies the same rules for egress and ips.csv. Exclusions take priority. An
 // address then qualifies if it belongs to an in-scope netblock, or is known, dedicated and used
-// by an in-scope non-wildcard-only hostname. owner is called only when needed. excluded
+// by an in-scope non-wildcard-only hostname, where an in-scope alias of a customer-specific
+// endpoint shows it dedicated (Ownership.DedicatedBy). owner is called only when needed. excluded
 // distinguishes an exclusion from other refusals.
 func (s *Scope) PortEligible(a netip.Addr, owner Owner) (ok bool, why string, excluded bool) {
 	r := s.PortCheck(a, owner, nil)
-	return r == PortOK, s.PortRefusal(a, r), r == PortExcluded
+	return r.Allowed(), s.PortRefusal(a, r), r == PortExcluded
 }
 
-// PortRefusal is the reason PortEligible gives when PortCheck answers r for a; "" for PortOK.
+// PortRefusal is the reason PortEligible gives when PortCheck answers r for a; "" when r allows
+// the check.
 func (s *Scope) PortRefusal(a netip.Addr, r PortResult) string {
 	switch r {
-	case PortOK:
+	case PortOK, PortDedicatedAlias:
 		return ""
 	case PortExcluded:
 		why, _, _ := s.exclusion(a)
@@ -374,7 +381,7 @@ func (s *Scope) PortRefusal(a netip.Addr, r PortResult) string {
 // PortAllowed is PortEligible's verdict alone, for callers that discard the reason it would
 // build.
 func (s *Scope) PortAllowed(a netip.Addr, owner Owner) bool {
-	return s.PortCheck(a, owner, nil) == PortOK
+	return s.PortCheck(a, owner, nil).Allowed()
 }
 
 // ByAddress reports whether host is in scope by an address of its candidate lookup, with the

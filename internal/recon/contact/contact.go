@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 
 	"github.com/rafaelh/nyx/internal/egress"
@@ -212,6 +213,9 @@ func (m *Model) port(a netip.Addr, names ...string) AddrDecision {
 			return out
 		}
 		out.Decision = Decision{Allowed: true}
+		if dec.Port == scope.PortDedicatedAlias {
+			out.Note = m.dedicatedNote(a)
+		}
 		return out
 	case dec.Port == scope.PortExcluded:
 		out.Rule = Excluded
@@ -231,6 +235,18 @@ func (m *Model) port(a netip.Addr, names ...string) AddrDecision {
 	}
 	out.Reason = dec.Reason
 	return out
+}
+
+// dedicatedNote says why an address its owner alone would not let nyx port-check is taken as the
+// organisation's own: the in-scope aliases of customer-specific endpoints that resolve to it.
+func (m *Model) dedicatedNote(a netip.Addr) string {
+	var why []string
+	for _, d := range m.Inventory.DedicatedAliases(a) {
+		if m.Scope.NameInScope(d.Name) {
+			why = append(why, d.Name+" is an alias of "+d.Entry.Provider+" "+d.Entry.Service+" endpoint "+d.Target)
+		}
+	}
+	return "taken as dedicated, because " + strings.Join(why, "; ")
 }
 
 func settingRefusal(why string) Decision {

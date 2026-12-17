@@ -301,6 +301,33 @@ func TestScopeQuery_RecordedRefusals(t *testing.T) {
 	scopeQWantRefused(t, scopeQCDNAddr+" ports", scopeQPort(t, scopeQEntry(t, env, scopeQCDNAddr), scopeQCDNAddr), "shared-infrastructure")
 }
 
+// An in-scope alias of an RDS endpoint makes its address on Amazon's ASN port-checkable, which
+// its owner alone would not, and the verdict names the alias in JSON and in text.
+func TestScopeQuery_DedicatedAlias(t *testing.T) {
+	t.Parallel()
+	h := newScopeQWorld(t)
+	if code := scopeQRun(h, true, "-e", scopeQEng, "db.a.com", scopeQRDSAddr); code != 0 {
+		t.Fatalf("exit %d: %s", code, h.Stderr.String())
+	}
+	env := scopeQEnvelope(t, h)
+	note := "taken as dedicated, because db.a.com is an alias of aws RDS endpoint " + scopeQRDSEndpoint
+	for _, item := range []string{"db.a.com", scopeQRDSAddr} {
+		d := scopeQPort(t, scopeQEntry(t, env, item), scopeQRDSAddr)
+		scopeQWantAllowed(t, item+" ports", d)
+		if got := scopeQStr(d, "note"); got != note {
+			t.Errorf("%s ports: note %q, want %q", item, got, note)
+		}
+	}
+
+	h.Stdout.Reset()
+	if code := scopeQRun(h, false, "-e", scopeQEng, "db.a.com"); code != 0 {
+		t.Fatalf("text exit %d: %s", code, h.Stderr.String())
+	}
+	if want := "ports on " + scopeQRDSAddr + ": allowed (" + note + ")"; !strings.Contains(h.Stdout.String(), want) {
+		t.Errorf("text output lacks %q:\n%s", want, h.Stdout.String())
+	}
+}
+
 // Items nyx has no record of are answered from the inputs: a name under a root is DNS only, any
 // other name is not contacted, and an address outside the netblock names the rule that refuses it.
 func TestScopeQuery_UnrecordedItems(t *testing.T) {

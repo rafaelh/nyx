@@ -1,6 +1,11 @@
 package scope
 
-import "net/netip"
+import (
+	"net/netip"
+	"slices"
+
+	"github.com/rafaelh/nyx/internal/knowledge/dnsname"
+)
 
 // PortResult is PortEligible's decision with its refusals told apart: the old "shared provider
 // infrastructure or its owner is unknown" refusal is split into shared infrastructure, a cloud
@@ -23,7 +28,14 @@ const (
 	PortUnknownOwner
 	// PortOutsideScope means none of the above, and the address is not in scope.
 	PortOutsideScope
+	// PortDedicatedAlias means the address may be port-checked because an in-scope name is an
+	// alias of a customer-specific endpoint that resolves to it (Ownership.DedicatedBy), though
+	// its owner alone would count it shared or unknown.
+	PortDedicatedAlias
 )
+
+// Allowed reports whether the result lets the address be port-checked.
+func (r PortResult) Allowed() bool { return r == PortOK || r == PortDedicatedAlias }
 
 // PortCheck is PortEligible's decision as a PortResult. cnameShared reports CNAME evidence that
 // an address is a shared provider's; nil means there is none.
@@ -36,7 +48,9 @@ func (s *Scope) PortCheck(a netip.Addr, owner Owner, cnameShared func(netip.Addr
 		}
 		return o
 	}
-	if cidr, ex := s.excluded(a); ex && (cidr || !ownerOf().Infrastructure) {
+	// An exclusion by name is lifted for shared infrastructure, but not for an address shown to
+	// be dedicated: that one may be the excluded host's own.
+	if cidr, ex := s.excluded(a); ex && (cidr || !ownerOf().Infrastructure || s.dedicatedTo(a, ownerOf())) {
 		return PortExcluded
 	}
 	if s.InScopeIP(a) {
@@ -44,6 +58,8 @@ func (s *Scope) PortCheck(a netip.Addr, owner Owner, cnameShared func(netip.Addr
 	}
 	if o := ownerOf(); o.Shared || o.Infrastructure || !o.Known {
 		switch {
+		case s.dedicatedTo(a, o):
+			return PortDedicatedAlias
 		case o.Infrastructure || (cnameShared != nil && cnameShared(a)):
 			return PortSharedInfrastructure
 		case !o.Known:
@@ -56,4 +72,11 @@ func (s *Scope) PortCheck(a netip.Addr, owner Owner, cnameShared func(netip.Addr
 		return PortOK
 	}
 	return PortOutsideScope
+}
+
+// dedicatedTo reports whether a name in o.DedicatedBy that is in scope by name resolves to a.
+func (s *Scope) dedicatedTo(a netip.Addr, o Ownership) bool {
+	return s.hostAddrs[a] && slices.ContainsFunc(o.DedicatedBy, func(n string) bool {
+		return s.NameInScope(n) && slices.Contains(s.resolved[dnsname.Normalise(n)], a)
+	})
 }

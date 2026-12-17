@@ -133,6 +133,9 @@ type Inventory struct {
 	zone    map[string]bool // zones with a current wildcard record
 	// cnameShared marks addresses whose hostnames lead to a known provider through CNAMEs.
 	cnameShared map[netip.Addr]provider.Entry
+	// dedicated holds, by address, the aliases of customer-specific endpoints that resolve to it,
+	// for addresses no name leads to any other listed provider. See DedicatedAliases.
+	dedicated map[netip.Addr][]DedicatedAlias
 
 	mu    sync.Mutex
 	class map[netip.Addr]provider.Result
@@ -204,7 +207,7 @@ func New(d Data, db *provider.DB) *Inventory {
 	// Choose the first hostname in sorted order so shared-address labels remain stable
 	// between runs.
 	for _, name := range slices.Sorted(maps.Keys(i.addr)) {
-		if e, ok := i.chainProvider(name); ok {
+		if _, e, ok := i.chainProvider(name); ok {
 			for _, a := range i.addr[name] {
 				if _, seen := i.cnameShared[a]; !seen {
 					i.cnameShared[a] = e
@@ -217,6 +220,7 @@ func New(d Data, db *provider.DB) *Inventory {
 			i.wo[h.Name] = true
 		}
 	}
+	i.indexDedicated()
 	return i
 }
 
@@ -283,14 +287,15 @@ func (i *Inventory) ChainTo(name, target string) []Resolution {
 // Treat the slice as read-only.
 func (i *Inventory) AnswersFor(a netip.Addr) []Resolution { return i.answers[a] }
 
-// chainProvider finds the first listed provider along a name's CNAME chain. An unlisted third
-// party is not one: nothing says its addresses are shared, so they stay port-eligible.
-func (i *Inventory) chainProvider(name string) (m provider.Entry, ok bool) {
-	i.chainEntries(name, false, func(_ string, e provider.Entry) bool {
-		m, ok = e, true
+// chainProvider finds the first listed provider along a name's CNAME chain, and the target it
+// matched. An unlisted third party is not one: nothing says its addresses are shared, so they
+// stay port-eligible.
+func (i *Inventory) chainProvider(name string) (target string, m provider.Entry, ok bool) {
+	i.chainEntries(name, false, func(t string, e provider.Entry) bool {
+		target, m, ok = t, e, true
 		return false
 	})
-	return m, ok
+	return target, m, ok
 }
 
 // underRoot reports whether the name is an input root or below one.
@@ -645,7 +650,7 @@ func (i *Inventory) PortEligible(a netip.Addr, sc *scope.Scope) bool {
 // PortEligible checks netblocks itself; this callback only supplies provider ownership.
 func (i *Inventory) owner(a netip.Addr) scope.Ownership {
 	r := i.result(a)
-	return scope.Ownership{Known: r.Known, Shared: r.Shared, Infrastructure: r.SharedInfrastructure()}
+	return scope.Ownership{Known: r.Known, Shared: r.Shared, Infrastructure: r.SharedInfrastructure(), DedicatedBy: i.DedicatedBy(a)}
 }
 
 // PortClosed reports whether nyx found the port closed.

@@ -45,6 +45,9 @@ type Policy struct {
 	// refusal as shared infrastructure from one as a cloud address not shown to be dedicated. It
 	// changes no decision; only Policy.PortDecision reads it.
 	CNAMEShared func(netip.Addr) bool
+	// DedicatedBy names the aliases of customer-specific endpoints that resolve to an address
+	// (scope.Ownership.DedicatedBy). One in scope makes the address port-eligible.
+	DedicatedBy func(netip.Addr) []string
 	// Excluded receives dial-time exclusion matches for recording.
 	Excluded func(value, reason string)
 }
@@ -61,7 +64,11 @@ func (p *Policy) IsSharedInfra(a netip.Addr) bool {
 
 // owner is the Policy's scope.Owner.
 func (p *Policy) owner(a netip.Addr) scope.Ownership {
-	return scope.Ownership{Known: !p.ownerUnknown(a), Shared: p.isShared(a), Infrastructure: p.IsSharedInfra(a)}
+	o := scope.Ownership{Known: !p.ownerUnknown(a), Shared: p.isShared(a), Infrastructure: p.IsSharedInfra(a)}
+	if p.DedicatedBy != nil {
+		o.DedicatedBy = p.DedicatedBy(a)
+	}
+	return o
 }
 
 func (p *Policy) reportExcluded(value, reason string) {

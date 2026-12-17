@@ -269,6 +269,9 @@ func TestIPRowsMatchEgress(t *testing.T) {
 	// Only the CNAME shows that this ordinary-ASN address is shared infrastructure.
 	resolve(&d, "hk.example.com", "203.0.113.60")
 	d.Resolutions = append(d.Resolutions, inventory.Resolution{Name: "hk.example.com", Type: "CNAME", Value: "x.herokudns.com"})
+	// Only the CNAME shows that this AWS address is the organisation's own database.
+	resolve(&d, "db.example.com", "203.0.113.70")
+	d.Resolutions = append(d.Resolutions, inventory.Resolution{Name: "db.example.com", Type: "CNAME", Value: "acme.c1abc.ap-southeast-2.rds.amazonaws.com"})
 	// Excluded hosts on in-scope netblock addresses: a hyperscaler's, and a CDN edge.
 	resolve(&d, "legacy.example.com", "198.51.100.5")
 	resolve(&d, "old.example.com", "198.51.100.6")
@@ -280,6 +283,7 @@ func TestIPRowsMatchEgress(t *testing.T) {
 		ip("2001:db8::5"):  {ASN: 64500, Holder: "ACME-NET", Known: true},
 		ip("8.8.8.8"):      {ASN: 15169, Holder: "GOOGLE", Known: true},
 		ip("203.0.113.60"): {ASN: 64500, Holder: "ACME-NET", Known: true},
+		ip("203.0.113.70"): {ASN: 16509, Holder: "AMAZON-02", Known: true},
 		ip("198.51.100.5"): {ASN: 16509, Holder: "AMAZON-02", Known: true},
 		ip("198.51.100.6"): {ASN: 13335, Holder: "CLOUDFLARENET", Known: true},
 	}
@@ -318,10 +322,11 @@ func TestIPRowsMatchEgress(t *testing.T) {
 		Shared:               inv.Shared,
 		SharedInfrastructure: inv.SharedInfrastructure,
 		OwnerUnknown:         func(a netip.Addr) bool { return !inv.OwnerKnown(a, sc) },
+		DedicatedBy:          inv.DedicatedBy,
 	})
 	rows := inv.IPRows(sc)
-	if len(rows) != 10 {
-		t.Fatalf("expected 10 IP rows, got %d", len(rows))
+	if len(rows) != 11 {
+		t.Fatalf("expected 11 IP rows, got %d", len(rows))
 	}
 	for _, r := range rows {
 		res, err := eg.Clients(true, nil).TCP.Connect(context.Background(), r.IP, port)
@@ -331,6 +336,9 @@ func TestIPRowsMatchEgress(t *testing.T) {
 		_, refused := res.(egress.Refused)
 		if r.PortEligible == refused {
 			t.Errorf("%s: ips.csv port_eligible=%v but egress refused=%v", r.IP, r.PortEligible, refused)
+		}
+		if r.IP == ip("203.0.113.70") && !r.PortEligible {
+			t.Errorf("%s: the in-scope RDS alias's address is not port-eligible", r.IP)
 		}
 	}
 }

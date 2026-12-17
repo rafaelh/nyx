@@ -130,3 +130,38 @@ func TestVerdict_EmptyPortList(t *testing.T) {
 			contact.PortNotRequested)
 	}
 }
+
+// An in-scope name that is an alias of an RDS database makes its AWS address port-checkable, and
+// the verdict says why. The same address through a name outside the roots stays refused.
+func TestVerdict_DedicatedAlias(t *testing.T) {
+	t.Parallel()
+	var d inventory.Data
+	d.Roots = []string{"example.com"}
+	for name, a := range map[string]string{"db.example.com": "203.0.113.10", "db.example.org": "203.0.113.20"} {
+		d.Resolutions = append(d.Resolutions,
+			inventory.Resolution{Name: name, Type: "CNAME", Value: "acme.c1abc.ap-southeast-2.rds.amazonaws.com"},
+			inventory.Resolution{Name: name, Type: "A", Value: a})
+		d.Hosts = append(d.Hosts, inventory.Host{Name: name, Producers: []string{"crtsh"}})
+		d.IPs = append(d.IPs, addr(a))
+	}
+	aws := provider.Owner{ASN: 16509, Holder: "AMAZON-02", Known: true}
+	d.Owners = map[netip.Addr]provider.Owner{addr("203.0.113.10"): aws, addr("203.0.113.20"): aws}
+	inv := inventory.New(d, provider.Default())
+	sc := fixture.Scope(t, "example.com").Inventory(inv).Build()
+	s := config.Defaults()
+	s.Ports = []int{5432}
+	m := &contact.Model{Policy: egress.NewPolicy(sc, inv, s, false, nil), Scope: sc, Inventory: inv, Public: docPublic}
+
+	got := portOf(t, m.Hostname("db.example.com", true), "203.0.113.10")
+	const note = "taken as dedicated, because db.example.com is an alias of aws RDS endpoint " +
+		"acme.c1abc.ap-southeast-2.rds.amazonaws.com"
+	if !got.Allowed || got.Note != note {
+		t.Errorf("port check of the RDS alias's address = %+v, want allowed with note %q", got, note)
+	}
+	if got := portOf(t, m.Address(addr("203.0.113.10")), "203.0.113.10"); !got.Allowed || got.Note != note {
+		t.Errorf("port check of the address itself = %+v, want allowed with the same note", got)
+	}
+	if got := portOf(t, m.Address(addr("203.0.113.20")), "203.0.113.20"); got.Allowed || got.Rule != contact.SharedInfrastructure {
+		t.Errorf("port check of a candidate alias's address = %+v, want refused as %s", got, contact.SharedInfrastructure)
+	}
+}

@@ -128,13 +128,23 @@ func (r Result) Fronts() bool { return fronts(r.Class) && r.Provider != "" }
 func (r Result) SharedInfrastructure() bool { return r.Shared && r.Class != ClassHyperscaler }
 
 // Entry is a provider CNAME match. NXDomain marks claimable dangling chains; Body matches
-// unclaimed-resource responses.
+// unclaimed-resource responses. Dedicated marks a suffix whose names are each one customer's own
+// endpoint, with addresses that serve only it (see DedicatedTo).
 type Entry struct {
 	Match
 	Suffix, Class string
 	NXDomain      bool
+	Dedicated     bool
 	Body          string
 	re            *regexp.Regexp
+}
+
+// DedicatedTo reports whether target, a name this entry matched, is a customer-specific endpoint:
+// the entry is Dedicated and target is strictly below its suffix, as a load balancer's or a
+// database's own name is.
+func (e Entry) DedicatedTo(target string) bool {
+	target = dnsname.Normalise(target)
+	return e.Dedicated && target != e.Suffix && dnsname.Under(target, e.Suffix)
 }
 
 // BodyMatches checks the unclaimed-resource fingerprint.
@@ -196,6 +206,7 @@ func Parse(b []byte) (*DB, error) {
 		CNAME []struct {
 			Suffix, Provider, Service, Class, Body string
 			NXDomain                               bool `yaml:"nxdomain"`
+			Dedicated                              bool
 		}
 		ASN []struct {
 			ASN             int
@@ -212,7 +223,8 @@ func Parse(b []byte) (*DB, error) {
 	}
 	db := &DB{asns: map[int]struct{ provider, class string }{}, cnames: map[string]Entry{}, domains: map[string]string{}}
 	for _, c := range raw.CNAME {
-		e := Entry{Match: Match{c.Provider, c.Service}, Suffix: dnsname.Normalise(c.Suffix), Class: c.Class, NXDomain: c.NXDomain, Body: c.Body}
+		e := Entry{Match: Match{c.Provider, c.Service}, Suffix: dnsname.Normalise(c.Suffix), Class: c.Class, NXDomain: c.NXDomain,
+			Dedicated: c.Dedicated, Body: c.Body}
 		if c.Body != "" {
 			re, err := regexp.Compile(c.Body)
 			if err != nil {
