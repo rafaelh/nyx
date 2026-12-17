@@ -572,8 +572,9 @@ func TestShodanDNS_RecordsAreShownWithTheirSource(t *testing.T) {
 		if r["type"] == "TXT" {
 			t.Errorf("only A, AAAA, CNAME, MX and NS are recorded: %v", r)
 		}
-		if r["name"] == "www.example.com" && r["value"] == "198.51.100.77" && r["current"] != "true" {
-			t.Errorf("a claim is current when seen: %v", r)
+		// Only nyx's own lookup makes a record current: Shodan keeps records long after they go.
+		if want := strings.Contains(r["source"], "resolve"); (r["current"] == "true") != want {
+			t.Errorf("current = %q, want %v for a record with source %q: %v", r["current"], want, r["source"], r)
 		}
 	}
 	// dead.example.com does not resolve, whatever Shodan says.

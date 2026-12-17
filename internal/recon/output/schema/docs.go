@@ -48,7 +48,7 @@ var docs = map[string]fileDoc{
 		"name":                  "The name the record belongs to",
 		"type":                  "The record type (A, AAAA, CNAME, NS, MX, TXT, SOA, CAA or SRV), or A-historical or AAAA-historical for DNS history",
 		"value":                 "The record's value: an address, a name or text",
-		"source":                "Who reported it: resolve (nyx's own lookup), shodan or dnshistory",
+		"source":                "Who reported it: resolve (nyx's own lookup), shodan or dnshistory. A shodan record that nyx's lookup does not confirm is not current",
 		"self_hosted":           "On a root's NS record from nyx's lookup, yes or no for whether the server is the organisation's own; blank otherwise",
 		"wildcard_match":        "yes when the name resolves only because its domain answers queries for arbitrary names (wildcard DNS), so it is not a real host; the name is also listed in wildcard-excluded.txt",
 		"historical_first_seen": "For a DNS history address, when that history first saw it",

@@ -530,7 +530,8 @@ func unresolvedRows(s Snapshot) []Row {
 }
 
 // resolutionRows merges confirmed answers and third-party claims by key. source lists resolve,
-// the claimant or both. Confirmed answers supply dates and current status when available.
+// the claimant or both. Only nyx's own lookup makes a row current: a claim it does not confirm
+// now, such as an old record a source still holds, is written as no longer current.
 // Historical addresses follow as separate rows with source dates in extra columns; their
 // separate kind prevents merging with current answers. Every row of a wildcard-only name is
 // marked, so that it is not read as a real host.
@@ -568,17 +569,16 @@ func resolutionRows(s Snapshot) []Row {
 	for _, r := range s.of(kinds.DNSClaim) {
 		a := kinds.DNSClaim.Attrs(r) // a claim no longer current keeps its key but not its source
 		if i, ok := at[r.Key]; ok {
-			switch {
-			case r.Current && rows[i].Current:
+			// nyx's own answer keeps its currency. A gone claim adds nothing to it, and its
+			// source is lost.
+			if r.Current {
 				rows[i].Cells[source] = resolutionsFile.Join("source", []string{rows[i].Cells[source], a.Source})
-				continue
-			case !r.Current:
-				// A gone claim adds nothing to nyx's own answer, and its source is lost.
-				continue
 			}
-			// A current claim of an answer nyx no longer sees gets its own current row.
+			continue
 		}
-		rows = append(rows, row(r, a.Name, a.Type, a.Value, a.Source, "", "", ""))
+		claim := row(r, a.Name, a.Type, a.Value, a.Source, "", "", "")
+		claim.Current = false // nyx's lookup has never confirmed it
+		rows = append(rows, claim)
 	}
 	vis := s.vis()
 	for _, r := range s.of(kinds.HistoricalAddress) {

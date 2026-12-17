@@ -325,8 +325,9 @@ func TestWriter_RewritesOnlyChangedFiles(t *testing.T) {
 	}
 }
 
-// A DNS claim keeps its name, type and value once it is no longer current, and merges into nyx's
-// own answer only while both are current.
+// A DNS claim keeps its name, type and value once it is no longer current, and a current claim
+// adds its source to nyx's own answer. Only nyx's lookup makes a row current: a claim it does not
+// confirm, such as an old NS record Shodan still holds, is not current.
 func TestResolutions_ClaimsNoLongerCurrent(t *testing.T) {
 	t.Parallel()
 	dir := newDir(t)
@@ -341,6 +342,7 @@ func TestResolutions_ClaimsNoLongerCurrent(t *testing.T) {
 			srec("dns_claim", "b.example.com|A|192.0.2.2", false),
 			srec("dns_claim", "c.example.com|A|192.0.2.3", true, "source", "shodan"),
 			srec("dns_claim", "d.example.com|A|192.0.2.4", true, "source", "shodan"),
+			srec("dns_claim", "example.com|NS|ns-old.example.net", true, "source", "shodan"),
 		},
 	}}
 	if err := output.Render(dir, []output.File{file(t, "resolutions.csv")}, snap, false); err != nil {
@@ -350,9 +352,9 @@ func TestResolutions_ClaimsNoLongerCurrent(t *testing.T) {
 		"name,type,value,source,self_hosted,wildcard_match,historical_first_seen,historical_last_seen,current,first_seen,last_seen",
 		"a.example.com,A,192.0.2.1,resolve,,no,,,true,2026-10-01,2026-11-01",
 		"b.example.com,A,192.0.2.2,,,no,,,false,2026-10-01,2026-11-01",
-		"c.example.com,A,192.0.2.3,resolve,,no,,,false,2026-10-01,2026-11-01",
-		"c.example.com,A,192.0.2.3,shodan,,no,,,true,2026-10-01,2026-11-01",
+		"c.example.com,A,192.0.2.3,resolve;shodan,,no,,,false,2026-10-01,2026-11-01",
 		"d.example.com,A,192.0.2.4,resolve;shodan,,no,,,true,2026-10-01,2026-11-01",
+		"example.com,NS,ns-old.example.net,shodan,,no,,,false,2026-10-01,2026-11-01",
 	}
 	if got := read(t, dir, "resolutions.csv"); got != strings.Join(want, "\n")+"\n" {
 		t.Errorf("resolutions.csv =\n%s\nwant\n%s", got, strings.Join(want, "\n"))
