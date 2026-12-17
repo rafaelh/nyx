@@ -15,6 +15,7 @@ import (
 	mdns "github.com/miekg/dns"
 
 	"github.com/rafaelh/nyx/internal/cli/clitest"
+	"github.com/rafaelh/nyx/internal/recon/output/schema"
 )
 
 // The candidate lookups of the in-netblock procedure (which candidates are asked and when, the
@@ -99,7 +100,8 @@ func lkCurrentResolutions(x *web, name string) []map[string]string {
 	return out
 }
 
-// lkFiles are the engagement's output files (not its .nyx directory), by name.
+// lkFiles are the engagement's output files (not its .nyx directory), by name. The run file is
+// left out: it names the run that wrote the others, so each run changes it.
 func lkFiles(t *testing.T, x *web) map[string]string {
 	t.Helper()
 	entries, err := os.ReadDir(x.h.Engagement(clitest.Engagement))
@@ -108,7 +110,7 @@ func lkFiles(t *testing.T, x *web) map[string]string {
 	}
 	out := map[string]string{}
 	for _, e := range entries {
-		if e.IsDir() {
+		if e.IsDir() || e.Name() == schema.RunFile {
 			continue
 		}
 		b, err := os.ReadFile(filepath.Join(x.h.Engagement(clitest.Engagement), e.Name()))

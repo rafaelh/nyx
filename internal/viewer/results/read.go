@@ -225,7 +225,7 @@ func (r *Reader) parse(dir, name string) parsed {
 const racyWindow = 2 * time.Second
 
 // list names the files to read in dir for each tab, in order: the schema's tabs, then Other.
-// Dot-names, directories and anything that is not a regular file are left out.
+// Dot-names, the run file, directories and anything that is not a regular file are left out.
 func list(dir string) ([][]string, error) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
@@ -238,7 +238,7 @@ func list(dir string) ([][]string, error) {
 		isKnown := known(name)
 		var into *[]string
 		switch {
-		case strings.HasPrefix(name, "."):
+		case strings.HasPrefix(name, "."), name == schema.RunFile:
 			continue
 		case isKnown:
 		case schema.IsRiskFile(name):

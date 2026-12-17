@@ -34,7 +34,7 @@ const (
 )
 
 // listQMetaKeys are the keys of a scope, asset or findings envelope's meta (D14).
-var listQMetaKeys = []string{"count", "engagement", "errors", "recorded_through", "run", "settings"}
+var listQMetaKeys = []string{"count", "engagement", "errors", "files", "recorded_through", "run", "settings"}
 
 // listQEnvelope is a query's one JSON object.
 type listQEnvelope struct {
@@ -48,6 +48,7 @@ type listQEntry struct {
 	Inputs     json.RawMessage `json:"inputs"`
 	Exclusions json.RawMessage `json:"exclusions"`
 	Run        *listQRun       `json:"run"`
+	Files      *listQFiles     `json:"files"`
 	Findings   map[string]int  `json:"findings"` // counts by severity: high, medium, low
 	Error      string          `json:"error"`    // set only for an engagement whose database can't be read
 }
@@ -55,9 +56,18 @@ type listQEntry struct {
 // listQRun is the last run's recorded times and status, as list entries and meta.run hold it.
 // A time never recorded is null.
 type listQRun struct {
+	ID      *int64  `json:"id"`
 	Started *string `json:"started"`
 	Ended   *string `json:"ended"`
 	Status  string  `json:"status"`
+}
+
+// listQFiles is the run that last wrote the output files, as list entries and meta.files hold it.
+type listQFiles struct {
+	Run     int64  `json:"run"`
+	Started string `json:"started"`
+	Written string `json:"written"`
+	Behind  bool   `json:"behind"`
 }
 
 // The engagements of a listQWorld, one per last-run status.
@@ -171,10 +181,11 @@ func listQRecordDone(t *testing.T, out string, now time.Time) {
 }
 
 // listQMakeOld turns a recorded engagement into one from before run info was recorded: no run
-// keys, and no .nyx/running.
+// keys, no record of which run wrote the files, no logged runs and no .nyx/running.
 func listQMakeOld(t *testing.T, out, name string) {
 	t.Helper()
-	listQExec(t, out, name, "DELETE FROM meta WHERE key IN ('run_started_at', 'run_ended_at', 'run_settings', 'run_unfinished')")
+	listQExec(t, out, name, "DELETE FROM meta WHERE key IN ('run_started_at', 'run_ended_at', 'run_settings', 'run_unfinished', 'output')",
+		"DELETE FROM runs")
 	if err := os.Remove(filepath.Join(out, name, ".nyx", "running")); err != nil && !errors.Is(err, os.ErrNotExist) {
 		t.Fatal(err)
 	}

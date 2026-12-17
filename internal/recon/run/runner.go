@@ -193,10 +193,10 @@ func New(cfg Config) *Runner {
 	}
 	r.families = CandidateFamilies(cfg.Procedures)
 	r.analyses = r.newAnalyses()
-	r.pub = newPublisher(cfg)
 	if cfg.Clock == nil {
 		r.cfg.Clock = time.Now
 	}
+	r.pub = newPublisher(r.cfg)
 	return r
 }
 

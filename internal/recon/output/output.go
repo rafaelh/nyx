@@ -151,20 +151,40 @@ func (w *Writer) renderFile(tmp string, f File, snap Snapshot) error {
 			return err
 		}
 	}
-	sum := sha256.Sum256(buf.Bytes())
-	if last, ok := w.wrote[f.Name]; ok && last == sum {
+	return w.put(tmp, f.Name, buf.Bytes())
+}
+
+// Stamp writes the run file (schema.RunFile): the run's id in the change log, its start and when
+// it wrote the files. Call it after Render, so it never names a run whose files are not in place.
+func (w *Writer) Stamp(run int64, started, written string) error {
+	tmp := filepath.Join(w.dir, ".nyx", "tmp")
+	if err := os.MkdirAll(tmp, 0o755); err != nil {
+		return err
+	}
+	data := fmt.Sprintf("run: %d\nstarted: %s\nwritten: %s\n", run, started, written)
+	if err := w.put(tmp, schema.RunFile, []byte(data)); err != nil {
+		return fmt.Errorf("write %s: %w", schema.RunFile, err)
+	}
+	return nil
+}
+
+// put atomically replaces the file called name with data through tmp, unless it already holds
+// what this Writer last wrote there.
+func (w *Writer) put(tmp, name string, data []byte) error {
+	sum := sha256.Sum256(data)
+	if last, ok := w.wrote[name]; ok && last == sum {
 		// Reuse cached contents only while the destination still exists.
-		if _, err := os.Lstat(filepath.Join(w.dir, f.Name)); err == nil {
+		if _, err := os.Lstat(filepath.Join(w.dir, name)); err == nil {
 			return nil
 		}
 	}
-	delete(w.wrote, f.Name) // Discard the proposed hash after a failed write because disk content may differ.
-	if err := atomicfile.Write(filepath.Join(w.dir, f.Name), buf.Bytes(), atomicfile.Options{
-		Perm: 0o666, TempDir: tmp, Pattern: f.Name + ".*", NoFsync: !w.fsync, FaultMidWrite: "render-mid-file",
+	delete(w.wrote, name) // Discard the proposed hash after a failed write because disk content may differ.
+	if err := atomicfile.Write(filepath.Join(w.dir, name), data, atomicfile.Options{
+		Perm: 0o666, TempDir: tmp, Pattern: name + ".*", NoFsync: !w.fsync, FaultMidWrite: "render-mid-file",
 	}); err != nil {
 		return err
 	}
-	w.wrote[f.Name] = sum
+	w.wrote[name] = sum
 	return nil
 }
 

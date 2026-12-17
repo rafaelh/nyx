@@ -23,12 +23,6 @@ fixtures; use example.com-style data.
 
 ## Triage and workflow
 
-- **Say which files belong to which run.** While a re-run was in progress, `list` said "started
-  2026-12-15" but every CSV was from the previous run, a week earlier. `findings` warns that a run
-  is in progress but doesn't say the CSVs are stale. Put the run ID and date of the data in
-  `findings`/`asset` headers, and add a `run` or `as_of` column (or a small `run.txt`) in the output
-  directory.
-
 - **Unambiguous cookie column.** `web-services.csv` `insecure_cookies` lists the flags a cookie
   *lacks*, as `sess(secure)(httponly)`. A reviewer (and an agent) read that as the flags it
   *has*. Rename it to `cookie_missing_flags`, or use `sess:-secure,-httponly`. Update

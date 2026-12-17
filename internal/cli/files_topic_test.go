@@ -51,7 +51,7 @@ func readFileMap(t *testing.T, h *clitest.Harness) fileMap {
 			t.Errorf("%s keys = %v, want %v", what, got, clitest.Sorted(want))
 		}
 	}
-	keys("data", data, "files", "joins")
+	keys("data", data, "files", "joins", "run_file")
 	var raw struct {
 		Files []struct {
 			Columns []json.RawMessage `json:"columns"`

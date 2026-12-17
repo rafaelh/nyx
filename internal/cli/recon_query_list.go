@@ -86,6 +86,11 @@ func listText0(dir string, entries []query.ListEntry) string {
 		d.line("  inputs: %s", listText(inputs))
 		d.line("  exclusions: %s", listText(e.Exclusions))
 		d.line("  last run: %s", runStatusText(*e.Run))
+		files := filesText(e.Files)
+		if behind := behindText(e.Files, *e.Run); behind != "" {
+			files += "; " + behind
+		}
+		d.line("  output files: %s", files)
 		var counts []string
 		for _, sev := range query.FindingSeverities {
 			counts = append(counts, fmt.Sprintf("%d %s", e.Findings[sev], sev))

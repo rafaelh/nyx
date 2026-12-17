@@ -22,6 +22,7 @@ type ListEntry struct {
 	Inputs     []ListInput    `json:"inputs"`
 	Exclusions []string       `json:"exclusions"`
 	Run        *RunInfo       `json:"run"`
+	Files      *FilesInfo     `json:"files"`
 	Findings   map[string]int `json:"findings"`
 	// Error is why the state can't be read; "" when it can.
 	Error string `json:"error"`
@@ -88,6 +89,7 @@ func fillListEntry(e *ListEntry, r store.Reader, dir string) error {
 	}
 	info := newRunInfo(rec, heldBefore || held)
 	e.Run = &info
+	e.Files = newFilesInfo(rec)
 	return nil
 }
 

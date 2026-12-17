@@ -78,3 +78,35 @@ func TestReaderRunInfo(t *testing.T) {
 		t.Errorf("undecodable settings read %+v, want none", rec.Settings)
 	}
 }
+
+// A reader sees the last logged run's id and the run that last wrote the output files, which
+// stays the earlier run's until a later run stamps it; an engagement that logged and stamped
+// nothing reads as id 0 and no stamp.
+func TestReaderRunInfo_LastRunAndOutputStamp(t *testing.T) {
+	t.Parallel()
+	c := newClock()
+	s, path := open(t, c, nil)
+	if rec := readRunInfo(t, path); rec.ID != 0 || rec.Output != nil {
+		t.Errorf("a new engagement reads id %d and output %+v, want 0 and none", rec.ID, rec.Output)
+	}
+	first, err := s.LogRun(false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stamp := store.OutputStamp{Run: first.ID, Started: first.Started, Written: "2026-11-01T11:00:00Z"}
+	if err := s.StampOutput(stamp); err != nil {
+		t.Fatal(err)
+	}
+	c.advance(24 * time.Hour)
+	second, err := s.LogRun(true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if second.ID != first.ID+1 || second.Started != "2026-11-02T10:00:00Z" || !second.Baseline {
+		t.Errorf("the second run = %+v, want the next id, its start and a baseline", second)
+	}
+	rec := readRunInfo(t, path)
+	if rec.ID != second.ID || rec.Output == nil || *rec.Output != stamp {
+		t.Errorf("read id %d and output %+v, want %d and the first run's stamp %+v", rec.ID, rec.Output, second.ID, stamp)
+	}
+}

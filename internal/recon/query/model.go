@@ -74,6 +74,8 @@ type Model struct {
 	Contact *contact.Model
 	// Run is the last run's recorded start, end and status.
 	Run RunInfo
+	// Output names the run that last wrote the output files, or is nil when none recorded it.
+	Output *FilesInfo
 	// Settings says where the verdict's settings came from: SettingsRecorded or SettingsCurrent.
 	Settings string
 	// RecordedThrough is the latest last_seen of the current records, "" when there are none.
@@ -147,6 +149,7 @@ func Build(r store.Reader, o Options) (*Model, error) {
 		return nil, err
 	}
 	m.Run = newRunInfo(rec, heldBefore || held)
+	m.Output = newFilesInfo(rec)
 	return m, nil
 }
 

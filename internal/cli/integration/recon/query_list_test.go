@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/rafaelh/nyx/internal/cli/clitest"
 	"github.com/rafaelh/nyx/internal/testkit"
@@ -242,10 +243,11 @@ func (w *listQWorld) checkMeta(t *testing.T, what string, env listQEnvelope, c l
 		t.Errorf("%s: meta keys %v, want %v", what, keys, listQMetaKeys)
 	}
 	var m struct {
-		Engagement      string    `json:"engagement"`
-		Run             *listQRun `json:"run"`
-		RecordedThrough *string   `json:"recorded_through"`
-		Settings        string    `json:"settings"`
+		Engagement      string      `json:"engagement"`
+		Run             *listQRun   `json:"run"`
+		Files           *listQFiles `json:"files"`
+		RecordedThrough *string     `json:"recorded_through"`
+		Settings        string      `json:"settings"`
 	}
 	raw, _ := json.Marshal(env.Meta)
 	if err := json.Unmarshal(raw, &m); err != nil {
@@ -258,9 +260,19 @@ func (w *listQWorld) checkMeta(t *testing.T, what string, env listQEnvelope, c l
 	}
 	if c.known {
 		listQCheckTime(t, what+": meta.run.started", m.Run.Started, w.at[c.name])
+		// The run wrote the files, so they are its own.
+		if m.Run.ID == nil || m.Files == nil || m.Files.Run != *m.Run.ID || m.Files.Behind {
+			t.Errorf("%s: meta.run %s and meta.files %+v, want files written by the last run", what, raw, m.Files)
+		} else {
+			listQCheckTime(t, what+": meta.files.started", &m.Files.Started, w.at[c.name])
+			listQCheckTime(t, what+": meta.files.written", &m.Files.Written, w.at[c.name])
+		}
 	} else {
-		if m.Run.Started != nil || m.Run.Ended != nil {
-			t.Errorf("%s: meta.run = %+v, want no start or end", what, m.Run)
+		if m.Run.Started != nil || m.Run.Ended != nil || m.Run.ID != nil {
+			t.Errorf("%s: meta.run = %+v, want no id, start or end", what, m.Run)
+		}
+		if m.Files != nil {
+			t.Errorf("%s: meta.files = %+v, want null when no run recorded writing the files", what, m.Files)
 		}
 		if m.RecordedThrough == nil || !strings.HasPrefix(*m.RecordedThrough, c.through) {
 			t.Errorf("%s: recorded_through = %v, want the latest last_seen %s", what, m.RecordedThrough, c.through)
@@ -268,4 +280,66 @@ func (w *listQWorld) checkMeta(t *testing.T, what string, env listQEnvelope, c l
 	}
 	listQMetaErrorsIsList(t, env)
 	listQMetaCount(t, env)
+}
+
+// A run names itself as the writer of the output files: in run.txt beside them, and in meta.files
+// and the text of a query and of the list. Once a later run has started and not yet written the
+// files, they say the files are still the earlier run's and so behind it.
+func TestQuery_FilesNameTheRunThatWroteThem(t *testing.T) {
+	t.Parallel()
+	h := clitest.New(t)
+	out := h.OutputDir
+	at := time.Date(2026, 11, 1, 9, 0, 0, 0, time.UTC)
+	listQRecordDone(t, out, at)
+	first := at.Format(time.RFC3339)
+	b, err := os.ReadFile(filepath.Join(out, listQDone, "run.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "run: 1\nstarted: " + first + "\nwritten: " + first + "\n"; string(b) != want {
+		t.Errorf("run.txt = %q, want %q", b, want)
+	}
+
+	// A re-run has started and is still in its first pass, so it has not written the files.
+	rerun := at.Add(7 * 24 * time.Hour).Format(time.RFC3339)
+	listQExec(t, out, listQDone,
+		"INSERT INTO runs(started_at, baseline) VALUES('"+rerun+"', 1)",
+		"INSERT OR REPLACE INTO meta(key, value) VALUES('run_started_at', '"+rerun+"')",
+		"DELETE FROM meta WHERE key='run_ended_at'")
+
+	if code := listQQuery(h, true, "findings", "-e", listQDone); code != 0 {
+		t.Fatalf("findings: exit %d: %s", code, h.Stderr.String())
+	}
+	env := listQEnvelopeOf(t, h.Stdout.String())
+	var run listQRun
+	var files *listQFiles
+	if json.Unmarshal(env.Meta["run"], &run) != nil || json.Unmarshal(env.Meta["files"], &files) != nil {
+		t.Fatalf("meta = %v, want run and files objects", env.Meta)
+	}
+	if run.ID == nil || *run.ID != 2 {
+		t.Errorf("meta.run.id = %v, want 2", run.ID)
+	}
+	if want := (listQFiles{Run: 1, Started: first, Written: first, Behind: true}); files == nil || *files != want {
+		t.Errorf("meta.files = %+v, want %+v", files, want)
+	}
+
+	if code := listQQuery(h, false, "findings", "-e", listQDone); code != 0 {
+		t.Fatalf("findings text: exit %d: %s", code, h.Stderr.String())
+	}
+	listQContainsAll(t, "findings text", h.Stdout.String(),
+		"Last run: run 2, ",
+		"Output files: from run 1 (started "+first+"), written "+first,
+		"Run 2 has not written the output files yet, so they do not show what it has recorded.")
+
+	if code := listQList(h, out, false); code != 0 {
+		t.Fatalf("list text: exit %d: %s", code, h.Stderr.String())
+	}
+	listQContainsAll(t, "list text", h.Stdout.String(),
+		"  output files: from run 1 (started "+first+"), written "+first+"; run 2 has not written the output files yet")
+	if code := listQList(h, out, true); code != 0 {
+		t.Fatalf("list: exit %d: %s", code, h.Stderr.String())
+	}
+	if e := listQEntries(t, listQEnvelopeOf(t, h.Stdout.String()))[listQDone]; e.Files == nil || !e.Files.Behind || e.Files.Run != 1 {
+		t.Errorf("list entry files = %+v, want run 1, behind", e.Files)
+	}
 }

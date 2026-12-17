@@ -400,6 +400,13 @@ Columns every CSV ends with:
   first_seen             When nyx first recorded the item
   last_seen              When nyx last recorded the item
 
+run.txt:
+  The run that last wrote the files in this directory, one "name: value" line
+  each: run, its number as nyx recon changes gives it; started, when that run
+  started; and written, when it last wrote the files. The files show what nyx
+  had recorded at that time, so files from an earlier run than the last have not
+  caught up with it yet.
+
 Columns that describe the same asset:
   To match rows across files, choose a key below. Each group lists the columns
   to use and how to read them. For example, match ips.csv.ip to

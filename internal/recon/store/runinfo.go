@@ -12,7 +12,30 @@ const (
 	metaRunStartedAt = "run_started_at"
 	metaRunEndedAt   = "run_ended_at"
 	metaRunSettings  = "run_settings"
+	metaOutput       = "output"
 )
+
+// OutputStamp names the run that last wrote the output files, as JSON under the output metadata
+// key. The files show what the store held at Written.
+type OutputStamp struct {
+	// Run is the run's id in the change log, and Started its start.
+	Run     int64  `json:"run"`
+	Started string `json:"started"`
+	// Written is when the run last wrote the files, RFC 3339 in UTC.
+	Written string `json:"written"`
+}
+
+// StampOutput records that the files were written as o says.
+func (s *Store) StampOutput(o OutputStamp) error {
+	raw, err := json.Marshal(o)
+	if err != nil {
+		return err
+	}
+	return s.update(func(tx *sql.Tx) (changes, error) {
+		_, err := tx.Exec(setMetaSQL, metaOutput, string(raw))
+		return nil, err
+	})
+}
 
 // RunSettings are the settings that change what a run contacts, recorded as JSON under the
 // run_settings metadata key.

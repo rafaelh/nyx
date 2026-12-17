@@ -166,11 +166,13 @@ func TestRead_OtherHoldsUnknownCSVAndTXTFilesInNameOrder(t *testing.T) {
 	}
 }
 
-// Other is not shown when the only other files are dot-named or not .csv or .txt.
+// Other is not shown when the only other files are dot-named, not .csv or .txt, or the run file
+// that names the run that wrote the others.
 func TestRead_NoOtherTabWithoutAnUnknownFile(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	write(t, dir, "scope.csv", sampleCSV)
+	write(t, dir, "run.txt", "run: 1\nstarted: 2026-11-01T09:00:00Z\nwritten: 2026-11-01T09:00:00Z\n")
 	write(t, dir, "._scope.csv", sampleCSV)
 	write(t, dir, ".notes.txt", "hidden\n")
 	write(t, dir, "readme.md", "# readme\n")

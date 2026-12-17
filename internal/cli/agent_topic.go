@@ -41,8 +41,12 @@ var agentSections = []guideSection{
 	{"engagements", "Find an engagement", []guideItem{
 		para("An engagement holds one project's inputs, exclusions and results. Inputs can be root domains, " +
 			"organisations, ASNs or netblocks. Each engagement has its own directory under the output directory."),
-		para("Run nyx recon list to see engagement names, inputs, exclusions, the last run's times and status, " +
-			"and current finding counts by severity. Use the engagement name with -e on other commands."),
+		para("Run nyx recon list to see engagement names, inputs, exclusions, the last run's number, times and " +
+			"status, which run last wrote the output files, and current finding counts by severity. Use the " +
+			"engagement name with -e on other commands."),
+		para("Query commands answer from what nyx has recorded, while the CSV and TXT files show what it had " +
+			"recorded when a run last wrote them. run.txt in the engagement directory names that run. During a " +
+			"re-run, the files can still be the previous run's: meta.files.behind is true until it writes them."),
 		para("If the list is empty, check the output directory. It defaults to the current directory. " +
 			"Use --output-dir to override the output_dir setting. A missing directory also gives an empty list."),
 	}},

@@ -35,7 +35,7 @@ func TestRunLog_SavesEachRunsChanges(t *testing.T) {
 		t.Fatal(err)
 	}
 	rows := []store.ShownRow{{Kind: "hostname", Key: "a.example.com", Scope: "in-scope"}}
-	if err := s.SaveShownLogging(rows, store.RunLog{Run: first}); err != nil {
+	if err := s.SaveShownLogging(rows, store.RunLog{Run: first.ID}); err != nil {
 		t.Fatal(err)
 	}
 	c.advance(24 * time.Hour)
@@ -46,11 +46,11 @@ func TestRunLog_SavesEachRunsChanges(t *testing.T) {
 	newB := store.LoggedChange{Change: "new", Kind: "hostname", Key: "b.example.com", Scope: "in-scope"}
 	goneA := store.LoggedChange{Change: "gone", Kind: "hostname", Key: "a.example.com", Scope: "in-scope"}
 	rows = []store.ShownRow{{Kind: "hostname", Key: "b.example.com", Scope: "in-scope"}}
-	if err := s.SaveShownLogging(rows, store.RunLog{Run: second, Changes: []store.LoggedChange{newB}}); err != nil {
+	if err := s.SaveShownLogging(rows, store.RunLog{Run: second.ID, Changes: []store.LoggedChange{newB}}); err != nil {
 		t.Fatal(err)
 	}
 	// The same baseline with more changes is still saved, as a later render of the run would.
-	if err := s.SaveShownLogging(rows, store.RunLog{Run: second, Changes: []store.LoggedChange{goneA, newB}}); err != nil {
+	if err := s.SaveShownLogging(rows, store.RunLog{Run: second.ID, Changes: []store.LoggedChange{goneA, newB}}); err != nil {
 		t.Fatal(err)
 	}
 	want := []store.LoggedRun{

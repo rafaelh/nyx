@@ -39,19 +39,44 @@ type RunLog struct {
 
 func (l RunLog) equal(o RunLog) bool { return l.Run == o.Run && slices.Equal(l.Changes, o.Changes) }
 
-// LogRun adds a run that starts now to the change log and returns its id. baseline says whether
-// the run has earlier output to compare with.
-func (s *Store) LogRun(baseline bool) (int64, error) {
-	var id int64
+// LogRun adds a run that starts now to the change log and returns it, without changes. baseline
+// says whether the run has earlier output to compare with.
+func (s *Store) LogRun(baseline bool) (LoggedRun, error) {
+	l := LoggedRun{Started: s.runTime(), Baseline: baseline}
 	err := s.update(func(tx *sql.Tx) (changes, error) {
-		res, err := tx.Exec("INSERT INTO runs(started_at,baseline) VALUES(?,?)", s.runTime(), baseline)
+		res, err := tx.Exec("INSERT INTO runs(started_at,baseline) VALUES(?,?)", l.Started, baseline)
 		if err != nil {
 			return nil, err
 		}
-		id, err = res.LastInsertId()
+		l.ID, err = res.LastInsertId()
 		return nil, err
 	})
-	return id, err
+	if err != nil {
+		return LoggedRun{}, err
+	}
+	return l, nil
+}
+
+// hasRunLog reports whether the change log's tables exist. A database read without being opened
+// for writing since before the log existed has none.
+func (rd Reader) hasRunLog() (bool, error) {
+	names, err := queryAll(rd.q, scanString, "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('runs','run_changes')")
+	return len(names) == 2, err
+}
+
+// lastRunID is the id of the last run in the change log, or 0 when none is logged.
+func (rd Reader) lastRunID() (int64, error) {
+	if ok, err := rd.hasRunLog(); !ok || err != nil {
+		return 0, err
+	}
+	ids, err := queryAll(rd.q, func(r *sql.Rows) (id int64, err error) {
+		err = r.Scan(&id)
+		return id, err
+	}, "SELECT COALESCE(MAX(id),0) FROM runs")
+	if err != nil || len(ids) == 0 {
+		return 0, err
+	}
+	return ids[0], nil
 }
 
 // writeRunLog replaces the changes logged for l.Run.
@@ -81,8 +106,7 @@ func writeRunLog(tx *sql.Tx, l RunLog) error {
 // Runs reads the change log, oldest run first. An engagement no run has logged to, including
 // one whose state predates the log and has not been opened for writing since, has none.
 func (rd Reader) Runs() ([]LoggedRun, error) {
-	names, err := queryAll(rd.q, scanString, "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('runs','run_changes')")
-	if err != nil || len(names) < 2 {
+	if ok, err := rd.hasRunLog(); !ok || err != nil {
 		return nil, err
 	}
 	runs, err := queryAll(rd.q, func(r *sql.Rows) (l LoggedRun, err error) {

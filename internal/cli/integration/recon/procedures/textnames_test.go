@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/rafaelh/nyx/internal/cli/clitest"
+	"github.com/rafaelh/nyx/internal/recon/output/schema"
 )
 
 // --- Hostnames read from the text of web responses ---
@@ -982,7 +983,8 @@ func TestTextNames_RerunAfterSuccess(t *testing.T) {
 	}
 	files := func() map[string]string {
 		all := clitest.SnapshotDir(t, x.h.Engagement(clitest.Engagement))
-		maps.DeleteFunc(all, func(k, _ string) bool { return strings.HasPrefix(k, ".nyx") })
+		// The run file names the run that wrote the others, so each run changes it.
+		maps.DeleteFunc(all, func(k, _ string) bool { return strings.HasPrefix(k, ".nyx") || k == schema.RunFile })
 		return all
 	}
 	before, hits := files(), www.hits()+port.hits()

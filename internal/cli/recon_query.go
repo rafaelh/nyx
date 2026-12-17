@@ -142,12 +142,13 @@ type queryAnswer struct {
 
 // queryMeta is the meta of every query over one engagement. Its keys are stable.
 type queryMeta struct {
-	Engagement      string        `json:"engagement"`
-	Run             query.RunInfo `json:"run"`
-	RecordedThrough *string       `json:"recorded_through"`
-	Settings        string        `json:"settings"`
-	Count           int           `json:"count"`
-	Errors          []errorLine   `json:"errors"`
+	Engagement      string           `json:"engagement"`
+	Run             query.RunInfo    `json:"run"`
+	Files           *query.FilesInfo `json:"files"`
+	RecordedThrough *string          `json:"recorded_through"`
+	Settings        string           `json:"settings"`
+	Count           int              `json:"count"`
+	Errors          []errorLine      `json:"errors"`
 }
 
 // queryEnvelope is the --json result of a query.
@@ -195,7 +196,7 @@ func runEngagementQuery(ctx context.Context, inv *invocation, cmd *cobra.Command
 			return err
 		}
 		ans = q.answer(m)
-		meta = queryMeta{Engagement: eng.name, Run: m.Run, RecordedThrough: textOrNil(m.RecordedThrough), Settings: m.Settings}
+		meta = queryMeta{Engagement: eng.name, Run: m.Run, Files: m.Output, RecordedThrough: textOrNil(m.RecordedThrough), Settings: m.Settings}
 		return nil
 	})
 	if err != nil {

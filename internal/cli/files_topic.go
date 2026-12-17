@@ -21,8 +21,15 @@ const (
 
 // fileMapData is the data of nyx help files --json.
 type fileMapData struct {
-	Files []fileMapFile `json:"files"`
-	Joins []fileMapJoin `json:"joins"`
+	Files   []fileMapFile  `json:"files"`
+	RunFile fileMapRunFile `json:"run_file"`
+	Joins   []fileMapJoin  `json:"joins"`
+}
+
+// fileMapRunFile is the file that names the run that last wrote the others.
+type fileMapRunFile struct {
+	Name string `json:"name"`
+	Doc  string `json:"doc"`
 }
 
 // fileMapFile is a file of the file map.
@@ -54,9 +61,9 @@ type fileMapMember struct {
 }
 
 // filesData is the data of nyx help files --json: every file the schema describes, the columns of
-// each CSV in order with the RunColumns last, and the schema's join groups.
+// each CSV in order with the RunColumns last, the run file and the schema's join groups.
 func filesData() any {
-	var data fileMapData
+	data := fileMapData{RunFile: fileMapRunFile{Name: schema.RunFile, Doc: schema.RunFileDoc}}
 	for _, f := range schema.Files() {
 		out := fileMapFile{Name: f.Name, Format: "txt", Doc: f.Doc, Columns: []fileMapColumn{}}
 		if f.Format == schema.CSV {
@@ -94,8 +101,8 @@ func columnRow(name, doc, sep string, width int) commandRow {
 }
 
 // filesBlocks lays the file map out as help blocks: each file with its description and a row for
-// each column, the columns every CSV ends with, and then the join groups, each member under the
-// way its value becomes the key.
+// each column, the columns every CSV ends with, the run file, and then the join groups, each
+// member under the way its value becomes the key.
 func filesBlocks() []helpBlock {
 	width := 0
 	for _, f := range schema.Files() {
@@ -128,6 +135,9 @@ func filesBlocks() []helpBlock {
 		rows = append(rows, columnRow(name, schema.RunColumnDoc(name), "", width))
 	}
 	b.commands(rows)
+	b.blank()
+	b.heading(schema.RunFile + ":")
+	b.add(blockParagraph, reflow([]string{"  " + schema.RunFileDoc}, guideColumns)...)
 	b.blank()
 	b.heading("Columns that describe the same asset:")
 	b.add(blockParagraph, reflow([]string{"  " + joinsIntro}, guideColumns)...)

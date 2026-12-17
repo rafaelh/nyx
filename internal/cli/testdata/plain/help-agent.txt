@@ -12,8 +12,13 @@ Find an engagement:
   directory under the output directory.
 
   Run nyx recon list to see engagement names, inputs, exclusions, the last run's
-  times and status, and current finding counts by severity. Use the engagement
-  name with -e on other commands.
+  number, times and status, which run last wrote the output files, and current
+  finding counts by severity. Use the engagement name with -e on other commands.
+
+  Query commands answer from what nyx has recorded, while the CSV and TXT files
+  show what it had recorded when a run last wrote them. run.txt in the
+  engagement directory names that run. During a re-run, the files can still be
+  the previous run's: meta.files.behind is true until it writes them.
 
   If the list is empty, check the output directory. It defaults to the current
   directory. Use --output-dir to override the output_dir setting. A missing
