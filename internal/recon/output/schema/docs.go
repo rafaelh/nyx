@@ -247,6 +247,18 @@ var docs = map[string]fileDoc{
 		"urls":      "The web services that present it",
 		"detail":    detailDoc,
 	}},
+	"risk-code-secret.csv": {"Public GitHub files that mention an in-scope root and hold what looks like a secret near it, one row per file", colDocs{
+		"severity":     severityDoc,
+		"url":          "The link to the file on GitHub",
+		"type":         "What was found: secret, a likely credential in the lines around the root",
+		"secret_types": "The kinds of secret found: password, secret, token, aws-access-key or private-key",
+		"repository":   "The repository that holds the file",
+		"path":         "The file's path in the repository",
+		"root":         "The in-scope root that was searched for",
+		"hostnames":    "The hostnames in the file that matched",
+		"snippet":      "The lines around the root, as in code-mentions.csv, with the secret as found",
+		"detail":       detailDoc,
+	}},
 	"risk-web-posture.csv": {"Web posture findings: missing HSTS, insecure cookies, directory listings, version disclosure, a CDN whose origin is down", colDocs{
 		"severity": severityDoc,
 		"url":      "The web service's origin",

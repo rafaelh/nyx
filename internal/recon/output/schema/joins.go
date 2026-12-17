@@ -26,6 +26,7 @@ var notAssets = []struct{ file, column, why string }{
 	{"web-services.csv", "redirect", "where the service leads to, not the service"},
 	{"web-services.csv", "final_url", "where the service leads to, not the service"},
 	{"code-mentions.csv", "url", "a link to a file on GitHub, not an asset of the engagement"},
+	{"risk-code-secret.csv", "url", "a link to a file on GitHub, not an asset of the engagement"},
 }
 
 // extraMembers are the members that neither a column's type nor a findings link gives: the root
@@ -33,6 +34,7 @@ var notAssets = []struct{ file, column, why string }{
 var extraMembers = []struct{ key, file, column string }{
 	{keyHostname, "third-parties.csv", "root"},
 	{keyHostname, "code-mentions.csv", "root"},
+	{keyHostname, "risk-code-secret.csv", "root"},
 }
 
 // joins is built from the schema once, when nyx help files first asks, not at every start.

@@ -35,6 +35,7 @@ var listColumns = []struct {
 	{";", "risk-wildcard.csv", []string{"same_page_as", "addresses"}},
 	{";", "risk-same-page.csv", []string{"hostnames", "urls"}},
 	{";", "risk-shared-certificate.csv", []string{"servers", "hostnames", "urls"}},
+	{";", "risk-code-secret.csv", []string{"secret_types", "hostnames"}},
 	{";", "risk-certificates.csv", []string{"type"}},
 	{";", "urls.csv", []string{"technologies"}},
 	{";", "technologies.csv", []string{"categories", "found_by"}},

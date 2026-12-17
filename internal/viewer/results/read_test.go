@@ -26,7 +26,7 @@ var wantTabs = []struct {
 	{"Third parties", []string{"third-parties.csv", "code-mentions.csv"}},
 	{"Findings", []string{
 		"risk-takeover.csv", "risk-exposure.csv", "risk-storage.csv", "risk-sensitive-paths.csv", "risk-email.csv", "risk-dns.csv", "risk-ports.csv",
-		"risk-certificates.csv", "risk-web-posture.csv", "risk-shared-certificate.csv", "risk-wildcard.csv", "risk-same-page.csv", "risk-eol-software.csv", "risk-origin-exposure.csv",
+		"risk-certificates.csv", "risk-web-posture.csv", "risk-shared-certificate.csv", "risk-code-secret.csv", "risk-wildcard.csv", "risk-same-page.csv", "risk-eol-software.csv", "risk-origin-exposure.csv",
 		"risk-abusive-network.csv", "risk-threatfox.csv", "risk-aaa.csv", "risk-zzz.csv", "storage-unattributed.csv",
 	}},
 	{"Changes", []string{"changes.csv"}},

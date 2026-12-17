@@ -21,13 +21,6 @@ URL, and load-balancer stickiness cookies. The goal of these items is to make ny
 reviewer would act on, and make the rest quick to set aside. Keep client details out of tests and
 fixtures; use example.com-style data.
 
-## New findings nyx had the data for
-
-- **Secrets in code-mention snippets.** A public repo snippet next to an in-scope hostname contained
-  `*_DB_PASS=<value>`. `code-mentions.csv` stores the snippet but nothing scans it. Run a small
-  secret-pattern set (`PASS(WORD)?=`, `SECRET`, `TOKEN`, AWS key IDs, private-key headers) over
-  snippets. Raise Medium, and redact the value in output.
-
 ## Triage and workflow
 
 - **Clear run-to-run changes.** The reviewer diffed a month-old copy of the output by hand.

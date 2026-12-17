@@ -185,6 +185,14 @@ var categories = []category{
 		fromKey: targetAs("wildcard"),
 	},
 	{
+		// One per public file. Console text names the kinds of secret and the file.
+		name: CodeSecret,
+		found: func(f Finding) string {
+			return "possible " + strings.Join(attrStrings(f.Attrs["secret_types"]), ", ") + " in public code " + f.Target
+		},
+		fromKey: targetAs("url"),
+	},
+	{
 		// One per address or hostname, whatever its indicators. Console text counts them.
 		name: ThreatFox,
 		found: func(f Finding) string {

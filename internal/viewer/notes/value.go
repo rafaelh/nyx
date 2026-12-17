@@ -113,7 +113,7 @@ func newFinding(text string) (Value, error) {
 		if s, ok = ipKey(asset); !ok {
 			s, ok = hostnameKey(asset)
 		}
-	case "storage":
+	case "storage", "code-secret":
 		if s, ok = weburl.NormaliseURL(asset); !ok && asset != "" {
 			s, ok = asset, true
 		}

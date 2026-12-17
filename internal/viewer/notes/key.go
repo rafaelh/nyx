@@ -246,7 +246,7 @@ func findingKey(text string) (string, bool) {
 		if s, ok = ipKey(asset); !ok {
 			s, ok = hostnameKey(asset)
 		}
-	case "storage":
+	case "storage", "code-secret":
 		s, ok = urlKey(asset)
 	}
 	if !ok {

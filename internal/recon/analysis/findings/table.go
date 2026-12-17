@@ -27,6 +27,7 @@ const (
 	Wildcard            = "wildcard"
 	SamePage            = "same-page"
 	SharedCertificate   = "shared-certificate"
+	CodeSecret          = "code-secret"
 )
 
 // Severities.
@@ -85,6 +86,7 @@ var table = []Row{
 	{Wildcard, "default-vhost", Medium, "A name that exists only through a wildcard DNS record serves the same page as a named in-scope host. The server's default virtual host is a real site, so any made-up name under the zone serves that site, such as its sign-in page, on the domain"},
 	{SamePage, "unrelated-names", Low, "Three or more in-scope hostnames whose names share no word serve the same page, by title and favicon. Names for different tenants or systems that show one site's page suggest requests routed to the wrong site, such as one customer's page under other customers' names"},
 	{SharedCertificate, "wildcard", Low, "Services of two or more server products, by the product in their Server header, present a wildcard certificate with one name, such as a load balancer and a VPN appliance. Each holds a private key for the name, so a compromise of any one exposes every host it covers. Severity is medium for three or more products"},
+	{CodeSecret, "secret", Medium, "A public GitHub file that mentions an in-scope root holds what looks like a secret next to it: an assignment to a password, secret or token name, an AWS access key ID or a private-key header. Placeholders, templates and code references are left out. The value is shown as found, as the file is public and the value needs rotating"},
 	{OriginExposure, "confirmed", Medium, "An address nyx may contact directly serves the hostname behind the CDN or WAF"},
 	{OriginExposure, "possible", Low, "DNS history or a related hostname suggests a possible origin address for the hostname behind the CDN or WAF"},
 	{EOLSoftware, "eol", Medium, "Security support has ended for the observed version. Severity is high when the NVD lists CVEs for the version. It is one level lower for versions reported only by Shodan, and low for distribution builds, which may carry the fixes"},

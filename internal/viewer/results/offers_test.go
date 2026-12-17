@@ -230,6 +230,11 @@ func writeOffersFixture(t *testing.T, dir string) {
 				"hostnames": "lb.example.com;vpn.example.com", "urls": "https://lb.example.com;https://vpn.example.com",
 				"detail": "The wildcard certificate *.example.com is presented by 2 server products"},
 		},
+		"risk-code-secret.csv": {
+			{"severity": "medium", "url": "https://github.com/acme/site/blob/main/.env", "type": "secret", "secret_types": "password",
+				"repository": "acme/site", "path": ".env", "root": "example.com", "hostnames": "db.example.com",
+				"snippet": "DB_HOST=db.example.com\nDB_PASS=[redacted]", "detail": ".env in the public repository acme/site appears to hold a secret"},
+		},
 		"risk-abusive-network.csv": {
 			{"severity": "high", "ip": "203.0.113.5", "hostnames": "bad.example.com", "type": "drop-network",
 				"drop_networks": "203.0.113.0/24", "asn": "AS64511", "drop_networks_updated": "2026-12-01"},
@@ -566,6 +571,10 @@ func TestRowOffers(t *testing.T) {
 			hostname("lb.example.com"), hostname("vpn.example.com"),
 			webURL("https://lb.example.com"), webURL("https://vpn.example.com"),
 			finding("shared-certificate *.example.com"),
+		}},
+		// The root and hostnames; the link to GitHub offers nothing.
+		{file: "risk-code-secret.csv", col: "url", value: "https://github.com/acme/site/blob/main/.env", want: []notes.Value{
+			hostname("example.com"), hostname("db.example.com"), finding("code-secret https://github.com/acme/site/blob/main/.env"),
 		}},
 		// The listed networks and AS numbers offer nothing.
 		{file: "risk-abusive-network.csv", col: "ip", value: "203.0.113.5", want: []notes.Value{

@@ -133,6 +133,7 @@ func TestRowOffers_FindingChangesMatchTheirRiskRows(t *testing.T) {
 		{Category: findings.Wildcard, Type: "default-vhost", Target: "w.example.com"},
 		{Category: findings.SamePage, Type: "unrelated-names", Target: "acme.example.com"},
 		{Category: findings.SharedCertificate, Type: "wildcard", Target: "*.example.com"},
+		{Category: findings.CodeSecret, Type: "secret", Target: "https://github.com/acme/site/blob/main/.env"},
 		{Category: findings.ThreatFox, Type: "ioc", Target: "203.0.113.5"},
 		{Category: findings.ThreatFox, Type: "ioc", Target: "www.example.com"},
 	}

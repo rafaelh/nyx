@@ -132,6 +132,9 @@ var tabs = []Tab{
 		// The wildcard is a certificate's name, not a host name.
 		risk("shared-certificate", c("severity"), c("wildcard"), c("type"), l("servers"), l("hostnames"),
 			Column{Name: "urls", Type: URL, Sep: ";"}, c("detail")),
+		// The url is the GitHub file's, not an asset of the engagement.
+		risk("code-secret", c("severity"), c("url"), c("type"), l("secret_types"), c("repository"), c("path"), c("root"),
+			l("hostnames"), Column{Name: "snippet", Type: Code, By: "path", Match: "root", DetailOnly: true}, c("detail")),
 		// The zone is a wildcard's, and the url its representative's service.
 		risk("wildcard", c("severity"), as("zone", Host), c("type"), c("url"), c("status"), c("title"),
 			Column{Name: "same_page_as", Type: Host, Sep: ";"}, l("addresses"), c("cname"), c("detail")),

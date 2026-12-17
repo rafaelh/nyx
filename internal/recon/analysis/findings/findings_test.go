@@ -158,6 +158,7 @@ func TestSeverityTable(t *testing.T) {
 		"wildcard/default-vhost":         "medium",
 		"same-page/unrelated-names":      "low",
 		"shared-certificate/wildcard":    "low",
+		"code-secret/secret":             "medium",
 	}
 	got := map[string]string{}
 	for _, r := range findings.SeverityTable() {

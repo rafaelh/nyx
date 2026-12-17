@@ -278,6 +278,20 @@ risk-shared-certificate.csv:
   urls                   The web services that present it (separator ";")
   detail                 Summary of the evidence for the finding
 
+risk-code-secret.csv:
+  Public GitHub files that mention an in-scope root and hold what looks like a
+  secret near it, one row per file
+  severity               Finding severity (high, medium or low)
+  url                    The link to the file on GitHub
+  type                   What was found: secret, a likely credential in the lines around the root
+  secret_types           The kinds of secret found: password, secret, token, aws-access-key or private-key (separator ";")
+  repository             The repository that holds the file
+  path                   The file's path in the repository
+  root                   The in-scope root that was searched for
+  hostnames              The hostnames in the file that matched (separator ";")
+  snippet                The lines around the root, as in code-mentions.csv, with the secret as found
+  detail                 Summary of the evidence for the finding
+
 risk-wildcard.csv:
   Wildcard DNS zones where a name that does not exist reaches a live site, one
   row per zone
@@ -423,6 +437,7 @@ Key hostname:
     code-mentions.csv.hostnames
     risk-ports.csv.hostnames
     risk-shared-certificate.csv.hostnames
+    risk-code-secret.csv.hostnames
     risk-wildcard.csv.same_page_as
     risk-same-page.csv.hostnames
     risk-eol-software.csv.hostnames
@@ -431,6 +446,7 @@ Key hostname:
     email-posture.csv.root
     third-parties.csv.root
     code-mentions.csv.root
+    risk-code-secret.csv.root
   Use the value if kind identifies a hostname. Compare ignoring case:
     changes.csv.key
 
