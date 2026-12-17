@@ -388,8 +388,8 @@ storage-unattributed.csv:
 changes.csv:
   What is new, returned or gone since the run began
   change                 new, returned or gone
-  kind                   What changed, such as hostname, address, web service, open port or finding
-  key                    The item's identifier in the output files
+  kind                   What changed, such as hostname, address, web service, certificate, open port or finding
+  key                    The item's identifier in the output files; a certificate's is its web service's url, subject, issuer and expiry, joined by |
   scope                  in-scope, candidate or excluded where scope applies; blank otherwise
   severity               For a finding, how serious it is
 

@@ -21,6 +21,7 @@ import (
 	"github.com/rafaelh/nyx/internal/recon/engagement"
 	"github.com/rafaelh/nyx/internal/recon/report"
 	"github.com/rafaelh/nyx/internal/recon/run"
+	"github.com/rafaelh/nyx/internal/recon/store"
 )
 
 type reconOptions struct {
@@ -185,7 +186,8 @@ func runRecon(ctx context.Context, inv *invocation, cmd *cobra.Command, position
 			eng.Close() // preserve the run's terminating error
 		}
 	}()
-	if err := prepareEngagement(eng, parsed, name, o); err != nil {
+	prior, err := prepareEngagement(eng, parsed, name, o)
+	if err != nil {
 		return err
 	}
 
@@ -209,7 +211,7 @@ func runRecon(ctx context.Context, inv *invocation, cmd *cobra.Command, position
 		Files: d.Files, Clock: d.Clock,
 		Passive: o.passive, AllowLargeNetblocks: o.allowLarge, Redo: o.redo, Resume: o.resume, NoFsync: d.NoFsync, Abusive: threat.Abusive, Drop: &threat.Drop,
 		StartNotes: borrowed.notes, StartWarnings: borrowed.warnings,
-		Relay: relay.String(),
+		Relay: relay.String(), PriorInputs: prior,
 	})
 
 	if timeout > 0 {
@@ -327,21 +329,29 @@ func reconEngagementName(probs *clierr.Problems, engagement, first string, noInp
 	return ""
 }
 
-// prepareEngagement unions stored inputs and requires nonempty scope.
-func prepareEngagement(eng *engagement.Engagement, parsed input.Parsed, name string, o *reconOptions) error {
-	if err := eng.MergeInputs(parsed); err != nil {
-		return err
-	}
-	stored, err := eng.Inputs()
+// prepareEngagement unions stored inputs and requires nonempty scope. It returns the stored inputs
+// as they were before, or nil when the union added none.
+func prepareEngagement(eng *engagement.Engagement, parsed input.Parsed, name string, o *reconOptions) ([]store.Input, error) {
+	before, err := eng.Store().Inputs()
 	if err != nil {
-		return err
+		return nil, err
 	}
-	if stored.Empty() {
-		return &clierr.Error{Code: clierr.InvalidInput,
+	if err := eng.MergeInputs(parsed); err != nil {
+		return nil, err
+	}
+	after, err := eng.Store().Inputs()
+	if err != nil {
+		return nil, err
+	}
+	if engagement.ParseInputs(after).Empty() {
+		return nil, &clierr.Error{Code: clierr.InvalidInput,
 			Message: fmt.Sprintf("engagement %s has no scope; give domains, --org, --asn or --cidr", name),
 			Hint:    "nyx recon --help", Input: map[string][]string{"engagement": {o.engagement}}}
 	}
-	return nil
+	if len(after) == len(before) {
+		return nil, nil
+	}
+	return before, nil
 }
 
 // reconFailure resolves errors before summary output: fatal run errors/signals, state-save

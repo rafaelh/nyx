@@ -3,6 +3,7 @@ package run
 import (
 	"net/netip"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/rafaelh/nyx/internal/knowledge/provider"
@@ -306,5 +307,36 @@ func TestEntriesOf_OpenPortFromBothSources(t *testing.T) {
 	}
 	if len(found) != 1 || !found[0].shown || !slices.Equal(found[0].producers, []string{"portscan", "shodan"}) {
 		t.Errorf("open port entries = %+v", found)
+	}
+}
+
+// A web service's certificate is an entry of its own, shown with the service and keyed so that a
+// renewed certificate is another entry; a service with no certificate has none.
+func TestEntriesOf_Certificates(t *testing.T) {
+	t.Parallel()
+	sc := scope.New(scope.Config{Roots: []string{"a.com"}})
+	inv := inventory.New(inventory.Data{}, provider.Default())
+	tls := func(host, expiry string) map[string]any {
+		return map[string]any{"host": host, "tls_subject": "CN=" + host, "tls_issuer": "CN=R3", "tls_expiry": expiry}
+	}
+	snap := snapshot(t, sc, inv, map[string][]store.Record{
+		"web_service": {
+			rec("web_service", "https://www.a.com", true, tls("www.a.com", "2027-03-01"), "httpprobe"),
+			rec("web_service", "https://old.a.com", false, tls("old.a.com", "2026-01-01"), "httpprobe"),
+			rec("web_service", "http://plain.a.com", true, map[string]any{"host": "plain.a.com"}, "httpprobe"),
+		},
+	})
+	es := entriesOf(snap)
+	e := entryOf(es, kinds.LabelCertificate, "https://www.a.com|CN=www.a.com|CN=R3|2027-03-01")
+	if e == nil || !e.shown || e.scope != "in-scope" || !slices.Equal(e.producers, []string{"httpprobe"}) {
+		t.Errorf("current certificate = %+v", e)
+	}
+	if e := entryOf(es, kinds.LabelCertificate, "https://old.a.com|CN=old.a.com|CN=R3|2026-01-01"); e == nil || e.shown {
+		t.Errorf("an earlier service's certificate = %+v", e)
+	}
+	for _, e := range es {
+		if e.label == kinds.LabelCertificate && strings.HasPrefix(e.key, "http://plain.a.com") {
+			t.Errorf("a service with no certificate has one: %+v", e)
+		}
 	}
 }

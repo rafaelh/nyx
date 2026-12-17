@@ -76,7 +76,20 @@ const (
 	LabelAddress    = "address"
 	LabelWebService = "web service"
 	LabelOpenPort   = "open port"
+	// LabelCertificate labels the certificate a shown web service presented. It is no kind's
+	// label: run derives it from the web service's TLS attributes, keyed by CertificateKey.
+	LabelCertificate = "certificate"
 )
+
+// CertificateKey identifies the certificate a web service presented as
+// "<service url>|<subject>|<issuer>|<expiry>", so a renewed or replaced certificate has a new
+// key. It is "" when the service presented none.
+func CertificateKey(service string, a WebServiceAttrs) string {
+	if a.TLSSubject == "" && a.TLSIssuer == "" && a.TLSExpiry == "" {
+		return ""
+	}
+	return service + "|" + a.TLSSubject + "|" + a.TLSIssuer + "|" + a.TLSExpiry
+}
 
 // Summary categories of entity kinds.
 const (

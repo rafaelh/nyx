@@ -149,6 +149,7 @@ type Store struct {
 	shownMu    sync.Mutex
 	shown      []ShownRow
 	shownKnown bool
+	logged     RunLog // the run log last saved, under shownMu
 }
 
 // writeStmts keeps prepared statements for repeated observation writes, avoiding SQL parsing on
@@ -388,7 +389,7 @@ func initDB(db *sql.DB) error {
 		if _, err := tx.Exec(schema); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(shownSchema); err != nil {
+		if _, err := tx.Exec(shownSchema + ";" + runLogSchema); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(fmt.Sprintf("PRAGMA application_id=%d", applicationID)); err != nil {
@@ -407,7 +408,7 @@ func initDB(db *sql.DB) error {
 			return err
 		}
 	}
-	_, err = db.Exec(shownSchema)
+	_, err = db.Exec(shownSchema + ";" + runLogSchema)
 	return err
 }
 
@@ -1314,10 +1315,16 @@ func (r ShownRow) Equal(o ShownRow) bool {
 // SaveShown atomically replaces the baseline. Once a baseline is cached by reading or saving
 // it, only changed rows are written, and an unchanged baseline is not written at all. Treat rows
 // as immutable after the call.
-func (s *Store) SaveShown(rows []ShownRow) error {
+func (s *Store) SaveShown(rows []ShownRow) error { return s.SaveShownLogging(rows, RunLog{}) }
+
+// SaveShownLogging saves the baseline as SaveShown does and, in the same transaction, replaces
+// the changes logged for log.Run, so the log and the baseline cannot disagree about what a run
+// reported. Nothing is written when neither changed since the last save.
+func (s *Store) SaveShownLogging(rows []ShownRow, log RunLog) error {
 	s.shownMu.Lock()
 	defer s.shownMu.Unlock()
-	if s.shownKnown && slices.EqualFunc(rows, s.shown, ShownRow.Equal) {
+	sameRows := s.shownKnown && slices.EqualFunc(rows, s.shown, ShownRow.Equal)
+	if sameRows && (log.Run == 0 || log.equal(s.logged)) {
 		return nil
 	}
 	err := s.update(func(tx *sql.Tx) (changes, error) {
@@ -1333,14 +1340,20 @@ func (s *Store) SaveShown(rows []ShownRow) error {
 		if err := writeShown(tx, old, rows); err != nil {
 			return nil, err
 		}
+		if err := writeRunLog(tx, log); err != nil {
+			return nil, err
+		}
 		_, err := tx.Exec(setMetaSQL, shownMeta, s.today())
 		return nil, err
 	})
 	if err != nil {
-		s.shown, s.shownKnown = nil, false // force a full rewrite on the next save
+		s.shown, s.shownKnown, s.logged = nil, false, RunLog{} // force a full rewrite on the next save
 		return err
 	}
 	s.shown, s.shownKnown = rows, true
+	if log.Run != 0 {
+		s.logged = log
+	}
 	return nil
 }
 

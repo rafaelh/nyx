@@ -29,7 +29,7 @@ func TestPublisher_RetryAfterFailureThenReuse(t *testing.T) {
 		t.Fatal(err)
 	}
 	p := &publisher{st: st, out: output.NewWriter(dir, false), files: output.Default(), target: targets}
-	p.start(newBaseline(old, nil))
+	p.start(newBaseline(old, nil), 0)
 
 	sc := scope.New(scope.Config{Roots: []string{"a.com"}})
 	inv := inventory.New(inventory.Data{}, provider.Default())

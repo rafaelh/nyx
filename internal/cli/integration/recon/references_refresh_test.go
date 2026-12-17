@@ -167,6 +167,8 @@ func refreshDowngrade(t *testing.T, h *clitest.Harness) {
 		}
 	}
 	exec("DROP TABLE IF EXISTS attempts")
+	exec("DROP TABLE IF EXISTS runs")
+	exec("DROP TABLE IF EXISTS run_changes")
 	exec("PRAGMA user_version=1")
 
 	if got, want := clitest.QueryStrings(t, db, "SELECT name FROM pragma_table_info('observations')"),

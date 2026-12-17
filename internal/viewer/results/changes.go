@@ -33,6 +33,9 @@ func changeOffers(sec Section, row []Cell) []notes.Value {
 		set.add(syntheticOffers("open-ports.csv", portColumns(key))...)
 	case "web service":
 		set.add(syntheticOffers("web-services.csv", [][2]string{{"url", key}})...)
+	case "certificate": // "<service url>|<subject>|<issuer>|<expiry>"
+		url, _, _ := strings.Cut(key, "|")
+		set.add(syntheticOffers("web-services.csv", [][2]string{{"url", url}})...)
 	case "url":
 		set.add(syntheticOffers("urls.csv", [][2]string{{"url", key}})...)
 	case "resolution", "historical address":

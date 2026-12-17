@@ -47,3 +47,11 @@ The following terms are used in this repository:
   leave it out unless asked (`--include-acknowledged`, or `a` in `nyx view`). `nyx recon notes ack` and
   `unack` write and remove the line. Like a note, it is about a category and an asset, so it covers every
   finding of that category on that asset, and it lasts through re-runs.
+
+- **Baseline** is the output a run starts from: the rows the previous run last showed. A run reports
+  each entry that is new, returned or gone since its baseline in `changes.csv`. A certificate counts
+  as an entry of its own, so a renewed one shows as the old certificate gone and the new one new.
+
+- **Change log** is the list of every run of an engagement, with the changes each one reported,
+  kept in the state database. `nyx recon changes` reads it and can combine several runs with
+  `--since`. Runs from before nyx kept the log are not in it.

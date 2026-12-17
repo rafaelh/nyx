@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"slices"
 
+	"github.com/rafaelh/nyx/internal/recon/engagement"
 	"github.com/rafaelh/nyx/internal/recon/kinds"
 	"github.com/rafaelh/nyx/internal/recon/output"
 	"github.com/rafaelh/nyx/internal/recon/store"
@@ -62,6 +63,9 @@ func entriesOf(snap output.Snapshot) []entry {
 				e.others = true
 			}
 			e.add(r, shown)
+			if k.Name == kinds.WebService.Name() {
+				addCertificate(byKey, r, place, shown)
+			}
 		}
 	}
 	out := make([]entry, 0, len(byKey))
@@ -72,6 +76,22 @@ func entriesOf(snap output.Snapshot) []entry {
 	}
 	slices.SortFunc(out, func(a, b entry) int { return cmp.Or(cmp.Compare(a.label, b.label), cmp.Compare(a.key, b.key)) })
 	return out
+}
+
+// addCertificate adds the certificate the web service r presented as an entry of its own, shown
+// when the service is, so that a new, renewed or replaced certificate is a change.
+func addCertificate(byKey map[entryKey]*entry, r store.Record, place string, shown bool) {
+	key := kinds.CertificateKey(r.Key, kinds.WebService.Attrs(r))
+	if key == "" {
+		return
+	}
+	k := entryKey{kinds.LabelCertificate, key}
+	e := byKey[k]
+	if e == nil {
+		e = &entry{label: kinds.LabelCertificate, key: key, scope: place, others: true}
+		byKey[k] = e
+	}
+	e.add(r, shown)
 }
 
 // add includes every record in the date range, but only visible records in producers and severity.
@@ -160,7 +180,7 @@ func (b *baseline) compare(cur []entry, passive bool, target map[string]bool) (c
 
 // loadBaseline reads the previous output before derivation changes any records. A store with no
 // records has no baseline. For older engagements without a saved baseline, it reconstructs one
-// from the stored records and inputs.
+// from the stored records and the inputs as they were before this run added any.
 func (r *Runner) loadBaseline() (*baseline, error) {
 	has, err := r.st.HasRecords()
 	if err != nil || !has {
@@ -182,7 +202,11 @@ func (r *Runner) loadBaseline() (*baseline, error) {
 	}
 	entries := entriesOf(snap)
 	if !saved {
-		rows = shownRows(entries)
+		if rows, err = r.reconstructRows(entries); err != nil {
+			return nil, err
+		}
+	} else if rows, err = r.seedCertificates(rows, entries); err != nil {
+		return nil, err
 	}
 	// An entry newly visible because the inputs changed counts as new. Only entries that
 	// were already stored and hidden at the start can count as returned.
@@ -193,6 +217,64 @@ func (r *Runner) loadBaseline() (*baseline, error) {
 		}
 	}
 	return newBaseline(rows, started), nil
+}
+
+// reconstructRows rebuilds the baseline of an engagement that saved none: the rows its stored
+// records showed under the inputs it had before this run added any, so that an entry shown only
+// because of a new input is reported new. entries are those shown under the current inputs, which
+// serve when this run added no input.
+func (r *Runner) reconstructRows(entries []entry) ([]store.ShownRow, error) {
+	prior := r.cfg.PriorInputs
+	if prior == nil {
+		return shownRows(entries), nil
+	}
+	built, err := BuildScope(engagement.ParseInputs(prior), r.cfg.Procedures, runnerSource{r})
+	if err != nil {
+		return nil, err
+	}
+	snap, err := r.snapshotWith(built, prior)
+	if err != nil {
+		return nil, err
+	}
+	return shownRows(entriesOf(snap)), nil
+}
+
+// shownFormat is the metadata key that records which entries the saved baseline holds. Its value
+// is certificatesFormat once a baseline that holds certificates is saved; a baseline saved before
+// nyx compared certificates has none.
+const (
+	shownFormat        = "shown_format"
+	certificatesFormat = "certificates"
+)
+
+// seedCertificates adds the certificates shown at the start to a baseline saved before nyx
+// compared certificates, so the first run to compare them doesn't report every one new.
+func (r *Runner) seedCertificates(rows []store.ShownRow, entries []entry) ([]store.ShownRow, error) {
+	format, _, err := r.st.Meta(shownFormat)
+	if err != nil || format == certificatesFormat {
+		return rows, err
+	}
+	have := make(map[entryKey]bool, len(rows))
+	for _, row := range rows {
+		have[entryKey{row.Kind, row.Key}] = true
+	}
+	var certs []entry
+	for _, e := range entries {
+		if e.label == kinds.LabelCertificate && !have[entryKey{e.label, e.key}] {
+			certs = append(certs, e)
+		}
+	}
+	if len(certs) == 0 {
+		return rows, nil
+	}
+	rows = append(slices.Clone(rows), shownRows(certs)...)
+	sortRows(rows)
+	return rows, nil
+}
+
+// sortRows sorts baseline rows by kind and key, as the store keeps them.
+func sortRows(rows []store.ShownRow) {
+	slices.SortFunc(rows, func(a, b store.ShownRow) int { return cmp.Or(cmp.Compare(a.Kind, b.Kind), cmp.Compare(a.Key, b.Key)) })
 }
 
 func newBaseline(rows []store.ShownRow, started map[entryKey]bool) *baseline {

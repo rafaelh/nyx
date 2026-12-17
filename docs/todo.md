@@ -23,13 +23,6 @@ fixtures; use example.com-style data.
 
 ## Triage and workflow
 
-- **Clear run-to-run changes.** The reviewer diffed a month-old copy of the output by hand.
-  `changes.csv` exists (`recon/run/changes.go`), but this engagement had none, probably because the
-  earlier output lived in another directory. Add `nyx recon changes -e E [--since <run|date>]` that
-  reads the store. It should list new, gone and returned hosts, ports, certificates and findings,
-  and fall back to a clear message when there's no baseline. Check "Changes without a baseline" in
-  Code review follow-ups first.
-
 - **Say which files belong to which run.** While a re-run was in progress, `list` said "started
   2026-12-15" but every CSV was from the previous run, a week earlier. `findings` warns that a run
   is in progress but doesn't say the CSVs are stale. Put the run ID and date of the data in
@@ -173,8 +166,6 @@ Each of these changes stored keys, so a resumed engagement redoes the work or or
   duplicate keys, and later edits fail with an unclear YAML error (`setup/configedit/doc.go:178`).
 - **Setup's gh row.** An unreadable config file mid-setup is reported as an invalid relay setting
   (`cli/setup.go:112`); the fix belongs in `setup.GHState`.
-- **Changes without a baseline.** `recon/run/changes.go:196` rebuilds starting rows from merged
-  inputs for engagements with no saved baseline, so new rows from changed inputs aren't reported.
 - **Dedicated cloud addresses.** An engagement's own Azure virtual machines, and AWS addresses
   known only by ASN, are not port-checked without `--cidr`, because Microsoft publishes its ranges
   at a changing URL (`recon/procedures/providerranges`). `nyx recon scope` reports them as

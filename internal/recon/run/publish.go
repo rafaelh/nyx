@@ -24,6 +24,10 @@ type publisher struct {
 
 	base    *baseline       // starting baseline; nil for a first run
 	changes []output.Change // changes from the starting baseline at the last render
+	run     int64           // the run's id in the store's change log
+
+	// formatSaved is whether this run has recorded that its baseline holds certificates.
+	formatSaved bool
 
 	// sig identifies the inputs of snap, the last snapshot both written and saved.
 	sig  string
@@ -37,8 +41,9 @@ func newPublisher(cfg Config) *publisher {
 	}
 }
 
-// start sets the baseline this run compares against. A nil baseline marks a first run.
-func (p *publisher) start(base *baseline) { p.base = base }
+// start sets the baseline this run compares against and the run's id in the change log. A nil
+// baseline marks a first run.
+func (p *publisher) start(base *baseline, run int64) { p.base, p.run = base, run }
 
 // firstRun reports whether there was no earlier output to compare with.
 func (p *publisher) firstRun() bool { return p.base == nil }
@@ -64,22 +69,39 @@ func (p *publisher) publish(sig string, snap output.Snapshot) (output.Snapshot, 
 	if err := p.out.Render(p.files, snap); err != nil {
 		return output.Snapshot{}, err
 	}
-	if err := p.saveShown(entries, carried); err != nil {
+	if err := p.saveShown(entries, carried, snap.Changes); err != nil {
 		return output.Snapshot{}, err
 	}
 	p.sig, p.snap = sig, snap
 	return snap, nil
 }
 
-// saveShown saves the rendered rows and any rows carried through a passive run. Unchanged
-// baselines need no write (the store skips one).
-func (p *publisher) saveShown(entries []entry, carried []store.ShownRow) error {
+// saveShown saves the rendered rows and any rows carried through a passive run, and logs the
+// run's changes with them. Unchanged baselines and logs need no write (the store skips one).
+func (p *publisher) saveShown(entries []entry, carried []store.ShownRow, changes []output.Change) error {
 	rows := shownRows(entries)
 	if len(carried) > 0 {
 		rows = append(rows, carried...)
-		slices.SortFunc(rows, func(a, b store.ShownRow) int { return cmp.Or(cmp.Compare(a.Kind, b.Kind), cmp.Compare(a.Key, b.Key)) })
+		sortRows(rows)
 	}
-	return p.st.SaveShown(rows)
+	log := store.RunLog{Run: p.run}
+	for _, c := range changes {
+		log.Changes = append(log.Changes, store.LoggedChange{Change: c.Change, Kind: c.Kind, Key: c.Key, Scope: c.Scope, Severity: c.Severity})
+	}
+	slices.SortFunc(log.Changes, func(a, b store.LoggedChange) int { return cmp.Or(cmp.Compare(a.Kind, b.Kind), cmp.Compare(a.Key, b.Key)) })
+	if err := p.st.SaveShownLogging(rows, log); err != nil {
+		return err
+	}
+	if p.formatSaved {
+		return nil
+	}
+	// Recorded after the baseline: should this write fail, the next run seeds certificates that
+	// the baseline already holds, which changes nothing.
+	if err := p.st.SetMeta(shownFormat, certificatesFormat); err != nil {
+		return err
+	}
+	p.formatSaved = true
+	return nil
 }
 
 func targetProcedures(procedures []Procedure) map[string]bool {

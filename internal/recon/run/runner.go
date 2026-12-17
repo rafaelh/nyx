@@ -92,6 +92,9 @@ type Config struct {
 	// ProgressEvery is how often a procedure still running shows its progress; zero means
 	// DefaultProgressEvery.
 	ProgressEvery time.Duration
+	// PriorInputs are the stored inputs as they were before this invocation added its own, or
+	// nil when it added none. An engagement with no saved baseline rebuilds one under them.
+	PriorInputs []store.Input
 }
 
 // Runner coordinates procedure execution, stored state and output for an engagement.
@@ -275,7 +278,11 @@ func (r *Runner) Run(ctx context.Context) (_ Result, runErr error) {
 	if err != nil {
 		return Result{}, err
 	}
-	r.pub.start(base)
+	logged, err := r.st.LogRun(base != nil)
+	if err != nil {
+		return Result{}, err
+	}
+	r.pub.start(base, logged)
 	if err = r.passes(ctx); err == nil {
 		if err := r.st.FinishRun(r.backlog()); err != nil {
 			return Result{}, err
@@ -794,6 +801,11 @@ func (r *Runner) snapshot(b *Built) (output.Snapshot, error) {
 	if err != nil {
 		return output.Snapshot{}, err
 	}
+	return r.snapshotWith(b, inputs)
+}
+
+// snapshotWith is snapshot under the given stored inputs, which b was built from.
+func (r *Runner) snapshotWith(b *Built, inputs []store.Input) (output.Snapshot, error) {
 	if b == nil {
 		sc, inv := scope.New(scope.Config{}), inventory.New(inventory.Data{}, provider.Default())
 		b = &Built{Scope: sc, Inv: inv, Vis: kinds.NewVisibility(sc, inv)}

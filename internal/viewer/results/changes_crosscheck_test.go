@@ -15,9 +15,9 @@ import (
 // tests make keys with the recon packages' own code, so that the table can't drift from them.
 
 // changeLabels are the labels changes.csv's kind column can hold: each kind's Change label, and
-// the labels of a candidate and an excluded placement.
+// the labels of a candidate and an excluded placement and of a web service's certificate.
 func changeLabels() []string {
-	out := []string{kinds.LabelCandidate, kinds.LabelExcluded}
+	out := []string{kinds.LabelCandidate, kinds.LabelExcluded, kinds.LabelCertificate}
 	for _, k := range kinds.All() {
 		if k.Change != "" && !slices.Contains(out, k.Change) {
 			out = append(out, k.Change)
@@ -55,6 +55,9 @@ func TestRowOffers_ChangesRowsOfEveryLabel(t *testing.T) {
 				[]notes.Value{ip("192.0.2.10"), ipPort("192.0.2.10:443")}},
 		},
 		kinds.LabelWebService: {{"https://app.example.com:8443", []notes.Value{webURL("https://app.example.com:8443")}}},
+		kinds.LabelCertificate: {{kinds.CertificateKey("https://app.example.com:8443",
+			kinds.WebServiceAttrs{TLSSubject: "CN=app.example.com", TLSIssuer: "CN=R3,O=Let's Encrypt,C=US", TLSExpiry: "2027-03-01"}),
+			[]notes.Value{webURL("https://app.example.com:8443")}}},
 		"url":                 {{"https://app.example.com/a?x=1", []notes.Value{webURL("https://app.example.com/a?x=1")}}},
 		"resolution": {
 			{kinds.Resolution.Key(kinds.ResolutionAttrs{Name: "www.example.com", Type: "AAAA", Value: "2001:db8::10"}),

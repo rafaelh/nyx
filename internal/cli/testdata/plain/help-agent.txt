@@ -69,7 +69,7 @@ Handle recorded data:
   still needs its own scope check.
 
 Choose a command:
-  In the commands below, E stands for the engagement name. These first five
+  In the commands below, E stands for the engagement name. These first six
   commands read saved results offline and work during a run.
 
   nyx recon list
@@ -90,6 +90,12 @@ Choose a command:
     leave them out; nyx help findings lists them. Findings a note acknowledges
     are left out and counted in acknowledged_hidden; --include-acknowledged
     lists them.
+
+  nyx recon changes -e E [--since <run|date>]
+    List what is new, returned or gone: in the last run, or combined over the
+    runs after run number N or started on or after a date (YYYY-MM-DD, UTC). An
+    entry that went and came back within the runs is no change. note says when
+    there is no baseline to compare with.
 
   nyx recon export -e E
     Export inputs, exclusions and both current and historical records as one

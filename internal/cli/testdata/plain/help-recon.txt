@@ -15,6 +15,7 @@ Usage:
 
 Commands:
   asset       Show what an engagement records about one hostname, address or URL
+  changes     List what is new, returned or gone across an engagement's runs
   export      Write everything recorded about an engagement as JSON lines
   findings    List an engagement's current findings
   list        List the engagements in the output directory

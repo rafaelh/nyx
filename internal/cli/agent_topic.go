@@ -83,7 +83,7 @@ var agentSections = []guideSection{
 			"A hostname or address mentioned there still needs its own scope check."),
 	}},
 	{"commands", "Choose a command", []guideItem{
-		para("In the commands below, E stands for the engagement name. These first five commands read saved " +
+		para("In the commands below, E stands for the engagement name. These first six commands read saved " +
 			"results offline and work during a run."),
 		command("nyx recon list", "List engagements in the selected output directory."),
 		command("nyx recon scope -e E [<item>...] [--org NAME]",
@@ -95,6 +95,10 @@ var agentSections = []guideSection{
 				"--category and --type keep only the categories and types given, and --exclude-category and "+
 				"--exclude-type leave them out; nyx help findings lists them. Findings a note acknowledges are "+
 				"left out and counted in acknowledged_hidden; --include-acknowledged lists them."),
+		command("nyx recon changes -e E [--since <run|date>]",
+			"List what is new, returned or gone: in the last run, or combined over the runs after run "+
+				"number N or started on or after a date (YYYY-MM-DD, UTC). An entry that went and came back "+
+				"within the runs is no change. note says when there is no baseline to compare with."),
 		command("nyx recon export -e E",
 			"Export inputs, exclusions and both current and historical records as one JSON object per line."),
 		para("To browse the CSV and text files, use nyx view. To look up a column or match an asset across " +

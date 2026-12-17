@@ -122,7 +122,7 @@ func registerCompletions(root *cobra.Command, inv *invocation) {
 		case "nyx recon export":
 			flagValues(c, "kind", exportKinds())
 			dirValues(c, "output-dir")
-		case "nyx recon list", "nyx recon scope", "nyx recon asset",
+		case "nyx recon list", "nyx recon scope", "nyx recon asset", "nyx recon changes",
 			"nyx recon notes list", "nyx recon notes add", "nyx recon notes replace", "nyx recon notes delete":
 			c.ValidArgsFunction = noFiles // hostnames, addresses, URLs and the like; kinds and values
 			dirValues(c, "output-dir")

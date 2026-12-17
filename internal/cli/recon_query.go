@@ -24,6 +24,7 @@ import (
 // queryOptions holds the flags the engagement query commands share or add.
 type queryOptions struct {
 	engagement, configPath, minSeverity, asset string
+	since                                      string
 	orgs                                       []string
 	categories, excludeCategories              []string
 	types, excludeTypes                        []string
@@ -31,7 +32,7 @@ type queryOptions struct {
 }
 
 // newQueryCommands builds the read-only commands that answer questions about an engagement from
-// its stored state: list, scope, asset and findings.
+// its stored state: list, scope, asset, findings and changes.
 func newQueryCommands(inv *invocation) []*cobra.Command {
 	return []*cobra.Command{
 		newQueryCommand(inv, "list", "list [flags]", "List the engagements in the output directory", nil),
@@ -52,6 +53,10 @@ func newQueryCommands(inv *invocation) []*cobra.Command {
 				f.BoolVar(&o.includeAcked, "include-acknowledged", false, "Also list the findings a note acknowledges, which are left out by default")
 				f.BoolVar(&o.ungrouped, "ungrouped", false, "One line per finding, with its notes and each asset's class and contact; --json always lists every finding")
 			}),
+		newQueryCommand(inv, "changes", "changes -e <engagement> [--since <run|date>] [flags]", "List what is new, returned or gone across an engagement's runs",
+			func(f *pflag.FlagSet, o *queryOptions) {
+				f.StringVar(&o.since, "since", "", "Combine the runs after this run number, or those started on or after this date (YYYY-MM-DD, UTC); the default is the last run")
+			}),
 	}
 }
 
@@ -61,6 +66,7 @@ var queryExamples = map[string]string{
 	"scope":    "  nyx recon scope -e example.com www.example.com 203.0.113.7 --json",
 	"asset":    "  nyx recon asset -e example.com www.example.com --json",
 	"findings": "  nyx recon findings -e example.com --min-severity medium --json",
+	"changes":  "  nyx recon changes -e example.com --since 2026-11-01 --json",
 }
 
 // newQueryCommand builds one query command.
@@ -117,6 +123,7 @@ var engagementQueries = map[string]func(*queryOptions) engagementQuery{
 	"scope":    func(o *queryOptions) engagementQuery { return &scopeQuery{orgs: o.orgs} },
 	"asset":    func(*queryOptions) engagementQuery { return &assetQuery{} },
 	"findings": func(o *queryOptions) engagementQuery { return &findingsQuery{o: o} },
+	"changes":  func(o *queryOptions) engagementQuery { return &changesQuery{given: o.since} },
 }
 
 // queryAnswer is one query's result for the shared printer.
@@ -176,6 +183,11 @@ func runEngagementQuery(ctx context.Context, inv *invocation, cmd *cobra.Command
 	var meta queryMeta
 	var ans queryAnswer
 	err = db.View(func(r store.Reader) error {
+		if sr, ok := q.(stateReader); ok {
+			if err := sr.read(r); err != nil {
+				return err
+			}
+		}
 		opts := inv.modelOptions(eng.dir, eng.settings)
 		opts.Notes = noteFile
 		m, err := query.Build(r, opts)
@@ -235,6 +247,10 @@ func resolveEngagement(inv *invocation, cmd *cobra.Command, given, configPath, m
 	}
 	return resolvedEngagement{settings: settings, red: red, name: name, dir: filepath.Join(settings.OutputDir, name)}, nil
 }
+
+// stateReader is a query that reads more of the stored state than the model holds. read runs in
+// each attempt of the view, before answer, and an error it returns ends the command unprinted.
+type stateReader interface{ read(r store.Reader) error }
 
 // notesReader is a query that shows the notes of an engagement: its answer is the readable notes,
 // and a problem in notes.md makes it partial. A query that is not one never reads notes.md.
