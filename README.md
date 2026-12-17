@@ -36,6 +36,7 @@ nyx recon asset -e example-com www.example.com              # what the engagemen
 nyx recon findings -e example-com --contactable --json      # findings on assets nyx may contact
 nyx recon findings -e example-com                           # one line per kind of finding; --ungrouped lists each
 nyx recon findings -e example-com --exclude-category origin-exposure  # leave out a category; --type picks types
+nyx recon findings -e example-com --type dmarc-missing --format record  # write findings up as Markdown reports
 nyx recon changes -e example-com --since 2026-11-01         # what is new, returned or gone since a date or run
 nyx recon notes ack -e example-com --type origin-exposure --status in-progress  # hide findings being fixed
 nyx recon verify -e example-com "ports 203.0.113.7:3389"    # recheck one finding: has the fix landed?

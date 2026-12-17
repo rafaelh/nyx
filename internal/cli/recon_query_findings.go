@@ -24,7 +24,19 @@ func (q *findingsQuery) parse(args []string, probs *clierr.Problems) {
 		probs.Add("", "", fmt.Sprintf("findings takes no arguments, got %q", args[0]), hint)
 	}
 	q.asset = parseFindingFilters(q.o, hint, probs)
+	switch f := strings.ToLower(q.o.format); {
+	case f == formatRecord && q.o.json:
+		probs.Add("format", q.o.format, "--format record writes Markdown, not JSON", "leave out --json, or --format")
+	case f != formatText && f != formatRecord:
+		probs.Add("format", q.o.format, fmt.Sprintf("unknown --format %q", q.o.format), "valid formats: "+formatText+", "+formatRecord)
+	}
 }
+
+// The formats of nyx recon findings.
+const (
+	formatText   = "text"
+	formatRecord = "record"
+)
 
 // parseFindingFilters checks the filters a command that selects findings was given, adding what
 // is wrong to probs with hint, and returns the asset --asset names, nil when none.

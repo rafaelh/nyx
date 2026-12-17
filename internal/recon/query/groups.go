@@ -27,6 +27,8 @@ type FindingGroup struct {
 	// Findings counts the group's findings, which can be more than its assets, Noted those of
 	// them that have a note, and Acknowledged those of them that a note acknowledges.
 	Findings, Noted, Acknowledged int
+	// Members are the group's findings, in the order they were given.
+	Members []Finding
 }
 
 // GroupFindings groups fs, which sortFindings has sorted, by severity, category, type, value and
@@ -50,6 +52,7 @@ func GroupFindings(fs []Finding) []FindingGroup {
 		}
 		g := &out[i]
 		g.Findings++
+		g.Members = append(g.Members, f)
 		if len(f.Notes) > 0 {
 			g.Noted++
 		}

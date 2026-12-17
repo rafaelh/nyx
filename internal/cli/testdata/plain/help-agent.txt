@@ -95,7 +95,8 @@ Choose a command:
     the categories and types given, and --exclude-category and --exclude-type
     leave them out; nyx help findings lists them. Findings a note acknowledges
     are left out and counted in acknowledged_hidden; --include-acknowledged
-    lists them.
+    lists them. Without --json, --format record writes each group, or each
+    finding with --ungrouped, as a Markdown vulnerability record.
 
   nyx recon changes -e E [--since <run|date>]
     List what is new, returned or gone: in the last run, or combined over the

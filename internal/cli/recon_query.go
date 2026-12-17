@@ -24,11 +24,13 @@ import (
 // queryOptions holds the flags the engagement query commands share or add.
 type queryOptions struct {
 	engagement, configPath, minSeverity, asset string
-	since                                      string
+	since, format                              string
 	orgs                                       []string
 	categories, excludeCategories              []string
 	types, excludeTypes                        []string
 	contactable, ungrouped, includeAcked       bool
+	// json is whether --json was given, which some formats cannot be written as.
+	json bool
 }
 
 // newQueryCommands builds the read-only commands that answer questions about an engagement from
@@ -52,6 +54,7 @@ func newQueryCommands(inv *invocation) []*cobra.Command {
 				f.StringArrayVar(&o.excludeTypes, "exclude-type", nil, "Leave out findings of this type (repeatable)")
 				f.BoolVar(&o.includeAcked, "include-acknowledged", false, "Also list the findings a note acknowledges, which are left out by default")
 				f.BoolVar(&o.ungrouped, "ungrouped", false, "One line per finding, with its notes and each asset's class and contact; --json always lists every finding")
+				f.StringVar(&o.format, "format", formatText, "How to write the findings, as a `format`: text, or record (a Markdown vulnerability record for each group, or each finding with --ungrouped)")
 			}),
 		newQueryCommand(inv, "changes", "changes -e <engagement> [--since <run|date>] [flags]", "List what is new, returned or gone across an engagement's runs",
 			func(f *pflag.FlagSet, o *queryOptions) {
@@ -82,6 +85,7 @@ func newQueryCommand(inv *invocation, name, use, short string, extra func(*pflag
 			if newQuery == nil {
 				return inv.start(c, runList(c.Context(), inv, c, o, args))
 			}
+			o.json = inv.sh.json
 			return inv.start(c, runEngagementQuery(c.Context(), inv, c, o, args, newQuery(o)))
 		},
 	}
@@ -138,6 +142,9 @@ type queryAnswer struct {
 	text func(*textDoc)
 	// final is the error returned once the answer is printed, such as PARTIAL; nil otherwise.
 	final *clierr.Error
+	// bare leaves the lines every query's text starts with out of the text, which is then a
+	// document of its own, such as Markdown.
+	bare bool
 }
 
 // queryMeta is the meta of every query over one engagement. Its keys are stable.
@@ -195,7 +202,13 @@ func runEngagementQuery(ctx context.Context, inv *invocation, cmd *cobra.Command
 		if err != nil {
 			return err
 		}
-		ans = q.answer(m)
+		if ar, ok := q.(answerReader); ok {
+			if ans, err = ar.readAnswer(m, r); err != nil {
+				return err
+			}
+		} else {
+			ans = q.answer(m)
+		}
 		meta = queryMeta{Engagement: eng.name, Run: m.Run, Files: m.Output, RecordedThrough: textOrNil(m.RecordedThrough), Settings: m.Settings}
 		return nil
 	})
@@ -253,6 +266,13 @@ func resolveEngagement(inv *invocation, cmd *cobra.Command, given, configPath, m
 // each attempt of the view, before answer, and an error it returns ends the command unprinted.
 type stateReader interface{ read(r store.Reader) error }
 
+// answerReader is a query whose answer reads more of the stored state than the model holds, such
+// as the requests behind a finding. readAnswer runs in place of answer, in the same attempt of the
+// view, and an error it returns ends the command unprinted.
+type answerReader interface {
+	readAnswer(m *query.Model, r store.Reader) (queryAnswer, error)
+}
+
 // notesReader is a query that shows the notes of an engagement: its answer is the readable notes,
 // and a problem in notes.md makes it partial. A query that is not one never reads notes.md.
 type notesReader interface{ readsNotes() }
@@ -309,7 +329,9 @@ func (inv *invocation) printQuery(red *config.Redactor, meta queryMeta, ans quer
 	}
 	err := inv.writeAnswer(red, queryEnvelope{Data: ans.data, Meta: meta}, func() string {
 		doc := &textDoc{}
-		meta.writeText(doc)
+		if !ans.bare {
+			meta.writeText(doc)
+		}
 		ans.text(doc)
 		return doc.String()
 	})

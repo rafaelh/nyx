@@ -12,22 +12,6 @@ https://github.com/Bert-JanP/Open-Source-Threat-Intel-Feeds
 When recon finishes running, it should prompt with the command to view the output.
 
 
-# Triage improvements from a field review (December 2026)
-
-An analyst reviewed a 350-host engagement's output by hand and raised four real issues. nyx had
-the raw data for three of them but flagged only one, at low severity. About 90% of the 557
-findings were noise: origin-exposure that was already being fixed, one EOL library repeated per
-URL, and load-balancer stickiness cookies. The goal of these items is to make nyx flag what a
-reviewer would act on, and make the rest quick to set aside. Keep client details out of tests and
-fixtures; use example.com-style data.
-
-## Triage and workflow
-
-- **Write a finding as a report.** Add `nyx recon findings --format record` to print a finding in
-  the record-finding Markdown skeleton (front matter: VulnType, Severity, CWE, Location, Found;
-  then Problem, Reproduction, Evidence). Fill in the evidence nyx holds.
-
-
 # Refactoring opportunities
 
 Each item is one piece of work. Several output-side items (the showing rule, the "excluded"

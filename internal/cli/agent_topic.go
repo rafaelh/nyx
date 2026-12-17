@@ -99,7 +99,8 @@ var agentSections = []guideSection{
 			"List current findings by severity, with the affected assets, notes and values used to identify findings in notes. "+
 				"--category and --type keep only the categories and types given, and --exclude-category and "+
 				"--exclude-type leave them out; nyx help findings lists them. Findings a note acknowledges are "+
-				"left out and counted in acknowledged_hidden; --include-acknowledged lists them."),
+				"left out and counted in acknowledged_hidden; --include-acknowledged lists them. Without --json, "+
+				"--format record writes each group, or each finding with --ungrouped, as a Markdown vulnerability record."),
 		command("nyx recon changes -e E [--since <run|date>]",
 			"List what is new, returned or gone: in the last run, or combined over the runs after run "+
 				"number N or started on or after a date (YYYY-MM-DD, UTC). An entry that went and came back "+
