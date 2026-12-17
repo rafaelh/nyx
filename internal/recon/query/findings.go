@@ -47,7 +47,13 @@ type Finding struct {
 	Acknowledged *string `json:"acknowledged"`
 	// group tells the finding apart from others of its type when grouped (groupValue).
 	group string
+	// record is the key of the finding record the finding is; "" when no current record is.
+	record string
 }
+
+// Record is the key of the stored finding record the finding is, or "" when no current record
+// is: the record's evidence names what the finding was derived from.
+func (f Finding) Record() string { return f.record }
 
 // findingRow is a finding with the risk-file row it is, which says which assets the viewer shows
 // it for.
@@ -62,10 +68,11 @@ type findingRow struct {
 var FindingSeverities = level.Levels
 
 // resolve reads the finding that row of the risk file sec is, with the assets it names.
-func resolve(sec results.Section, row []results.Cell, recorded map[string]string) findingRow {
+func resolve(sec results.Section, row []results.Cell, recorded map[string]recordedFinding) findingRow {
 	vf := results.FindingOfRow(sec, row)
 	category := vf.Category
-	typ, ok := recorded[rowKey(sec.File, rowCells(sec, row))]
+	rec, ok := recorded[rowKey(sec.File, rowCells(sec, row))]
+	typ := rec.typ
 	if !ok {
 		typ = findingType(category, sec, row)
 	}
@@ -73,6 +80,7 @@ func resolve(sec results.Section, row []results.Cell, recorded map[string]string
 		Severity: vf.Severity, Category: category, Type: typ, File: sec.File,
 		Hostnames: []string{}, Unconfirmed: sec.Value(row, "confirmed") == "no", Detail: vf.Detail,
 		NoteValue: noteValueOf(vf.Value), Notes: []Note{}, group: groupValue(category, sec, row),
+		record: rec.key,
 	}
 	ns := namedBy(sec, row)
 	for _, n := range ns {
@@ -148,13 +156,17 @@ func rowCells(sec results.Section, row []results.Cell) []string {
 	return cells
 }
 
-// recordTypes are the types of the current finding records, by the risk row each is listed in. A
-// risk file does not always hold a type column, as ports does not, but the record does.
-func (m *Model) recordTypes() map[string]string {
+// recordedFinding is a current finding record's type and key.
+type recordedFinding struct{ typ, key string }
+
+// recordTypes are the types and keys of the current finding records, by the risk row each is
+// listed in. A risk file does not always hold a type column, as ports does not, but the record
+// does.
+func (m *Model) recordTypes() map[string]recordedFinding {
 	if m.types != nil {
 		return m.types
 	}
-	m.types = map[string]string{}
+	m.types = map[string]recordedFinding{}
 	listing := findings.Listing{Records: m.Snapshot.Records}
 	for _, f := range findings.Files() {
 		if !schema.IsRiskFile(f.Name) {
@@ -168,7 +180,7 @@ func (m *Model) recordTypes() map[string]string {
 			for i, c := range r.Cells {
 				cells[i] = sanitize.Text(c)
 			}
-			m.types[rowKey(f.Name, cells)] = findings.FromRecord(r.Record).Type
+			m.types[rowKey(f.Name, cells)] = recordedFinding{typ: findings.FromRecord(r.Record).Type, key: r.Record.Key}
 		}
 	}
 	return m.types
@@ -221,7 +233,8 @@ func (m *Model) storageFindings() []Finding {
 		if !rec.Current || ff.Category != findings.StorageUnattributed {
 			continue
 		}
-		f := Finding{Severity: ff.Severity, Category: ff.Category, Type: ff.Type, File: StorageFile, Hostnames: []string{}, Detail: ff.Detail, Notes: []Note{}}
+		f := Finding{Severity: ff.Severity, Category: ff.Category, Type: ff.Type, File: StorageFile, Hostnames: []string{}, Detail: ff.Detail, Notes: []Note{},
+			record: rec.Key}
 		u := cmp.Or(rec.Str("url"), ff.Target)
 		if u != "" {
 			f.URL = &u

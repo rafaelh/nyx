@@ -1073,6 +1073,33 @@ func (s *Store) Observed(kind string) (map[string][]Observer, error) {
 	return s.observerMap("SELECT key, producer, job_key FROM observations WHERE kind = ? ORDER BY key, producer, job_key", kind)
 }
 
+// ObserversOf lists the producer and job of every stored observation of the records refs name,
+// each once, ordered by producer and job key. Analyses are producers too: a caller that wants
+// only jobs keeps the producers that are procedures.
+func (rd Reader) ObserversOf(refs []Ref) ([]Observer, error) {
+	seen := map[Observer]bool{}
+	var out []Observer
+	for _, ref := range refs {
+		obs, err := queryAll(rd.q, func(r *sql.Rows) (o Observer, err error) {
+			err = r.Scan(&o.Procedure, &o.JobKey)
+			return o, err
+		}, "SELECT DISTINCT producer, job_key FROM observations WHERE kind=? AND key=?", ref.Kind, ref.Key)
+		if err != nil {
+			return nil, err
+		}
+		for _, o := range obs {
+			if !seen[o] {
+				seen[o] = true
+				out = append(out, o)
+			}
+		}
+	}
+	slices.SortFunc(out, func(a, b Observer) int {
+		return cmp.Or(cmp.Compare(a.Procedure, b.Procedure), cmp.Compare(a.JobKey, b.JobKey))
+	})
+	return out, nil
+}
+
 // SetBy lists, by record key, the producers whose own observation of a kind sets the attribute
 // attr, in order. A record's attributes merge every observation's, so they cannot say which
 // producer set one.

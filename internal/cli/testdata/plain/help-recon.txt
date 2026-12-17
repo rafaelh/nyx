@@ -21,6 +21,7 @@ Commands:
   list        List the engagements in the output directory
   notes       List, add to, replace and delete the notes on an engagement's values
   scope       Say whether items are in scope and how they may be contacted
+  verify      Perform again the jobs behind one finding and say whether it still holds
 
 Flags:
   -d, --domains-file string                         File of root domains, one per line (# comments allowed)

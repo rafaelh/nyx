@@ -167,7 +167,7 @@ func runRecon(ctx context.Context, inv *invocation, cmd *cobra.Command, position
 	// The interrupt hint is set before gh runs: an interrupt during its wait ends the run as an
 	// interrupted recon does, with nothing yet written.
 	inv.setInterruptHint(interruptedRecon)
-	borrowed := borrowGHToken(ctx, inv, &settings, relay.Set())
+	borrowed := borrowGHToken(ctx, inv, &settings, relay.Set(), d.Procedures)
 	if ctx.Err() != nil {
 		return context.Cause(ctx)
 	}
@@ -240,13 +240,14 @@ type ghBorrow struct {
 	warnings []string
 }
 
-// borrowGHToken asks gh for its token once when a procedure that can use gh's sign-in is not
+// borrowGHToken asks gh for its token once when one of procedures can use gh's sign-in, is not
 // skipped and its key source has no key. It puts the token into settings.Keys, names those key
-// sources in settings.KeysFromGH, and returns the lines the run starts with. The caller redacts the token and checks for an interrupt. While a
-// relay is set it doesn't run gh, whose own traffic can't go through the relay, and warns instead.
-func borrowGHToken(ctx context.Context, inv *invocation, settings *config.Settings, relaySet bool) ghBorrow {
+// sources in settings.KeysFromGH, and returns the lines the run starts with. The caller redacts
+// the token and checks for an interrupt. While a relay is set it doesn't run gh, whose own
+// traffic can't go through the relay, and warns instead.
+func borrowGHToken(ctx context.Context, inv *invocation, settings *config.Settings, relaySet bool, procedures []run.Procedure) ghBorrow {
 	var sources []string
-	for _, p := range inv.d.Procedures {
+	for _, p := range procedures {
 		g, ok := p.(run.GHSignIn)
 		if !ok || slices.Contains(settings.Skip, p.Name()) {
 			continue

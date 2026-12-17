@@ -60,6 +60,7 @@ func newRoot(inv *invocation) *cobra.Command {
 	recon.AddCommand(newExportCommand(inv))
 	recon.AddCommand(newQueryCommands(inv)...)
 	recon.AddCommand(newNotesCommand(inv))
+	recon.AddCommand(newVerifyCommand(inv))
 	help := newHelpCommand(inv, root)
 	root.AddCommand(recon, newCVECommand(inv), newIPCommand(inv), newSetupCommand(inv), newViewCommand(inv), newCompletionCommand(inv, root), help,
 		newTopic(inv, "findings", "Finding types and their default severities", findingsHelp),

@@ -23,10 +23,6 @@ fixtures; use example.com-style data.
 
 ## Triage and workflow
 
-- **Re-check one finding.** Add `nyx recon verify -e E <finding value>`, which re-runs just the job
-  behind one finding within the recorded contact verdict, and reports whether it still holds. This
-  is useful when rechecking whether a fix landed.
-
 - **Ownership from CNAME chains.** Port checks were refused on the database's public address
   ("shared-infrastructure / owner unknown"). But an in-scope name CNAMEd through a
   customer-specific RDS, ELB or Global Accelerator hostname is strong evidence the address is

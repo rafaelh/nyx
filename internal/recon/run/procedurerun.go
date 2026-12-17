@@ -177,10 +177,18 @@ func (sr *procedureRun) runOne(c Job) {
 	r, name := sr.r, sr.name
 	jp := &jobProgress{p: &sr.progress}
 	defer jp.end(c)
+	// A verify run reports what became of each job it names.
+	outcome, reason := VerifyNotRun, reasonEnded
+	defer func() {
+		if r.verify != nil {
+			r.verify.set(name, r.st.JobKey(c.Key), outcome, reason)
+		}
+	}()
 	if sr.ctx.Err() != nil {
 		return
 	}
 	if sr.abortedEarlier(c.Key) {
+		outcome, reason = VerifyFailed, r.abortErr(name).Error() // set before abortedEarlier saw it
 		return
 	}
 	fault.PointDetail("in-flight", c.Key)
@@ -195,6 +203,7 @@ func (sr *procedureRun) runOne(c Job) {
 		// It met the relay's down latch before onDown cancelled the run: it is cancelled too,
 		// and later passes skip it.
 		r.markNotDone(name, c.Key, func(s *procedureStats) { s.cancelled++ })
+		reason = rerr.Error()
 		return
 	}
 	if rerr != nil {
@@ -202,6 +211,7 @@ func (sr *procedureRun) runOne(c Job) {
 		if errors.Is(rerr, egress.ErrRelayNoIPv6) {
 			sr.attempted.Add(1)
 			r.relayPending(name, c.Key)
+			reason = rerr.Error()
 			return
 		}
 		err = withRelayError(err, rerr)
@@ -228,18 +238,22 @@ func (sr *procedureRun) runOne(c Job) {
 		r.mu.Unlock()
 		r.debugFailure(name, c.Key, err)
 		sr.abortFail(c.Key, err)
+		outcome, reason = VerifyFailed, err.Error()
 		return
 	}
 	if err != nil {
 		r.failJob(name, c.Key, err)
+		outcome, reason = VerifyFailed, err.Error()
 		return
 	}
 	if challenged {
 		sr.challenge(ch.Provider)
 		r.st.CompleteKeeping(name, c.Key, obs, rec.Requests()...)
+		outcome, reason = VerifyFailed, ch.Error()+"; its earlier result stands"
 		return
 	}
 	r.st.Complete(name, c.Key, obs, rec.Requests()...)
+	outcome, reason = VerifyRechecked, ""
 }
 
 // challenge counts a job answered with provider's bot challenge.
@@ -257,6 +271,7 @@ func (sr *procedureRun) enumFail(err error) {
 	sr.enumFailed = true
 	const enumKey = "(enumeration)"
 	r := sr.r
+	r.verify.notRun(sr.name, "listing its procedure's jobs failed: "+err.Error())
 	// Cancellation leaves enumeration for the next run and does not count as a failure.
 	if !r.hasFailed(sr.name, enumKey) && sr.ctx.Err() == nil {
 		r.failJob(sr.name, enumKey, err)
@@ -307,6 +322,11 @@ func (sr *procedureRun) admit(c Job) bool {
 	if _, dup := sr.all[stored]; dup {
 		return false
 	}
+	if r.verify != nil {
+		// A verify run performs each job it names once, completed or not, and no other.
+		sr.all[stored] = struct{}{}
+		return r.verify.claim(sr.name, stored)
+	}
 	if _, ok := sr.done[stored]; ok {
 		if sr.keepAll {
 			sr.all[stored] = struct{}{}
@@ -350,7 +370,8 @@ func (sr *procedureRun) withinBudget(c Job) bool {
 // for successful enumeration, with no failed read through the pass's view: otherwise it could
 // remove evidence for jobs that were never listed because of the error.
 func (sr *procedureRun) sweep() (bool, error) {
-	if sr.enumFailed || sr.view.cache.readFailed.Load() {
+	// A verify run lists only the jobs it names, so the rest would read as gone.
+	if sr.enumFailed || sr.view.cache.readFailed.Load() || sr.r.verify != nil {
 		return false, nil
 	}
 	r := sr.r

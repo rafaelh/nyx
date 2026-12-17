@@ -117,6 +117,10 @@ var agentSections = []guideSection{
 				"and do new or unfinished work. Use --redo P to repeat all jobs for procedure P."),
 		command("nyx recon -e E [domain...] [--org NAME] [--asn ASN] [--cidr CIDR]",
 			"Add approved inputs to an existing engagement and run it. Use -x to add an exclusion."),
+		command("nyx recon verify -e E FINDING [--passive]",
+			"Recheck one finding, such as after a fix: perform again only the jobs behind it, within the contact "+
+				"verdict, and report each finding with the value as holds, gone, not-rechecked or new. It exits 7 "+
+				"when a finding could not be rechecked. Give FINDING as its note value."),
 		para("nyx help findings explains finding types and severities. nyx help procedures lists procedures, " +
 			"their contacts and their refresh rules. Both topics print plain text only."),
 	}},

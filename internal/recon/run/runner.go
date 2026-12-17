@@ -71,8 +71,11 @@ type Config struct {
 	AllowLargeNetblocks bool
 	// Redo names one procedure to perform again in full. A run with Redo or Resume refreshes no
 	// other procedure; otherwise see startRun.
-	Redo    string
-	Resume  bool
+	Redo   string
+	Resume bool
+	// Verify names the jobs to perform again, by procedure and stored job key, and makes the run a
+	// verify run, which performs no other job (see verify.go). Empty for any other run.
+	Verify  []store.Observer
 	NoFsync bool // skip disk syncs in tests; see output.NewWriter
 	// Abusive supplies the network and ASN snapshot used by findings. Nil selects the
 	// embedded snapshot.
@@ -140,7 +143,8 @@ type Runner struct {
 	historical map[string]bool      // the procedures whose addresses come from DNS history
 	families   candidates.Families  // candidate source families supplied by procedures
 
-	pub *publisher // compares, writes and saves each render's output
+	pub    *publisher // compares, writes and saves each render's output
+	verify *verifying // the jobs of a verify run; nil for any other run
 }
 
 // recordsCache holds all records and the current subset for one kind at store version ver.
@@ -197,6 +201,7 @@ func New(cfg Config) *Runner {
 		r.cfg.Clock = time.Now
 	}
 	r.pub = newPublisher(r.cfg)
+	r.verify = newVerifying(cfg.Verify)
 	return r
 }
 
@@ -284,7 +289,7 @@ func (r *Runner) Run(ctx context.Context) (_ Result, runErr error) {
 	}
 	r.pub.start(base, logged)
 	if err = r.passes(ctx); err == nil {
-		if err := r.st.FinishRun(r.backlog()); err != nil {
+		if err := r.finishRun(); err != nil {
 			return Result{}, err
 		}
 		// The final pass already rendered and counted this state.
@@ -453,8 +458,8 @@ func (r *Runner) buildScope() error {
 // the build has changed since the last.
 func (r *Runner) installPolicy() {
 	built := r.built.Load()
-	if r.policyBuilt == built {
-		return
+	if r.policyBuilt == built || (r.verify != nil && r.policyBuilt != nil) {
+		return // a verify run keeps the policy it starts with
 	}
 	p := egress.NewPolicy(built.Scope, built.Inv, r.cfg.Settings, r.cfg.Passive, r.guard)
 	r.cfg.Egress.SetPolicy(p)
@@ -544,13 +549,18 @@ func (r *Runner) showProgress(name, unit string, done, total int64, listed bool)
 // example, makes its addresses eligible for another lookup.
 func (r *Runner) runProcedure(ctx context.Context, s Procedure, first bool) (bool, error) {
 	name := s.Name()
+	if !r.verify.runs(name) {
+		return false, nil
+	}
 	if ok, reason := r.gate(s); !ok {
+		r.verify.notRun(name, "its procedure did not run: "+reason)
 		if !unlisted(s, ok, reason) {
 			r.setState(name, console.StateNotConfigured, reason, 0, 0)
 		}
 		return false, nil
 	}
-	if r.abortErr(name) != nil {
+	if err := r.abortErr(name); err != nil {
+		r.verify.notRun(name, "its procedure stopped earlier in the run: "+err.Error())
 		return false, nil //nolint:nilerr // an aborted procedure sits out the rest of the run; its jobs are retried next run
 	}
 	if err := r.refresh(s); err != nil {
@@ -561,6 +571,9 @@ func (r *Runner) runProcedure(ctx context.Context, s Procedure, first bool) (boo
 		return false, err
 	}
 	sr.execute()
+	if ctx.Err() == nil && !sr.enumFailed {
+		r.verify.notRun(name, ReasonNotListed) // it listed every job it has
+	}
 	// Warn before checking for an interruption: these jobs' outcomes stand either way.
 	if n := sr.aborted.Load(); n > 0 {
 		r.warn("%s: quota spent or key rejected; %d jobs will be retried next run", name, n)

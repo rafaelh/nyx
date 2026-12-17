@@ -20,12 +20,17 @@ import (
 // run would redo the same first slice of its backlog.
 
 // refreshing reports whether this run carries out refreshes.
-func (r *Runner) refreshing() bool { return r.cfg.Redo == "" && !r.cfg.Resume }
+func (r *Runner) refreshing() bool { return r.cfg.Redo == "" && !r.cfg.Resume && r.verify == nil }
 
 // startRun marks the run unfinished and records its start time and the ports and skip list it
 // runs with, replacing the last run's info. Unless the last run did not finish or this run does not
-// refresh, it also marks each procedure without a backlog as due a refresh.
+// refresh, it also marks each procedure without a backlog as due a refresh. A verify run records
+// only its start time and settings.
 func (r *Runner) startRun() error {
+	settings := store.RunSettings{Ports: r.cfg.Settings.Ports, Skip: r.cfg.Settings.Skip}
+	if r.verify != nil {
+		return r.st.StartRunKeeping(settings)
+	}
 	unfinished, err := r.st.RunUnfinished()
 	if err != nil {
 		return err
@@ -42,7 +47,16 @@ func (r *Runner) startRun() error {
 			}
 		}
 	}
-	return r.st.StartRunWith(due, store.RunSettings{Ports: r.cfg.Settings.Ports, Skip: r.cfg.Settings.Skip})
+	return r.st.StartRunWith(due, settings)
+}
+
+// finishRun records that the run finished and which procedures it left jobs for. A verify run
+// records neither, leaving the refresh bookkeeping as the last run left it.
+func (r *Runner) finishRun() error {
+	if r.verify != nil {
+		return nil
+	}
+	return r.st.FinishRun(r.backlog())
 }
 
 // refresh resets s's completed jobs if s is due a refresh. A procedure whose source limits or

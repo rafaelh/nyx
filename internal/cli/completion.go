@@ -128,6 +128,10 @@ func registerCompletions(root *cobra.Command, inv *invocation) {
 			dirValues(c, "output-dir")
 		case "nyx recon notes":
 			c.ValidArgsFunction = noFiles // the verbs are offered as subcommands
+		case "nyx recon verify":
+			c.ValidArgsFunction = noFiles // a finding value
+			flagValues(c, "progress", progressFormats)
+			dirValues(c, "output-dir")
 		case "nyx recon findings", "nyx recon notes ack", "nyx recon notes unack":
 			c.ValidArgsFunction = noFiles
 			dirValues(c, "output-dir")

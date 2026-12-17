@@ -38,6 +38,7 @@ nyx recon findings -e example-com                           # one line per kind 
 nyx recon findings -e example-com --exclude-category origin-exposure  # leave out a category; --type picks types
 nyx recon changes -e example-com --since 2026-11-01         # what is new, returned or gone since a date or run
 nyx recon notes ack -e example-com --type origin-exposure --status in-progress  # hide findings being fixed
+nyx recon verify -e example-com "ports 203.0.113.7:3389"    # recheck one finding: has the fix landed?
 nyx cve CVE-2021-44228                 # look a CVE up in the NVD
 nyx ip 1.1.1.1                         # who runs an address, and what is known about it
 ```
@@ -50,7 +51,8 @@ writes one JSON object per event to stderr (see
 [Following a run from a program](docs/output.md#following-a-run-from-a-program)).
 
 `nyx recon list|scope|asset|findings` read an engagement's stored results without a network, a lock or
-any write, so they work during a run. `scope` and `asset` name the rule that refuses a kind of contact, and
+any write, so they work during a run. `nyx recon verify` is a small run: it performs again only the jobs behind
+one finding, within what the engagement's contact verdict allows, and says whether the finding still holds. `scope` and `asset` name the rule that refuses a kind of contact, and
 `--json` gives each a `{"data", "meta"}` envelope (see
 [Querying an engagement](docs/output.md#querying-an-engagement)).
 

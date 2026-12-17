@@ -33,11 +33,14 @@ type Result struct {
 	// RelayPending counts jobs left pending, and not failed, because the SOCKS5 relay doesn't
 	// support IPv6.
 	RelayPending int
+	// Verified is the outcome of each job a verify run names, in the order Config.Verify gives
+	// them; nil for any other run.
+	Verified []VerifiedJob
 }
 
 // result builds the outcome using run counters and the last render's category totals.
 func (r *Runner) result() Result {
-	res := Result{}
+	res := Result{Verified: r.verify.list()}
 	r.mu.Lock()
 	failed, deferred := []report.ProcedureCount{}, []report.ProcedureCount{}
 	for _, name := range slices.Sorted(maps.Keys(r.stats)) {

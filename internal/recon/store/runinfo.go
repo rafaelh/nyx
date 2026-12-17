@@ -45,9 +45,32 @@ type RunSettings struct {
 }
 
 // StartRunWith marks a run as unfinished and each procedure in refresh as due a refresh. In the
-// same transaction it records the run's start time (run_started_at, RFC 3339 in UTC) and
-// settings (run_settings), and deletes the previous run's end time (run_ended_at).
+// same transaction it records the run's start, as StartRunKeeping does.
 func (s *Store) StartRunWith(refresh []string, settings RunSettings) error {
+	return s.startRun(settings, func(tx *sql.Tx) error {
+		if _, err := tx.Exec(setMetaSQL, metaRunUnfinished, s.today()); err != nil {
+			return err
+		}
+		for _, p := range refresh {
+			if _, err := tx.Exec(setMetaSQL, metaRefresh+p, s.today()); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+// StartRunKeeping records the run's start time (run_started_at, RFC 3339 in UTC) and settings
+// (run_settings), and deletes the previous run's end time (run_ended_at). It leaves the refresh
+// bookkeeping as the last run left it: whether that run finished, the refresh marks and the
+// backlog. A run that performs only a few named jobs, such as nyx recon verify, starts this way
+// and does not call FinishRun, so the next plain run refreshes or continues as it would have.
+func (s *Store) StartRunKeeping(settings RunSettings) error {
+	return s.startRun(settings, func(*sql.Tx) error { return nil })
+}
+
+// startRun records the run's start and settings, after mark has marked what the run is due.
+func (s *Store) startRun(settings RunSettings, mark func(*sql.Tx) error) error {
 	// A run with no ports or skip list records empty lists, not null.
 	if settings.Ports == nil {
 		settings.Ports = []int{}
@@ -60,13 +83,8 @@ func (s *Store) StartRunWith(refresh []string, settings RunSettings) error {
 		return err
 	}
 	return s.update(func(tx *sql.Tx) (changes, error) {
-		if _, err := tx.Exec(setMetaSQL, metaRunUnfinished, s.today()); err != nil {
+		if err := mark(tx); err != nil {
 			return nil, err
-		}
-		for _, p := range refresh {
-			if _, err := tx.Exec(setMetaSQL, metaRefresh+p, s.today()); err != nil {
-				return nil, err
-			}
 		}
 		if _, err := tx.Exec("DELETE FROM meta WHERE key=?", metaRunEndedAt); err != nil {
 			return nil, err
