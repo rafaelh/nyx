@@ -25,7 +25,11 @@ var passiveBoundarySections = []guideSection{
 	{"target", "What a target can receive", []guideItem{
 		para("DNS: lookups through the configured resolvers. nyx never attempts a zone transfer."),
 		para("TCP port check: a handshake on a configured port of an eligible address. nyx reads an " +
-			"unsolicited banner and sends no application data."),
+			"unsolicited banner and sends no application data. Before a run's first port check, nyx " +
+			"attempts a handshake on each configured port at 192.0.2.1, a documentation address that " +
+			"no host uses. A port that answers there is intercepted on the local network, such as " +
+			"tcp/53 behind a transparent DNS proxy. nyx skips that port's checks with a warning and " +
+			"retries them next run."),
 		para("HTTP or HTTPS: GET or HEAD to an in-scope, non-excluded host. Requests cover the service " +
 			"probe, same-host crawl links, robots and sitemap entries, archived pages, configured " +
 			"sensitive paths, same-site scripts and one favicon per service."),

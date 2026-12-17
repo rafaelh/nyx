@@ -23,11 +23,6 @@ fixtures; use example.com-style data.
 
 ## Triage and workflow
 
-- **tcp/53 open everywhere.** `open-ports.csv` showed tcp/53 open on every AWS address, including a
-  third-party mail provider's. This was almost certainly a local transparent DNS proxy. Detect
-  this by connecting to tcp/53 on a known-closed control address (e.g. TEST-NET) at run start. If
-  it "opens", drop 53 from the sweep and warn.
-
 - **Write a finding as a report.** Add `nyx recon findings --format record` to print a finding in
   the record-finding Markdown skeleton (front matter: VulnType, Severity, CWE, Location, Found;
   then Problem, Reproduction, Evidence). Fill in the evidence nyx holds.

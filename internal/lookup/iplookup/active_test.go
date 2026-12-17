@@ -118,6 +118,8 @@ func (f *fakeTCP) Connect(ctx context.Context, _ netip.Addr, port int) (egress.T
 	return f.fn(ctx, port)
 }
 
+func (*fakeTCP) Intercepted(context.Context, int) (bool, error) { return false, nil }
+
 type fakeTLS struct {
 	fn    func(port int, name string) (egress.TLSResult, error)
 	mu    sync.Mutex

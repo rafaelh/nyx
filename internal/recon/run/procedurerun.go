@@ -206,6 +206,12 @@ func (sr *procedureRun) runOne(c Job) {
 		reason = rerr.Error()
 		return
 	}
+	if errors.Is(err, ErrPending) && !aborts(err) {
+		sr.attempted.Add(1)
+		r.markNotDone(name, c.Key, func(*procedureStats) {})
+		reason = err.Error()
+		return
+	}
 	if rerr != nil {
 		// A relay problem is never a negative answer, even when the procedure ignored it.
 		if errors.Is(rerr, egress.ErrRelayNoIPv6) {

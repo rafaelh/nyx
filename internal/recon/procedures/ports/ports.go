@@ -8,6 +8,8 @@ import (
 	"iter"
 	"net/netip"
 	"slices"
+	"strings"
+	"sync"
 
 	"github.com/rafaelh/nyx/internal/config"
 	"github.com/rafaelh/nyx/internal/egress"
@@ -63,6 +65,7 @@ const recheckSuffix = "|reported"
 // the reported port. Reports therefore cannot cause a third connection attempt.
 func (*Ports) Jobs(ctx context.Context, v run.View) iter.Seq2[run.Job, error] {
 	return func(yield func(run.Job, error) bool) {
+		interceptionOf(ctx, v.Settings().Ports) // so the first job checks every port at once
 		addrs := eligible(ctx, v)
 		reported := map[netip.AddrPort]bool{}
 		for _, rec := range v.Records(kinds.ReportedPort) {
@@ -136,6 +139,9 @@ func eligible(ctx context.Context, v run.View) []netip.Addr {
 func (*Ports) Run(ctx context.Context, c run.Job, e egress.Clients) ([]run.Observation, error) {
 	in := c.Input.(portCheck)
 	ap := in.ap
+	if interceptionOf(ctx, nil).answers(ctx, e.TCP, int(ap.Port())) {
+		return nil, fmt.Errorf("tcp/%d is answered on this network for any address: %w", ap.Port(), run.ErrPending)
+	}
 	res, err := e.TCP.Connect(ctx, ap.Addr(), int(ap.Port()))
 	if err != nil {
 		return nil, err
@@ -162,4 +168,51 @@ func (*Ports) Run(ctx context.Context, c run.Job, e egress.Clients) ([]run.Obser
 		return nil, fmt.Errorf("%s refused: %s", c.Key, r.Reason)
 	}
 	return nil, fmt.Errorf("%s: unexpected result %T", c.Key, res)
+}
+
+// interception is what the run's control check found: the ports that something answers at
+// egress.ControlAddr, where nothing should. An open port there, such as tcp/53 behind a
+// transparent DNS proxy, would show every target address open, so the run keeps their jobs for
+// a run from another network.
+type interception struct {
+	ports    []int // to check: the configured ports
+	once     sync.Once
+	answered map[int]bool
+}
+
+type interceptionKey struct{}
+
+// interceptionOf is the run's interception check. Jobs creates it with the configured ports.
+func interceptionOf(ctx context.Context, ports []int) *interception {
+	return run.PerRun(ctx, interceptionKey{}, func() *interception { return &interception{ports: ports} })
+}
+
+// answers reports whether something answers port for any address. The first call checks every
+// port at once, so the check costs one connect timeout, and warns of those that answered.
+func (ic *interception) answers(ctx context.Context, tcp egress.TargetTCP, port int) bool {
+	ic.once.Do(func() {
+		ports := ic.ports
+		if !slices.Contains(ports, port) {
+			ports = append(slices.Clone(ports), port)
+		}
+		answered := make([]bool, len(ports))
+		var wg sync.WaitGroup
+		for i, p := range ports {
+			wg.Go(func() { answered[i], _ = tcp.Intercepted(ctx, p) })
+		}
+		wg.Wait()
+		ic.answered = map[int]bool{}
+		var names []string
+		for i, p := range ports {
+			if answered[i] {
+				ic.answered[p] = true
+				names = append(names, fmt.Sprintf("tcp/%d", p))
+			}
+		}
+		if len(names) > 0 {
+			run.Warnf(ctx, "ports: something on this network answers %s for any address (it answered at %s, "+
+				"which no host uses); those checks are kept for the next run", strings.Join(names, ", "), egress.ControlAddr)
+		}
+	})
+	return ic.answered[port]
 }

@@ -111,6 +111,9 @@ type Options struct {
 	// requests.
 	SourceBaseURLs map[string]string
 	DialMap        map[string]string // "ip:port" -> "host:port" actually dialled
+	// ControlDial, when set, gives the host:port the interception check of a port dials directly
+	// instead of ControlAddr on that port, so a test never sends it to a real address.
+	ControlDial func(port int) string
 	// PublicRanges are non-public ranges a test treats as public, so that its in-scope names
 	// can resolve to the documentation ranges (see Egress.Public). Left empty outside tests.
 	PublicRanges []netip.Prefix

@@ -91,6 +91,8 @@ func New(t *testing.T, procedures ...run.Procedure) *Harness {
 		BannerWait:     50 * time.Millisecond,
 		HTTPTimeout:    3 * time.Second,
 		PublicRanges:   egresstest.DocumentationRanges,
+		// No port is intercepted: an invalid port fails the control check's dial at once.
+		ControlDial: func(int) string { return "127.0.0.1:99999" },
 	}
 	return h
 }

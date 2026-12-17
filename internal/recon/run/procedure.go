@@ -64,6 +64,12 @@ var ErrAbortProcedure = errors.New("abort procedure")
 // separately because retrying later cannot fix the key.
 var ErrKeyRejected = fmt.Errorf("key rejected: %w", ErrAbortProcedure)
 
+// ErrPending marks the error of a job this run cannot do from where it runs, such as a port check
+// on a port that something on this machine's network answers for every address. The job is
+// neither completed nor failed: later passes skip it, the next run tries it again, and its earlier
+// evidence stands. The procedure warns why.
+var ErrPending = errors.New("kept for the next run")
+
 // Challenged is the error of a job that the target answered, in whole or in part, with a bot
 // challenge: a page that says nothing about the one asked for. The job completes with the
 // observations it returns, but keeps those it made before and did not make again, and an

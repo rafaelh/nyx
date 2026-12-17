@@ -209,6 +209,53 @@ func TestTCPPolicyRefusals(t *testing.T) {
 	check("passive", res, err)
 }
 
+// The interception check reports a port that completes a handshake at the control address,
+// whatever the policy's ports and scope say, and dials nothing while target contact is refused.
+func TestTCPIntercepted(t *testing.T) {
+	t.Parallel()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	var accepted atomic.Int32
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			accepted.Add(1)
+			c.Close()
+		}
+	}()
+	eg := egress.New(egress.Options{ConnectTimeout: 100 * time.Millisecond,
+		ControlDial: func(port int) string {
+			if port == 53 {
+				return ln.Addr().String()
+			}
+			return "127.0.0.1:99999"
+		}})
+	tcp := eg.Clients(true, nil).TCP
+	check := func(name string, port int, want bool) {
+		t.Helper()
+		if got, err := tcp.Intercepted(context.Background(), port); err != nil || got != want {
+			t.Errorf("%s: Intercepted(%d) = %v, %v; want %v", name, port, got, err, want)
+		}
+	}
+	check("no policy", 53, false)
+	p := tcpPolicy(8080)
+	p.Passive = true
+	eg.SetPolicy(p)
+	check("passive", 53, false)
+	if n := accepted.Load(); n != 0 {
+		t.Fatalf("dialled the control address %d times while target contact was refused", n)
+	}
+	eg.SetPolicy(tcpPolicy(8080))
+	check("answered", 53, true)
+	check("unanswered", 80, false)
+}
+
 // Addresses of excluded hosts and excluded CIDRs are refused; the guard reports it.
 func TestTCPExclusions(t *testing.T) {
 	t.Parallel()
@@ -600,8 +647,16 @@ func TestTargetAPIShape(t *testing.T) {
 		}
 	}
 	tt := reflect.TypeFor[egress.TargetTCP]()
-	if tt.NumMethod() != 1 || tt.Method(0).Name != "Connect" {
-		t.Error("TargetTCP must expose only Connect")
+	var tcpNames []string
+	for method := range tt.Methods() {
+		tcpNames = append(tcpNames, method.Name)
+	}
+	if strings.Join(tcpNames, ",") != "Connect,Intercepted" {
+		t.Errorf("TargetTCP methods = %v, want only Connect and Intercepted", tcpNames)
+	}
+	// The interception check takes a port, never an address, and answers only yes or no.
+	if m, ok := tt.MethodByName("Intercepted"); !ok || m.Type.String() != "func(context.Context, int) (bool, error)" {
+		t.Errorf("TargetTCP.Intercepted must take only a port and return a bool: %v", m.Type)
 	}
 	for _, v := range []any{egress.Open{}, egress.Closed{}, egress.Filtered{}, egress.Refused{}} {
 		ty := reflect.TypeOf(v)

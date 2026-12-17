@@ -35,7 +35,17 @@ func (Refused) tcpResult()  {}
 // TargetTCP completes TCP handshakes to target-owned addresses and reads the banner.
 type TargetTCP interface {
 	Connect(ctx context.Context, addr netip.Addr, port int) (TCPResult, error)
+	// Intercepted reports whether a handshake on port completes at ControlAddr, where nothing
+	// should answer. Then something between nyx and the internet, such as a transparent DNS
+	// proxy, takes every connection to that port for itself, and a target's port that opens
+	// says nothing about the target. A dial that fails is no answer. It sends nothing while
+	// target contact is refused.
+	Intercepted(ctx context.Context, port int) (bool, error)
 }
+
+// ControlAddr is the address the interception check dials: in TEST-NET-1 (RFC 5737), which is
+// never assigned to a host, so nothing on the internet answers it.
+var ControlAddr = netip.MustParseAddr("192.0.2.1")
 
 type targetTCP struct{ e *Egress }
 
@@ -49,6 +59,27 @@ func (t *targetTCP) Connect(ctx context.Context, addr netip.Addr, port int) (res
 		return nil, err
 	}
 	return t.e.dialAndRead(ctx, addr, port)
+}
+
+// Intercepted dials ControlAddr on port, through the relay when there is one, since its network
+// is the one that carries the checks. The control address is no target: scope, the configured
+// ports, the host rate and the request log play no part, and a relay error is not the job's.
+func (t *targetTCP) Intercepted(ctx context.Context, port int) (bool, error) {
+	if _, refused := t.e.policy().targetRefusal(); refused {
+		return false, nil
+	}
+	var conn net.Conn
+	var err error
+	if hp := t.e.opts.ControlDial; hp != nil {
+		conn, err = t.e.dialDirect(ctx, "tcp", hp(port))
+	} else {
+		conn, err = t.e.dialTCP(ctx, targetDest(ControlAddr, port), nil)
+	}
+	if err != nil {
+		return false, ctx.Err()
+	}
+	_ = conn.Close()
+	return true, nil
 }
 
 // admitTarget applies the checks every target TCP connection (a banner read or a TLS handshake)

@@ -556,6 +556,56 @@ func TestPorts_RefusedIsAFailedJobRetried(t *testing.T) {
 	}
 }
 
+// A port that something on this network answers at the control address, as a transparent DNS
+// proxy answers tcp/53, is not checked: its jobs wait, with a warning, for a run from another
+// network, and what an earlier run found stands. Other ports are checked as usual.
+func TestPorts_InterceptedPortKeptForNextRun(t *testing.T) {
+	t.Parallel()
+	p := newPorts(t)
+	dns := p.serve("203.0.113.250", 53, hello) // a banner, so web probing leaves it alone
+	ssh := p.serve("203.0.113.250", 7001, hello)
+	ports := []int{53, 7001}
+	both := []string{"203.0.113.250:53", "203.0.113.250:7001"}
+	p.sweep(ports)
+	if got := p.openPortKeys(); !slices.Equal(got, both) {
+		t.Fatalf("open ports on a clean network = %v, want %v", got, both)
+	}
+
+	clean := p.h.Egress.ControlDial
+	proxy := p.listen("control", "", 0)
+	p.h.Egress.ControlDial = func(port int) string {
+		if port == 53 {
+			return proxy.ln.Addr().String()
+		}
+		return clean(port)
+	}
+	p.sweep(ports)
+	if dns.conns.Load() != 1 || ssh.conns.Load() != 2 {
+		t.Errorf("conns: tcp/53 %d, want 1 (not checked again); tcp/7001 %d, want 2", dns.conns.Load(), ssh.conns.Load())
+	}
+	if n := proxy.conns.Load(); n != 1 {
+		t.Errorf("the control address was dialled %d times on tcp/53, want once a run", n)
+	}
+	if got := p.checked(); !slices.Equal(got, []string{"203.0.113.250:7001"}) {
+		t.Errorf("checked = %v, want only tcp/7001: an intercepted port's job is kept for the next run", got)
+	}
+	if got := p.openPortKeys(); !slices.Equal(got, both) {
+		t.Errorf("open ports = %v, want %v: the earlier tcp/53 finding stands", got, both)
+	}
+	if len(p.h.Messages("warning", "answers tcp/53 for any address")) != 1 {
+		t.Errorf("no warning that tcp/53 is intercepted: %v", clitest.OfType(p.h.Events(), "warning"))
+	}
+	if s := clitest.LastState(p.h.Events(), "ports"); s == nil || s.Num("failed") != 0 {
+		t.Errorf("an intercepted port's jobs are not failures: %v", s)
+	}
+
+	p.h.Egress.ControlDial = clean
+	p.sweep(ports)
+	if dns.conns.Load() != 2 || !slices.Equal(p.checked(), both) {
+		t.Errorf("back on a clean network tcp/53 is checked: conns=%d checked=%v", dns.conns.Load(), p.checked())
+	}
+}
+
 // --- Hand-off to web probing ---
 
 func TestPorts_HTTPOnANonStandardPortIsProbed(t *testing.T) {
@@ -688,3 +738,5 @@ type refusedTCP struct{}
 func (refusedTCP) Connect(context.Context, netip.Addr, int) (egress.TCPResult, error) {
 	return egress.Refused{Reason: "test"}, nil
 }
+
+func (refusedTCP) Intercepted(context.Context, int) (bool, error) { return false, nil }
