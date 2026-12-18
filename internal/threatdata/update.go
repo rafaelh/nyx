@@ -444,27 +444,34 @@ func (r *srcRun) request(i int) ([]byte, *failure) {
 	return resp.Body, nil
 }
 
+// previous holds a source's previous downloaded copy, read once by load.
+type previous[T any] struct {
+	prepared bool
+	prev     *T   // the previous downloaded copy, when readable
+	prevBad  bool // a previous downloaded copy exists and is unreadable
+}
+
+func (p *previous[T]) unreadable() bool  { return p.prevBad }
+func (p *previous[T]) hasPrevious() bool { return p.prev != nil }
+
+// load reads src's downloaded copy from dir with parse, once.
+func (p *previous[T]) load(src source, dir string, parse func([]byte) (T, error)) {
+	if p.prepared {
+		return
+	}
+	p.prepared = true
+	v, err := parseDownloaded(filepath.Join(dir, src.file), parse)
+	p.prev, p.prevBad = v, err != nil
+}
+
 // spamhausOps is Spamhaus's source.
 type spamhausOps struct {
 	built spamhaus.Lists
-
-	prepared bool
-	prev     *spamhaus.Lists // the previous downloaded copy, when readable
-	prevBad  bool            // a previous downloaded copy exists and is unreadable
-	down     spamhaus.Lists
+	previous[spamhaus.Lists]
+	down spamhaus.Lists
 }
 
-func (s *spamhausOps) unreadable() bool  { return s.prevBad }
-func (s *spamhausOps) hasPrevious() bool { return s.prev != nil }
-
-func (s *spamhausOps) prepare(dir string) {
-	if s.prepared {
-		return
-	}
-	s.prepared = true
-	l, err := parseSpamhausFile(filepath.Join(dir, spamhausSource.file))
-	s.prev, s.prevBad = l, err != nil
-}
+func (s *spamhausOps) prepare(dir string) { s.load(spamhausSource, dir, spamhaus.ParseBundle) }
 
 func (s *spamhausOps) before() ([]view, string, string) {
 	use, from := spamhausInUse(s.built, s.prev)
@@ -513,24 +520,11 @@ func (s *spamhausOps) after(useDownload []bool) ([]view, string, string, []byte)
 // ipapiOps is ipapi.is's source.
 type ipapiOps struct {
 	built abusive.Snapshot
-
-	prepared bool
-	prev     *abusive.Snapshot
-	prevBad  bool
-	down     abusive.Snapshot
+	previous[abusive.Snapshot]
+	down abusive.Snapshot
 }
 
-func (s *ipapiOps) unreadable() bool  { return s.prevBad }
-func (s *ipapiOps) hasPrevious() bool { return s.prev != nil }
-
-func (s *ipapiOps) prepare(dir string) {
-	if s.prepared {
-		return
-	}
-	s.prepared = true
-	l, err := parseIpapiFile(filepath.Join(dir, ipapiSource.file))
-	s.prev, s.prevBad = l, err != nil
-}
+func (s *ipapiOps) prepare(dir string) { s.load(ipapiSource, dir, parseIpapi) }
 
 func (s *ipapiOps) before() ([]view, string, string) {
 	use, from := ipapiInUse(s.built, s.prev)

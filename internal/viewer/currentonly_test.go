@@ -33,7 +33,7 @@ func curResults() results.Results {
 			results.NewCSV("candidates.csv", cols, current("hostname", "live.example.com", "crt", "1", "low"), notCurrent("hostname", "old.example.com", "crt", "1", "low")),
 			results.NewCSV("notes.csv", []string{"name"}, []string{"n1.example.org"}, []string{"n2.example.org"}),
 		},
-		"Hosts":    {results.NewTXT("subdomains.txt", "a.example.net", "b.example.net")},
+		"Hosts":    {newTXT("subdomains.txt", "a.example.net", "b.example.net")},
 		"Findings": {curPorts()},
 		"Changes": {results.NewCSV("changes.csv", dated("change", "kind", "key"),
 			current("added", "host", "new.example.com"),

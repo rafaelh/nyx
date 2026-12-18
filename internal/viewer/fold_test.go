@@ -45,7 +45,7 @@ func TestFold_EnterFoldsAndUnfoldsAHeading(t *testing.T) {
 func TestFold_ARowsMarkerShowsWhetherItsDetailsAreOpen(t *testing.T) {
 	t.Parallel()
 	for _, d := range []palette.Depth{palette.None, palette.Color16} {
-		h := open(t, build(tabs{"Scope": {scopeRows(2)}, "Hosts": {results.NewTXT("subdomains.txt", "a.example.com")}}), atDepth(d), atSize(80, 30))
+		h := open(t, build(tabs{"Scope": {scopeRows(2)}, "Hosts": {newTXT("subdomains.txt", "a.example.com")}}), atDepth(d), atSize(80, 30))
 		h.toTab("Scope")
 		row := func(i int) string {
 			at := h.find(hostN(i))
@@ -456,7 +456,7 @@ func TestDetail_EnterOnADetailLineFoldsItAndSelectsTheRow(t *testing.T) {
 
 func TestDetail_EnterOnATXTLineDoesNothing(t *testing.T) {
 	t.Parallel()
-	h := open(t, build(tabs{"Hosts": {results.NewTXT("subdomains.txt", "a.example.com", "b.example.com")}}))
+	h := open(t, build(tabs{"Hosts": {newTXT("subdomains.txt", "a.example.com", "b.example.com")}}))
 	h.toTab("Hosts")
 	h.press("down")
 	before := h.raw()

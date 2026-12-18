@@ -93,30 +93,12 @@ func newFinding(text string) (Value, error) {
 		if s, ok = hostnameKey(asset); !ok && asset != "" && !strings.ContainsAny(asset, " \t") {
 			s, ok = asset, true
 		}
-	case "web-posture", "certificates", "sensitive-paths":
-		s, ok = Origin(asset)
-	case "email", "dns", "exposure", "wildcard", "same-page":
-		s, ok = hostnameKey(asset)
-	case "shared-certificate":
-		s, ok = wildcardNameKey(asset)
-	case "ports":
-		s, ok = ipPortKey(asset)
-	case "eol-software":
-		if s, ok = ipPortKey(asset); !ok {
-			s, ok = Origin(asset)
-		}
-	case "origin-exposure":
-		s, ok = pairAssetKey(asset)
-	case "abusive-network":
-		s, ok = ipKey(asset)
-	case "threatfox":
-		if s, ok = ipKey(asset); !ok {
-			s, ok = hostnameKey(asset)
-		}
 	case "storage", "code-secret":
 		if s, ok = weburl.NormaliseURL(asset); !ok && asset != "" {
 			s, ok = asset, true
 		}
+	default:
+		s, ok = findingAsset(category, asset)
 	}
 	if !ok {
 		return Value{}, fmt.Errorf("%q isn't a valid asset for a %s finding", asset, category)

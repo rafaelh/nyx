@@ -380,7 +380,7 @@ func oracleRule(rs []*Range) Result {
 func classifyRanges(covering []*Range) (res Result, ok bool) {
 	by := map[string][]*Range{}
 	for _, r := range covering {
-		if _, known := rangeRules[r.Provider]; known {
+		if HasRangeRule(r.Provider) {
 			by[r.Provider] = append(by[r.Provider], r)
 		}
 	}

@@ -181,13 +181,8 @@ func AssertNoKeyPieces(t *testing.T, key, out string) {
 	}
 }
 
-func Widest(lines []string) int {
-	w := 0
-	for _, l := range lines {
-		w = max(w, layout.Measure(l))
-	}
-	return w
-}
+// Widest is the widest of lines in terminal cells, once escapes are removed.
+func Widest(lines []string) int { return layout.Widest(lines) }
 
 // Unmargined verifies and removes the blank lines separating terminal output from prompts.
 func Unmargined(t *testing.T, out string) string {

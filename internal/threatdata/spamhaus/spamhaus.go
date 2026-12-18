@@ -25,6 +25,7 @@ import (
 
 	"github.com/rafaelh/nyx/internal/input"
 	"github.com/rafaelh/nyx/internal/term/sanitize"
+	"github.com/rafaelh/nyx/internal/threatdata/rangeindex"
 )
 
 //go:embed builtin.jsonl
@@ -76,38 +77,21 @@ type NetworkList struct {
 	Entries []NetworkEntry
 	Raw     []byte
 
-	idx *netIndex // built by the parse; nil on a list made by hand
+	idx *rangeindex.Index // built by the parse; nil on a list made by hand
 }
 
-// netIndex finds the entries containing an address without scanning them all.
-type netIndex struct {
-	order  []int        // indices in Entries, ordered by first address
-	maxEnd []netip.Addr // maxEnd[i] is the greatest last address of the entries order[:i+1]
-}
-
-// index builds the list's netIndex.
-func (l NetworkList) index() *netIndex {
-	ix := &netIndex{order: make([]int, len(l.Entries)), maxEnd: make([]netip.Addr, len(l.Entries))}
-	for i := range ix.order {
-		ix.order[i] = i
-	}
-	slices.SortFunc(ix.order, func(x, y int) int {
-		return l.Entries[x].CIDR.Masked().Addr().Compare(l.Entries[y].CIDR.Masked().Addr())
+// index builds the list's range index.
+func (l NetworkList) index() *rangeindex.Index {
+	return rangeindex.New(len(l.Entries), func(i int) (netip.Addr, netip.Addr) {
+		p := l.Entries[i].CIDR
+		return p.Masked().Addr(), input.LastAddr(p)
 	})
-	for i, e := range ix.order {
-		ix.maxEnd[i] = input.LastAddr(l.Entries[e].CIDR)
-		if i > 0 && ix.maxEnd[i-1].Compare(ix.maxEnd[i]) > 0 {
-			ix.maxEnd[i] = ix.maxEnd[i-1]
-		}
-	}
-	return ix
 }
 
 // containing returns the indices in Entries of the entries containing a, in no particular order.
 func (l NetworkList) containing(a netip.Addr) []int {
 	var hits []int
-	ix := l.idx
-	if ix == nil || len(ix.order) != len(l.Entries) {
+	if l.idx == nil || l.idx.Len() != len(l.Entries) {
 		for i, e := range l.Entries {
 			if e.CIDR.Contains(a) {
 				hits = append(hits, i)
@@ -115,15 +99,8 @@ func (l NetworkList) containing(a netip.Addr) []int {
 		}
 		return hits
 	}
-	// Skip entries starting after a; stop scanning backwards when no earlier entry can reach it.
-	n, _ := slices.BinarySearchFunc(ix.order, a, func(i int, a netip.Addr) int {
-		if l.Entries[i].CIDR.Masked().Addr().Compare(a) <= 0 {
-			return -1
-		}
-		return 1
-	})
-	for n--; n >= 0 && ix.maxEnd[n].Compare(a) >= 0; n-- {
-		if i := ix.order[n]; l.Entries[i].CIDR.Contains(a) {
+	for i := range l.idx.Candidates(a) {
+		if l.Entries[i].CIDR.Contains(a) {
 			hits = append(hits, i)
 		}
 	}

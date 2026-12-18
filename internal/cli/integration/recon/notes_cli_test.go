@@ -299,7 +299,7 @@ func TestNotesCLI_GoalAgentNoteOnAnIP(t *testing.T) {
 // row that shows v, and v's note in the Notes tab, found.
 func notesCCheckViewer(t *testing.T, h *clitest.Harness, v notes.Value, text string) {
 	t.Helper()
-	res, err := results.Read(context.Background(), h.Engagement(notesCEng))
+	res, err := new(results.Reader).Read(context.Background(), h.Engagement(notesCEng))
 	if err != nil {
 		t.Fatal(err)
 	}

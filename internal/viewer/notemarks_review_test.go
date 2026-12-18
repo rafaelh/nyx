@@ -15,7 +15,7 @@ func TestNoteMarks_AFilterAfterASaveKeepsAnotherTabsSelection(t *testing.T) {
 	t.Parallel()
 	const host = "zed.example.com"
 	d := nbDiskOf()
-	res := build(tabs{"Scope": {nrwKeep("zed-a.example.com", "zed-b.example.com", "drop.example.com", "zed-c.example.com", "zed-d.example.com")}, "Hosts": {results.NewTXT("subdomains.txt", host)}})
+	res := build(tabs{"Scope": {nrwKeep("zed-a.example.com", "zed-b.example.com", "drop.example.com", "zed-c.example.com", "zed-d.example.com")}, "Hosts": {newTXT("subdomains.txt", host)}})
 	h := open(t, res, atSize(120, 30), nbSaving(d))
 	h.toTab("Scope")
 	grpSelect(t, h, "drop.example.com")

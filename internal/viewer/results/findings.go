@@ -107,7 +107,7 @@ func (f Findings) add(sec Section, keys []schema.Key) {
 		if IsOld(sec, row) {
 			continue
 		}
-		fd := findingOf(sec, row)
+		fd := FindingOfRow(sec, row)
 		for _, h := range namedHosts(sec, row) {
 			f.hosts[h] = append(f.hosts[h], fd)
 		}
@@ -142,10 +142,7 @@ func categoryOf(file string) string {
 
 // FindingOfRow is row of the risk file sec as a finding, as FindingsOf lists it. It reads the row
 // whether or not it is current.
-func FindingOfRow(sec Section, row []Cell) Finding { return findingOf(sec, row) }
-
-// findingOf is row of the risk file sec as a finding.
-func findingOf(sec Section, row []Cell) Finding {
+func FindingOfRow(sec Section, row []Cell) Finding {
 	category := categoryOf(sec.File)
 	f := Finding{
 		Severity: sec.Value(row, "severity"), Category: category,

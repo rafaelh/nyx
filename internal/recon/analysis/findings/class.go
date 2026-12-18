@@ -10,59 +10,17 @@ type Class struct {
 	CWE string
 }
 
-// classes gives each category its class, and typeClasses the types that differ from it.
-var (
-	classes = map[string]Class{
-		Takeover:            {"TAKEOVER", "CWE-672"},
-		Storage:             {"CONFIG", "CWE-732"},
-		StorageUnattributed: {"CONFIG", "CWE-732"},
-		SensitivePaths:      {"INFODISC", "CWE-538"},
-		Email:               {"CONFIG", "CWE-290"},
-		DNS:                 {"CONFIG", ""},
-		Ports:               {"CONFIG", "CWE-668"},
-		Certificates:        {"CRYPTO", "CWE-295"},
-		WebPosture:          {"CONFIG", ""},
-		OriginExposure:      {"CONFIG", "CWE-693"},
-		EOLSoftware:         {"EOL", "CWE-1104"},
-		AbusiveNetwork:      {"REPUTATION", ""},
-		ThreatFox:           {"IOC", ""},
-		Exposure:            {"CONFIG", "CWE-668"},
-		Wildcard:            {"CONFIG", ""},
-		SamePage:            {"CONFIG", ""},
-		SharedCertificate:   {"CRYPTO", ""},
-		CodeSecret:          {"SECRET", "CWE-798"},
-	}
-	typeClasses = map[[2]string]Class{
-		{Storage, "listable"}:               {"INFODISC", "CWE-548"},
-		{Storage, "exists"}:                 {"INFODISC", "CWE-200"},
-		{StorageUnattributed, "listable"}:   {"INFODISC", "CWE-548"},
-		{Email, "mta-sts-missing"}:          {"CONFIG", "CWE-319"},
-		{DNS, "dnssec-unsigned"}:            {"CONFIG", "CWE-345"},
-		{Certificates, "expired"}:           {"CRYPTO", "CWE-298"},
-		{Certificates, "expiring"}:          {"CRYPTO", "CWE-298"},
-		{Certificates, "hostname-mismatch"}: {"CRYPTO", "CWE-297"},
-		{Certificates, "legacy-tls"}:        {"CRYPTO", "CWE-327"},
-		{WebPosture, "missing-hsts"}:        {"CONFIG", "CWE-319"},
-		{WebPosture, "insecure-session"}:    {"CONFIG", "CWE-614"},
-		{WebPosture, "insecure-cookie"}:     {"CONFIG", "CWE-614"},
-		{WebPosture, "directory-listing"}:   {"INFODISC", "CWE-548"},
-		{WebPosture, "version-disclosure"}:  {"INFODISC", "CWE-497"},
-	}
-)
-
-// ClassOf is the report class of a finding of category and typ. For a type that joins several
-// with semicolons, it is the class of the first that has one; for an unknown category, CONFIG
-// with no CWE.
+// ClassOf is the report class of a finding of category and typ: the class its category gives
+// the type, or for a type that joins several with semicolons, the first that has one; otherwise
+// the category's class. An unknown category is CONFIG with no CWE.
 func ClassOf(category, typ string) Class {
+	c := categoryOf(category)
 	for t := range strings.SplitSeq(typ, ";") {
-		if c, ok := typeClasses[[2]string{category, t}]; ok {
-			return c
+		if tc, ok := c.types[t]; ok {
+			return tc
 		}
 	}
-	if c, ok := classes[category]; ok {
-		return c
-	}
-	return Class{VulnType: "CONFIG"}
+	return c.class
 }
 
 // Meaning is the severity table's meaning of a finding of category and typ: of the first of

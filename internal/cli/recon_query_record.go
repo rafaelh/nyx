@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/rafaelh/nyx/internal/egress"
 	"github.com/rafaelh/nyx/internal/input"
@@ -14,6 +15,7 @@ import (
 	"github.com/rafaelh/nyx/internal/recon/kinds"
 	"github.com/rafaelh/nyx/internal/recon/query"
 	"github.com/rafaelh/nyx/internal/recon/store"
+	"github.com/rafaelh/nyx/internal/term/layout"
 	"github.com/rafaelh/nyx/internal/term/sanitize"
 )
 
@@ -58,7 +60,7 @@ func readFindingEvidence(m *query.Model, r store.Reader, list *query.FindingsLis
 		found[rec.Key] = recordDate(rec.FirstSeen)
 	}
 	out := map[string]findingEvidence{}
-	for _, f := range slices.Concat(list.Findings, list.StorageUnattributed) {
+	for f := range list.All() {
 		key := f.Record()
 		if _, done := out[key]; key == "" || done {
 			continue
@@ -77,8 +79,8 @@ func readFindingEvidence(m *query.Model, r store.Reader, list *query.FindingsLis
 
 // recordDate is the date part of a stored first_seen or last_seen value.
 func recordDate(seen string) string {
-	if len(seen) >= len("2006-01-02") {
-		return seen[:len("2006-01-02")]
+	if len(seen) >= len(time.DateOnly) {
+		return seen[:len(time.DateOnly)]
 	}
 	return seen
 }
@@ -236,7 +238,7 @@ func writeRecordSteps(d *textDoc, engagement string, g query.FindingGroup, ev ma
 	}
 	if len(values) > 0 {
 		d.line("%d. Have nyx perform again the jobs behind %s and say whether %s still holds:", step,
-			plural(len(values), "the finding", "each finding"), plural(len(values), "it", "each"))
+			layout.Plural(len(values), "the finding", "each finding"), layout.Plural(len(values), "it", "each"))
 		d.blank()
 		d.line("   ```")
 		for _, v := range values {

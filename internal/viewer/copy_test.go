@@ -7,8 +7,6 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
-
-	"github.com/rafaelh/nyx/internal/viewer/results"
 )
 
 // copied is what cmd sets the clipboard to, failing the test unless it sets it.
@@ -31,7 +29,7 @@ func TestCopy_CopiesTheSelectedLine(t *testing.T) {
 	t.Parallel()
 	h := open(t, build(tabs{
 		"Scope": {scopeRows(2)},
-		"Hosts": {results.NewTXT("subdomains.txt", "a.example.com")},
+		"Hosts": {newTXT("subdomains.txt", "a.example.com")},
 	}), atSize(80, 30))
 	if got, want := copied(t, h.press("y")), testDir+"/candidates.csv"; got != want {
 		t.Errorf("y on the file heading copied %q, want %q", got, want)

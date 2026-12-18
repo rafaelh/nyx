@@ -35,6 +35,7 @@ import (
 
 	"github.com/rafaelh/nyx/internal/input"
 	"github.com/rafaelh/nyx/internal/term/sanitize"
+	"github.com/rafaelh/nyx/internal/threatdata/rangeindex"
 )
 
 //go:embed snapshot.json
@@ -360,12 +361,11 @@ type network struct {
 	match      NetworkMatch
 }
 
-// index prepares sanitised match text and sorted network ranges. maxEnd tracks the furthest
-// endpoint through each index, letting lookups binary-search by start and stop scanning
-// backwards once no earlier range can match.
+// index prepares sanitised match text and network ranges in list order, with a range index
+// over them.
 type index struct {
 	nets   []network
-	maxEnd []netip.Addr
+	ranges *rangeindex.Index
 	asns   map[int]ASNMatch
 }
 
@@ -397,14 +397,9 @@ func build(s Snapshot) *index {
 			Network: sanitize.Line(text), Rank: e.Rank, ScoreTag: sanitize.Line(e.ScoreTag), AbuseScore: e.AbuseScore,
 			Org: sanitize.Line(e.Org), OrgType: sanitize.Line(e.OrgType), Updated: s.Nets.Updated}})
 	}
-	slices.SortFunc(ix.nets, func(x, y network) int { return x.start.Compare(y.start) })
-	ix.maxEnd = make([]netip.Addr, len(ix.nets))
-	for i, n := range ix.nets {
-		ix.maxEnd[i] = n.end
-		if i > 0 && ix.maxEnd[i-1].Compare(n.end) > 0 {
-			ix.maxEnd[i] = ix.maxEnd[i-1]
-		}
-	}
+	ix.ranges = rangeindex.New(len(ix.nets), func(i int) (netip.Addr, netip.Addr) {
+		return ix.nets[i].start, ix.nets[i].end
+	})
 	for _, e := range s.ASNs.Entries {
 		ix.asns[e.ASN] = ASNMatch{ASN: e.ASN, Rank: e.Rank, ScoreTag: sanitize.Line(e.ScoreTag), AbuseScore: e.AbuseScore,
 			Org: sanitize.Line(e.Org), OrgType: sanitize.Line(e.OrgType), Updated: s.ASNs.Updated}
@@ -426,15 +421,7 @@ func (s *Snapshot) Networks(a netip.Addr) []NetworkMatch {
 	a = a.Unmap()
 	var hits []network
 	ix := s.prepared()
-	// Skip ranges starting after a; stop scanning backwards when no earlier endpoint can
-	// reach it.
-	i, _ := slices.BinarySearchFunc(ix.nets, a, func(n network, a netip.Addr) int {
-		if n.start.Compare(a) <= 0 {
-			return -1
-		}
-		return 1
-	})
-	for i--; i >= 0 && ix.maxEnd[i].Compare(a) >= 0; i-- {
+	for i := range ix.ranges.Candidates(a) {
 		if n := ix.nets[i]; n.start.Is4() == a.Is4() && a.Compare(n.end) <= 0 {
 			hits = append(hits, n)
 		}

@@ -70,3 +70,20 @@ func TestPad(t *testing.T) {
 		t.Errorf("PadRight counts escapes as zero: %q", got)
 	}
 }
+
+func TestWidest(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		lines []string
+		want  int
+	}{
+		{nil, 0},
+		{[]string{""}, 0},
+		{[]string{"ab", "\x1b[1mabcd\x1b[0m", "abc"}, 4},
+		{[]string{"日本", "abc"}, 4},
+	} {
+		if got := layout.Widest(c.lines); got != c.want {
+			t.Errorf("Widest(%q) = %d; want %d", c.lines, got, c.want)
+		}
+	}
+}

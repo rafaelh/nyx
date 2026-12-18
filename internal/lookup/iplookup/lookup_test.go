@@ -251,11 +251,11 @@ type world struct {
 func fieldsFor(t *testing.T, active bool, spec string) Fields {
 	t.Helper()
 	if spec == "all" {
-		return AllFields(active)
+		return AllFields(active, false)
 	}
-	f, unknown, activeOnly := Select(spec, active)
-	if unknown != nil || activeOnly != nil {
-		t.Fatalf("Select(%q): unknown %v, active-only %v", spec, unknown, activeOnly)
+	f, unknown, activeOnly, keyedOnly := Select(spec, active, false)
+	if unknown != nil || activeOnly != nil || keyedOnly != nil {
+		t.Fatalf("Select(%q): unknown %v, active-only %v, keyed-only %v", spec, unknown, activeOnly, keyedOnly)
 	}
 	return f
 }

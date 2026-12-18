@@ -320,7 +320,4 @@ type Options struct {
 	// OnSecret registers entered/stored keys for caller redaction before an error can
 	// expose them.
 	OnSecret func(value string)
-	// Switch is whether the editor runs beside nyx view under a screen.Switcher: V, or the button
-	// at the right of the tab row, shows the viewer.
-	Switch bool
 }

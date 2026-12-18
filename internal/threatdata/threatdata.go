@@ -105,10 +105,10 @@ func (b *BuiltIn) Load(dir string, now time.Time) Set {
 	var set Set
 	if dir != "" {
 		var warn *Notice
-		if downSH, warn = readSpamhaus(dir); warn != nil {
+		if downSH, warn = readDownloaded(spamhausSource, dir, spamhaus.ParseBundle); warn != nil {
 			set.Warnings = append(set.Warnings, *warn)
 		}
-		if downIP, warn = readIpapi(dir); warn != nil {
+		if downIP, warn = readDownloaded(ipapiSource, dir, parseIpapi); warn != nil {
 			set.Warnings = append(set.Warnings, *warn)
 		}
 	}
@@ -207,18 +207,18 @@ func readState(dir, stem string) state {
 	return st
 }
 
-// readSpamhaus distinguishes absent downloads from unreadable ones, returning a notice only for
-// the latter.
-func readSpamhaus(dir string) (*spamhaus.Lists, *Notice) {
-	l, err := parseSpamhausFile(filepath.Join(dir, spamhausSource.file))
+// readDownloaded reads a source's downloaded copy from dir. It distinguishes absent downloads
+// from unreadable ones, returning a notice only for the latter.
+func readDownloaded[T any](src source, dir string, parse func([]byte) (T, error)) (*T, *Notice) {
+	v, err := parseDownloaded(filepath.Join(dir, src.file), parse)
 	if err != nil {
-		return nil, unreadable(Spamhaus, dir, err)
+		return nil, unreadable(src.name, dir, err)
 	}
-	return l, nil
+	return v, nil
 }
 
-// parseSpamhausFile validates downloaded bundles, accepting missing files as nil.
-func parseSpamhausFile(path string) (*spamhaus.Lists, error) {
+// parseDownloaded validates a downloaded copy with parse, accepting a missing file as nil.
+func parseDownloaded[T any](path string, parse func([]byte) (T, error)) (*T, error) {
 	b, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil //nolint:nilnil // nothing downloaded
@@ -226,43 +226,26 @@ func parseSpamhausFile(path string) (*spamhaus.Lists, error) {
 	if err != nil {
 		return nil, err
 	}
-	l, err := spamhaus.ParseBundle(b)
+	v, err := parse(b)
 	if err != nil {
 		return nil, err
 	}
-	return &l, nil
+	return &v, nil
 }
 
-// readIpapi reads the downloaded ipapi.is copy, as readSpamhaus does.
-func readIpapi(dir string) (*abusive.Snapshot, *Notice) {
-	s, err := parseIpapiFile(filepath.Join(dir, ipapiSource.file))
-	if err != nil {
-		return nil, unreadable(Ipapi, dir, err)
-	}
-	return s, nil
-}
-
-// parseIpapiFile validates snapshots while tolerating unknown future fields; missing files
-// return nil.
-func parseIpapiFile(path string) (*abusive.Snapshot, error) {
-	b, err := os.ReadFile(path)
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil, nil //nolint:nilnil // nothing downloaded
-	}
-	if err != nil {
-		return nil, err
-	}
+// parseIpapi validates a downloaded snapshot while tolerating unknown future fields.
+func parseIpapi(b []byte) (abusive.Snapshot, error) {
 	s, err := abusive.ParseLenient(b)
 	if err != nil {
-		return nil, err
+		return abusive.Snapshot{}, err
 	}
 	if err := abusive.Validate(s); err != nil {
-		return nil, err
+		return abusive.Snapshot{}, err
 	}
 	if err := abusive.ValidateCounts(s); err != nil {
-		return nil, err
+		return abusive.Snapshot{}, err
 	}
-	return &s, nil
+	return s, nil
 }
 
 // unreadable is the warning for a downloaded source that can't be used.

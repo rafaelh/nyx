@@ -30,7 +30,8 @@ func (*Ports) Contact() run.Contact { return run.Target }
 func (*Ports) Sources() []string    { return nil }
 
 func (*Ports) Describe() run.Description {
-	return run.Description{Does: "TCP handshakes to the configured ports, keeping any banner sent unprompted"}
+	return run.Description{Does: "TCP handshakes to the configured ports, keeping any banner sent unprompted",
+		PortChecksOnly: true}
 }
 
 // Configured is false with no ports to check. Passive mode is gated by the

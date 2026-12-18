@@ -11,6 +11,7 @@ import (
 	"net/netip"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/rafaelh/nyx/internal/egress"
 	"github.com/rafaelh/nyx/internal/input"
@@ -444,7 +445,7 @@ func certAttrs(attrs *kinds.WebServiceAttrs, first egress.Response, in probeInpu
 	attrs.TLSSubject = leaf.Subject.String()
 	attrs.TLSSANs = strings.Join(sans, ";")
 	attrs.TLSIssuer = leaf.Issuer.String()
-	attrs.TLSExpiry = leaf.NotAfter.UTC().Format("2006-01-02")
+	attrs.TLSExpiry = leaf.NotAfter.UTC().Format(time.DateOnly)
 	attrs.TLSTrust = first.CertTrust()
 	attrs.TLSSelfSigned = &isSelfSigned
 	_, isIP := input.IPLiteral(host)

@@ -220,7 +220,7 @@ func TestAssetQuery_LabelsAreTheScopeCheck(t *testing.T) {
 func TestAssetQuery_FindingsAreNyxViews(t *testing.T) {
 	t.Parallel()
 	h := newAssetQWorld(t)
-	res, err := results.Read(context.Background(), h.Engagement(assetQEng))
+	res, err := new(results.Reader).Read(context.Background(), h.Engagement(assetQEng))
 	if err != nil {
 		t.Fatal(err)
 	}

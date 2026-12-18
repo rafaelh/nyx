@@ -18,6 +18,7 @@ import (
 	"github.com/rafaelh/nyx/internal/recon/engagement"
 	"github.com/rafaelh/nyx/internal/recon/query"
 	"github.com/rafaelh/nyx/internal/recon/store"
+	"github.com/rafaelh/nyx/internal/term/layout"
 	"github.com/rafaelh/nyx/internal/viewer/notes"
 )
 
@@ -300,7 +301,7 @@ func addNotesProblems(ans *queryAnswer, engagement string, f notes.File, readErr
 		return
 	}
 	ans.final = &clierr.Error{Code: clierr.Partial, Hint: hint,
-		Message: fmt.Sprintf("the answer is complete except for notes.md, which has %d %s: %s", len(msgs), plural(len(msgs), "problem", "problems"), msgs[0])}
+		Message: fmt.Sprintf("the answer is complete except for notes.md, which has %s: %s", layout.Count(len(msgs), "problem", "problems"), msgs[0])}
 	for _, msg := range msgs {
 		ans.final.Targets = append(ans.final.Targets, clierr.Target{Input: "notes.md", Message: msg, Code: code})
 	}

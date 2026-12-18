@@ -252,7 +252,7 @@ func Default() []File {
 		"open-ports.csv":           openPortRows,
 		"email-posture.csv":        emailPostureRows,
 		"third-parties.csv":        thirdPartyRows,
-		"code-mentions.csv":        codeMentionRows,
+		"code-mentions.csv":        codeMentionRows(codeMentionsFile),
 		"storage-unattributed.csv": storageUnattributedRows,
 		"changes.csv":              changeRows,
 	}

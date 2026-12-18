@@ -133,42 +133,21 @@ type notePick struct {
 	values     []notes.Value
 	file, lead string
 	noted      bool
-	at, top    int
+	listCursor
 }
 
 // notePickMode is the picker, open over the tabs. Its keys are the sort list's.
-var notePickMode = modeSpec{
-	keys: []binding{
-		{keys: moveKeys, label: "↑/↓", hint: say("Move"), act: func(m *model, key string) tea.Cmd {
-			p := m.pick
-			p.at, _ = screen.Move(key, p.at, len(p.values)-1, screen.Page(m.listRoom()))
-			m.scrollPick()
-			return nil
-		}},
-		{keys: []string{"enter"}, label: "enter", hint: say("Note"), act: do((*model).choosePick)},
-		{keys: []string{"esc"}, label: "esc", hint: say("Cancel"), act: do(func(m *model) { m.pick = nil })},
-		{keys: []string{"q", "ctrl+c"}, act: quitAct},
-	},
-	wheel: func(m *model, delta int) {
-		p := m.pick
-		p.top, p.at = screen.ScrollList(p.top, p.at, len(p.values), m.listRoom(), delta)
-	},
-	click: func(m *model, row int) tea.Cmd {
-		p := m.pick
-		if i := p.top + row - 1; row > 0 && i < len(p.values) {
-			p.at = i
-			m.choosePick()
-		}
-		return nil
-	},
-	body: func(m *model, _ int) []string { return m.pickLines() },
-}
+var notePickMode = listMode(listSpec{
+	cursor:     func(m *model) (*listCursor, int) { return &m.pick.listCursor, len(m.pick.values) },
+	choose:     (*model).choosePick,
+	chooseHint: "Note",
+	close:      func(m *model) { m.pick = nil },
+	closeHint:  "Cancel",
+	body:       (*model).pickLines,
+})
 
 // scrollPick keeps the selected value in view.
-func (m *model) scrollPick() {
-	p := m.pick
-	p.top = screen.Scroll(p.top, p.at, len(p.values), m.listRoom())
-}
+func (m *model) scrollPick() { m.pick.scroll(m, len(m.pick.values)) }
 
 // choosePick closes the list and starts a note on the selected value.
 func (m *model) choosePick() {
@@ -309,7 +288,7 @@ func (m *model) save(after afterSave, overwrite bool) tea.Cmd {
 }
 
 // finish does what the sidebar was asked to once it needs no save: closes, or closes and quits.
-// The sidebar closes before quitting too, as beside nyx setup the quit may be cancelled there and
+// The sidebar closes before quitting too, as the quit may be cancelled in nyx setup and
 // the viewer shown again, which must not find the sidebar saving or asking still.
 func (m *model) finish(after afterSave) tea.Cmd {
 	m.closeBar()

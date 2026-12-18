@@ -25,7 +25,7 @@ type sortList struct {
 	entries []string // file order, then the columns or the directions
 	sorted  int      // the entry of the file's sort, marked; 0 in file order
 	desc    bool     // the direction of that sort
-	at, top int      // the selected entry, and the first in view
+	listCursor
 }
 
 // openSortList opens the sort list of the selected line's file, on the entry of its sort. It does
@@ -66,31 +66,61 @@ func (m *model) openSortList() {
 }
 
 // sortMode is the sort list, open over the tabs.
-var sortMode = modeSpec{
-	keys: []binding{
-		{keys: moveKeys, label: "↑/↓", hint: say("Move"), act: func(m *model, key string) tea.Cmd {
-			l := m.list
-			l.at, _ = screen.Move(key, l.at, len(l.entries)-1, screen.Page(m.listRoom()))
-			m.scrollSortList()
+var sortMode = listMode(listSpec{
+	cursor:     func(m *model) (*listCursor, int) { return &m.list.listCursor, len(m.list.entries) },
+	choose:     (*model).chooseSort,
+	chooseHint: "Sort",
+	close:      func(m *model) { m.list = nil },
+	closeHint:  "Close",
+	body:       (*model).sortListLines,
+})
+
+// listCursor is the selected entry of a list open over the tabs, the sort list or the note
+// picker, and the first entry in view.
+type listCursor struct{ at, top int }
+
+// scroll keeps the selected entry of a list of n entries in view.
+func (c *listCursor) scroll(m *model, n int) { c.top = screen.Scroll(c.top, c.at, n, m.listRoom()) }
+
+// listSpec is what one list open over the tabs has of its own.
+type listSpec struct {
+	cursor     func(m *model) (c *listCursor, n int) // the open list's cursor, and how many entries it has
+	choose     func(m *model)                        // acts on the selected entry, closing the list
+	chooseHint string                                // what the footer says enter does
+	close      func(m *model)                        // closes the list
+	closeHint  string                                // what the footer says esc does
+	body       func(m *model) []string               // the list's title and its entries in view
+}
+
+// listMode is the mode of a list open over the tabs: the move keys and the wheel move through it,
+// enter or a click chooses an entry, esc closes it, and q and ctrl+c quit.
+func listMode(l listSpec) modeSpec {
+	return modeSpec{
+		keys: []binding{
+			{keys: moveKeys, label: "↑/↓", hint: say("Move"), act: func(m *model, key string) tea.Cmd {
+				c, n := l.cursor(m)
+				c.at, _ = screen.Move(key, c.at, n-1, screen.Page(m.listRoom()))
+				c.scroll(m, n)
+				return nil
+			}},
+			{keys: []string{"enter"}, label: "enter", hint: say(l.chooseHint), act: do(l.choose)},
+			{keys: []string{"esc"}, label: "esc", hint: say(l.closeHint), act: do(l.close)},
+			{keys: []string{"q", "ctrl+c"}, act: quitAct},
+		},
+		wheel: func(m *model, delta int) {
+			c, n := l.cursor(m)
+			c.top, c.at = screen.ScrollList(c.top, c.at, n, m.listRoom(), delta)
+		},
+		click: func(m *model, row int) tea.Cmd {
+			c, n := l.cursor(m)
+			if i := c.top + row - 1; row > 0 && i < n {
+				c.at = i
+				l.choose(m)
+			}
 			return nil
-		}},
-		{keys: []string{"enter"}, label: "enter", hint: say("Sort"), act: do((*model).chooseSort)},
-		{keys: []string{"esc"}, label: "esc", hint: say("Close"), act: do(func(m *model) { m.list = nil })},
-		{keys: []string{"q", "ctrl+c"}, act: quitAct},
-	},
-	wheel: func(m *model, delta int) {
-		l := m.list
-		l.top, l.at = screen.ScrollList(l.top, l.at, len(l.entries), m.listRoom(), delta)
-	},
-	click: func(m *model, row int) tea.Cmd {
-		l := m.list
-		if i := l.top + row - 1; row > 0 && i < len(l.entries) {
-			l.at = i
-			m.chooseSort()
-		}
-		return nil
-	},
-	body: func(m *model, _ int) []string { return m.sortListLines() },
+		},
+		body: func(m *model, _ int) []string { return l.body(m) },
+	}
 }
 
 // chooseSort sorts the list's file by the selected entry and closes the list. Choosing the
@@ -118,10 +148,7 @@ func (m *model) chooseSort() {
 func (m *model) listRoom() int { return max(m.room()-1, 1) }
 
 // scrollSortList keeps the selected entry in view.
-func (m *model) scrollSortList() {
-	l := m.list
-	l.top = screen.Scroll(l.top, l.at, len(l.entries), m.listRoom())
-}
+func (m *model) scrollSortList() { m.list.scroll(m, len(m.list.entries)) }
 
 // sortListLines are the list's title and the entries in view, the selected one with the pointer
 // and the sorted one with its direction.

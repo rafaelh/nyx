@@ -259,6 +259,9 @@ type Description struct {
 	// count those units, which a long job reports as it goes with Progress. Empty means progress
 	// counts whole jobs.
 	Unit string
+	// PortChecksOnly is true for a Target procedure that contacts targets only by TCP port
+	// checks and sends them no HTTP requests. Contact decisions tell port checks from HTTP by it.
+	PortChecksOnly bool
 }
 
 // GHSignIn marks a procedure whose key source can be filled from the gh CLI's sign-in when its key

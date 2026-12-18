@@ -241,7 +241,6 @@ func openSetup(ctx context.Context, inv *invocation, abs string) (screen.Screen,
 		Options:  inv.fullScreen(),
 		Now:      func() time.Time { return d.Clock().In(d.Location) },
 		OnSecret: func(v string) { seen.add(v) },
-		Switch:   true,
 	})
 	if fe, ok := errors.AsType[*setup.FileError](err); ok {
 		return nil, &clierr.Error{Code: clierr.InvalidInput,

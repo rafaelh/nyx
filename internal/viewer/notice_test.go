@@ -123,7 +123,7 @@ func TestNotice_KeysActOnTheShownTabsDuringARead(t *testing.T) {
 			current("hostname", "one.example.com", "crt", "1", "low"),
 			current("hostname", "two.example.com", "crt", "1", "low"),
 			notCurrent("hostname", "old.example.com", "crt", "1", "low"))},
-		"Hosts": {results.NewTXT("subdomains.txt", "a.example.net")},
+		"Hosts": {newTXT("subdomains.txt", "a.example.net")},
 	})
 	h := open(t, res)
 	ntcReread(t, h)

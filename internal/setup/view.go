@@ -77,14 +77,11 @@ func (m *model) tabLine() string {
 	return screen.Fit(l, m.width)
 }
 
-// tabRow is the tabs, then at the right the position and, beside nyx view, the button that
-// shows it, with the column the button starts at (-1 without one).
+// tabRow is the tabs, then at the right the position and the button that shows nyx view, with
+// the column the button starts at (-1 without one).
 func (m *model) tabRow() (line, int) {
 	l := screen.TabRow(m.o.Depth, m.screenTabs(), int(m.tab), m.width)
-	var button line
-	if m.o.Switch {
-		button = screen.SwitchButton(m.o.Depth, "V", "View")
-	}
+	button := screen.SwitchButton(m.o.Depth, "V", "View")
 	return screen.WithButton(l, m.paint(screen.RoleHelp, m.position()), button, m.width)
 }
 

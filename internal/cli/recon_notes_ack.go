@@ -12,6 +12,7 @@ import (
 	"github.com/rafaelh/nyx/internal/recon/engagement"
 	"github.com/rafaelh/nyx/internal/recon/query"
 	"github.com/rafaelh/nyx/internal/recon/store"
+	"github.com/rafaelh/nyx/internal/term/layout"
 	"github.com/rafaelh/nyx/internal/viewer/notes"
 )
 
@@ -234,19 +235,16 @@ func chosenFindings(eng resolvedEngagement, inv *invocation, o *ackOptions, asse
 		}
 		fo := findingsOptions(&o.queryOptions, asset)
 		fo.IncludeAcknowledged = true
-		list := m.Findings(fo)
 		seen := map[notes.Key]bool{}
-		for _, group := range [][]query.Finding{list.Findings, list.StorageUnattributed} {
-			for _, f := range group {
-				if f.NoteValue == nil {
-					noValue++
-					continue
-				}
-				v := notes.Value{Kind: notes.Finding, Text: f.NoteValue.Value}
-				if k, ok := v.Key(); ok && !seen[k] {
-					seen[k] = true
-					values = append(values, v)
-				}
+		for f := range m.Findings(fo).All() {
+			v, ok := findingNoteValue(f)
+			if !ok {
+				noValue++
+				continue
+			}
+			if k, ok := v.Key(); ok && !seen[k] {
+				seen[k] = true
+				values = append(values, v)
 			}
 		}
 		return nil
@@ -263,9 +261,9 @@ func ackText(data ackData, unack bool) string {
 	case n == 0:
 		d.line("No current finding matches, so nothing changed.")
 	case unack:
-		d.line("Removed the acknowledgement of %d %s.", n, plural(n, "finding value", "finding values"))
+		d.line("Removed the acknowledgement of %s.", layout.Count(n, "finding value", "finding values"))
 	default:
-		d.line("Acknowledged %d %s as %s.", n, plural(n, "finding value", "finding values"), *data.Status)
+		d.line("Acknowledged %s as %s.", layout.Count(n, "finding value", "finding values"), *data.Status)
 	}
 	counts := map[string]int{}
 	for _, f := range data.Findings {
@@ -282,8 +280,8 @@ func ackText(data ackData, unack bool) string {
 	}
 	if data.NoValue > 0 {
 		d.line("%d matching %s no asset a note can be about, so %s left as %s.", data.NoValue,
-			plural(data.NoValue, "finding names", "findings name"), plural(data.NoValue, "it was", "they were"),
-			plural(data.NoValue, "it is", "they are"))
+			layout.Plural(data.NoValue, "finding names", "findings name"), layout.Plural(data.NoValue, "it was", "they were"),
+			layout.Plural(data.NoValue, "it is", "they are"))
 	}
 	if n > 0 && n <= ackListed {
 		d.blank()

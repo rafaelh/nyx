@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"math"
 	"net/http"
 	"net/netip"
 	"os"
@@ -403,31 +402,6 @@ func TestClient_UnkeyedKeyRefusalDoesNotStopTheBatch(t *testing.T) {
 		_ = expectFailure(t, err, f, clierr.UpstreamError, false, 1, "the NVD answered HTTP", "")
 		if rec, err := cl.Get(ctx, "CVE-2021-0001"); err != nil || rec.Status != "Rejected" || f.calls() != 2 {
 			t.Errorf("%s: then %+v, %v after %d requests; want the next ID sent", name, rec, err, f.calls())
-		}
-	}
-}
-
-func TestRetryAfter(t *testing.T) {
-	t.Parallel()
-	future := time.Now().Add(time.Hour).UTC().Format(httpDate)
-	past := time.Now().Add(-time.Hour).UTC().Format(httpDate)
-	for _, c := range []struct {
-		header   string
-		min, max time.Duration
-		ok       bool
-	}{
-		{"", 0, 0, false},
-		{"soon", 0, 0, false},
-		{"-5", 0, 0, false},
-		{" 120 ", 120 * time.Second, 120 * time.Second, true},
-		// Too large to multiply by a second without overflowing to a short or negative wait.
-		{"10000000000", math.MaxInt32 * time.Second, math.MaxInt32 * time.Second, true},
-		{future, 59 * time.Minute, time.Hour, true},
-		{past, 0, 0, true},
-	} {
-		d, ok := retryAfter(c.header)
-		if ok != c.ok || d < c.min || d > c.max {
-			t.Errorf("retryAfter(%q) = %v, %v; want %v to %v, %v", c.header, d, ok, c.min, c.max, c.ok)
 		}
 	}
 }

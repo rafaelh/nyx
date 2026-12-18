@@ -216,7 +216,7 @@ func nmHostnames() results.Results {
 		"Scope": {results.NewCSV("candidates.csv", candidateCols,
 			candidateRow(nmHost), oldCandidateRow(nmHost), candidateRow(nmOther))},
 		"Hosts": {
-			results.NewTXT("subdomains.txt", nmHost, nmOther),
+			newTXT("subdomains.txt", nmHost, nmOther),
 			nmResolutions(nmHost, "192.0.2.10", nmOther, "192.0.2.20"),
 		},
 	})
@@ -401,7 +401,7 @@ func TestNoteMarks_ChangesRowsShowTheNotesOfTheirKey(t *testing.T) {
 func TestNoteMarks_ShowAtOnceWhenTheNotesChange(t *testing.T) {
 	t.Parallel()
 	plain := build(tabs{
-		"Hosts": {results.NewTXT("subdomains.txt", nmHost, nmOther), nmResolutions(nmHost, "192.0.2.10")},
+		"Hosts": {newTXT("subdomains.txt", nmHost, nmOther), nmResolutions(nmHost, "192.0.2.10")},
 		"Web":   {nmTechnologies("192.0.2.10")},
 	})
 	h := open(t, plain, atSize(nmWidth, nmHeight))
@@ -453,7 +453,7 @@ func TestNoteMarks_AReReadShowsNotesChangedOnDisk(t *testing.T) {
 		return res
 	}
 	plain := versioned(build(tabs{
-		"Hosts": {results.NewTXT("subdomains.txt", nmHost, nmOther), nmResolutions(nmHost, "192.0.2.10")},
+		"Hosts": {newTXT("subdomains.txt", nmHost, nmOther), nmResolutions(nmHost, "192.0.2.10")},
 		"Web":   {nmTechnologies("192.0.2.10")},
 	}))
 	noted := nmNoted(plain, nmNote(notes.Hostname, nmHost, "Owned by marketing."))

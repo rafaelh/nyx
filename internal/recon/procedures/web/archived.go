@@ -97,7 +97,7 @@ func archivedPages(v run.View, services map[string]run.WebService) map[string][]
 		host := weburl.HostOfURL(raw)
 		origin := weburl.Origin("https", host, weburl.DefaultPort("https"))
 		if _, ok := services[origin]; !ok {
-			if origin = originOf(raw); origin == "" {
+			if origin = weburl.OriginOfURL(raw); origin == "" {
 				continue
 			}
 			if _, ok := services[origin]; !ok {

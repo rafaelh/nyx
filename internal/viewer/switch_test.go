@@ -12,8 +12,6 @@ import (
 	"github.com/rafaelh/nyx/internal/viewer/results"
 )
 
-func besideSetup(c *vtConfig) { c.o.Switch = true }
-
 // asks reports whether cmd sends a message of msg's type.
 func asks(cmd tea.Cmd, msg tea.Msg) bool {
 	return slices.ContainsFunc(collect(cmd), func(m tea.Msg) bool { return m == msg })
@@ -21,7 +19,7 @@ func asks(cmd tea.Cmd, msg tea.Msg) bool {
 
 func TestSwitch_SAndTheButtonShowNyxSetup(t *testing.T) {
 	t.Parallel()
-	h := open(t, namedScope("a.example.com"), besideSetup)
+	h := open(t, namedScope("a.example.com"))
 	if !strings.HasSuffix(h.tabRow(), "S Setup") {
 		t.Errorf("the tab row does not end with the button: %q", h.tabRow())
 	}
@@ -39,7 +37,7 @@ func TestSwitch_SAndTheButtonShowNyxSetup(t *testing.T) {
 
 func TestSwitch_TheChooserHasTheButtonToo(t *testing.T) {
 	t.Parallel()
-	h := choose(t, []string{"alpha", "bravo"}, map[string]results.Results{"alpha": namedScope("a.example.com"), "bravo": namedScope("b.example.com")}, besideSetup)
+	h := choose(t, []string{"alpha", "bravo"}, map[string]results.Results{"alpha": namedScope("a.example.com"), "bravo": namedScope("b.example.com")})
 	if !strings.HasSuffix(h.tabRow(), "S Setup") {
 		t.Errorf("the chooser's tab row is %q", h.tabRow())
 	}
@@ -48,29 +46,18 @@ func TestSwitch_TheChooserHasTheButtonToo(t *testing.T) {
 	}
 }
 
-func TestSwitch_WithoutNyxSetupThereIsNoButton(t *testing.T) {
-	t.Parallel()
-	h := open(t, namedScope("a.example.com"))
-	if strings.Contains(h.tabRow(), "Setup") {
-		t.Errorf("tab row %q", h.tabRow())
-	}
-	if h.press("S") != nil {
-		t.Error("S returned a command")
-	}
-}
-
 func TestSwitch_QuittingBesideNyxSetupAsksTheSwitcher(t *testing.T) {
 	t.Parallel()
-	h := open(t, namedScope("a.example.com"), besideSetup)
-	cmd := h.press("q")
-	if quits(cmd) || !asks(cmd, screen.QuitMsg{}) {
+	h := open(t, namedScope("a.example.com"))
+	msgs := collect(h.press("q"))
+	if !slices.ContainsFunc(msgs, isQuit) || slices.ContainsFunc(msgs, func(m tea.Msg) bool { _, ok := m.(tea.QuitMsg); return ok }) {
 		t.Error("q beside nyx setup did not leave quitting to the Switcher")
 	}
 }
 
 func TestSwitch_NyxSetupThatCannotOpenIsANotice(t *testing.T) {
 	t.Parallel()
-	h := open(t, namedScope("a.example.com"), besideSetup)
+	h := open(t, namedScope("a.example.com"))
 	h.send(screen.SwitchFailedMsg{Err: errors.New("cannot edit /x/config.yaml: bad")})
 	if got := h.notice(); !strings.Contains(got, "Can't open nyx setup: cannot edit /x/config.yaml: bad") {
 		t.Errorf("notice %q", got)

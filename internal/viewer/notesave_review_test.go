@@ -4,35 +4,9 @@ import (
 	"strings"
 	"testing"
 
-	tea "charm.land/bubbletea/v2"
-
-	"github.com/rafaelh/nyx/internal/term/screen"
 	"github.com/rafaelh/nyx/internal/term/screen/screentest"
 	"github.com/rafaelh/nyx/internal/viewer/notes"
-	"github.com/rafaelh/nyx/internal/viewer/results"
 )
-
-// nbDriveSwitch runs cmd and sends the model what it gives, a few rounds deep, as nbDrive does,
-// and reports whether any of it asked the Switcher to quit.
-func nbDriveSwitch(h *vt, cmd tea.Cmd) (asked bool) {
-	for range 4 {
-		var next []tea.Cmd
-		for _, msg := range collect(cmd) {
-			if msg == (screen.QuitMsg{}) {
-				asked = true
-				continue
-			}
-			if c := h.send(msg); c != nil {
-				next = append(next, c)
-			}
-		}
-		if len(next) == 0 {
-			break
-		}
-		cmd = tea.Batch(next...)
-	}
-	return asked
-}
 
 // Beside nyx setup a quit from the sidebar asks the Switcher, which may cancel it and show the
 // viewer again: by then the sidebar has closed, so the viewer is not left saving or asking with
@@ -43,13 +17,13 @@ func TestNoteSave_AQuitBesideSetupClosesTheSidebar(t *testing.T) {
 		t.Run(answer, func(t *testing.T) {
 			t.Parallel()
 			d := nbDiskOf()
-			h := nbOpenWWW(t, d, nil, besideSetup)
+			h := nbOpenWWW(t, d, nil)
 			h.typeText("draft")
 			h.press("ctrl+c")
 			if !nbAsks(h) {
 				t.Fatalf("ctrl+c with unsaved changes did not ask:\n%s", nbFrame(h))
 			}
-			asked := nbDriveSwitch(h, h.press(answer))
+			asked := nbDrive(h, h.press(answer))
 			if !asked {
 				t.Fatalf("%s at the quit question beside nyx setup did not ask the Switcher to quit", answer)
 			}
@@ -116,7 +90,7 @@ func TestNoteSave_ASaveKeepsAnotherTabsSelection(t *testing.T) {
 	t.Parallel()
 	const host = "zed.example.com"
 	d := nbDiskOf()
-	res := build(tabs{"Scope": {nrwKeep("zed-a.example.com", "zed-b.example.com", "drop.example.com", "zed-c.example.com", "zed-d.example.com")}, "Hosts": {results.NewTXT("subdomains.txt", host)}})
+	res := build(tabs{"Scope": {nrwKeep("zed-a.example.com", "zed-b.example.com", "drop.example.com", "zed-c.example.com", "zed-d.example.com")}, "Hosts": {newTXT("subdomains.txt", host)}})
 	h := open(t, res, atSize(120, 30), nbSaving(d))
 	h.toTab("Scope")
 	grpSelect(t, h, "drop.example.com")

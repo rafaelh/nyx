@@ -92,7 +92,7 @@ func fcDrive(h *vt, cmd tea.Cmd) []tea.Msg {
 		all = append(all, msgs...)
 		var next []tea.Cmd
 		for _, msg := range msgs {
-			if _, quit := msg.(tea.QuitMsg); quit {
+			if isQuit(msg) {
 				continue
 			}
 			if c := h.send(msg); c != nil {
@@ -108,7 +108,7 @@ func fcDrive(h *vt, cmd tea.Cmd) []tea.Msg {
 }
 
 func fcQuits(msgs []tea.Msg) bool {
-	return slices.ContainsFunc(msgs, func(m tea.Msg) bool { _, ok := m.(tea.QuitMsg); return ok })
+	return slices.ContainsFunc(msgs, isQuit)
 }
 
 // fcChoices are the chooser's results directories, each with five Scope rows.
@@ -125,7 +125,7 @@ func fcChooser(t *testing.T) *vt {
 // fcRow is the Scope tab with its third of five rows selected.
 func fcRow(t *testing.T) *vt {
 	t.Helper()
-	h := open(t, build(tabs{"Scope": {scopeRows(5)}, "Hosts": {results.NewTXT("subdomains.txt", "www.example.com")}}))
+	h := open(t, build(tabs{"Scope": {scopeRows(5)}, "Hosts": {newTXT("subdomains.txt", "www.example.com")}}))
 	nbSelect(t, h, hostN(3))
 	return h
 }

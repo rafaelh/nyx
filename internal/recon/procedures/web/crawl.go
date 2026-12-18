@@ -209,7 +209,7 @@ func (c *crawler) fetchPage(req egress.Request, page string) (resp egress.Respon
 			return resp, true, nil
 		}
 		c.record(target)
-		if originOf(target) != c.in.origin {
+		if weburl.OriginOfURL(target) != c.in.origin {
 			return resp, false, nil
 		}
 		if c.visited[target] || c.gets >= c.in.pages {
@@ -290,7 +290,7 @@ func (c *crawler) scriptRef(abs string) {
 
 // enqueue admits unseen, non-static same-origin URLs within depth/page limits.
 func (c *crawler) enqueue(abs string, depth int) {
-	if depth > c.in.depth || originOf(abs) != c.in.origin || c.visited[abs] || len(c.queue)+c.gets >= c.in.pages {
+	if depth > c.in.depth || weburl.OriginOfURL(abs) != c.in.origin || c.visited[abs] || len(c.queue)+c.gets >= c.in.pages {
 		return
 	}
 	if u, err := url.Parse(abs); err != nil || weburl.IsStaticAsset(u.Path) {
@@ -391,15 +391,6 @@ func (c *crawler) observations() []run.Observation {
 		out = append(out, kinds.Script.Obs(u, kinds.ScriptAttrs{URL: u, Host: host, Service: c.in.origin}))
 	}
 	return append(out, c.ids.obs.list...)
-}
-
-// originOf is the origin of a normalised absolute URL, in Origin's form.
-func originOf(abs string) string {
-	u, err := url.Parse(abs)
-	if err != nil {
-		return ""
-	}
-	return u.Scheme + "://" + weburl.HostPort(u.Scheme, strings.ToLower(u.Hostname()), u.Port())
 }
 
 // storageObservation keys a reference by its source page and destination URL.

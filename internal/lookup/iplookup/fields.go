@@ -110,11 +110,9 @@ func choosable(active, keyed bool) []string {
 	return names
 }
 
-// ValidFields formats the names a call with no abuse.ch key can select, plus all, for error hints.
-func ValidFields(active bool) string { return ValidFieldsKeyed(active, false) }
-
-// ValidFieldsKeyed is ValidFields for a call that has an abuse.ch key when keyed is set.
-func ValidFieldsKeyed(active, keyed bool) string {
+// ValidFields formats the names a call can select, plus all, for error hints. keyed says
+// whether the call has an abuse.ch key: without one, the keyed fields are left out.
+func ValidFields(active, keyed bool) string {
 	return "valid fields: " + strings.Join(choosable(active, keyed), ", ") + ", or all"
 }
 
@@ -136,27 +134,17 @@ var keys = func() batch.Keys {
 // fieldIndex is the position of the key in the table, or -1.
 func fieldIndex(name string) int { return keys.Index(name) }
 
-// Select is SelectKeyed for a call with no abuse.ch key, where a keyed field's name is as unknown
-// as any other.
-func Select(spec string, active bool) (f Fields, unknown, activeOnly []string) {
-	f, unknown, activeOnly, keyedOnly := SelectKeyed(spec, active, false)
-	if keyedOnly != nil {
-		return Fields{}, append(unknown, keyedOnly...), activeOnly
-	}
-	return f, unknown, activeOnly
-}
-
-// SelectKeyed parses comma-separated names or "all" into table order, ignoring blanks. Empty text
+// Select parses comma-separated names or "all" into table order, ignoring blanks. Empty text
 // keeps only mandatory keys. keyed says whether the call has an abuse.ch key: without one, "all"
 // leaves the keyed fields out. Unknown names, active-only fields requested without --active and
 // keyed fields requested without a key are returned separately; any of them invalidates the
 // selection.
-func SelectKeyed(spec string, active, keyed bool) (f Fields, unknown, activeOnly, keyedOnly []string) {
+func Select(spec string, active, keyed bool) (f Fields, unknown, activeOnly, keyedOnly []string) {
 	sel := Fields{active: active, has: make(batch.Selection, len(table))}
 	for i, t := range table {
 		sel.has[i] = t.always
 	}
-	unknown = keys.Select(spec, func() { sel = AllFieldsKeyed(active, keyed) }, func(i int) {
+	unknown = keys.Select(spec, func() { sel = AllFields(active, keyed) }, func(i int) {
 		switch {
 		case table[i].active && !active:
 			activeOnly = append(activeOnly, table[i].name)
@@ -172,11 +160,8 @@ func SelectKeyed(spec string, active, keyed bool) (f Fields, unknown, activeOnly
 	return sel, nil, nil, nil
 }
 
-// AllFields is AllFieldsKeyed for a call with no abuse.ch key.
-func AllFields(active bool) Fields { return AllFieldsKeyed(active, false) }
-
-// AllFieldsKeyed returns every key permitted in the selected mode, the keyed ones only when keyed.
-func AllFieldsKeyed(active, keyed bool) Fields {
+// AllFields returns every key permitted in the selected mode, the keyed ones only when keyed.
+func AllFields(active, keyed bool) Fields {
 	f := Fields{active: active, has: make(batch.Selection, len(table))}
 	for i, t := range table {
 		f.has[i] = t.always || t.allowed(active, keyed)

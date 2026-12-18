@@ -93,7 +93,7 @@ func TestContent_TableColumnsAlign(t *testing.T) {
 func TestContent_TXTIsOneValuePerLine(t *testing.T) {
 	t.Parallel()
 	vals := []string{"a.example.com", "b.example.com", "c.example.com"}
-	h := open(t, build(tabs{"Hosts": {results.NewTXT("subdomains.txt", vals...)}}))
+	h := open(t, build(tabs{"Hosts": {newTXT("subdomains.txt", vals...)}}))
 	h.press("right")
 	at := h.find("subdomains.txt")
 	if at < 0 {

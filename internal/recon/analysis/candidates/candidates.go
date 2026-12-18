@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/rafaelh/nyx/internal/knowledge/level"
 	"github.com/rafaelh/nyx/internal/term/shellquote"
 )
 
@@ -17,20 +18,18 @@ import (
 type Confidence string
 
 const (
-	Low    Confidence = "low"
-	Medium Confidence = "medium"
-	High   Confidence = "high"
+	Low    Confidence = level.Low
+	Medium Confidence = level.Medium
+	High   Confidence = level.High
 )
 
+// rank orders c as level.Rank does, but in exact case only and with any other value ranked as
+// low.
 func (c Confidence) rank() int {
-	switch c {
-	case High:
-		return 0
-	case Medium:
-		return 1
-	default:
-		return 2
+	if i := slices.Index(level.Levels, string(c)); i >= 0 {
+		return i
 	}
+	return level.Rank(level.Low)
 }
 
 // Evidence links a candidate to a source and supporting item. An empty Family gives the source

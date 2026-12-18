@@ -427,10 +427,10 @@ func ccGet(ctx context.Context, c egress.Clients, u string, backoff time.Duratio
 				return nil, fmt.Errorf("HTTP %d (index overloaded; gave up after %d retries)", resp.Status, ccRetries)
 			}
 			d := wait
-			if secs, err := strconv.Atoi(resp.HeaderValue("Retry-After")); err == nil && secs >= 0 && secs <= int(ccMaxWait/time.Second) {
-				d = time.Duration(secs) * time.Second
+			if ra, ok := egress.RetryAfter(resp.HeaderValue("Retry-After"), time.Now()); ok && ra <= ccMaxWait {
+				d = ra
 			}
-			if err := httpsrc.Sleep(ctx, d); err != nil {
+			if err := egress.Sleep(ctx, d); err != nil {
 				return nil, err
 			}
 			wait *= 2

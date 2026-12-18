@@ -9,6 +9,7 @@ import (
 
 	"github.com/rafaelh/nyx/internal/clierr"
 	"github.com/rafaelh/nyx/internal/recon/query"
+	"github.com/rafaelh/nyx/internal/term/layout"
 )
 
 // listMeta is the meta of the engagement list, which has no single engagement: each entry has its
@@ -70,7 +71,7 @@ func listText0(dir string, entries []query.ListEntry) string {
 		d.line("No engagements in %s", dir)
 		return d.String()
 	}
-	d.line("%d %s in %s", len(entries), plural(len(entries), "engagement", "engagements"), dir)
+	d.line("%s in %s", layout.Count(len(entries), "engagement", "engagements"), dir)
 	d.blank()
 	for _, e := range entries {
 		d.line("%s", e.Name)
@@ -99,11 +100,4 @@ func listText0(dir string, entries []query.ListEntry) string {
 		d.blank()
 	}
 	return d.String()
-}
-
-func plural(n int, one, many string) string {
-	if n == 1 {
-		return one
-	}
-	return many
 }

@@ -2,6 +2,7 @@ package query
 
 import (
 	"cmp"
+	"iter"
 	"net/netip"
 	"slices"
 	"strings"
@@ -435,6 +436,19 @@ type FindingsList struct {
 // Total counts the findings of both groups.
 func (l *FindingsList) Total() int { return len(l.Findings) + len(l.StorageUnattributed) }
 
+// All yields the findings of both groups, the guessed storage buckets' after the rest.
+func (l *FindingsList) All() iter.Seq[Finding] {
+	return func(yield func(Finding) bool) {
+		for _, group := range [][]Finding{l.Findings, l.StorageUnattributed} {
+			for _, f := range group {
+				if !yield(f) {
+					return
+				}
+			}
+		}
+	}
+}
+
 // Findings lists the engagement's current findings, sorted by severity, then category, then
 // asset, filtered by o.
 func (m *Model) Findings(o FindingsOptions) *FindingsList {
@@ -467,10 +481,8 @@ func (m *Model) Findings(o FindingsOptions) *FindingsList {
 	sortFindings(out.Findings)
 	sortFindings(out.StorageUnattributed)
 	l := newLabeller(m)
-	for _, group := range [][]Finding{out.Findings, out.StorageUnattributed} {
-		for _, f := range group {
-			l.addFinding(f)
-		}
+	for f := range out.All() {
+		l.addFinding(f)
 	}
 	out.Assets = l.labels
 	return out

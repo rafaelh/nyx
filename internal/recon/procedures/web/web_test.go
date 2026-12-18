@@ -21,8 +21,8 @@ func TestCrawlEvidenceDropsTheLimits(t *testing.T) {
 // A normalised URL's origin is the service key weburl.Origin builds.
 func TestOriginOfMatchesTheServiceKey(t *testing.T) {
 	t.Parallel()
-	if u, _ := weburl.NormaliseURL("http://[2001:db8:0::1]:8080/x"); originOf(u) != weburl.Origin("http", "2001:db8::1", 8080) {
-		t.Errorf("originOf(%q) = %q", u, originOf(u))
+	if u, _ := weburl.NormaliseURL("http://[2001:db8:0::1]:8080/x"); weburl.OriginOfURL(u) != weburl.Origin("http", "2001:db8::1", 8080) {
+		t.Errorf("weburl.OriginOfURL(%q) = %q", u, weburl.OriginOfURL(u))
 	}
 }
 

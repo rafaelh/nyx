@@ -117,16 +117,16 @@ func runIP(ctx context.Context, inv *invocation, cmd *cobra.Command, args []stri
 	var cfgProbs clierr.Problems
 	network, key, red := inv.lookupKeyedNetworkConfig(fs, o.configPath, iplookup.KeyName, &cfgProbs) // before the inputs, which a relay changes
 	keyed := !key.Blank()
-	fields, unknown, activeOnly, keyedOnly := iplookup.SelectKeyed(o.fields, o.active, keyed)
+	fields, unknown, activeOnly, keyedOnly := iplookup.Select(o.fields, o.active, keyed)
 	if !fs.Changed("fields") {
-		fields = iplookup.AllFieldsKeyed(o.active, keyed)
+		fields = iplookup.AllFields(o.active, keyed)
 	}
 	for _, n := range unknown {
-		probs.Add("fields", n, fmt.Sprintf("unknown field %q for --fields", n), iplookup.ValidFieldsKeyed(o.active, keyed))
+		probs.Add("fields", n, fmt.Sprintf("unknown field %q for --fields", n), iplookup.ValidFields(o.active, keyed))
 	}
 	for _, n := range activeOnly {
 		probs.Add("fields", n, fmt.Sprintf("field %q is only available with --active", n),
-			iplookup.ValidFieldsKeyed(false, keyed)+"; with --active also "+strings.Join(iplookup.ActiveFieldNames(), ", "))
+			iplookup.ValidFields(false, keyed)+"; with --active also "+strings.Join(iplookup.ActiveFieldNames(), ", "))
 	}
 	for _, n := range keyedOnly {
 		probs.Add("fields", n, fmt.Sprintf("field %q needs keys.%s in the config file", n, iplookup.KeyName),

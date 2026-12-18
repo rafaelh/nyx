@@ -19,7 +19,7 @@ import (
 	"github.com/rafaelh/nyx/internal/viewer/results"
 )
 
-// Options are what Run needs from the command.
+// Options are what New needs from the command.
 type Options struct {
 	// Options is the terminal the viewer runs on. Its Width and Height are also the frame's
 	// size until the terminal reports one.
@@ -42,17 +42,6 @@ type Options struct {
 	// Save writes one note to the results directory's notes.md and returns the file as parsed
 	// after the write; nil means notes.Save.
 	Save func(ctx context.Context, r notes.Request) (notes.File, error)
-
-	// Switch is whether the viewer runs beside nyx setup under a screen.Switcher: S, or the
-	// button at the right of the tab row, shows setup, and quitting asks it about unsaved changes.
-	Switch bool
-}
-
-// Run shows f until the user quits or ctx ends.
-func Run(ctx context.Context, f results.Found, o Options) error {
-	m := New(ctx, f, o)
-	defer m.Stop()
-	return screen.Run(ctx, m, o.Options)
 }
 
 // The smallest window the viewer draws in.
@@ -400,14 +389,10 @@ func (m *model) laidOut(t *tabView) *tabView {
 	return t
 }
 
-// quit ends the viewer. Beside nyx setup it asks the Switcher to, which first shows setup when it
-// has unsaved changes; the Switcher's Stop then stops the viewer.
+// quit asks the Switcher to end the viewer, which first shows nyx setup when that has unsaved
+// changes; the Switcher's Stop then stops the viewer.
 func (m *model) quit() tea.Cmd {
-	if m.o.Switch {
-		return screen.Quit
-	}
-	m.stop()
-	return tea.Quit
+	return screen.Quit
 }
 
 // Scrub removes nothing: the viewer holds no secret.

@@ -7,7 +7,6 @@ import (
 	"github.com/rafaelh/nyx/internal/term/layout"
 	"github.com/rafaelh/nyx/internal/term/screen/screentest"
 	"github.com/rafaelh/nyx/internal/viewer/notes"
-	"github.com/rafaelh/nyx/internal/viewer/results"
 )
 
 // A row's detail lists the notes on any of its values, each with its kind, its value and every
@@ -45,7 +44,7 @@ func TestNoteDetail_ALineWithNothingElseOpensToItsNotes(t *testing.T) {
 	t.Parallel()
 	plain := build(tabs{
 		"Scope": {candidates(nmHost, nmOther)},
-		"Hosts": {results.NewTXT("subdomains.txt", nmHost, nmOther)},
+		"Hosts": {newTXT("subdomains.txt", nmHost, nmOther)},
 	})
 	noted := nmNoted(plain, nmNote(notes.Hostname, nmHost, "Owned by marketing."))
 

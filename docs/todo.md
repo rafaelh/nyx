@@ -9,6 +9,8 @@
 
 https://github.com/Bert-JanP/Open-Source-Threat-Intel-Feeds
 
+https://github.com/hagezi/dns-blocklists
+
 When recon finishes running, it should prompt with the command to view the output.
 
 
@@ -18,6 +20,15 @@ Each item is one piece of work. Several output-side items (the showing rule, the
 counting rule, source names) may change what users see, so check before treating
 them as pure refactors.
 
+Larger redesigns, left for you to decide on:
+- Declare each finding category's asset once in the schema. Today a new category needs about 8 coordinated edits.
+- Give egress.Policy one ownership value instead of five separate callbacks.
+- Move the check for ports the local network intercepts into egress. nyx ip --active doesn't use the check yet and still reports intercepted ports, such as tcp/53, as open.
+- Replace the contact code's copy of egress's web rules with a typed refusal reason.
+- Reuse connections for target HTTP and stop fetching each service's root page up to three times.
+- Build query rows only for the output file a command needs.
+- Don't decode the built-in threat data when a downloaded copy replaces it.
+- changes.csv disagrees with resolutions.csv, which needs your decision. For a DNS record only Shodan reports, changes.csv still shows the record as a new resolution, while resolutions.csv now marks it not current. Fixing this would change changes.csv output.
 
 # Code review follow-ups
 

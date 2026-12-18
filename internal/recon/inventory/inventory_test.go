@@ -453,6 +453,39 @@ func TestIPRows_RegistrationIsTheNarrowestRange(t *testing.T) {
 	}
 }
 
+// RegistrationOf finds the narrowest registered range containing an address, at either end of a
+// range, whatever the address family, and none for an address outside every range.
+func TestRegistrationOf(t *testing.T) {
+	t.Parallel()
+	inv := inventory.New(inventory.Data{Registrations: []inventory.Registration{
+		reg("arin|wide", "203.0.113.0", "203.0.113.255", "Wide"),
+		reg("arin|narrow", "203.0.113.64", "203.0.113.127", "Narrow"),
+		reg("arin|high", "203.0.114.0", "203.0.114.255", "High"),
+		reg("arin|low", "192.0.2.0", "192.0.2.255", "Low"),
+		reg("ripe|v6", "2001:db8::", "2001:db8::ffff", "Six"),
+	}}, provider.Default())
+	for a, want := range map[string]string{
+		"203.0.113.0":   "Wide",
+		"203.0.113.63":  "Wide",
+		"203.0.113.64":  "Narrow",
+		"203.0.113.127": "Narrow",
+		"203.0.113.128": "Wide",
+		"203.0.113.255": "Wide",
+		"203.0.114.0":   "High",
+		"192.0.2.255":   "Low",
+		"2001:db8::1":   "Six",
+		"198.51.100.1":  "",
+		"203.0.115.0":   "",
+		"2001:db8::1:0": "",
+		"10.0.0.1":      "",
+	} {
+		r, ok := inv.RegistrationOf(ip(a))
+		if r.Registrant != want || ok != (want != "") {
+			t.Errorf("RegistrationOf(%s) = %q, %v; want %q", a, r.Registrant, ok, want)
+		}
+	}
+}
+
 // Registrant candidates need three allocations without shared-host evidence or matching --org
 // inputs.
 func TestRegistrantCandidate(t *testing.T) {

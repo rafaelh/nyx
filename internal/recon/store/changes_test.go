@@ -50,6 +50,9 @@ func TestChanges_NamesTheRecordsWrittenSince(t *testing.T) {
 	if got := changes(t, s, "x", 0); !slices.Equal(got, []string{"a", "b", "c", "d"}) {
 		t.Errorf("changes since 0 = %v, want [a b c d]", got)
 	}
+	if got := changes(t, s, "x", s.KindVersion("x")); got != nil {
+		t.Errorf("changes since the current version = %v, want none", got)
+	}
 
 	v2 := s.KindVersion("x")
 	s.Put("findings", "", obs("d")) // unchanged

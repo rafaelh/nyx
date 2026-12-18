@@ -15,6 +15,7 @@ import (
 	"github.com/rafaelh/nyx/internal/clierr"
 	"github.com/rafaelh/nyx/internal/config"
 	"github.com/rafaelh/nyx/internal/term/palette"
+	"github.com/rafaelh/nyx/internal/term/screen"
 )
 
 // syncBuffer permits concurrent Program writes and test reads.
@@ -33,6 +34,16 @@ func (s *syncBuffer) String() string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.b.String()
+}
+
+// run opens the config through b and runs the editor on its own, as a Program with no Switcher.
+func run(ctx context.Context, b Backend, o Options) error {
+	m, err := New(ctx, b, o)
+	if err != nil {
+		return err
+	}
+	defer m.Stop()
+	return screen.Run(ctx, m, o.Options)
 }
 
 // session runs the Program with pipe-fed input in the background.
@@ -60,7 +71,7 @@ func startSession(t *testing.T, b Backend, mod func(*Options)) *session {
 	if mod != nil {
 		mod(&o)
 	}
-	go func() { s.done <- Run(ctx, b, o) }()
+	go func() { s.done <- run(ctx, b, o) }()
 	return s
 }
 
@@ -206,7 +217,7 @@ func TestRun_ErrorFromOpenIsReturnedBeforeAnyUI(t *testing.T) {
 	b := newFake()
 	b.openErr = &FileError{Path: testPath, Problems: []string{"bad"}}
 	var out syncBuffer
-	err := Run(context.Background(), b, Options{In: strings.NewReader(""), Out: &out})
+	err := run(context.Background(), b, Options{In: strings.NewReader(""), Out: &out})
 	if _, ok := errors.AsType[*FileError](err); !ok {
 		t.Fatalf("Run returned %v", err)
 	}

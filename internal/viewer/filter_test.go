@@ -48,7 +48,7 @@ func TestFilter_TypingNarrowsEveryTabAfterEachKey(t *testing.T) {
 	t.Parallel()
 	h := open(t, build(tabs{
 		"Scope": {candidates("alpha.example.com", "alpine.example.com", "beta.example.com")},
-		"Hosts": {results.NewTXT("subdomains.txt", "alps.example.net", "zulu.example.net")},
+		"Hosts": {newTXT("subdomains.txt", "alps.example.net", "zulu.example.net")},
 	}), atSize(80, 30))
 	h.press("/")
 	all := []string{"alpha.example.com", "alpine.example.com", "beta.example.com"}
@@ -151,7 +151,7 @@ func TestFilter_MatchesTheValueAsReadNotAsWritten(t *testing.T) {
 		current("hostname", "'=formula.example.com", "crt", "1", "low"),
 		current("hostname", "esc\x1b[31mape.example.com", "crt", "1", "low"),
 		current("hostname", "plain.example.com", "crt", "1", "low"))
-	readFiles := reading(results.Read)
+	readFiles := reading(new(results.Reader).Read)
 	for _, c := range []struct {
 		typed         string
 		shown, hidden []string
@@ -211,7 +211,7 @@ func TestFilter_SkipsCurrentAndTheSeenDates(t *testing.T) {
 // move the shown cursor within the text.
 func TestFilter_TheFieldTakesEveryKey(t *testing.T) {
 	t.Parallel()
-	res := build(tabs{"Scope": {candidates("one.example.com", "two.example.com")}, "Hosts": {results.NewTXT("subdomains.txt", "a.example.net")}})
+	res := build(tabs{"Scope": {candidates("one.example.com", "two.example.com")}, "Hosts": {newTXT("subdomains.txt", "a.example.net")}})
 	h := open(t, res)
 	if c := fltCursor(h); c != nil {
 		t.Errorf("a cursor is shown before the field opens: %+v", *c)

@@ -127,17 +127,6 @@ const (
 	Foreign
 )
 
-func (s State) String() string {
-	switch s {
-	case Exists:
-		return "exists"
-	case Foreign:
-		return "foreign"
-	default:
-		return "absent"
-	}
-}
-
 // Probe classifies dir without creating anything. An error is a failure to
 // read it, other than its being missing.
 func Probe(dir string) (State, error) {

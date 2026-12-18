@@ -107,7 +107,7 @@ func scriptsByOrigin(v run.View) map[string][]string {
 		if !fetchableHost(v, probe, host) || v.SaaSServed(host) {
 			continue
 		}
-		o := originOf(rec.Key)
+		o := weburl.OriginOfURL(rec.Key)
 		byOrigin[o] = append(byOrigin[o], rec.Key)
 	}
 	return byOrigin
@@ -148,7 +148,7 @@ func fetchableHost(v run.View, probe map[string]bool, host string) bool {
 // with one, the script is not requested.
 func (*JSParse) Run(ctx context.Context, chk run.Job, e egress.Clients) ([]run.Observation, error) {
 	in := chk.Input.(scriptInput)
-	if p := run.ChallengeAt(ctx, originOf(in.url)); p != "" {
+	if p := run.ChallengeAt(ctx, weburl.OriginOfURL(in.url)); p != "" {
 		return nil, &run.Challenged{Provider: p}
 	}
 	obs := []run.Observation{kinds.ScriptParsed.Obs(in.url)}
@@ -162,7 +162,7 @@ func (*JSParse) Run(ctx context.Context, chk run.Job, e egress.Clients) ([]run.O
 	// The names in every response the fetch received are taken, whether or not it was a script.
 	obs = append(obs, commitText(ctx, names, in.unit)...)
 	if p := challenge.Detect(resp.Header, resp.Body); p != "" {
-		run.NoteChallenge(ctx, originOf(in.url), p)
+		run.NoteChallenge(ctx, weburl.OriginOfURL(in.url), p)
 		provisional(obs)
 		return obs, &run.Challenged{Provider: p}
 	}
@@ -172,7 +172,7 @@ func (*JSParse) Run(ctx context.Context, chk run.Job, e egress.Clients) ([]run.O
 	if resp.Truncated {
 		run.Warnf(ctx, "jsparse: %s is longer than %d MiB: truncated, only the first %d MiB was read", in.url, egress.MaxScriptBody>>20, egress.MaxScriptBody>>20)
 	}
-	found := ExtractEndpoints(resp.Body, originOf(resp.URL()), resp.Truncated)
+	found := ExtractEndpoints(resp.Body, weburl.OriginOfURL(resp.URL()), resp.Truncated)
 	recorded, more := 0, false
 	for _, u := range found {
 		host := weburl.HostOfURL(u)

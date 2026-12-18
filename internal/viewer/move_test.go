@@ -115,7 +115,7 @@ func TestMove_TabsWrapBothWays(t *testing.T) {
 			t.Errorf("after %s the tab row is %q, want %s selected", step.key, h.tabRow(), step.want)
 		}
 	}
-	h = open(t, build(tabs{"Scope": {scopeRows(1)}, "Other": {results.NewTXT("zulu.txt", "y")}}))
+	h = open(t, build(tabs{"Scope": {scopeRows(1)}, "Other": {newTXT("zulu.txt", "y")}}))
 	h.press("left")
 	if !strings.Contains(h.tabRow(), "[Other]") {
 		t.Errorf("left from Scope selects %q, want Other", h.tabRow())
@@ -169,7 +169,7 @@ func TestMove_EachTabKeepsItsSelectionAndScroll(t *testing.T) {
 	for i := range 30 {
 		lines = append(lines, fmt.Sprintf("s%d.example.com", i))
 	}
-	h := open(t, build(tabs{"Scope": {scopeRows(40)}, "Hosts": {results.NewTXT("subdomains.txt", lines...)}}))
+	h := open(t, build(tabs{"Scope": {scopeRows(40)}, "Hosts": {newTXT("subdomains.txt", lines...)}}))
 	h.repeat("down", 15)
 	scope := h.body()
 	if got := h.pos(); got != "16/41" {

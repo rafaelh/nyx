@@ -1339,14 +1339,11 @@ func (r ShownRow) Equal(o ShownRow) bool {
 	return r.Kind == o.Kind && r.Key == o.Key && r.Scope == o.Scope && r.Severity == o.Severity && slices.Equal(r.Producers, o.Producers)
 }
 
-// SaveShown atomically replaces the baseline. Once a baseline is cached by reading or saving
-// it, only changed rows are written, and an unchanged baseline is not written at all. Treat rows
-// as immutable after the call.
-func (s *Store) SaveShown(rows []ShownRow) error { return s.SaveShownLogging(rows, RunLog{}) }
-
-// SaveShownLogging saves the baseline as SaveShown does and, in the same transaction, replaces
-// the changes logged for log.Run, so the log and the baseline cannot disagree about what a run
-// reported. Nothing is written when neither changed since the last save.
+// SaveShownLogging atomically replaces the baseline and, in the same transaction, replaces the
+// changes logged for log.Run, so the log and the baseline cannot disagree about what a run
+// reported. Once a baseline is cached by reading or saving it, only changed rows are written, and
+// nothing is written when neither the baseline nor the log changed since the last save. Treat
+// rows as immutable after the call.
 func (s *Store) SaveShownLogging(rows []ShownRow, log RunLog) error {
 	s.shownMu.Lock()
 	defer s.shownMu.Unlock()

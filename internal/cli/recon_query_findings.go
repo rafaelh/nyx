@@ -9,6 +9,7 @@ import (
 	"github.com/rafaelh/nyx/internal/knowledge/level"
 	"github.com/rafaelh/nyx/internal/recon/analysis/findings"
 	"github.com/rafaelh/nyx/internal/recon/query"
+	"github.com/rafaelh/nyx/internal/term/layout"
 	"github.com/rafaelh/nyx/internal/term/sanitize"
 )
 
@@ -142,7 +143,7 @@ func writeGroupedFindingsText(d *textDoc, l *query.FindingsList) {
 			continue
 		}
 		groups := query.GroupFindings(part.list)
-		d.line("%s (%d in %d %s)", part.heading, len(part.list), len(groups), plural(len(groups), "group", "groups"))
+		d.line("%s (%d in %s)", part.heading, len(part.list), layout.Count(len(groups), "group", "groups"))
 		for _, g := range groups {
 			d.line("  %s", findingGroupText(g))
 		}
@@ -158,9 +159,9 @@ func findingGroupText(g query.FindingGroup) string {
 	if g.Value != "" {
 		line += " " + sanitize.Squash(g.Value)
 	}
-	count := fmt.Sprintf("%d %s", len(g.Assets), plural(len(g.Assets), "asset", "assets"))
+	count := layout.Count(len(g.Assets), "asset", "assets")
 	if g.Findings != len(g.Assets) {
-		count += fmt.Sprintf(", %d %s", g.Findings, plural(g.Findings, "finding", "findings"))
+		count += ", " + layout.Count(g.Findings, "finding", "findings")
 	}
 	if g.Noted > 0 {
 		count += fmt.Sprintf(", %d noted", g.Noted)
@@ -188,7 +189,7 @@ func findingGroupText(g query.FindingGroup) string {
 func writeAcknowledgedHidden(d *textDoc, l *query.FindingsList) {
 	if n := l.AcknowledgedHidden; n > 0 {
 		d.line("%s acknowledged by a note %s left out; --include-acknowledged lists %s.",
-			fmt.Sprintf("%d %s", n, plural(n, "finding", "findings")), plural(n, "is", "are"), plural(n, "it", "them"))
+			layout.Count(n, "finding", "findings"), layout.Plural(n, "is", "are"), layout.Plural(n, "it", "them"))
 		d.blank()
 	}
 }

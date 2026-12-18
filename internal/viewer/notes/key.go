@@ -2,7 +2,6 @@ package notes
 
 import (
 	"net/netip"
-	"net/url"
 	"strings"
 
 	"github.com/rafaelh/nyx/internal/input"
@@ -172,11 +171,8 @@ func Origin(text string) (string, bool) {
 	if !ok {
 		return "", false
 	}
-	u, err := url.Parse(n)
-	if err != nil {
-		return "", false
-	}
-	return u.Scheme + "://" + u.Host, true
+	o := weburl.OriginOfURL(n)
+	return o, o != ""
 }
 
 func asnKey(text string) (string, bool) {
@@ -226,33 +222,55 @@ func findingKey(text string) (string, bool) {
 	switch category {
 	case "takeover":
 		s, ok = takeoverAssetKey(asset)
-	case "web-posture", "certificates", "sensitive-paths":
-		s, ok = Origin(asset)
-	case "email", "dns", "exposure", "wildcard", "same-page":
-		s, ok = hostnameKey(asset)
-	case "shared-certificate":
-		s, ok = wildcardNameKey(asset)
-	case "ports":
-		s, ok = ipPortKey(asset)
-	case "eol-software":
-		if s, ok = ipPortKey(asset); !ok {
-			s, ok = Origin(asset)
-		}
-	case "origin-exposure":
-		s, ok = pairAssetKey(asset)
-	case "abusive-network":
-		s, ok = ipKey(asset)
-	case "threatfox":
-		if s, ok = ipKey(asset); !ok {
-			s, ok = hostnameKey(asset)
-		}
 	case "storage", "code-secret":
 		s, ok = urlKey(asset)
+	default:
+		s, ok = findingAsset(category, asset)
 	}
 	if !ok {
 		return "", false
 	}
 	return category + " " + s, true
+}
+
+// findingAssets reads a finding's asset by its category, in the form of the category's findings
+// file, for the categories whose key and value read it the same way. A takeover, storage or
+// code-secret finding's key and value each read its asset their own way.
+var findingAssets = map[string]func(string) (string, bool){
+	"web-posture":        Origin,
+	"certificates":       Origin,
+	"sensitive-paths":    Origin,
+	"email":              hostnameKey,
+	"dns":                hostnameKey,
+	"exposure":           hostnameKey,
+	"wildcard":           hostnameKey,
+	"same-page":          hostnameKey,
+	"shared-certificate": wildcardNameKey,
+	"ports":              ipPortKey,
+	"eol-software":       firstAsset(ipPortKey, Origin),
+	"origin-exposure":    pairAssetKey,
+	"abusive-network":    ipKey,
+	"threatfox":          firstAsset(ipKey, hostnameKey),
+}
+
+// findingAsset is the asset as findingAssets reads it for the category. ok is false for a
+// category it has no reader for.
+func findingAsset(category, asset string) (string, bool) {
+	read, ok := findingAssets[category]
+	if !ok {
+		return "", false
+	}
+	return read(asset)
+}
+
+// firstAsset reads an asset with the first reader that accepts it.
+func firstAsset(first, second func(string) (string, bool)) func(string) (string, bool) {
+	return func(asset string) (string, bool) {
+		if s, ok := first(asset); ok {
+			return s, true
+		}
+		return second(asset)
+	}
 }
 
 // takeoverAssetKey is a hostname, or for a storage bucket label such as "s3:name" the text

@@ -40,16 +40,6 @@ func NewCSV(file string, header []string, rows ...[]string) Section {
 	return Prepare(s)
 }
 
-// NewTXT is the TXT section of file with lines, prepared as Read leaves it. The lines must already
-// be sanitised.
-func NewTXT(file string, lines ...string) Section {
-	s := Section{File: file, Format: TXT}
-	for _, l := range lines {
-		s.Rows = append(s.Rows, []Cell{cell(l)})
-	}
-	return Prepare(s)
-}
-
 // groupRows fills sec's Grouped, GroupBy and Groups. A file the schema groups, whose header
 // has its column, is grouped by that column: severity groups in the order high, medium, low, then
 // any other value, and other groups in the order their values first appear, then the current rows

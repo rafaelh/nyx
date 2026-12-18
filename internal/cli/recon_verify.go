@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"context"
 	"fmt"
-	"path/filepath"
 	"slices"
 	"strings"
 
@@ -17,6 +16,7 @@ import (
 	"github.com/rafaelh/nyx/internal/recon/query"
 	"github.com/rafaelh/nyx/internal/recon/run"
 	"github.com/rafaelh/nyx/internal/recon/store"
+	"github.com/rafaelh/nyx/internal/term/layout"
 	"github.com/rafaelh/nyx/internal/term/sanitize"
 	"github.com/rafaelh/nyx/internal/viewer/notes"
 )
@@ -70,7 +70,7 @@ func newVerifyCommand(inv *invocation) *cobra.Command {
 	f.SortFlags = false
 	f.StringVarP(&o.engagement, "engagement", "e", "", "Engagement name (required)")
 	f.BoolVar(&o.passive, "passive", false, "Perform again only the jobs that use third-party sources; never contact target-owned systems")
-	f.StringVar(&o.progress, "progress", progressText, "How stderr reports the run, as a `format`: text (log lines) or jsonl (one JSON object per event)")
+	progressFlag(f, &o.progress)
 	socks5Flag(f)
 	addEngagementSettingsFlags(f, &o.configPath, cmd.Name())
 	return cmd
@@ -130,16 +130,11 @@ func (p verifyPlan) jobs() []store.Observer {
 // runVerify finds the jobs behind the finding, performs them again in a verify run and reports
 // what became of each finding with the value.
 func runVerify(ctx context.Context, inv *invocation, cmd *cobra.Command, o *verifyOptions, args []string) error {
-	started := strings.ToLower(o.progress)
-	if started == progressJSONL {
-		inv.startEvents() // first, so even a usage error is an event a consumer can read
-	}
+	startProgress(inv, o.progress)
 	var value notes.Value
 	eng, err := resolveEngagement(inv, cmd, o.engagement, o.configPath, "missing -e: name the engagement whose finding to verify",
 		func(probs *clierr.Problems) {
-			if started != progressJSONL && started != progressText {
-				probs.Add("progress", o.progress, fmt.Sprintf("unknown --progress format %q", o.progress), "valid formats: "+strings.Join(progressFormats, ", "))
-			}
+			progressProblem(probs, o.progress)
 			value = parseVerifyArgs(args, probs)
 		})
 	if err != nil {
@@ -234,80 +229,49 @@ func findingsValued(m *query.Model, value notes.Value) []query.Finding {
 	if !ok {
 		return nil
 	}
-	list := m.Findings(query.FindingsOptions{IncludeAcknowledged: true})
 	var out []query.Finding
-	for _, group := range [][]query.Finding{list.Findings, list.StorageUnattributed} {
-		for _, f := range group {
-			if f.NoteValue == nil {
-				continue
-			}
-			if k, ok := (notes.Value{Kind: notes.Finding, Text: f.NoteValue.Value}).Key(); ok && k == want {
-				out = append(out, f)
-			}
+	for f := range m.Findings(query.FindingsOptions{IncludeAcknowledged: true}).All() {
+		v, ok := findingNoteValue(f)
+		if !ok {
+			continue
+		}
+		if k, ok := v.Key(); ok && k == want {
+			out = append(out, f)
 		}
 	}
 	return out
+}
+
+// findingNoteValue is the note value of finding f, or false when f names no asset a note can be
+// about.
+func findingNoteValue(f query.Finding) (notes.Value, bool) {
+	if f.NoteValue == nil {
+		return notes.Value{}, false
+	}
+	return notes.Value{Kind: notes.Finding, Text: f.NoteValue.Value}, true
 }
 
 // verifyJobs performs the jobs again in a verify run of the engagement, under the ports and skip
 // list the last run recorded, and returns the run's result and warnings. It takes the
 // engagement's lock, as a run does.
 func verifyJobs(ctx context.Context, inv *invocation, eng resolvedEngagement, relay config.Relay, plan verifyPlan, jobs []store.Observer, passive bool) (run.Result, []string, error) {
-	d := inv.d
-	settings, red := eng.settings, eng.red
+	settings := eng.settings
 	if plan.recorded != nil {
 		settings.Ports, settings.Skip = plan.recorded.Ports, plan.recorded.Skip
 	}
-	inv.setInterruptHint(interruptedVerify)
-	borrowed := borrowGHToken(ctx, inv, &settings, relay.Set(), verifyProcedures(d.Procedures, jobs))
-	if ctx.Err() != nil {
-		return run.Result{}, nil, context.Cause(ctx)
-	}
-	if len(settings.KeysFromGH) > 0 {
-		red = keyRedactor(settings.KeyValues())
-		inv.fw.setRedactor(red)
-	}
-	e, err := engagement.Open(filepath.Join(settings.OutputDir, eng.name), engagement.Options{Clock: d.Clock, Redactor: red})
-	if err != nil {
-		return run.Result{}, nil, openError(err, eng.name)
-	}
-	engOpen := true
-	defer func() {
-		if engOpen {
-			e.Close() // preserve the run's terminating error
-		}
-	}()
-
-	em, warnings := newEmitter(inv, red)
-	threat := inv.loadThreat(em, warnings, func(string) bool { return true })
-	runCtx, cancel := context.WithCancelCause(ctx)
-	defer cancel(nil)
-	eopts := d.Egress.WithSettings(settings, red)
-	eopts.RequestIDHeader = settings.HTTP.RequestIDHeader
-	if eopts.Now == nil {
-		eopts.Now = d.Clock
-	}
-	ns := openNetwork(eopts, config.Network{Relay: relay, DNS: settings.DNS, Sources: settings.Sources},
-		func(err error) { cancel(err) })
-	defer ns.Close()
-	runner := run.New(run.Config{
-		Engagement: e, Settings: settings, Procedures: d.Procedures, Egress: ns.Egress(), Emitter: em,
-		Files: d.Files, Clock: d.Clock, Passive: passive, Verify: jobs, NoFsync: d.NoFsync,
-		Abusive: threat.Abusive, Drop: &threat.Drop,
-		StartNotes: borrowed.notes, StartWarnings: borrowed.warnings, Relay: relay.String(),
+	out, err := runEngagement(ctx, inv, engagementRun{
+		settings: settings, red: eng.red, relay: relay, name: eng.name, given: eng.name,
+		interrupted: interruptedVerify, ghProcedures: verifyProcedures(inv.d.Procedures, jobs),
+		config: run.Config{Passive: passive, Verify: jobs},
 	})
-	res, runErr := runner.Run(runCtx)
-	stop := newReconStop(runErr, relay.String(), ns.Relay().Down())
-	engOpen = false
-	closeErr := e.Close()
-	if err := reconFailure(ctx, inv, runErr, closeErr, stop); err != nil {
+	if err != nil {
 		return run.Result{}, nil, err
 	}
 	var list []string
-	if warnings != nil {
-		list = warnings.List()
+	if out.warnings != nil {
+		list = out.warnings.List()
 	}
-	return res, list, nil
+	return out.res, list, nil
 }
 
 // verifyProcedures are the procedures of the registry that have a job among jobs, in registry
@@ -492,7 +456,7 @@ func verifyPartial(inv *invocation, data verifyData) error {
 	if n == 0 {
 		return nil
 	}
-	msg := fmt.Sprintf("%d of %d %s could not be rechecked", n, len(data.Findings), plural(len(data.Findings), "finding", "findings"))
+	msg := fmt.Sprintf("%d of %s could not be rechecked", n, layout.Count(len(data.Findings), "finding", "findings"))
 	if first != "" {
 		msg += ": " + first
 	}

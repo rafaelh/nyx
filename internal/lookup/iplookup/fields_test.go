@@ -21,19 +21,19 @@ const activeKeys = "address,hostnames,kind,asn,as_name,as_prefix,rdap_netblock,r
 
 func mustSelect(t *testing.T, spec string, active bool) Fields {
 	t.Helper()
-	f, unknown, misused := Select(spec, active)
-	if unknown != nil || misused != nil {
-		t.Fatalf("Select(%q, %v): unknown %v, active only %v", spec, active, unknown, misused)
+	f, unknown, misused, keyedOnly := Select(spec, active, false)
+	if unknown != nil || misused != nil || keyedOnly != nil {
+		t.Fatalf("Select(%q, %v): unknown %v, active only %v, keyed only %v", spec, active, unknown, misused, keyedOnly)
 	}
 	return f
 }
 
 func TestAllFields_AreTheKeysInOrder(t *testing.T) {
 	t.Parallel()
-	if got := strings.Join(AllFields(false).Names(), ","); got != defaultKeys {
+	if got := strings.Join(AllFields(false, false).Names(), ","); got != defaultKeys {
 		t.Errorf("default keys\n got %s\nwant %s", got, defaultKeys)
 	}
-	if got := strings.Join(AllFields(true).Names(), ","); got != activeKeys {
+	if got := strings.Join(AllFields(true, false).Names(), ","); got != activeKeys {
 		t.Errorf("active keys\n got %s\nwant %s", got, activeKeys)
 	}
 	if got := strings.Join(ActiveFieldNames(), ","); got != "not_contacted,ports,tls,web" {
@@ -43,7 +43,7 @@ func TestAllFields_AreTheKeysInOrder(t *testing.T) {
 
 func TestValidFields(t *testing.T) {
 	t.Parallel()
-	got := ValidFields(false)
+	got := ValidFields(false, false)
 	if !strings.HasPrefix(got, "valid fields: asn, as_name,") || !strings.HasSuffix(got, "reverse_ip_count, abusive_networks, abusive_asn, drop_networks, drop_asn, or all") {
 		t.Errorf("default hint: %s", got)
 	}
@@ -52,7 +52,7 @@ func TestValidFields(t *testing.T) {
 			t.Errorf("default hint names %q: %s", always, got)
 		}
 	}
-	if got := ValidFields(true); !strings.Contains(got, "abusive_asn, drop_networks, drop_asn, not_contacted, ports, tls, web, or all") {
+	if got := ValidFields(true, false); !strings.Contains(got, "abusive_asn, drop_networks, drop_asn, not_contacted, ports, tls, web, or all") {
 		t.Errorf("active hint: %s", got)
 	}
 }
@@ -77,7 +77,7 @@ func TestSelect_Names(t *testing.T) {
 		{"an active key under active", "web,not_contacted", true, "address,hostnames,kind,not_contacted,web,failures"},
 	}
 	for _, c := range cases {
-		f, unknown, misused := Select(c.spec, c.active)
+		f, unknown, misused, _ := Select(c.spec, c.active, false)
 		if unknown != nil || misused != nil {
 			t.Errorf("%s: unknown %v, active only %v", c.name, unknown, misused)
 			continue
@@ -93,17 +93,17 @@ func TestSelect_Names(t *testing.T) {
 
 func TestAllFields(t *testing.T) {
 	t.Parallel()
-	if got := strings.Join(AllFields(false).Names(), ","); got != defaultKeys {
+	if got := strings.Join(AllFields(false, false).Names(), ","); got != defaultKeys {
 		t.Errorf("default: %s", got)
 	}
-	if got := strings.Join(AllFields(true).Names(), ","); got != activeKeys {
+	if got := strings.Join(AllFields(true, false).Names(), ","); got != activeKeys {
 		t.Errorf("active: %s", got)
 	}
 }
 
 func TestSelect_Rejects(t *testing.T) {
 	t.Parallel()
-	f, unknown, misused := Select("asn,bogus, other ,ports", false)
+	f, unknown, misused, _ := Select("asn,bogus, other ,ports", false, false)
 	if !slices.Equal(unknown, []string{"bogus", "other"}) {
 		t.Errorf("unknown %v, want the two names as given, in order", unknown)
 	}
@@ -113,11 +113,11 @@ func TestSelect_Rejects(t *testing.T) {
 	if len(f.Names()) != 0 || f.Has("asn") || f.Has("address") {
 		t.Errorf("a rejected selection is not empty: %v", f.Names())
 	}
-	_, unknown, misused = Select("web,tls,not_contacted,ports", false)
+	_, unknown, misused, _ = Select("web,tls,not_contacted,ports", false, false)
 	if unknown != nil || !slices.Equal(misused, []string{"web", "tls", "not_contacted", "ports"}) {
 		t.Errorf("active keys without --active: unknown %v, active only %v", unknown, misused)
 	}
-	_, unknown, misused = Select("ports,nope", true)
+	_, unknown, misused, _ = Select("ports,nope", true, false)
 	if !slices.Equal(unknown, []string{"nope"}) || misused != nil {
 		t.Errorf("under active: unknown %v, active only %v", unknown, misused)
 	}
@@ -190,7 +190,7 @@ func TestFields_Needs(t *testing.T) {
 
 func TestFields_NeedsDefaultAllNeverProbes(t *testing.T) {
 	t.Parallel()
-	f := AllFields(false)
+	f := AllFields(false, false)
 	if f.Needs(SourceProbe) || f.NeedsProbe() || f.NeedsSharedCheck() {
 		t.Error("the default mode probes or checks sharing")
 	}
@@ -248,7 +248,7 @@ func TestProjected_EveryKeyInOrder(t *testing.T) {
 		`{"port":465,"server_name":null,"outcome":"not-tls","names":[],"issuer":null,"expiry":null}],` +
 		`"web":[{"port":443,"scheme":"https","host":"a.example.com","outcome":"ok","status":301,"server":"nginx","title":"Hi","location":"https://a.example.com/x"}],` +
 		`"failures":[{"source":"ripestat","code":"TIMEOUT","message":"late","transient":true,"quota":false}]}`
-	if got := encode(t, AllFields(true).Project(full())); got != want {
+	if got := encode(t, AllFields(true, false).Project(full())); got != want {
 		t.Errorf("got\n%s\nwant\n%s", got, want)
 	}
 }
@@ -262,7 +262,7 @@ func TestProjected_OnlyTheSelectedKeys(t *testing.T) {
 		t.Errorf("got\n%s\nwant\n%s", got, want)
 	}
 	// The default mode never writes an active key, even for a record that holds them.
-	got := encode(t, AllFields(false).Project(r))
+	got := encode(t, AllFields(false, false).Project(r))
 	for _, k := range []string{`"not_contacted"`, `"ports"`, `"tls"`, `"web"`} {
 		if strings.Contains(got, k) {
 			t.Errorf("default mode wrote %s: %s", k, got)
@@ -279,7 +279,7 @@ func TestProjected_OnlyTheSelectedKeys(t *testing.T) {
 func TestProjected_UnknownIsNullAndNoneIsEmpty(t *testing.T) {
 	t.Parallel()
 	failed := Record{Address: "1.1.1.1", Kind: "public"}
-	got := encode(t, AllFields(true).Project(failed))
+	got := encode(t, AllFields(true, false).Project(failed))
 	want := `{"address":"1.1.1.1","hostnames":[],"kind":"public","asn":null,"as_name":null,"as_prefix":null,` +
 		`"rdap_netblock":null,"rdap_org":null,"rdap_registry":null,"ptr":null,"provider":null,"provider_class":null,` +
 		`"geo_country":null,"geo_city":null,"internetdb_ports":null,"internetdb_hostnames":null,"internetdb_tags":null,` +
@@ -325,7 +325,7 @@ func TestSelect_AbusiveKeysAndTheirSources(t *testing.T) {
 		t.Errorf("keys in table order = %s", got)
 	}
 	// Both come before the keys only --active has.
-	names := AllFields(true).Names()
+	names := AllFields(true, false).Names()
 	i, j := slices.Index(names, "abusive_asn"), slices.Index(names, "not_contacted")
 	if i < 0 || j < 0 || i >= j || slices.Index(names, "reverse_ip_count") >= slices.Index(names, "abusive_networks") {
 		t.Errorf("order of the keys: %v", names)
@@ -375,7 +375,7 @@ func TestSelect_DropKeysAndTheirSources(t *testing.T) {
 		t.Errorf("keys in table order = %s", got)
 	}
 	for _, active := range []bool{false, true} {
-		all := AllFields(active)
+		all := AllFields(active, false)
 		if !all.Has("drop_networks") || !all.Has("drop_asn") {
 			t.Errorf("active=%v: the default selection lacks a DROP key: %v", active, all.Names())
 		}
@@ -385,7 +385,7 @@ func TestSelect_DropKeysAndTheirSources(t *testing.T) {
 			t.Errorf("active=%v: the DROP keys do not follow abusive_asn: %v", active, names)
 		}
 	}
-	if _, unknown, activeOnly := Select("drop_networks,drop_asn", false); unknown != nil || activeOnly != nil {
+	if _, unknown, activeOnly, _ := Select("drop_networks,drop_asn", false, false); unknown != nil || activeOnly != nil {
 		t.Errorf("the DROP keys are refused without --active: unknown %v, active only %v", unknown, activeOnly)
 	}
 }

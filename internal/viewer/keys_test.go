@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"github.com/rafaelh/nyx/internal/term/screen/screentest"
-	"github.com/rafaelh/nyx/internal/viewer/results"
 )
 
 // keyListText scrolls through the open key list and returns every body line it showed.
@@ -98,7 +97,7 @@ func TestFooter_FollowsTheSelectedLine(t *testing.T) {
 	t.Parallel()
 	h := open(t, build(tabs{
 		"Scope": {scopeRows(2)},
-		"Hosts": {results.NewTXT("subdomains.txt", "a.example.com", "b.example.com")},
+		"Hosts": {newTXT("subdomains.txt", "a.example.com", "b.example.com")},
 	}))
 	for _, step := range []struct {
 		keys    []string

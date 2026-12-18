@@ -133,7 +133,6 @@ func (inv *invocation) viewerOptions() viewer.Options {
 		Options: inv.fullScreen(),
 		Stamp:   results.Stamp,
 		Now:     func() time.Time { return d.Clock().In(d.Location) },
-		Switch:  true,
 	}
 }
 

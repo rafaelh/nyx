@@ -138,7 +138,7 @@ func everyTab() (results.Results, map[string][]string) {
 	for tab, names := range files {
 		for i, name := range names {
 			if strings.HasSuffix(name, ".txt") {
-				ts[tab] = append(ts[tab], results.NewTXT(name, fmt.Sprintf("line%d.example.com", i)))
+				ts[tab] = append(ts[tab], newTXT(name, fmt.Sprintf("line%d.example.com", i)))
 				continue
 			}
 			ts[tab] = append(ts[tab], results.NewCSV(name, dated("value"), current(fmt.Sprintf("cell%d", i))))
@@ -183,7 +183,7 @@ func TestTabs_OtherIsShownOnlyWhenTheResultsHaveIt(t *testing.T) {
 	h := open(t, build(tabs{"Scope": {scopeRows(1)}}))
 	screentest.MustHave(t, h.tabRow(), "Changes")
 	screentest.MustNotHave(t, h.tabRow(), "Other")
-	h = open(t, build(tabs{"Scope": {scopeRows(1)}, "Other": {results.NewCSV("alpha.csv", []string{"a"}, []string{"x"}), results.NewTXT("zulu.txt", "y")}}))
+	h = open(t, build(tabs{"Scope": {scopeRows(1)}, "Other": {results.NewCSV("alpha.csv", []string{"a"}, []string{"x"}), newTXT("zulu.txt", "y")}}))
 	if !strings.HasSuffix(strings.TrimRight(h.tabRow(), " "), "Other") {
 		t.Errorf("tab row %q does not end with Other", h.tabRow())
 	}
@@ -196,15 +196,16 @@ func TestTabs_OtherIsShownOnlyWhenTheResultsHaveIt(t *testing.T) {
 }
 
 // With Scope alone holding a file, every other tab is marked empty: the marker takes a
-// non-selected tab's closing blank and follows the selected tab's bracket.
+// non-selected tab's closing blank and follows the selected tab's bracket. The button that shows
+// nyx setup ends the row.
 func TestTabs_EmptyTabsAreMarked(t *testing.T) {
 	t.Parallel()
 	h := open(t, build(tabs{"Scope": {scopeRows(1)}}))
-	if got, want := strings.TrimRight(h.tabRow(), " "), "[Scope]  Hosts∅  Web∅  Services∅  Third parties∅  Findings∅  Changes∅"; got != want {
+	if got, want := h.tabRow(), "[Scope]  Hosts∅  Web∅  Services∅  Third parties∅  Findings∅  Changes∅    S Setup"; got != want {
 		t.Errorf("tab row = %q\nwant       %q", got, want)
 	}
 	h.press("right")
-	if got, want := strings.TrimRight(h.tabRow(), " "), " Scope  [Hosts]∅  Web∅  Services∅  Third parties∅  Findings∅  Changes∅"; got != want {
+	if got, want := h.tabRow(), " Scope  [Hosts]∅  Web∅  Services∅  Third parties∅  Findings∅  Changes∅   S Setup"; got != want {
 		t.Errorf("tab row = %q\nwant       %q", got, want)
 	}
 	body := h.bodyText()

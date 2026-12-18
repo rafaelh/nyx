@@ -355,9 +355,6 @@ func (s *Store) keyState(doc *Doc, settings config.Settings, name string) setup.
 // recordsKey stores per-source test result, date and key fingerprint under key_tests.
 const recordsKey = "key_tests"
 
-// recordDay is how a record's day is written.
-const recordDay = "2006-01-02"
-
 // fingerprint uses the first eight SHA-256 hex digits to associate a key-test record with a key
 // without storing the key itself. Manual changes invalidate the match.
 func fingerprint(key string) string {
@@ -383,7 +380,7 @@ func readRecord(doc *Doc, source, key string) *setup.KeyRecord {
 	if result != setup.RecordAccepted && result != setup.RecordRejected && result != setup.RecordNotTested {
 		return nil
 	}
-	day, err := time.Parse(recordDay, field("date"))
+	day, err := time.Parse(time.DateOnly, field("date"))
 	if err != nil || field("key") != fingerprint(key) {
 		return nil
 	}
@@ -413,7 +410,7 @@ func (s *Store) records(doc *Doc, edits setup.Edits) error {
 				}
 			}
 			for _, f := range [][2]string{
-				{"result", rec.Result}, {"date", rec.Day.Format(recordDay)}, {"key", fingerprint(key)},
+				{"result", rec.Result}, {"date", rec.Day.Format(time.DateOnly)}, {"key", fingerprint(key)},
 			} {
 				if err := doc.SetString(at+"."+f[0], f[1]); err != nil {
 					return err

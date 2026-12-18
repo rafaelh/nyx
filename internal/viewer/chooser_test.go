@@ -52,8 +52,8 @@ func TestChooser_ListsTheNamesInOrderWithOneSelected(t *testing.T) {
 	}
 }
 
-// checkChooser checks the chooser's frame: the viewer's header for the given directory, a
-// blank tab row, a rule and the chooser's footer.
+// checkChooser checks the chooser's frame: the viewer's header for the given directory, a tab
+// row with only the button that shows nyx setup, a rule and the chooser's footer.
 func checkChooser(t *testing.T, h *vt) {
 	t.Helper()
 	if len(h.lines()) != h.h {
@@ -62,8 +62,8 @@ func checkChooser(t *testing.T, h *vt) {
 	if got, want := strings.TrimRight(h.header(), " "), "nyx view  results  "+testParent; got != want {
 		t.Errorf("header = %q, want %q", got, want)
 	}
-	if got := strings.TrimSpace(h.tabRow()); got != "" {
-		t.Errorf("tab row = %q, want blank", got)
+	if got := strings.TrimSpace(h.tabRow()); got != "S Setup" {
+		t.Errorf("tab row = %q, want only the button", got)
 	}
 	if got := h.rule(); !strings.HasPrefix(got, "───") {
 		t.Errorf("rule = %q", got)

@@ -664,9 +664,7 @@ func (m *model) browseKey(s string) tea.Cmd {
 	case "x", "delete":
 		return m.clearRow()
 	case "V":
-		if m.o.Switch {
-			return screen.Switch
-		}
+		return screen.Switch
 	}
 	return nil
 }

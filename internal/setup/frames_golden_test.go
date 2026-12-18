@@ -101,7 +101,6 @@ func frameSession(t *testing.T, depth palette.Depth, width int) string {
 	h := newTH(t, b, atSize(width, frameHeight), func(o *Options) {
 		o.Depth = depth
 		o.Now = func() time.Time { return frameDay }
-		o.Switch = true
 	})
 	r := &frameRecorder{h: h}
 

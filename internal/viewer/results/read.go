@@ -54,13 +54,7 @@ var ids atomic.Uint64
 const maxParsers = 8
 
 // Read reads every output file directly in dir, in the schema's order, checking ctx before each
-// file.
-func Read(ctx context.Context, dir string) (Results, error) {
-	return new(Reader).Read(ctx, dir)
-}
-
-// Read reads every output file directly in dir, as the function Read does, parsing again only
-// what has changed since its last read of dir.
+// file. It parses again only what has changed since its last read of dir.
 func (r *Reader) Read(ctx context.Context, dir string) (Results, error) {
 	return r.read(ctx, dir, nil)
 }

@@ -43,18 +43,3 @@ func (w *window) reserve(ctx context.Context) (wait time.Duration, ok bool) {
 	w.starts = append(w.starts, start)
 	return wait, true
 }
-
-// sleep stops early on context termination and returns its error.
-func sleep(ctx context.Context, d time.Duration) error {
-	if d <= 0 {
-		return ctx.Err()
-	}
-	t := time.NewTimer(d)
-	defer t.Stop()
-	select {
-	case <-ctx.Done():
-		return ctx.Err()
-	case <-t.C:
-		return nil
-	}
-}

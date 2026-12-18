@@ -70,6 +70,16 @@ func DefaultPort(scheme string) int {
 	return 80
 }
 
+// OriginOfURL is the origin of an absolute URL, in Origin's form, or "" when it doesn't parse. The
+// URL should already be normalised: OriginOfURL lowercases the host but changes nothing else.
+func OriginOfURL(abs string) string {
+	u, err := url.Parse(abs)
+	if err != nil {
+		return ""
+	}
+	return u.Scheme + "://" + HostPort(u.Scheme, strings.ToLower(u.Hostname()), u.Port())
+}
+
 // HostOfURL is the lower-case host (no brackets, no port) of a URL.
 func HostOfURL(raw string) string {
 	u, err := url.Parse(raw)

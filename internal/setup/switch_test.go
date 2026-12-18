@@ -11,8 +11,6 @@ import (
 	"github.com/rafaelh/nyx/internal/term/screen/screentest"
 )
 
-func besideView(o *Options) { o.Switch = true }
-
 // isSwitch reports whether cmd asks the Switcher to show the other screen.
 func isSwitch(cmd tea.Cmd) bool {
 	if cmd == nil {
@@ -24,7 +22,7 @@ func isSwitch(cmd tea.Cmd) bool {
 
 func TestSwitch_VAndTheButtonShowNyxView(t *testing.T) {
 	t.Parallel()
-	h := newTH(t, newFake(), besideView)
+	h := newTH(t, newFake())
 	tabs := strings.Split(h.view(), "\n")[1]
 	if !strings.HasSuffix(tabs, "V View") {
 		t.Errorf("the tab row does not end with the button: %q", tabs)
@@ -44,18 +42,9 @@ func TestSwitch_VAndTheButtonShowNyxView(t *testing.T) {
 	}
 }
 
-func TestSwitch_WithoutNyxViewThereIsNoButtonAndVDoesNothing(t *testing.T) {
-	t.Parallel()
-	h := newTH(t, newFake())
-	screentest.MustNotHave(t, strings.Split(h.view(), "\n")[1], "View")
-	if h.press("V") != nil {
-		t.Error("V returned a command")
-	}
-}
-
 func TestSwitch_QuittingNyxViewAsksAboutUnsavedChanges(t *testing.T) {
 	t.Parallel()
-	h := newTH(t, newFake(), besideView)
+	h := newTH(t, newFake())
 	if h.m.Unsaved() {
 		t.Fatal("unsaved changes before any edit")
 	}
@@ -69,7 +58,7 @@ func TestSwitch_QuittingNyxViewAsksAboutUnsavedChanges(t *testing.T) {
 
 func TestSwitch_NyxViewThatCannotOpenIsANotice(t *testing.T) {
 	t.Parallel()
-	h := newTH(t, newFake(), besideView)
+	h := newTH(t, newFake())
 	h.m.Update(screen.SwitchFailedMsg{Err: errors.New("no nyx recon results in /tmp/x")})
 	screentest.MustHave(t, h.view(), "Can't open nyx view: no nyx recon results in /tmp/x")
 }

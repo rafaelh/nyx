@@ -139,16 +139,11 @@ func ackedHint(m *model) string {
 	return screen.Pick(m.showAcked, "Hide acknowledged", "Acknowledged")
 }
 
-// switchBinding is S, which shows nyx setup when the viewer runs beside it. V there comes back.
+// switchBinding is S, which shows nyx setup. V there comes back.
 var switchBinding = binding{
 	keys: []string{"S"}, label: "S",
 	group: "Other", help: []string{"Switch to nyx setup; V there switches back"},
-	act: func(m *model, _ string) tea.Cmd {
-		if m.o.Switch {
-			return screen.Switch
-		}
-		return nil
-	},
+	act: func(*model, string) tea.Cmd { return screen.Switch },
 }
 
 // onTab is an action on the tab in view, which does nothing while there is none.

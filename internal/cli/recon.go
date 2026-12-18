@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 
 	"github.com/rafaelh/nyx/internal/clierr"
 	"github.com/rafaelh/nyx/internal/config"
@@ -39,6 +40,26 @@ const (
 
 // progressFormats are --progress's values, the default first.
 var progressFormats = []string{progressText, progressJSONL}
+
+// progressFlag registers --progress, the format of stderr's report of a run.
+func progressFlag(f *pflag.FlagSet, p *string) {
+	f.StringVar(p, "progress", progressText, "How stderr reports the run, as a `format`: text (log lines) or jsonl (one JSON object per event)")
+}
+
+// startProgress switches stderr to events under --progress jsonl. Call it first, so even a usage
+// error is an event a consumer can read.
+func startProgress(inv *invocation, progress string) {
+	if strings.ToLower(progress) == progressJSONL {
+		inv.startEvents()
+	}
+}
+
+// progressProblem adds a problem to probs when progress is not a --progress format.
+func progressProblem(probs *clierr.Problems, progress string) {
+	if !slices.Contains(progressFormats, strings.ToLower(progress)) {
+		probs.Add("progress", progress, fmt.Sprintf("unknown --progress format %q", progress), "valid formats: "+strings.Join(progressFormats, ", "))
+	}
+}
 
 // configFlagUsage shares config-path guidance between recon and export.
 const configFlagUsage = "Config file " + configDefaultText
@@ -85,7 +106,7 @@ func newReconCommand(inv *invocation) *cobra.Command {
 	f.StringVar(&o.redo, "redo", "", "Re-perform every job of one procedure (see nyx help procedures)")
 	f.BoolVar(&o.resume, "resume", false, "Do only new or unfinished work; keep earlier results instead of refreshing them")
 	f.Var(timeoutFlag(&o.timeout), "timeout", "Stop by this deadline, e.g. 30m or 2h, and exit 7; run again to carry on (default: none)")
-	f.StringVar(&o.progress, "progress", progressText, "How stderr reports the run, as a `format`: text (log lines) or jsonl (one JSON object per event)")
+	progressFlag(f, &o.progress)
 	f.BoolVar(&o.palette, "palette", false, "Print the colour palette sheet and exit")
 	_ = f.MarkHidden("palette") // only fails for an unknown flag
 	f.StringVar(&o.configPath, "config", "", configFlagUsage)
@@ -115,15 +136,9 @@ func runRecon(ctx context.Context, inv *invocation, cmd *cobra.Command, position
 		return nil
 	}
 	inv.noteNoConfig(o.configPath)
+	startProgress(inv, o.progress)
 	probs := inv.problems()
-	// Switch stderr first, so even a usage error is an event a consumer can read.
-	switch strings.ToLower(o.progress) {
-	case progressJSONL:
-		inv.startEvents()
-	case progressText:
-	default:
-		probs.Add("progress", o.progress, fmt.Sprintf("unknown --progress format %q", o.progress), "valid formats: "+strings.Join(progressFormats, ", "))
-	}
+	progressProblem(probs, o.progress)
 	settings, red := inv.loadSettings(cmd.Flags(), o.configPath, probs)
 	relay := effectiveRelay(cmd.Flags(), settings.Relay, probs)
 	sourceProblems(settings.Sources, declaredSources(d.Procedures), relay.Set(), probs)
@@ -164,21 +179,74 @@ func runRecon(ctx context.Context, inv *invocation, cmd *cobra.Command, position
 		return engagementNotFound(settings.OutputDir, name, o.engagement, true)
 	}
 
-	// The interrupt hint is set before gh runs: an interrupt during its wait ends the run as an
-	// interrupted recon does, with nothing yet written.
-	inv.setInterruptHint(interruptedRecon)
-	borrowed := borrowGHToken(ctx, inv, &settings, relay.Set(), d.Procedures)
+	out, err := runEngagement(ctx, inv, engagementRun{
+		settings: settings, red: red, relay: relay, name: name, given: given,
+		// The interrupt hint is set before gh runs: an interrupt during its wait ends the run as
+		// an interrupted recon does, with nothing yet written.
+		interrupted: interruptedRecon, ghProcedures: d.Procedures,
+		config: run.Config{Passive: o.passive, AllowLargeNetblocks: o.allowLarge, Redo: o.redo, Resume: o.resume},
+		prepare: func(eng *engagement.Engagement, cfg *run.Config) error {
+			var err error
+			cfg.PriorInputs, err = prepareEngagement(eng, parsed, name, o)
+			return err
+		},
+		timeout: timeout, started: started,
+	})
+	if err != nil {
+		return err
+	}
+	return reportRecon(inv, o, out.red, out.res, out.warnings, out.stop)
+}
+
+// engagementRun is a run of an engagement as recon and verify start one.
+type engagementRun struct {
+	settings config.Settings
+	red      *config.Redactor
+	relay    config.Relay
+	// name is the engagement's directory name, and given how the command named it, for an error
+	// opening it.
+	name, given string
+	// interrupted is the hint after a signal ends the run.
+	interrupted string
+	// ghProcedures are the procedures that may use gh's sign-in.
+	ghProcedures []run.Procedure
+	// config holds the command's own fields of the run's configuration.
+	config run.Config
+	// prepare, when set, runs once the engagement is open and before anything is emitted. It may
+	// fill in more of the run's configuration.
+	prepare func(*engagement.Engagement, *run.Config) error
+	// timeout, when positive, stops the run by a deadline counted from started.
+	timeout time.Duration
+	started time.Time
+}
+
+// engagementRunResult is what a run gave: its result, its warnings, why it stopped, and the
+// redactor of its keys.
+type engagementRunResult struct {
+	res      run.Result
+	warnings *console.Warnings
+	stop     reconStop
+	red      *config.Redactor
+}
+
+// runEngagement borrows gh's token when needed, opens the engagement, performs the run and
+// closes the engagement. It returns the run's failure, as reconFailure resolves it, as an error.
+func runEngagement(ctx context.Context, inv *invocation, r engagementRun) (engagementRunResult, error) {
+	d := inv.d
+	settings, red, relay := r.settings, r.red, r.relay
+	inv.setInterruptHint(r.interrupted)
+	borrowed := borrowGHToken(ctx, inv, &settings, relay.Set(), r.ghProcedures)
 	if ctx.Err() != nil {
-		return context.Cause(ctx)
+		return engagementRunResult{}, context.Cause(ctx)
 	}
 	if len(settings.KeysFromGH) > 0 {
 		red = keyRedactor(settings.KeyValues())
 		inv.fw.setRedactor(red)
 	}
 
-	eng, err := engagement.Open(filepath.Join(settings.OutputDir, name), engagement.Options{Clock: d.Clock, Redactor: red})
+	eng, err := engagement.Open(filepath.Join(settings.OutputDir, r.name), engagement.Options{Clock: d.Clock, Redactor: red})
 	if err != nil {
-		return openError(err, given)
+		return engagementRunResult{}, openError(err, r.given)
 	}
 	engOpen := true
 	defer func() {
@@ -186,9 +254,11 @@ func runRecon(ctx context.Context, inv *invocation, cmd *cobra.Command, position
 			eng.Close() // preserve the run's terminating error
 		}
 	}()
-	prior, err := prepareEngagement(eng, parsed, name, o)
-	if err != nil {
-		return err
+	cfg := r.config
+	if r.prepare != nil {
+		if err := r.prepare(eng, &cfg); err != nil {
+			return engagementRunResult{}, err
+		}
 	}
 
 	em, warnings := newEmitter(inv, red)
@@ -199,23 +269,20 @@ func runRecon(ctx context.Context, inv *invocation, cmd *cobra.Command, position
 	runCtx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
 	eopts := d.Egress.WithSettings(settings, red)
-	eopts.RequestIDHeader = settings.HTTP.RequestIDHeader // recon only: nyx cve and nyx ip send none
+	eopts.RequestIDHeader = settings.HTTP.RequestIDHeader // recon and verify only: nyx cve and nyx ip send none
 	if eopts.Now == nil {
 		eopts.Now = d.Clock
 	}
 	ns := openNetwork(eopts, config.Network{Relay: relay, DNS: settings.DNS, Sources: settings.Sources},
 		func(err error) { cancel(err) })
 	defer ns.Close()
-	runner := run.New(run.Config{
-		Engagement: eng, Settings: settings, Procedures: d.Procedures, Egress: ns.Egress(), Emitter: em,
-		Files: d.Files, Clock: d.Clock,
-		Passive: o.passive, AllowLargeNetblocks: o.allowLarge, Redo: o.redo, Resume: o.resume, NoFsync: d.NoFsync, Abusive: threat.Abusive, Drop: &threat.Drop,
-		StartNotes: borrowed.notes, StartWarnings: borrowed.warnings,
-		Relay: relay.String(), PriorInputs: prior,
-	})
+	cfg.Engagement, cfg.Settings, cfg.Procedures, cfg.Egress, cfg.Emitter = eng, settings, d.Procedures, ns.Egress(), em
+	cfg.Files, cfg.Clock, cfg.NoFsync, cfg.Abusive, cfg.Drop = d.Files, d.Clock, d.NoFsync, threat.Abusive, &threat.Drop
+	cfg.StartNotes, cfg.StartWarnings, cfg.Relay = borrowed.notes, borrowed.warnings, relay.String()
+	runner := run.New(cfg)
 
-	if timeout > 0 {
-		timer := time.AfterFunc(timeout-reserve(timeout)-time.Since(started), func() { cancel(errDeadline) })
+	if r.timeout > 0 {
+		timer := time.AfterFunc(r.timeout-reserve(r.timeout)-time.Since(r.started), func() { cancel(errDeadline) })
 		defer timer.Stop()
 	}
 	res, runErr := runner.Run(runCtx)
@@ -226,9 +293,9 @@ func runRecon(ctx context.Context, inv *invocation, cmd *cobra.Command, position
 	engOpen = false
 	closeErr := eng.Close()
 	if err := reconFailure(ctx, inv, runErr, closeErr, stop); err != nil {
-		return err
+		return engagementRunResult{}, err
 	}
-	return reportRecon(inv, o, red, res, warnings, stop)
+	return engagementRunResult{res: res, warnings: warnings, stop: stop, red: red}, nil
 }
 
 // ghWaitLine tells the user nyx is waiting for gh, which can stall on a keyring prompt.

@@ -67,6 +67,10 @@ func (s *Store) Changes(kind string, since uint64) (ver uint64, keys []string, o
 	if l == nil {
 		return 0, nil, true
 	}
+	if since >= l.ver {
+		// No write committed after since, so no key needs the walk below.
+		return l.ver, nil, true
+	}
 	if l.all > since {
 		return l.ver, nil, false
 	}

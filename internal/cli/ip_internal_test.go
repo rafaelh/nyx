@@ -122,10 +122,10 @@ func TestThreatFoxHostnameSearches_CountsSearchableHostnamesOnce(t *testing.T) {
 		{Hostnames: []string{"WWW.example.com.", "mail.example.com"}},
 		{},
 	}
-	if got := threatFoxHostnameSearches(iplookup.AllFieldsKeyed(false, true), addrs); got != 2 {
+	if got := threatFoxHostnameSearches(iplookup.AllFields(false, true), addrs); got != 2 {
 		t.Errorf("keyed: got %d searches, want 2", got)
 	}
-	if got := threatFoxHostnameSearches(iplookup.AllFieldsKeyed(false, false), addrs); got != 0 {
+	if got := threatFoxHostnameSearches(iplookup.AllFields(false, false), addrs); got != 0 {
 		t.Errorf("keyless: got %d searches, want 0", got)
 	}
 }

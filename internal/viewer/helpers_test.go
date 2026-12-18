@@ -4,6 +4,7 @@ import (
 	"context"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -196,7 +197,7 @@ func (h *vt) resize(w, ht int) {
 // messages return are not run.
 func (h *vt) run(cmd tea.Cmd) {
 	for _, msg := range collect(cmd) {
-		if _, quit := msg.(tea.QuitMsg); !quit {
+		if !isQuit(msg) {
 			h.send(msg)
 		}
 	}
@@ -235,14 +236,15 @@ func collect(cmd tea.Cmd) []tea.Msg {
 	return []tea.Msg{msg}
 }
 
-// quits reports whether cmd quits the program.
+// quits reports whether cmd quits: asks the Switcher to end the program.
 func quits(cmd tea.Cmd) bool {
-	for _, msg := range collect(cmd) {
-		if _, ok := msg.(tea.QuitMsg); ok {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(collect(cmd), isQuit)
+}
+
+// isQuit reports whether msg asks the Switcher to end the program.
+func isQuit(msg tea.Msg) bool {
+	_, ok := msg.(screen.QuitMsg)
+	return ok
 }
 
 // The frame, raw and plain, and its parts.
@@ -363,6 +365,16 @@ func current(vals ...string) []string { return append(vals, "true", "2026-10-01"
 
 // tabs holds each tab's sections by name.
 type tabs map[string][]results.Section
+
+// newTXT is the TXT section of file with lines, prepared as a results.Reader leaves it. The lines
+// must already be sanitised.
+func newTXT(file string, lines ...string) results.Section {
+	s := results.Section{File: file, Format: results.TXT}
+	for _, l := range lines {
+		s.Rows = append(s.Rows, results.Cells([]string{l}))
+	}
+	return results.Prepare(s)
+}
 
 // build gives the first seven tabs always, and Other only when it has sections.
 func build(ts tabs) results.Results {

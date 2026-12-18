@@ -220,7 +220,7 @@ func (raw rawSensitivePath) check() (SensitivePath, error) {
 	switch p.Severity {
 	case "":
 		p.Severity = "medium"
-	case "high", "medium", "low":
+	case level.High, level.Medium, level.Low:
 	default:
 		return SensitivePath{}, fmt.Errorf("entry %q: severity %q is not high, medium or low", p.Path, p.Severity)
 	}

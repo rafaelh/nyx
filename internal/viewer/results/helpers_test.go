@@ -13,6 +13,16 @@ import (
 	"time"
 )
 
+// NewTXT is the TXT section of file with lines, prepared as Read leaves it. The lines must already
+// be sanitised.
+func NewTXT(file string, lines ...string) Section {
+	s := Section{File: file, Format: TXT}
+	for _, l := range lines {
+		s.Rows = append(s.Rows, []Cell{cell(l)})
+	}
+	return Prepare(s)
+}
+
 // write creates dir/name (and its parent directories) holding content.
 func write(t *testing.T, dir, name, content string) string {
 	t.Helper()
@@ -203,4 +213,9 @@ func backdate(t *testing.T, root string) {
 			t.Fatal(err)
 		}
 	}
+}
+
+// Read reads dir once through a new Reader.
+func Read(ctx context.Context, dir string) (Results, error) {
+	return new(Reader).Read(ctx, dir)
 }

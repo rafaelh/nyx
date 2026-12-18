@@ -16,7 +16,7 @@ func fndResults() results.Results {
 	resolutionCols := dated("name", "type", "value", "source")
 	return build(tabs{
 		"Hosts": {
-			results.NewTXT("subdomains.txt", "a.example.com", "b.example.com", "c.example.com"),
+			newTXT("subdomains.txt", "a.example.com", "b.example.com", "c.example.com"),
 			results.NewCSV("resolutions.csv", resolutionCols,
 				current("a.example.com", "CNAME", "target-a.example.net", "resolve"),
 				current("b.example.com", "A", "192.0.2.20", "resolve"),

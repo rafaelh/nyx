@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"iter"
 	"maps"
-	"math"
 	"net/url"
 	"slices"
 	"strconv"
@@ -250,7 +249,7 @@ func fetch(ctx context.Context, e egress.Clients, req egress.ThirdPartyRequest, 
 			if !ok || wait > maxWait || waits == maxWaits {
 				return nil, fmt.Errorf("HTTP %d (key rejected, or rate limit not lifting within %v): %w", resp.Status, maxWait, run.ErrAbortProcedure)
 			}
-			if err := httpsrc.Sleep(ctx, wait); err != nil {
+			if err := egress.Sleep(ctx, wait); err != nil {
 				return nil, err
 			}
 			continue
@@ -267,14 +266,12 @@ func warnRefusedGH(ctx context.Context, fromGH bool, status int) {
 	}
 }
 
-// resetWait reads Retry-After or an exhausted quota's reset timestamp, with a one-second
-// minimum. Without either signal, the refusal is not treated as a waitable limit.
+// resetWait reads Retry-After (seconds or an HTTP date) or an exhausted quota's reset timestamp,
+// with a one-second minimum. Without either signal, the refusal is not treated as a waitable
+// limit.
 func resetWait(resp egress.ThirdPartyResponse, now time.Time) (wait time.Duration, ok bool) {
-	if v := resp.HeaderValue("Retry-After"); v != "" {
-		if secs, err := strconv.Atoi(v); err == nil && secs >= 0 {
-			// Capped before the multiplication, which would overflow to a short wait.
-			return max(time.Duration(min(secs, math.MaxInt32))*time.Second, time.Second), true
-		}
+	if d, ok := egress.RetryAfter(resp.HeaderValue("Retry-After"), now); ok {
+		return max(d, time.Second), true
 	}
 	if resp.HeaderValue("X-RateLimit-Remaining") != "0" {
 		return 0, false

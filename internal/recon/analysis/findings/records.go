@@ -19,10 +19,14 @@ import (
 // selection and risk files. Category-specific behaviour stays in categories so new categories
 // do not require changes in callers.
 
-// category defines key encoding, decoding, console text and a risk file. Missing categories or
-// nil callbacks use "<category>|<type>|<target>" keys with no custom text or file.
+// category defines key encoding, decoding, console text, a risk file and report classes. Missing
+// categories or nil callbacks use "<category>|<type>|<target>" keys with no custom text or file.
 type category struct {
 	name string
+	// class is the report class of the category's findings, and types the classes of the types
+	// that differ from it. Every category needs a class; see ClassOf.
+	class Class
+	types map[string]Class
 	// key is the part of the record key after "<category>|", and parse reads the type and target
 	// back from that part.
 	key   func(Finding) string
@@ -40,22 +44,44 @@ var categories = []category{
 	{
 		// One per hostname, whatever the takeover's type.
 		name:  Takeover,
+		class: Class{"TAKEOVER", "CWE-672"},
 		key:   func(f Finding) string { return f.Target },
 		parse: func(rest string) (string, string) { return "", rest },
 	},
 	{
-		name:    Storage,
+		name:  Storage,
+		class: Class{"CONFIG", "CWE-732"},
+		types: map[string]Class{
+			"listable": {"INFODISC", "CWE-548"},
+			"exists":   {"INFODISC", "CWE-200"},
+		},
 		fromKey: targetAs("url"),
 	},
-	{name: StorageUnattributed}, // listed in storage-unattributed.csv, from the storage records
+	{
+		name:  StorageUnattributed, // listed in storage-unattributed.csv, from the storage records
+		class: Class{"CONFIG", "CWE-732"},
+		types: map[string]Class{"listable": {"INFODISC", "CWE-548"}},
+	},
 	{
 		name:    SensitivePaths,
+		class:   Class{"INFODISC", "CWE-538"},
 		fromKey: func(_, typ, target string) map[string]string { return map[string]string{"path": typ, "url": target} },
 	},
-	{name: Email, fromKey: targetAs("root")},
-	{name: DNS, fromKey: targetAs("root")},
 	{
-		name: Ports,
+		name:    Email,
+		class:   Class{"CONFIG", "CWE-290"},
+		types:   map[string]Class{"mta-sts-missing": {"CONFIG", "CWE-319"}},
+		fromKey: targetAs("root"),
+	},
+	{
+		name:    DNS,
+		class:   Class{"CONFIG", ""},
+		types:   map[string]Class{"dnssec-unsigned": {"CONFIG", "CWE-345"}},
+		fromKey: targetAs("root"),
+	},
+	{
+		name:  Ports,
+		class: Class{"CONFIG", "CWE-668"},
 		fromKey: func(_, _, target string) map[string]string {
 			ap, ok := ipaddr.ParsePort(target)
 			if !ok {
@@ -64,12 +90,34 @@ var categories = []category{
 			return map[string]string{"ip": ap.Addr().String(), "port": strconv.Itoa(int(ap.Port()))}
 		},
 	},
-	{name: Certificates, fromKey: targetAs("url")},
-	{name: WebPosture, fromKey: targetAs("url")},
+	{
+		name:  Certificates,
+		class: Class{"CRYPTO", "CWE-295"},
+		types: map[string]Class{
+			"expired":           {"CRYPTO", "CWE-298"},
+			"expiring":          {"CRYPTO", "CWE-298"},
+			"hostname-mismatch": {"CRYPTO", "CWE-297"},
+			"legacy-tls":        {"CRYPTO", "CWE-327"},
+		},
+		fromKey: targetAs("url"),
+	},
+	{
+		name:  WebPosture,
+		class: Class{"CONFIG", ""},
+		types: map[string]Class{
+			"missing-hsts":       {"CONFIG", "CWE-319"},
+			"insecure-session":   {"CONFIG", "CWE-614"},
+			"insecure-cookie":    {"CONFIG", "CWE-614"},
+			"directory-listing":  {"INFODISC", "CWE-548"},
+			"version-disclosure": {"INFODISC", "CWE-497"},
+		},
+		fromKey: targetAs("url"),
+	},
 	{
 		// Key by hostname/address pair so possible and confirmed origins share a row.
 		// Console text includes the provider and marks possible origins.
-		name: OriginExposure,
+		name:  OriginExposure,
+		class: Class{"CONFIG", "CWE-693"},
 		key: func(f Finding) string {
 			host, addr := splitOriginTarget(f.Target)
 			return host + "|" + addr
@@ -95,7 +143,8 @@ var categories = []category{
 		// Key by target and product so several products on one service remain distinct
 		// findings, and one that moves from eol-approaching to eol stays the same finding.
 		// Console text includes the product and captured version.
-		name: EOLSoftware,
+		name:  EOLSoftware,
+		class: Class{"EOL", "CWE-1104"},
 		key: func(f Finding) string {
 			product, _ := f.Attrs["product"].(string)
 			return f.Target + "|" + product
@@ -124,6 +173,7 @@ var categories = []category{
 		// severity changes. Console text uses the strongest matching entry and adds its
 		// organisation or SBL details when available.
 		name:  AbusiveNetwork,
+		class: Class{"REPUTATION", ""},
 		key:   func(f Finding) string { return f.Target },
 		parse: func(rest string) (string, string) { return "", rest },
 		found: func(f Finding) string {
@@ -147,7 +197,8 @@ var categories = []category{
 	},
 	{
 		// One per hostname. Console text names the database service.
-		name: Exposure,
+		name:  Exposure,
+		class: Class{"CONFIG", "CWE-668"},
 		found: func(f Finding) string {
 			service, _ := f.Attrs["service"].(string)
 			return "public " + service + " database " + f.Target
@@ -158,6 +209,7 @@ var categories = []category{
 		// Key by zone so a zone whose page comes to match a named host's moves from live-app to
 		// default-vhost in one row. Console text names the matching hosts.
 		name:  Wildcard,
+		class: Class{"CONFIG", ""},
 		key:   func(f Finding) string { return f.Target },
 		parse: func(rest string) (string, string) { return "", rest },
 		found: func(f Finding) string {
@@ -170,7 +222,8 @@ var categories = []category{
 	},
 	{
 		// One per page, keyed by the host it likely belongs to. Console text counts the hosts.
-		name: SamePage,
+		name:  SamePage,
+		class: Class{"CONFIG", ""},
 		found: func(f Finding) string {
 			return fmt.Sprintf("%d unrelated hostnames serve the page of %s", len(attrStrings(f.Attrs["hostnames"])), f.Target)
 		},
@@ -178,7 +231,8 @@ var categories = []category{
 	},
 	{
 		// One per wildcard name. Console text counts the server products that present it.
-		name: SharedCertificate,
+		name:  SharedCertificate,
+		class: Class{"CRYPTO", ""},
 		found: func(f Finding) string {
 			return fmt.Sprintf("wildcard certificate %s presented by %d server products", f.Target, len(attrStrings(f.Attrs["servers"])))
 		},
@@ -186,7 +240,8 @@ var categories = []category{
 	},
 	{
 		// One per public file. Console text names the kinds of secret and the file.
-		name: CodeSecret,
+		name:  CodeSecret,
+		class: Class{"SECRET", "CWE-798"},
 		found: func(f Finding) string {
 			return "possible " + strings.Join(attrStrings(f.Attrs["secret_types"]), ", ") + " in public code " + f.Target
 		},
@@ -194,7 +249,8 @@ var categories = []category{
 	},
 	{
 		// One per address or hostname, whatever its indicators. Console text counts them.
-		name: ThreatFox,
+		name:  ThreatFox,
+		class: Class{"IOC", ""},
 		found: func(f Finding) string {
 			n := 0
 			if l, ok := f.Attrs["ioc"].([]string); ok {
@@ -222,14 +278,15 @@ func eolKeyType(rest string) (typ, after string) {
 	return "", rest
 }
 
-// categoryOf is the category of a name, with only defaults for one not in categories.
+// categoryOf is the category of a name, with only defaults for one not in categories: CONFIG
+// with no CWE for its class.
 func categoryOf(name string) category {
 	for _, c := range categories {
 		if c.name == name {
 			return c
 		}
 	}
-	return category{name: name}
+	return category{name: name, class: Class{VulnType: "CONFIG"}}
 }
 
 // Key delegates to the category's key format, defaulting to "<category>|<type>|<target>".

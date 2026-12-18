@@ -14,6 +14,7 @@ import (
 	"github.com/rafaelh/nyx/internal/clierr"
 	"github.com/rafaelh/nyx/internal/config"
 	"github.com/rafaelh/nyx/internal/recon/query"
+	"github.com/rafaelh/nyx/internal/term/layout"
 	"github.com/rafaelh/nyx/internal/term/sanitize"
 	"github.com/rafaelh/nyx/internal/viewer/notes"
 )
@@ -379,7 +380,7 @@ func runNotesList(ctx context.Context, inv *invocation, red *config.Redactor, na
 	}
 	if len(f.Problems) > 0 {
 		return &clierr.Error{Code: clierr.Partial, Hint: "nyx recon notes list shows every problem; fix notes.md by hand",
-			Message: fmt.Sprintf("%d %s in notes.md; the notes that could be read are listed", len(f.Problems), plural(len(f.Problems), "problem", "problems"))}
+			Message: layout.Count(len(f.Problems), "problem", "problems") + " in notes.md; the notes that could be read are listed"}
 	}
 	return nil
 }

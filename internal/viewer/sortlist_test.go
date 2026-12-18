@@ -32,7 +32,7 @@ func slExcluded() results.Section {
 
 // slSubdomains is subdomains.txt, whose file order is b, a, c.
 func slSubdomains() results.Section {
-	return results.NewTXT("subdomains.txt", "b.example.com", "a.example.com", "c.example.com")
+	return newTXT("subdomains.txt", "b.example.com", "a.example.com", "c.example.com")
 }
 
 // slOpen opens res tall enough for a whole sort list, on tab.

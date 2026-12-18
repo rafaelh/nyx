@@ -536,7 +536,11 @@ func (i *Inventory) RegistrationOf(a netip.Addr) (Registration, bool) {
 	i.mu.Lock()
 	n, ok := i.regOf[a]
 	if !ok {
-		n = slices.IndexFunc(i.regs, func(r Registration) bool { return r.Contains(a) })
+		from := i.regsFrom(a)
+		n = slices.IndexFunc(i.regs[from:], func(r Registration) bool { return r.Contains(a) })
+		if n >= 0 {
+			n += from
+		}
 		i.regOf[a] = n
 	}
 	i.mu.Unlock()
@@ -544,6 +548,13 @@ func (i *Inventory) RegistrationOf(a netip.Addr) (Registration, bool) {
 		return Registration{}, false
 	}
 	return i.regs[n], true
+}
+
+// regsFrom returns the index of the first registration that starts at or before a. Registrations
+// are ordered by descending start, so none before it can contain a.
+func (i *Inventory) regsFrom(a netip.Addr) int {
+	n, _ := slices.BinarySearchFunc(i.regs, a, func(r Registration, a netip.Addr) int { return a.Compare(r.Start) })
+	return n
 }
 
 // RegistrantCandidate requires at least three distinct registered ranges, no recorded
@@ -587,7 +598,7 @@ func (i *Inventory) indexRegistrants() {
 		if !i.Shared(a) {
 			continue
 		}
-		for _, r := range i.regs {
+		for _, r := range i.regs[i.regsFrom(a):] {
 			if r.Registrant != "" && r.Contains(a) {
 				info := i.byName[r.Registrant]
 				info.shared = true

@@ -100,9 +100,11 @@ func (s *Storage) Attributed(provider, name string) bool {
 func (s *Storage) ReferencedBy(provider, name string) []string {
 	if s.by == nil {
 		s.by = map[string][]string{}
+		seen := map[[2]string]bool{}
 		for _, r := range s.References() {
 			k := bucketKey(r.Provider, r.Name)
-			if !slices.Contains(s.by[k], r.From) {
+			if p := [2]string{k, r.From}; !seen[p] {
+				seen[p] = true
 				s.by[k] = append(s.by[k], r.From)
 			}
 		}
@@ -115,9 +117,11 @@ func (s *Storage) ReferencedBy(provider, name string) []string {
 func (s *Storage) GeneratedFrom(provider, name string) []string {
 	if s.guessed == nil {
 		s.guessed = map[string][]string{}
+		seen := map[[2]string]bool{}
 		for input, g := range cloudstorage.InputGuesses(s.in.Roots, s.in.Orgs, s.in.MaxNames) {
 			k := bucketKey(g.Provider, g.Name)
-			if !slices.Contains(s.guessed[k], input) {
+			if p := [2]string{k, input}; !seen[p] {
+				seen[p] = true
 				s.guessed[k] = append(s.guessed[k], input)
 			}
 		}

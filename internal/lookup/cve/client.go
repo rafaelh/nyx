@@ -5,9 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"math"
 	"math/rand/v2"
-	"strconv"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -109,7 +107,7 @@ func (c *Client) send(ctx context.Context, label, query string, accept func(egre
 			c.debugf("nvd %s attempt %d: not sent, %s", label, attempt, msg)
 			return c.rateLimited(msg, wait)
 		}
-		if err := sleep(ctx, wait); err != nil {
+		if err := egress.Sleep(ctx, wait); err != nil {
 			return ended(ctx)
 		}
 		if err := c.halted(); err != nil {
@@ -141,7 +139,7 @@ func (c *Client) send(ctx context.Context, label, query string, accept func(egre
 			return c.retryPastDeadline(a, d)
 		}
 		c.debugf("%s: %s, retry in %s", at, a.status, d.Round(time.Millisecond))
-		if err := sleep(ctx, d); err != nil {
+		if err := egress.Sleep(ctx, d); err != nil {
 			return ended(ctx)
 		}
 	}
@@ -286,7 +284,7 @@ func (c *Client) exhausted(a attempted, d time.Duration) *Failure {
 		return c.rateLimited(a.fail.Message, d)
 	}
 	f := &Failure{Err: a.fail}
-	if _, ok := retryAfter(a.retryAfter); ok { // the NVD's own wait, not a guessed backoff
+	if _, ok := egress.RetryAfter(a.retryAfter, time.Now()); ok { // the NVD's own wait, not a guessed backoff
 		f.Wait = d
 	}
 	return f
@@ -314,29 +312,12 @@ func ended(ctx context.Context) error {
 // retryDelay uses a Retry-After value when present. Otherwise it doubles the backoff per
 // attempt and adds jitter in [d/2, 3d/2) to spread concurrent retries.
 func (c *Client) retryDelay(header string, attempt int) time.Duration {
-	if d, ok := retryAfter(header); ok {
+	if d, ok := egress.RetryAfter(header, time.Now()); ok {
 		return d
 	}
 	d := c.backoff << (attempt - 1)
 	return d/2 + rand.N(d)
 }
-
-// retryAfter reads a Retry-After value in whole seconds or as an HTTP date. ok is false when
-// the header is absent or unreadable.
-func retryAfter(header string) (time.Duration, bool) {
-	v := strings.TrimSpace(header)
-	if n, err := strconv.Atoi(v); err == nil && n >= 0 {
-		// Capped before the multiplication, which would overflow to a short or negative wait.
-		return time.Duration(min(n, math.MaxInt32)) * time.Second, true
-	}
-	if t, err := time.Parse(httpDate, v); err == nil {
-		return max(time.Until(t), 0), true
-	}
-	return 0, false
-}
-
-// httpDate is the IMF-fixdate form of an HTTP date, always in GMT.
-const httpDate = "Mon, 02 Jan 2006 15:04:05 GMT"
 
 func (c *Client) debugf(format string, args ...any) {
 	if c.cfg.Debug != nil {

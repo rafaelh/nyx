@@ -324,7 +324,7 @@ func everyFile() (results.Results, []sample) {
 	for i, f := range schema.Files() {
 		tab := fileTab(f.Name)
 		if f.Format == schema.TXT {
-			ts[tab] = append(ts[tab], results.NewTXT(f.Name, "txt-"+strings.TrimSuffix(f.Name, ".txt")+".example.com"))
+			ts[tab] = append(ts[tab], newTXT(f.Name, "txt-"+strings.TrimSuffix(f.Name, ".txt")+".example.com"))
 			continue
 		}
 		cols := dated(f.Names()...)
@@ -647,7 +647,7 @@ func TestColour_RowsNoLongerCurrentAreFaint(t *testing.T) {
 		notCurrent("hostname", "gone.example.com", "input"))
 	changes := results.NewCSV("changes.csv", dated("change", "kind", "key", "scope", "severity"),
 		notCurrent("gone", "hostname", "chg.example.com", "in scope", "high"))
-	subs := results.NewTXT("subdomains.txt", "false", "txt.example.com")
+	subs := newTXT("subdomains.txt", "false", "txt.example.com")
 	res := build(tabs{"Scope": {scope}, "Hosts": {subs}, "Changes": {changes}})
 	for _, d := range colourDepths {
 		h := open(t, res, atDepth(d))

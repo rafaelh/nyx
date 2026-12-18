@@ -77,7 +77,7 @@ func TestReread_ShowsWhatAppearedAndRemovesWhatWent(t *testing.T) {
 
 	src.set(build(tabs{
 		"Scope": {candidates(hostN(1), hostN(2), hostN(3))},
-		"Hosts": {results.NewTXT("subdomains.txt", "s.example.com")},
+		"Hosts": {newTXT("subdomains.txt", "s.example.com")},
 	}), nil)
 	rrReread(h)
 	body := h.bodyText()
@@ -158,7 +158,7 @@ func TestReread_KeepsTheSorts(t *testing.T) {
 		current("hostname", "a.example.com", "crt", "9", "high"),
 		current("hostname", "c.example.com", "crt", "100", "medium"),
 		current("hostname", "d.example.com", "crt", "50", "low"))
-	subs := results.NewTXT("subdomains.txt", "b.example.com", "a.example.com", "c.example.com", "d.example.com")
+	subs := newTXT("subdomains.txt", "b.example.com", "a.example.com", "c.example.com", "d.example.com")
 	src.set(build(tabs{"Scope": {cands}, "Hosts": {subs}}), nil)
 	rrReread(h)
 	if got, want := slHeading(h, "candidates.csv"), "▾ candidates.csv  4 rows  sorted by evidence_count ↓"; got != want {
@@ -376,7 +376,7 @@ func TestReread_FindsHeadingsLinesAndDetailsAgain(t *testing.T) {
 		h, src := rrOpen(t, build(tabs{"Hosts": {slSubdomains()}}))
 		h.toTab("Hosts")
 		grpSelect(t, h, "a.example.com")
-		src.set(build(tabs{"Hosts": {results.NewTXT("subdomains.txt", "x.example.com", "y.example.com", "b.example.com", "a.example.com", "c.example.com")}}), nil)
+		src.set(build(tabs{"Hosts": {newTXT("subdomains.txt", "x.example.com", "y.example.com", "b.example.com", "a.example.com", "c.example.com")}}), nil)
 		rrReread(h)
 		screentest.MustHave(t, h.bodyText(), "x.example.com")
 		rrSelected(t, h, "a.example.com")
@@ -509,7 +509,7 @@ func TestReread_OtherGoneShowsChanges(t *testing.T) {
 		}
 		return results.NewCSV("changes.csv", []string{"change", "kind", "key"}, rows...)
 	}
-	h, src := rrOpen(t, build(tabs{"Changes": {changes("a.example.com")}, "Other": {results.NewTXT("notes.txt", "a note")}}))
+	h, src := rrOpen(t, build(tabs{"Changes": {changes("a.example.com")}, "Other": {newTXT("notes.txt", "a note")}}))
 	h.toTab("Other")
 	src.set(build(tabs{"Changes": {changes("a.example.com", "b.example.com")}}), nil)
 	rrReread(h)

@@ -131,7 +131,7 @@ func TestRunProbe_RelayFailures(t *testing.T) {
 // --active, and nothing fails.
 func TestNonPublicSources_NoLocalResolverNoPTR(t *testing.T) {
 	t.Parallel()
-	s := newState(Config{Fields: AllFields(true)})
+	s := newState(Config{Fields: AllFields(true, false)})
 	rec := Record{Address: "10.0.0.5"}
 	runs := &sourceRuns{}
 	s.nonPublicSources(context.Background(), &rec, netip.MustParseAddr("10.0.0.5"), runs)

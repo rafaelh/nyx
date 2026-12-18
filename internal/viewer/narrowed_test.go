@@ -64,7 +64,7 @@ func TestNarrowed_HeadingsCountShownOutOfTotal(t *testing.T) {
 	t.Parallel()
 	empty := results.NewCSV("notes.csv", nil)
 	h := grpOpen(t, build(tabs{
-		"Hosts":    {results.NewTXT("subdomains.txt", "a.example.net", "b.example.net")},
+		"Hosts":    {newTXT("subdomains.txt", "a.example.net", "b.example.net")},
 		"Findings": {nrwEmail(), nrwPorts(), empty, nrwBad()},
 	}), atSize(80, 40))
 	plain := []string{
@@ -140,7 +140,7 @@ func TestNarrowed_ATabShowingNothingIsMarked(t *testing.T) {
 	t.Parallel()
 	h := open(t, build(tabs{
 		"Scope":    {candidates("one.example.com", "two.example.com")},
-		"Hosts":    {results.NewTXT("subdomains.txt", "a.example.net", "b.example.net")},
+		"Hosts":    {newTXT("subdomains.txt", "a.example.net", "b.example.net")},
 		"Services": {nrwBad()},
 	}))
 	marked := func() map[string]bool {

@@ -10,6 +10,7 @@ import (
 
 	"github.com/rafaelh/nyx/internal/egress"
 	"github.com/rafaelh/nyx/internal/knowledge/technology"
+	"github.com/rafaelh/nyx/internal/knowledge/weburl"
 	"github.com/rafaelh/nyx/internal/recon/kinds"
 	"github.com/rafaelh/nyx/internal/term/sanitize"
 )
@@ -43,7 +44,7 @@ func newHop(r egress.Response) *hop {
 
 // hopAt creates posture input for a URL/media-type pair.
 func hopAt(url, contentType string, header map[string][]string, body []byte) *hop {
-	return &hop{https: strings.HasPrefix(url, "https://"), url: url, origin: originOf(url), header: header, body: body, isHTML: contentType == "text/html"}
+	return &hop{https: strings.HasPrefix(url, "https://"), url: url, origin: weburl.OriginOfURL(url), header: header, body: body, isHTML: contentType == "text/html"}
 }
 
 // page is the parsed body of an HTML response.

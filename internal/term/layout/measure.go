@@ -28,6 +28,15 @@ func Measure(s string) int {
 	return n
 }
 
+// Widest is the cell width, as Measure counts it, of the widest of lines.
+func Widest(lines []string) int {
+	w := 0
+	for _, l := range lines {
+		w = max(w, Measure(l))
+	}
+	return w
+}
+
 // escapeEnd returns the index just past the escape sequence that starts at s[i]: a CSI, an
 // OSC ended by BEL or ESC \, or ESC with intermediate bytes and a final byte. An unfinished
 // sequence runs to the end of s.

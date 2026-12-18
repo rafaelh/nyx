@@ -463,7 +463,7 @@ func TestGroup_GWithOneGroupFoldedFoldsTheRest(t *testing.T) {
 func TestGroup_GDoesNothingWithoutGroups(t *testing.T) {
 	t.Parallel()
 	ips := results.NewCSV("ips.csv", dated("ip", "asn", "owner"), current("192.0.2.5", "AS64500", "Example"), current("192.0.2.6", "AS64500", "Example"))
-	subs := results.NewTXT("subdomains.txt", "a.example.com", "b.example.com")
+	subs := newTXT("subdomains.txt", "a.example.com", "b.example.com")
 	h := open(t, build(tabs{"Hosts": {ips, subs}, "Findings": {grpEmail()}}), atSize(80, 30))
 	h.toTab("Hosts")
 	for _, sel := range []string{"ips.csv", "192.0.2.6", "subdomains.txt"} {

@@ -354,17 +354,6 @@ func TestProbeCreatesNothing(t *testing.T) {
 	}
 }
 
-func TestStateString(t *testing.T) {
-	t.Parallel()
-	for s, want := range map[engagement.State]string{
-		engagement.Exists: "exists", engagement.Foreign: "foreign", engagement.Absent: "absent",
-	} {
-		if got := s.String(); got != want {
-			t.Errorf("State(%d).String() = %q, want %q", int(s), got, want)
-		}
-	}
-}
-
 func TestList(t *testing.T) {
 	t.Parallel()
 	out := t.TempDir()

@@ -107,7 +107,7 @@ func nbWith(res results.Results, entries ...notes.Entry) results.Results {
 
 // nbHosts is a Hosts tab of subdomains.txt with lines, holding the notes entries.
 func nbHosts(lines []string, entries ...notes.Entry) results.Results {
-	return nbWith(build(tabs{"Hosts": {results.NewTXT("subdomains.txt", lines...)}}), entries...)
+	return nbWith(build(tabs{"Hosts": {newTXT("subdomains.txt", lines...)}}), entries...)
 }
 
 // nbChanged is when the notes the tests start with were last changed.
@@ -231,7 +231,7 @@ func nbDrive(h *vt, cmd tea.Cmd) (quit bool) {
 	for range 4 {
 		var next []tea.Cmd
 		for _, msg := range collect(cmd) {
-			if _, ok := msg.(tea.QuitMsg); ok {
+			if isQuit(msg) {
 				quit = true
 				continue
 			}
@@ -450,7 +450,7 @@ func TestNoteBar_ATechnologyHeadingSaysItHasNoVersion(t *testing.T) {
 func TestNoteBar_TypingEditsTheNote(t *testing.T) {
 	t.Parallel()
 	d := nbDiskOf()
-	h := nbOpenLine(t, nbHosts([]string{"www.example.com"}), "www.example.com", 80, 16, nbSaving(d), besideSetup)
+	h := nbOpenLine(t, nbHosts([]string{"www.example.com"}), "www.example.com", 80, 16, nbSaving(d))
 	l1, l2 := h.footer()
 	footer := l1 + "\n" + l2
 	screentest.MustHave(t, footer, "ctrl+s", "esc")
@@ -512,9 +512,9 @@ func TestNoteBar_TheWheelScrollsTheSideItIsOver(t *testing.T) {
 // and S is typed into the note, so nyx setup can't be shown over unsaved changes.
 func TestNoteBar_ClicksAreIgnoredAndSetupCantBeShown(t *testing.T) {
 	t.Parallel()
-	res := build(tabs{"Scope": {scopeRows(3)}, "Hosts": {results.NewTXT("subdomains.txt", "www.example.com")}})
+	res := build(tabs{"Scope": {scopeRows(3)}, "Hosts": {newTXT("subdomains.txt", "www.example.com")}})
 	d := nbDiskOf()
-	h := open(t, res, nbSaving(d), besideSetup)
+	h := open(t, res, nbSaving(d))
 	nbSelect(t, h, hostN(1))
 	nbStart(t, h, "hostname "+hostN(1))
 	if asks(h.press("S"), screen.SwitchMsg{}) {
@@ -551,9 +551,9 @@ func TestNoteBar_ClicksAreIgnoredAndSetupCantBeShown(t *testing.T) {
 // asks about it. Clicks on the results, the tabs and the Setup button still change nothing.
 func TestNoteBar_OnlyTheFooterTakesClicks(t *testing.T) {
 	t.Parallel()
-	res := build(tabs{"Scope": {scopeRows(3)}, "Hosts": {results.NewTXT("subdomains.txt", "www.example.com")}})
+	res := build(tabs{"Scope": {scopeRows(3)}, "Hosts": {newTXT("subdomains.txt", "www.example.com")}})
 	d := nbDiskOf()
-	h := open(t, res, nbSaving(d), besideSetup)
+	h := open(t, res, nbSaving(d))
 	nbSelect(t, h, hostN(1))
 	nbStart(t, h, "hostname "+hostN(1))
 	h.typeText("mine")

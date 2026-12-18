@@ -69,7 +69,7 @@ func (c *crawler) readLists(robots, sitemap string) {
 // takeSitemap reports whether a same-origin sitemap URL is still to be read, marking it visited.
 // A page link that queued it gives it up to be read as a sitemap; one already fetched stays so.
 func (c *crawler) takeSitemap(abs string) bool {
-	if originOf(abs) != c.in.origin {
+	if weburl.OriginOfURL(abs) != c.in.origin {
 		return false
 	}
 	if c.visited[abs] {

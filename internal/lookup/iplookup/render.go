@@ -443,8 +443,8 @@ func (r termRenderer) columns(secs []section) ([]string, int) {
 		}
 	}
 	left, right := stack(blocks[:split]), stack(blocks[split:])
-	lw := max(w, widest(left))
-	if lw+gutter+widest(right) > r.width {
+	lw := max(w, layout.Widest(left))
+	if lw+gutter+layout.Widest(right) > r.width {
 		return nil, 0
 	}
 	out := make([]string, max(len(left), len(right)))
@@ -478,15 +478,6 @@ func stack(blocks [][]string) []string {
 		out = append(out, b...)
 	}
 	return out
-}
-
-// widest is the cell width of the longest line.
-func widest(lines []string) int {
-	w := 0
-	for _, l := range lines {
-		w = max(w, layout.Measure(l))
-	}
-	return w
 }
 
 // section lays out a heading, in bold info or, for an alert, in setup's red, then its rows,

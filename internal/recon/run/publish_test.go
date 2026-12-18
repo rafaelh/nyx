@@ -25,7 +25,7 @@ func TestPublisher_RetryAfterFailureThenReuse(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = st.Close() })
 	old := []store.ShownRow{{Kind: "hostname", Key: "gone.a.com", Producers: []string{"crtsh"}}}
-	if err := st.SaveShown(old); err != nil {
+	if err := st.SaveShownLogging(old, store.RunLog{}); err != nil {
 		t.Fatal(err)
 	}
 	p := &publisher{st: st, out: output.NewWriter(dir, false), files: output.Default(), target: targets}

@@ -113,7 +113,7 @@ func refreshSpamhaus(o options, out io.Writer) error {
 		}
 		files[i] = b
 	}
-	prev, hasPrev, err := readBundle(o.spamhaus)
+	prev, hasPrev, err := readBuiltIn(o.spamhaus, "bundle", spamhaus.ParseBundle)
 	if err != nil {
 		return err
 	}
@@ -185,21 +185,23 @@ func refreshSpamhaus(o options, out io.Writer) error {
 	return writeAtomic(o.spamhaus, spamhaus.Bundle(next.V4.Raw, next.V6.Raw, next.ASNs.Raw))
 }
 
-// readBundle distinguishes a missing initial copy from unreadable existing data, which must not
-// be overwritten blindly.
-func readBundle(path string) (spamhaus.Lists, bool, error) {
+// readBuiltIn reads the built-in copy at path, which what names in errors, with parse. It
+// distinguishes a missing initial copy from unreadable existing data, which must not be
+// overwritten blindly.
+func readBuiltIn[T any](path, what string, parse func([]byte) (T, error)) (T, bool, error) {
+	var zero T
 	b, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
-		return spamhaus.Lists{}, false, nil
+		return zero, false, nil
 	}
 	if err != nil {
-		return spamhaus.Lists{}, false, fmt.Errorf("reading the built-in bundle: %w", err)
+		return zero, false, fmt.Errorf("reading the built-in %s: %w", what, err)
 	}
-	l, err := spamhaus.ParseBundle(b)
+	v, err := parse(b)
 	if err != nil {
-		return spamhaus.Lists{}, false, fmt.Errorf("the built-in bundle %s cannot be read: %w", path, err)
+		return zero, false, fmt.Errorf("the built-in %s %s cannot be read: %w", what, path, err)
 	}
-	return l, true, nil
+	return v, true, nil
 }
 
 var (
@@ -242,7 +244,7 @@ func refreshIpapi(o options, out io.Writer) error {
 	if err != nil {
 		return fmt.Errorf("%s: %w", fetchedASNs, err)
 	}
-	prev, hasPrev, err := readSnapshot(o.ipapi)
+	prev, hasPrev, err := readBuiltIn(o.ipapi, "snapshot", abusive.Parse)
 	if err != nil {
 		return err
 	}
@@ -308,23 +310,6 @@ func dayNewer(date, inUse string) bool {
 	d, err1 := time.Parse(time.DateOnly, date)
 	u, err2 := time.Parse(time.DateOnly, inUse)
 	return err1 != nil || err2 != nil || threatdata.Newer(d, u)
-}
-
-// readSnapshot distinguishes a missing initial copy from unreadable existing data, which must
-// not be overwritten blindly.
-func readSnapshot(path string) (abusive.Snapshot, bool, error) {
-	b, err := os.ReadFile(path)
-	if errors.Is(err, fs.ErrNotExist) {
-		return abusive.Snapshot{}, false, nil
-	}
-	if err != nil {
-		return abusive.Snapshot{}, false, fmt.Errorf("reading the built-in snapshot: %w", err)
-	}
-	s, err := abusive.Parse(b)
-	if err != nil {
-		return abusive.Snapshot{}, false, fmt.Errorf("the built-in snapshot %s cannot be read: %w", path, err)
-	}
-	return s, true, nil
 }
 
 // ipapiFields defines reported change fields. Rank-only changes are intentionally ignored.

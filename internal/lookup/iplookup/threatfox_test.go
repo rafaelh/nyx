@@ -77,9 +77,9 @@ func (f *tfHTTP) found(term string, iocs ...[3]string) {
 // keyedFields is the selection of spec by a call with an abuse.ch key and without --active.
 func keyedFields(t *testing.T, spec string) Fields {
 	t.Helper()
-	f, unknown, activeOnly, keyedOnly := SelectKeyed(spec, false, true)
+	f, unknown, activeOnly, keyedOnly := Select(spec, false, true)
 	if unknown != nil || activeOnly != nil || keyedOnly != nil {
-		t.Fatalf("SelectKeyed(%q): %v %v %v", spec, unknown, activeOnly, keyedOnly)
+		t.Fatalf("Select(%q): %v %v %v", spec, unknown, activeOnly, keyedOnly)
 	}
 	return f
 }
@@ -308,14 +308,14 @@ func TestFields_ThreatFoxNeedsTheKey(t *testing.T) {
 	if got := KeyedFieldNames(); !slices.Equal(got, []string{"threatfox_iocs"}) {
 		t.Errorf("keyed fields %v", got)
 	}
-	names := AllFieldsKeyed(true, true).Names()
+	names := AllFields(true, true).Names()
 	if i := slices.Index(names, "threatfox_iocs"); i < 0 || names[i-1] != "drop_asn" || names[i+1] != "not_contacted" {
 		t.Errorf("keyed, active: %v", names)
 	}
-	if AllFields(false).Has("threatfox_iocs") || AllFieldsKeyed(false, false).Has("threatfox_iocs") || !AllFieldsKeyed(false, true).Has("threatfox_iocs") {
+	if AllFields(false, false).Has("threatfox_iocs") || !AllFields(false, true).Has("threatfox_iocs") {
 		t.Error("all fields has threatfox_iocs without a key, or lacks it with one")
 	}
-	if got := strings.Join(AllFieldsKeyed(false, true).Names(), ","); got != strings.Replace(defaultKeys, ",drop_asn,", ",drop_asn,threatfox_iocs,", 1) {
+	if got := strings.Join(AllFields(false, true).Names(), ","); got != strings.Replace(defaultKeys, ",drop_asn,", ",drop_asn,threatfox_iocs,", 1) {
 		t.Errorf("keyed default keys %s", got)
 	}
 	// Selected by name or by all, with a key.
@@ -329,17 +329,13 @@ func TestFields_ThreatFoxNeedsTheKey(t *testing.T) {
 		t.Errorf("threatfox_iocs alone: sources %v, sourceless %v", only.Sources(), only.Sourceless())
 	}
 	// Without one: all leaves it out, and the name is refused whatever else is asked for.
-	f, unknown, activeOnly, keyedOnly := SelectKeyed("all", false, false)
+	f, unknown, activeOnly, keyedOnly := Select("all", false, false)
 	if unknown != nil || activeOnly != nil || keyedOnly != nil || f.Has("threatfox_iocs") || f.Needs(SourceThreatFox) {
 		t.Errorf("keyless all: %v %v %v %v", f.Names(), unknown, activeOnly, keyedOnly)
 	}
-	f, unknown, activeOnly, keyedOnly = SelectKeyed("asn,threatfox_iocs,ports,bogus", false, false)
+	f, unknown, activeOnly, keyedOnly = Select("asn,threatfox_iocs,ports,bogus", false, false)
 	if !slices.Equal(unknown, []string{"bogus"}) || !slices.Equal(activeOnly, []string{"ports"}) || !slices.Equal(keyedOnly, []string{"threatfox_iocs"}) || len(f.Names()) != 0 {
 		t.Errorf("keyless: %v %v %v %v", f.Names(), unknown, activeOnly, keyedOnly)
-	}
-	// The keyless Select has no such name.
-	if _, unknown, _ := Select("threatfox_iocs", false); !slices.Equal(unknown, []string{"threatfox_iocs"}) {
-		t.Errorf("Select: unknown %v", unknown)
 	}
 }
 
@@ -350,8 +346,8 @@ func TestFields_ThreatFoxInTheNamesAndHints(t *testing.T) {
 		if !slices.Contains(ChoosableFieldNames(active), "threatfox_iocs") {
 			t.Errorf("active=%v: the choosable names lack threatfox_iocs", active)
 		}
-		if strings.Contains(ValidFields(active), "threatfox_iocs") || !strings.Contains(ValidFieldsKeyed(active, true), "drop_asn, threatfox_iocs") {
-			t.Errorf("active=%v: hints %q, %q", active, ValidFields(active), ValidFieldsKeyed(active, true))
+		if strings.Contains(ValidFields(active, false), "threatfox_iocs") || !strings.Contains(ValidFields(active, true), "drop_asn, threatfox_iocs") {
+			t.Errorf("active=%v: hints %q, %q", active, ValidFields(active, false), ValidFields(active, true))
 		}
 	}
 	if slices.Contains(ActiveFieldNames(), "threatfox_iocs") {
@@ -367,7 +363,7 @@ func TestProjected_ThreatFoxEncodes(t *testing.T) {
 		{Asset: "8.8.4.4", IOC: "8.8.4.4:443", IOCType: "ip:port", ThreatType: "botnet_cc", Malware: "Mozi", Confidence: 75, FirstSeen: "2026-12-01", LastSeen: &last, Link: "https://threatfox.abuse.ch/ioc/1/"},
 		{Asset: "web.example.com", IOC: "http://web.example.com/x?a=1&b=2", IOCType: "url", Compromised: true, FirstSeen: "2026-11-20", Link: "https://threatfox.abuse.ch/ioc/2/"},
 	}}
-	f := AllFieldsKeyed(false, true)
+	f := AllFields(false, true)
 	want := `"threatfox_iocs":[{"asset":"8.8.4.4","ioc":"8.8.4.4:443","ioc_type":"ip:port","threat_type":"botnet_cc","malware":"Mozi","confidence_level":75,"is_compromised":false,"first_seen":"2026-12-01","last_seen":"2026-12-14","link":"https://threatfox.abuse.ch/ioc/1/"},` +
 		`{"asset":"web.example.com","ioc":"http://web.example.com/x?a=1&b=2","ioc_type":"url","threat_type":"","malware":"","confidence_level":0,"is_compromised":true,"first_seen":"2026-11-20","last_seen":null,"link":"https://threatfox.abuse.ch/ioc/2/"}],"failures":[]}`
 	if got := encode(t, f.Project(r)); !strings.HasSuffix(got, want) {
@@ -381,7 +377,7 @@ func TestProjected_ThreatFoxEncodes(t *testing.T) {
 	if got := encode(t, f.Project(r)); !strings.HasSuffix(got, `"threatfox_iocs":[],"failures":[]}`) {
 		t.Errorf("none: %s", got)
 	}
-	if got := encode(t, AllFields(false).Project(r)); strings.Contains(got, "threatfox") {
+	if got := encode(t, AllFields(false, false).Project(r)); strings.Contains(got, "threatfox") {
 		t.Errorf("keyless: %s", got)
 	}
 }

@@ -191,7 +191,7 @@ func (m *Model) web(scheme, host string, port int) Decision {
 	if !dec.Allowed {
 		return Decision{Rule: m.webRule(scheme, host, port), Reason: dec.Reason}
 	}
-	if m.skipped(func(p run.Procedure) bool { return p.Name() != "ports" }) {
+	if m.skipped(func(p run.Procedure) bool { return !p.Describe().PortChecksOnly }) {
 		return settingRefusal("every procedure that sends HTTP requests is skipped")
 	}
 	d := Decision{Allowed: true, Addrs: dec.Addrs}
@@ -208,7 +208,7 @@ func (m *Model) port(a netip.Addr, names ...string) AddrDecision {
 	out := AddrDecision{Addr: a}
 	switch {
 	case dec.Allowed:
-		if m.skipped(func(p run.Procedure) bool { return p.Name() == "ports" }) {
+		if m.skipped(func(p run.Procedure) bool { return p.Describe().PortChecksOnly }) {
 			out.Decision = settingRefusal("the ports procedure is skipped")
 			return out
 		}
