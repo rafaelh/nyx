@@ -2,24 +2,24 @@
   {
     "cycle": "2026.3",
     "eol": false,
-    "latest": "2026.3.21549",
-    "latestReleaseDate": "2026-12-08",
+    "latest": "2026.3.22329",
+    "latestReleaseDate": "2026-12-16",
     "lts": false,
     "releaseDate": "2026-11-24"
   },
   {
     "cycle": "2026.2",
     "eol": false,
-    "latest": "2026.2.19912",
-    "latestReleaseDate": "2026-12-09",
+    "latest": "2026.2.19931",
+    "latestReleaseDate": "2026-12-16",
     "lts": false,
     "releaseDate": "2026-06-23"
   },
   {
     "cycle": "2026.1",
     "eol": false,
-    "latest": "2026.1.14196",
-    "latestReleaseDate": "2026-12-09",
+    "latest": "2026.1.14202",
+    "latestReleaseDate": "2026-12-16",
     "lts": false,
     "releaseDate": "2026-03-31"
   },

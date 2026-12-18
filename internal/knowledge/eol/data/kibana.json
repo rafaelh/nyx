@@ -11,8 +11,8 @@
   {
     "cycle": "9.5",
     "eol": false,
-    "latest": "9.5.7",
-    "latestReleaseDate": "2026-11-23",
+    "latest": "9.5.8",
+    "latestReleaseDate": "2026-12-15",
     "link": "https://www.elastic.co/docs/release-notes/kibana#kibana-__LATEST__-release-notes",
     "lts": false,
     "releaseDate": "2026-08-04"

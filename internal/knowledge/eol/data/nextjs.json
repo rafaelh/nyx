@@ -2,8 +2,8 @@
   {
     "cycle": "16",
     "eol": "2027-10-22",
-    "latest": "16.5.1",
-    "latestReleaseDate": "2026-12-07",
+    "latest": "16.5.3",
+    "latestReleaseDate": "2026-12-17",
     "lts": true,
     "releaseDate": "2025-10-22",
     "support": "2026-10-22"
@@ -11,8 +11,8 @@
   {
     "cycle": "15",
     "eol": "2027-01-31",
-    "latest": "15.5.29",
-    "latestReleaseDate": "2026-11-03",
+    "latest": "15.5.31",
+    "latestReleaseDate": "2026-12-15",
     "lts": true,
     "releaseDate": "2024-10-21",
     "support": "2025-10-22"
