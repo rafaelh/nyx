@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Prepares and publishes a nyx release. See docs/release-preparation.md.
+# Prepares and publishes a nyx release: a semver tag on main and a GitHub release carrying the
+# make dist binaries and their SHA256SUMS.
 #
 #   scripts/release.sh prepare          refresh dependencies, eol data and threat data, then run
 #                                       every check; leaves the changes uncommitted for review
@@ -73,8 +74,8 @@ prepare() {
 	cat <<'EOF'
 
 Next:
-  1. Review the diff: dependency bumps, internal/eol/data, internal/spamhaus/builtin.jsonl and
-     internal/abusive/snapshot.json.
+  1. Review the diff: dependency bumps, internal/knowledge/eol/data,
+     internal/threatdata/spamhaus/builtin.jsonl and internal/threatdata/abusive/snapshot.json.
   2. Commit as "chore: prepare vX.Y.Z" and push to origin main.
   3. make release VERSION=vX.Y.Z
 EOF

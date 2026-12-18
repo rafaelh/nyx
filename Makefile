@@ -37,7 +37,7 @@ lint:
 vuln:
 	go tool -modfile=tools/go.mod govulncheck ./...
 
-# Release in two steps (docs/release-preparation.md): release-prep refreshes dependencies and
+# Release in two steps (scripts/release.sh): release-prep refreshes dependencies and
 # data and runs every check, leaving the changes to review and commit; release tags, builds and
 # publishes VERSION with gh.
 release-prep:
