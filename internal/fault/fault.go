@@ -6,6 +6,7 @@ package fault
 import (
 	"os"
 	"sync/atomic"
+	"time"
 )
 
 var (
@@ -28,5 +29,10 @@ func PointDetail(name, detail string) {
 			_ = os.Rename(tmp, file) // best effort: the process hangs next regardless
 		}
 	}
-	select {}
+	// Sleep rather than select{}: once every other goroutine is blocked, the runtime ends a
+	// process parked on an empty select with a deadlock error before the test can kill it. A
+	// pending timer keeps it alive.
+	for {
+		time.Sleep(time.Hour)
+	}
 }
