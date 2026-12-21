@@ -168,7 +168,7 @@
 [93menter[0m [37mEdit[0m  [93mt[0m [37mTest[0m  [93mx[0m [37mClear[0m  [93mctrl[0m[37m+[0m[93ms[0m [37mSave[0m
 === settings (cursor none) ===
 [1;96mnyx setup[0m  [37m…ester/.config/nyx/config.yaml[0m  [33m2 unsaved changes[0m
-[90m [0m[36mKeys[0m[33m*[0m[31m![0m[90m [0m [90m[[0m[1;96mSettings[0m[31m![0m[90m][0m [90m [0m[36mSkip[0m[31m![0m[90m [0m [90m [0m[36mThreat data[0m[90m [0m      [37m1/12[0m  [93mV[0m [36mView[0m
+[90m [0m[36mKeys[0m[33m*[0m[31m![0m[90m [0m [90m[[0m[1;96mSettings[0m[31m![0m[90m][0m [90m [0m[36mSkip[0m[31m![0m[90m [0m [90m [0m[36mThreat data[0m[90m [0m      [37m1/13[0m  [93mV[0m [36mView[0m
 [90m────────────────────────────────────────────────────────────[0m
 [92m>[0m [96moutput_dir[0m              [95m.[0m[90m (default)[0m
   [37mRelative: resolves against the directory nyx runs from,[0m
@@ -189,7 +189,7 @@
 [93menter[0m [37mEdit[0m  [93mx[0m [37mClear[0m  [93mctrl[0m[37m+[0m[93ms[0m [37mSave[0m
 === settings: editing a setting (cursor 26,3) ===
 [1;96mnyx setup[0m  [37m…ester/.config/nyx/config.yaml[0m  [33m2 unsaved changes[0m
-[90m [0m[36mKeys[0m[33m*[0m[31m![0m[90m [0m [90m[[0m[1;96mSettings[0m[31m![0m[90m][0m [90m [0m[36mSkip[0m[31m![0m[90m [0m [90m [0m[36mThreat data[0m[90m [0m      [37m1/12[0m  [93mV[0m [36mView[0m
+[90m [0m[36mKeys[0m[33m*[0m[31m![0m[90m [0m [90m[[0m[1;96mSettings[0m[31m![0m[90m][0m [90m [0m[36mSkip[0m[31m![0m[90m [0m [90m [0m[36mThreat data[0m[90m [0m      [37m1/13[0m  [93mV[0m [36mView[0m
 [90m────────────────────────────────────────────────────────────[0m
 [92m>[0m [96moutput_dir[0m              
   [36mconcurrency[0m             [35m8[0m[90m (default)[0m
@@ -210,7 +210,7 @@
 [93m←[0m[37m/[0m[93m→[0m [37mMove[0m  [93mhome[0m[37m/[0m[93mend[0m [37mEnds[0m  [93mctrl[0m[37m+[0m[93mu[0m [37mClear[0m
 === settings: a setting changed (cursor none) ===
 [1;96mnyx setup[0m  [37m…ester/.config/nyx/config.yaml[0m  [33m3 unsaved changes[0m
-[90m [0m[36mKeys[0m[33m*[0m[31m![0m[90m [0m [90m[[0m[1;96mSettings[0m[33m*[0m[31m![0m[90m][0m [90m [0m[36mSkip[0m[31m![0m[90m [0m [90m [0m[36mThreat data[0m[90m [0m     [37m1/12[0m  [93mV[0m [36mView[0m
+[90m [0m[36mKeys[0m[33m*[0m[31m![0m[90m [0m [90m[[0m[1;96mSettings[0m[33m*[0m[31m![0m[90m][0m [90m [0m[36mSkip[0m[31m![0m[90m [0m [90m [0m[36mThreat data[0m[90m [0m     [37m1/13[0m  [93mV[0m [36mView[0m
 [90m────────────────────────────────────────────────────────────[0m
 [92m>[0m[33m*[0m[96moutput_dir[0m              [95m/srv/nyx/out[0m
   [36mconcurrency[0m             [35m8[0m[90m (default)[0m
@@ -231,7 +231,7 @@
 [93menter[0m [37mEdit[0m  [93mx[0m [37mClear[0m  [93mctrl[0m[37m+[0m[93ms[0m [37mSave[0m
 === settings: a rejected value (cursor 30,4) ===
 [1;96mnyx setup[0m  [37m…ester/.config/nyx/config.yaml[0m  [33m3 unsaved changes[0m
-[90m [0m[36mKeys[0m[33m*[0m[31m![0m[90m [0m [90m[[0m[1;96mSettings[0m[33m*[0m[31m![0m[90m][0m [90m [0m[36mSkip[0m[31m![0m[90m [0m [90m [0m[36mThreat data[0m[90m [0m     [37m2/12[0m  [93mV[0m [36mView[0m
+[90m [0m[36mKeys[0m[33m*[0m[31m![0m[90m [0m [90m[[0m[1;96mSettings[0m[33m*[0m[31m![0m[90m][0m [90m [0m[36mSkip[0m[31m![0m[90m [0m [90m [0m[36mThreat data[0m[90m [0m     [37m2/13[0m  [93mV[0m [36mView[0m
 [90m────────────────────────────────────────────────────────────[0m
  [33m*[0m[36moutput_dir[0m              [35m/srv/nyx/out[0m
 [92m>[0m [96mconcurrency[0m             [95mmany[0m
@@ -252,7 +252,7 @@
 [93m←[0m[37m/[0m[93m→[0m [37mMove[0m  [93mhome[0m[37m/[0m[93mend[0m [37mEnds[0m  [93mctrl[0m[37m+[0m[93mu[0m [37mClear[0m
 === settings: a two-line notice (cursor none) ===
 [1;96mnyx setup[0m  [37m…ester/.config/nyx/config.yaml[0m  [33m3 unsaved changes[0m
-[90m [0m[36mKeys[0m[33m*[0m[31m![0m[90m [0m [90m[[0m[1;96mSettings[0m[33m*[0m[31m![0m[90m][0m [90m [0m[36mSkip[0m[31m![0m[90m [0m [90m [0m[36mThreat data[0m[90m [0m     [37m2/12[0m  [93mV[0m [36mView[0m
+[90m [0m[36mKeys[0m[33m*[0m[31m![0m[90m [0m [90m[[0m[1;96mSettings[0m[33m*[0m[31m![0m[90m][0m [90m [0m[36mSkip[0m[31m![0m[90m [0m [90m [0m[36mThreat data[0m[90m [0m     [37m2/13[0m  [93mV[0m [36mView[0m
 [90m────────────────────────────────────────────────────────────[0m
  [33m*[0m[36moutput_dir[0m              [35m/srv/nyx/out[0m
 [92m>[0m [96mconcurrency[0m             [95m8[0m[90m (default)[0m
@@ -273,7 +273,7 @@
 [93menter[0m [37mEdit[0m  [93mx[0m [37mClear[0m  [93mctrl[0m[37m+[0m[93ms[0m [37mSave[0m
 === settings: an invalid setting cleared (cursor none) ===
 [1;96mnyx setup[0m  [37m…ester/.config/nyx/config.yaml[0m  [33m4 unsaved changes[0m
-[90m [0m[36mKeys[0m[33m*[0m[31m![0m[90m [0m [90m[[0m[1;96mSettings[0m[33m*[0m[90m][0m [90m [0m[36mSkip[0m[31m![0m[90m [0m [90m [0m[36mThreat data[0m[90m [0m      [37m5/12[0m  [93mV[0m [36mView[0m
+[90m [0m[36mKeys[0m[33m*[0m[31m![0m[90m [0m [90m[[0m[1;96mSettings[0m[33m*[0m[90m][0m [90m [0m[36mSkip[0m[31m![0m[90m [0m [90m [0m[36mThreat data[0m[90m [0m      [37m5/13[0m  [93mV[0m [36mView[0m
 [90m────────────────────────────────────────────────────────────[0m
  [33m*[0m[36moutput_dir[0m              [35m/srv/nyx/out[0m
   [36mconcurrency[0m             [35m8[0m[90m (default)[0m

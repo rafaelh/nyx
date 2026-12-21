@@ -38,6 +38,9 @@ func TestMain(m *testing.M) {
 	if os.Getenv("NYX_TEST_GH_CHILD") == "1" {
 		os.Exit(ghChildMain())
 	}
+	if os.Getenv("NYX_TEST_SELFUPDATE_CHILD") == "1" {
+		os.Exit(selfupdateChildMain())
+	}
 	// Write the fake gh before any test forks: writing an executable while another goroutine
 	// forks can make its exec fail with ETXTBSY (Go issue 22315).
 	dir, err := writeFakeGHScript()
@@ -324,6 +327,7 @@ func TestChildProcesses(t *testing.T) {
 		{"ThreatSignals", testThreatSignals},
 		{"InNetblockCrashInRowsJob", testLkInNetblockCrash},
 		{"GHTokenCrashInJobTx", testGHTokenCrashInJobTx},
+		{"SelfUpdateCrashPoints", testSelfUpdateCrashPoints},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()

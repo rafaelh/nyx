@@ -68,6 +68,7 @@ type model struct {
 	read func(ctx context.Context, dir string) (results.Results, error)
 
 	width, height int
+	banner        screen.Line // drawn on the rule row, such as news of an update
 
 	// The chooser: the directory it lists, the names as read and as drawn, and the selection.
 	parent    string
@@ -260,6 +261,8 @@ func (m *model) Update(msg tea.Msg) tea.Cmd {
 		m.blurred = true
 	case screen.SwitchFailedMsg:
 		m.notice = "Can't open nyx setup: " + sanitize.Line(msg.Err.Error())
+	case screen.BannerMsg:
+		m.banner = msg.Banner
 	}
 	return nil
 }

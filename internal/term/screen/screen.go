@@ -52,22 +52,29 @@ func Fit(l Line, w int) string {
 		return ""
 	}
 	var sb strings.Builder
-	if l.Width() <= w {
-		for _, s := range l {
-			sb.WriteString(styled(s, s.Text))
-		}
-		return sb.String()
+	for _, s := range cut(l, w) {
+		sb.WriteString(styled(s, s.Text))
 	}
+	return sb.String()
+}
+
+// cut is l when it fits w cells, and otherwise as much of it as fits w-1 cells, each span
+// keeping its style, then "…".
+func cut(l Line, w int) Line {
+	if l.Width() <= w {
+		return l
+	}
+	var out Line
 	room := w - 1
 	for _, s := range l {
-		cut, used := Take(s.Text, room)
+		text, used := Take(s.Text, room)
 		room -= used
-		sb.WriteString(styled(s, cut))
-		if cut != s.Text {
+		out = append(out, layout.Span{Text: text, Style: s.Style})
+		if text != s.Text {
 			break
 		}
 	}
-	return sb.String() + "…"
+	return append(out, Plain("…"))
 }
 
 // Take returns the longest prefix of s that fits room cells, and its width.
@@ -168,15 +175,27 @@ func hintPieces(d palette.Depth, hs []Hint) ([]piece, [][]hintPart) {
 }
 
 // Rule is the line of w cells under the tab row, in the faint role. A non-empty end sits at its
-// right end in the help role.
-func Rule(d palette.Depth, w int, end string) string {
+// right end in the help role. A message msg, when there is one, follows a short lead-in at its
+// left: "── ", msg, " ", then "─" filling the rest, then " " and end when there is one. A message
+// too wide for the room is cut with "…"; end keeps the right end.
+func Rule(d palette.Depth, w int, msg Line, end string) string {
 	if w <= 0 {
 		return ""
 	}
-	if gap := w - layout.Measure(end) - 1; end != "" && gap > 0 {
-		return Fit(Line{Paint(d, RoleFaint, strings.Repeat("─", gap)), Plain(" "), Paint(d, RoleHelp, end)}, w)
+	const lead, after = "── ", 2 // before a message, and the least after it: " ─"
+	var left, tail Line
+	if end != "" {
+		tail = Line{Plain(" "), Paint(d, RoleHelp, end)}
 	}
-	return Fit(Line{Paint(d, RoleFaint, strings.Repeat("─", w))}, w)
+	if room := w - layout.Measure(lead) - after - tail.Width(); msg.Width() > 0 && room >= 2 {
+		left = append(Line{Paint(d, RoleFaint, lead)}, cut(msg, room)...)
+		left = append(left, Plain(" "))
+	}
+	fill := w - left.Width() - tail.Width()
+	if fill <= 0 { // only without a message: an end too wide for the rule is dropped
+		tail, fill = nil, w
+	}
+	return Fit(append(append(left, Paint(d, RoleFaint, strings.Repeat("─", fill))), tail...), w)
 }
 
 // Tab is one tab on the tab row.

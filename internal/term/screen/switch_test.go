@@ -42,7 +42,7 @@ func TestSwitcher_OpensTheOtherScreenOnceAndRoutesMessages(t *testing.T) {
 	second := &fakeScreen{view: "second"}
 	inited, opened := 0, 0
 	second.initFn = func() tea.Cmd { inited++; return nil }
-	sw := NewSwitcher(first, func() (Screen, error) { opened++; return second, nil })
+	sw := NewSwitcher(first, func() (Screen, error) { opened++; return second, nil }, nil)
 	size := tea.WindowSizeMsg{Width: 90, Height: 30}
 	sw.Update(size)
 	sw.Update(tea.KeyPressMsg{Code: 'a', Text: "a"})
@@ -86,7 +86,7 @@ func TestSwitcher_AScreenThatCannotOpenIsReportedToTheOneShown(t *testing.T) {
 	t.Parallel()
 	first := &fakeScreen{view: "first"}
 	bad := errors.New("no results")
-	sw := NewSwitcher(first, func() (Screen, error) { return nil, bad })
+	sw := NewSwitcher(first, func() (Screen, error) { return nil, bad }, nil)
 	sw.Update(SwitchMsg{})
 	if v, _ := sw.View(); v != "first" {
 		t.Fatalf("view %q", v)
@@ -101,7 +101,7 @@ func TestSwitcher_QuitShowsAHiddenScreenWithUnsavedWork(t *testing.T) {
 	t.Parallel()
 	first := &fakeScreen{view: "first"}
 	second := &fakeScreen{view: "second"}
-	sw := NewSwitcher(first, func() (Screen, error) { return second, nil })
+	sw := NewSwitcher(first, func() (Screen, error) { return second, nil }, nil)
 	if cmd := sw.Update(QuitMsg{}); !isQuit(cmd) {
 		t.Fatal("QuitMsg with the other screen unopened did not quit")
 	}

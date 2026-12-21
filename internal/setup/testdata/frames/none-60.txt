@@ -168,7 +168,7 @@ nyx setup  …ester/.config/nyx/config.yaml  2 unsaved changes
 enter Edit  t Test  x Clear  ctrl+s Save
 === settings (cursor none) ===
 nyx setup  …ester/.config/nyx/config.yaml  2 unsaved changes
- Keys*!  [Settings!]  Skip!   Threat data       1/12  V View
+ Keys*!  [Settings!]  Skip!   Threat data       1/13  V View
 ────────────────────────────────────────────────────────────
 > output_dir              . (default)
   Relative: resolves against the directory nyx runs from,
@@ -189,7 +189,7 @@ nyx setup  …ester/.config/nyx/config.yaml  2 unsaved changes
 enter Edit  x Clear  ctrl+s Save
 === settings: editing a setting (cursor 26,3) ===
 nyx setup  …ester/.config/nyx/config.yaml  2 unsaved changes
- Keys*!  [Settings!]  Skip!   Threat data       1/12  V View
+ Keys*!  [Settings!]  Skip!   Threat data       1/13  V View
 ────────────────────────────────────────────────────────────
 > output_dir              
   concurrency             8 (default)
@@ -210,7 +210,7 @@ enter Accept  esc Cancel
 ←/→ Move  home/end Ends  ctrl+u Clear
 === settings: a setting changed (cursor none) ===
 nyx setup  …ester/.config/nyx/config.yaml  3 unsaved changes
- Keys*!  [Settings*!]  Skip!   Threat data      1/12  V View
+ Keys*!  [Settings*!]  Skip!   Threat data      1/13  V View
 ────────────────────────────────────────────────────────────
 >*output_dir              /srv/nyx/out
   concurrency             8 (default)
@@ -231,7 +231,7 @@ nyx setup  …ester/.config/nyx/config.yaml  3 unsaved changes
 enter Edit  x Clear  ctrl+s Save
 === settings: a rejected value (cursor 30,4) ===
 nyx setup  …ester/.config/nyx/config.yaml  3 unsaved changes
- Keys*!  [Settings*!]  Skip!   Threat data      2/12  V View
+ Keys*!  [Settings*!]  Skip!   Threat data      2/13  V View
 ────────────────────────────────────────────────────────────
  *output_dir              /srv/nyx/out
 > concurrency             many
@@ -252,7 +252,7 @@ enter Accept  esc Cancel
 ←/→ Move  home/end Ends  ctrl+u Clear
 === settings: a two-line notice (cursor none) ===
 nyx setup  …ester/.config/nyx/config.yaml  3 unsaved changes
- Keys*!  [Settings*!]  Skip!   Threat data      2/12  V View
+ Keys*!  [Settings*!]  Skip!   Threat data      2/13  V View
 ────────────────────────────────────────────────────────────
  *output_dir              /srv/nyx/out
 > concurrency             8 (default)
@@ -273,7 +273,7 @@ whoisxml: keys.whoisxml and keys.WhoisXML are both set
 enter Edit  x Clear  ctrl+s Save
 === settings: an invalid setting cleared (cursor none) ===
 nyx setup  …ester/.config/nyx/config.yaml  4 unsaved changes
- Keys*!  [Settings*]  Skip!   Threat data       5/12  V View
+ Keys*!  [Settings*]  Skip!   Threat data       5/13  V View
 ────────────────────────────────────────────────────────────
  *output_dir              /srv/nyx/out
   concurrency             8 (default)

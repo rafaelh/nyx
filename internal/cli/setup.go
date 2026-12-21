@@ -45,6 +45,16 @@ func newSetupCommand(inv *invocation) *cobra.Command {
 			"as saved. V, or View at the right of the tabs, switches to nyx view in the same window, on the results in\n" +
 			"the current directory or else in output_dir as saved; S there switches back.\n" +
 			"\n" +
+			"As the editor or nyx view opens, nyx looks for a newer release of itself, once a run, in the background. It\n" +
+			"asks api.github.com for the latest release, sending no key or token, and when that is newer it downloads the\n" +
+			"build for this platform from github.com, checks it against the release's SHA256SUMS and replaces the nyx\n" +
+			"executable (a symlink's target), then asks you to restart nyx. When it can't, it says why and gives the\n" +
+			"release's page, to update by hand. It goes through the relay when one is set. It looks only from a release\n" +
+			"build (version vX.Y.Z), and never while self_update is false or can't be read, or while the relay, dns or\n" +
+			"sources settings can't be read; a change to self_update takes effect the next time setup or view opens.\n" +
+			"The new file is owned by the user who ran nyx, a hard link to the old file keeps the old version, and a make\n" +
+			"build of a clean tagged checkout is replaced by the release's build.\n" +
+			"\n" +
 			"setup --update-threat-data is its one use without the editor (u on the Threat data tab runs the same update): it\n" +
 			"downloads Spamhaus's DROP lists and ipapi.is's abuse lists, needs no terminal, reads the config file only for the\n" +
 			"relay (egress.socks5 and its credentials), the dns settings and the sources settings, and exits. It writes the\n" +
@@ -211,7 +221,10 @@ func runSetup(ctx context.Context, inv *invocation, positional []string, o *setu
 	if err != nil {
 		return err
 	}
-	return inv.runScreens(ctx, first, func() (screen.Screen, error) { return openViewFromSetup(ctx, inv, abs) })
+	// setup may create the file, so the update reads it as the default file is read: as no
+	// settings while it doesn't exist.
+	return inv.runScreens(ctx, first, func() (screen.Screen, error) { return openViewFromSetup(ctx, inv, abs) },
+		inv.selfUpdate(abs, false))
 }
 
 // openSetup opens the editor on the config file at abs, as nyx setup's screen beside nyx view.

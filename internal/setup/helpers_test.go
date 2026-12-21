@@ -94,6 +94,7 @@ func testSnapshot() Snapshot {
 			"sensitive_paths":        {Default: "built-in (40 paths)"},
 			"http.user_agent":        {Default: "nyx/<version>"},
 			"http.user_agent_suffix": {Default: "none"},
+			"self_update":            {Default: "true"},
 		},
 	}
 	for _, src := range testInfo().Sources {

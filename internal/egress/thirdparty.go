@@ -27,9 +27,52 @@ import (
 )
 
 const (
-	maxThirdPartyBody = 10 << 20
-	maxThirdPartyWait = 120 * time.Second
+	maxThirdPartyBody = 10 << 20  // the body a request reads when it asks for no other limit
+	maxBodyCap        = 256 << 20 // the most any request may ask to read
+	maxThirdPartyWait = 10 * time.Minute
 )
+
+// bodyLimit is the most of a response body a request that asks for asked reads: 0 means the
+// default, and nothing reads more than 256 MiB.
+func bodyLimit(asked int64) int64 {
+	if asked <= 0 {
+		return maxThirdPartyBody
+	}
+	return min(asked, maxBodyCap)
+}
+
+// requestTimeout is the timeout of a request that asks for asked, at most 10 minutes, where def
+// is the default.
+func requestTimeout(asked, def time.Duration) time.Duration {
+	if asked > 0 {
+		return min(asked, maxThirdPartyWait)
+	}
+	return def
+}
+
+// readSized reads r as readCapped does, into a buffer sized up front for the size its response
+// declared, so a large download is read once rather than grown in chunks and copied.
+func readSized(r io.Reader, limit, size int64) (body []byte, truncated bool, err error) {
+	body = make([]byte, 0, size+1) // the spare byte sees the end without growing the buffer
+	lr := io.LimitReader(r, limit+1)
+	for {
+		if len(body) == cap(body) {
+			body = slices.Grow(body, 512)
+		}
+		n, rerr := lr.Read(body[len(body):cap(body)])
+		body = body[:len(body)+n]
+		if rerr == io.EOF {
+			break
+		}
+		if rerr != nil {
+			return body, false, rerr
+		}
+	}
+	if int64(len(body)) > limit {
+		return body[:limit], true, nil
+	}
+	return body, false, nil
+}
 
 // ErrQuota marks a third-party source's answer that its allowance is spent: a 429, a 402, or a
 // source's own "count exceeded" reply. Recon abandons the procedure's remaining jobs until the
@@ -47,16 +90,19 @@ type ThirdPartyRequest struct {
 	// KeySource names the source whose configured key to attach, where keyPlacements says that
 	// source takes it. The client attaches it; procedures never handle it.
 	KeySource string
-	// Timeout overrides the default HTTP timeout for this request (at most 120 s).
+	// Timeout overrides the default HTTP timeout for this request (at most 10 minutes).
 	Timeout time.Duration
+	// MaxBody caps the response body: 0 means 10 MiB, and it is at most 256 MiB.
+	MaxBody int64
 }
 
-// ThirdPartyResponse is a response from a third-party source (body capped at 10 MiB).
+// ThirdPartyResponse is a response from a third-party source, its body capped at the request's
+// MaxBody (10 MiB by default).
 type ThirdPartyResponse struct {
 	Status int
 	Header map[string][]string
 	Body   []byte
-	// Truncated marks the 10 MiB body cap. Consumers needing a complete document must
+	// Truncated marks a body cut at the cap. Consumers needing a complete document must
 	// reject it.
 	Truncated bool
 }
@@ -125,10 +171,7 @@ func (t *thirdParty) Do(ctx context.Context, r ThirdPartyRequest) (res ThirdPart
 	if err := wait(ctx, e.sourceLimiter(pattern)); err != nil {
 		return ThirdPartyResponse{}, err
 	}
-	timeout := e.opts.HTTPTimeout
-	if r.Timeout > 0 {
-		timeout = min(r.Timeout, maxThirdPartyWait)
-	}
+	timeout := requestTimeout(r.Timeout, e.opts.HTTPTimeout)
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	call := t.newSourceCall(ctx, r, u, via != nil)
@@ -148,7 +191,14 @@ func (t *thirdParty) Do(ctx context.Context, r ThirdPartyRequest) (res ThirdPart
 		return ThirdPartyResponse{}, t.scrub(err)
 	}
 	defer resp.Body.Close()
-	data, truncated, err := readCapped(resp.Body, maxThirdPartyBody)
+	limit := bodyLimit(r.MaxBody)
+	var data []byte
+	var truncated bool
+	if r.MaxBody > 0 && resp.ContentLength >= 0 && resp.ContentLength <= limit {
+		data, truncated, err = readSized(resp.Body, limit, resp.ContentLength)
+	} else {
+		data, truncated, err = readCapped(resp.Body, int(limit))
+	}
 	if err != nil {
 		return ThirdPartyResponse{}, t.scrub(err)
 	}

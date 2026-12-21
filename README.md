@@ -21,6 +21,12 @@ Linux binary. From a clone, `make build` builds
 For tab completion, add `source <(nyx completion zsh)` to `~/.zshrc` (or
 `source <(nyx completion bash)` to `~/.bashrc`).
 
+nyx keeps itself up to date. When `nyx setup` or `nyx view` opens, it looks for a newer release
+on GitHub. If there is one, it replaces the nyx executable with the release's build for your
+platform, checked against the release's `SHA256SUMS`, and asks you to restart. It does this only
+for a release build, such as one from `go install` or a release download. To turn it off, set
+`self_update: false` in the config file or on setup's Settings tab.
+
 ## Quick start
 
 ```sh

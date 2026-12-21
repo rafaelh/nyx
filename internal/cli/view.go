@@ -39,17 +39,18 @@ func newViewCommand(inv *invocation) *cobra.Command {
 			"results shows, and shows while notes.md holds an entry or cannot be read cleanly; enter on a note there\n" +
 			"opens it.\n" +
 			"\n" +
-			"The directory is the one argument. When you give none it is output_dir from the config file (--config, or\n" +
-			"the default file), which is the current directory unless set; only output_dir is read from the file. The\n" +
-			"directory is opened when it holds .nyx/state.db or any of the output files; otherwise its immediate\n" +
-			"subdirectories (one level) are looked at, and the viewer opens on the one that holds results, or first shows\n" +
-			"a list to choose from when several do. It reads the .csv and .txt files directly in that directory, and\n" +
-			"notes.md: when it opens, when you press r, and when their sizes or times change, which it checks every two\n" +
-			"seconds while the terminal has focus. It contacts no network and opens no state database, so it can be left\n" +
-			"open while nyx recon is running, and notes can be saved then too. S, or Setup at the right of the tabs,\n" +
-			"switches to nyx setup in the same window, which reads the whole config file then; V there switches back. It\n" +
-			"needs a terminal on stdin and stdout; without one, use nyx recon export for JSON lines. With --json an error\n" +
-			"is written as the JSON error, and that is the only effect. The files are described in docs/output.md in nyx's\n" +
+			"The directory is the one argument. When you give none it is output_dir from the config file (--config, or the\n" +
+			"default file), which is the current directory unless set. The directory is opened when it holds .nyx/state.db\n" +
+			"or any of the output files; otherwise its immediate subdirectories (one level) are looked at, and the viewer\n" +
+			"opens on the one that holds results, or first shows a list to choose from when several do. It reads the .csv\n" +
+			"and .txt files directly in that directory, and notes.md: when it opens, when you press r, and when their sizes\n" +
+			"or times change, which it checks every two seconds while the terminal has focus. It opens no state database,\n" +
+			"so it can be left open while nyx recon is running, and notes can be saved then too. As it opens, it looks for\n" +
+			"a newer release of nyx and installs it, as nyx setup does (see nyx setup --help), reading self_update and the\n" +
+			"relay, dns and sources settings from the config file for that. S, or Setup at the right of the tabs, switches\n" +
+			"to nyx setup in the same window, which reads the whole config file then; V there switches back. It needs a\n" +
+			"terminal on stdin and stdout; without one, use nyx recon export for JSON lines. With --json an error is\n" +
+			"written as the JSON error, and that is the only effect. The files are described in docs/output.md in nyx's\n" +
 			"repository.",
 		Example: "  nyx view\n" +
 			"  nyx view ./output/acme",
@@ -123,7 +124,7 @@ func runView(ctx context.Context, inv *invocation, positional []string, configPa
 			}
 		}
 		return openSetup(ctx, inv, path)
-	})
+	}, inv.selfUpdate(configPath, configPath != ""))
 }
 
 // viewerOptions are the viewer's options beside nyx setup.
@@ -138,8 +139,12 @@ func (inv *invocation) viewerOptions() viewer.Options {
 
 // runScreens runs first on the terminal beside the screen open opens when it is asked for: nyx
 // setup and nyx view, either way round, so that each keeps its state while the other is shown.
-func (inv *invocation) runScreens(ctx context.Context, first screen.Screen, open func() (screen.Screen, error)) error {
-	sw := screen.NewSwitcher(first, open)
+// start starts the run's self-update, once however often the screens switch, and its message
+// stays on both screens. Quitting cancels the update and waits for it.
+func (inv *invocation) runScreens(ctx context.Context, first screen.Screen, open func() (screen.Screen, error), start updateStart) error {
+	background, stop := start(ctx)
+	sw := screen.NewSwitcher(first, open, background)
 	defer sw.Stop()
+	defer stop()
 	return screen.Run(ctx, sw, inv.fullScreen())
 }

@@ -182,18 +182,23 @@ func listText(n *yaml.Node) (string, bool) {
 	return strings.Join(items, ", "), true
 }
 
+// boolShown is an on/off setting's text normalised to true or false, as config reads it: def
+// when it is empty, and the text unchanged when it is neither.
+func boolShown(text string, def bool) string {
+	t := strings.TrimSpace(text)
+	if t == "" {
+		return strconv.FormatBool(def)
+	}
+	if on, err := strconv.ParseBool(t); err == nil {
+		return strconv.FormatBool(on)
+	}
+	return text
+}
+
 // dnsShown is a dns setting's text from the file as config.SettingText formats the value the
 // loader reads from it, or text itself when it is not valid: the loader's problem then shows.
 func dnsShown(key, text string) string {
-	t := strings.TrimSpace(text)
 	switch key {
-	case "dns.tcp_only":
-		if t == "" {
-			return "false"
-		}
-		if on, err := strconv.ParseBool(t); err == nil {
-			return strconv.FormatBool(on)
-		}
 	case "dns.local_resolver":
 		if text == "" {
 			return ""
@@ -458,11 +463,13 @@ func (s *Store) value(doc *Doc, settings config.Settings, probs clierr.Problems,
 	}
 	var shown string // normalised YAML text for comparison with loader output
 	switch {
-	case isDNS(key):
-		shown = dnsShown(key, text) // the empty text of an unset setting reads as its default
-		if key == "dns.tcp_only" && v.Set && (shown == "true" || shown == "false") {
+	case key == "dns.tcp_only" || key == setup.SelfUpdateKey:
+		shown = boolShown(text, v.Default == "true") // the empty text of an unset setting reads as its default
+		if v.Set && (shown == "true" || shown == "false") {
 			v.Text = shown // as number does, so that 1 or a YAML boolean shows as true or false
 		}
+	case isDNS(key):
+		shown = dnsShown(key, text) // the empty text of an unset setting reads as its default
 	case isPath(key):
 		shown = config.ExpandHome(text, s.env)
 		if !v.Set && key == "output_dir" {

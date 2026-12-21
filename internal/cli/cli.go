@@ -95,6 +95,9 @@ type Deps struct {
 	ThreatBuiltIn *threatdata.BuiltIn
 	// GHToken asks the gh CLI for its github.com token. Nil answers that gh is missing.
 	GHToken func(context.Context, config.Env) ghauth.Result
+	// Executable is the path of the running nyx, which self-update replaces. Nil means nyx
+	// never updates itself.
+	Executable func() (string, error)
 }
 
 // DefaultDeps supplies production dependencies without subscribing to signals; main does that
@@ -114,6 +117,7 @@ func DefaultDeps() Deps {
 		StdinIsTTY:  func() bool { return term.IsTerminal(int(os.Stdin.Fd())) },
 		Getwd:       os.Getwd,
 		GHToken:     ghauth.Lookup,
+		Executable:  os.Executable,
 	}
 }
 

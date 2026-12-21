@@ -19,17 +19,18 @@ all, lists every note with its kind, value, time of change and text, flags a not
 results shows, and shows while notes.md holds an entry or cannot be read cleanly; enter on a note there
 opens it.
 
-The directory is the one argument. When you give none it is output_dir from the config file (--config, or
-the default file), which is the current directory unless set; only output_dir is read from the file. The
-directory is opened when it holds .nyx/state.db or any of the output files; otherwise its immediate
-subdirectories (one level) are looked at, and the viewer opens on the one that holds results, or first shows
-a list to choose from when several do. It reads the .csv and .txt files directly in that directory, and
-notes.md: when it opens, when you press r, and when their sizes or times change, which it checks every two
-seconds while the terminal has focus. It contacts no network and opens no state database, so it can be left
-open while nyx recon is running, and notes can be saved then too. S, or Setup at the right of the tabs,
-switches to nyx setup in the same window, which reads the whole config file then; V there switches back. It
-needs a terminal on stdin and stdout; without one, use nyx recon export for JSON lines. With --json an error
-is written as the JSON error, and that is the only effect. The files are described in docs/output.md in nyx's
+The directory is the one argument. When you give none it is output_dir from the config file (--config, or the
+default file), which is the current directory unless set. The directory is opened when it holds .nyx/state.db
+or any of the output files; otherwise its immediate subdirectories (one level) are looked at, and the viewer
+opens on the one that holds results, or first shows a list to choose from when several do. It reads the .csv
+and .txt files directly in that directory, and notes.md: when it opens, when you press r, and when their sizes
+or times change, which it checks every two seconds while the terminal has focus. It opens no state database,
+so it can be left open while nyx recon is running, and notes can be saved then too. As it opens, it looks for
+a newer release of nyx and installs it, as nyx setup does (see nyx setup --help), reading self_update and the
+relay, dns and sources settings from the config file for that. S, or Setup at the right of the tabs, switches
+to nyx setup in the same window, which reads the whole config file then; V there switches back. It needs a
+terminal on stdin and stdout; without one, use nyx recon export for JSON lines. With --json an error is
+written as the JSON error, and that is the only effect. The files are described in docs/output.md in nyx's
 repository.
 
 Usage:

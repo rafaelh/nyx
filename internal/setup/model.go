@@ -288,6 +288,7 @@ type dialogState struct {
 type model struct {
 	b       Backend
 	o       Options
+	banner  screen.Line // drawn on the rule row, such as news of an update
 	info    Info
 	snap    Snapshot
 	base    context.Context
@@ -604,6 +605,8 @@ func (m *model) Update(msg tea.Msg) tea.Cmd {
 		return m.askQuit()
 	case screen.SwitchFailedMsg:
 		m.say(screen.RoleBad, "Can't open nyx view: "+msg.Err.Error())
+	case screen.BannerMsg:
+		m.banner = msg.Banner
 	}
 	return nil
 }

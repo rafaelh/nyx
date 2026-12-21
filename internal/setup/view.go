@@ -87,7 +87,7 @@ func (m *model) tabRow() (line, int) {
 
 // rule is the line between the tabs and the body.
 func (m *model) rule() string {
-	return screen.Rule(m.o.Depth, m.width, "")
+	return screen.Rule(m.o.Depth, m.width, m.banner, "")
 }
 
 // body fills the exact body height with the active tab or dialog.

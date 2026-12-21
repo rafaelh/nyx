@@ -21,7 +21,7 @@ func (m *model) View() (string, *tea.Cursor) {
 	if md := m.mode(); md == modeTabs || md == modeFilter || md == modeNote {
 		pos = m.position()
 	}
-	lines := []string{m.headerLine(), m.tabRow(), screen.Rule(m.o.Depth, m.width, pos)}
+	lines := []string{m.headerLine(), m.tabRow(), screen.Rule(m.o.Depth, m.width, m.banner, pos)}
 	var body []string
 	var barCur *tea.Cursor
 	if m.mode() == modeNote {

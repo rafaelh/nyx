@@ -18,8 +18,8 @@ Check the current code and tests before treating a documented detail as a requir
 ## Architecture
 
 - Route production network I/O through `internal/egress`. Keep target contact separate from
-  third-party requests so `--passive` can disable target contact. Key checks and threat-data
-  updates contact only their sources. See `nyx help passive-boundary`.
+  third-party requests so `--passive` can disable target contact. Key checks, threat-data
+  updates and self-update contact only their sources. See `nyx help passive-boundary`.
 - Only `internal/ghauth` may invoke an external program, to read the GitHub CLI's saved token.
   Use `internal/flock` for the locks in `internal/recon/engagement` and `internal/threatdata`.
 - Keep `run.Procedure` narrow. Put shared metadata in its `Describe()` and give behaviour that

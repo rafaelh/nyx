@@ -40,27 +40,36 @@ func Quit() tea.Msg { return QuitMsg{} }
 // SwitchFailedMsg tells the screen shown that its other screen could not be opened.
 type SwitchFailedMsg struct{ Err error }
 
+// BannerMsg gives every screen under a Switcher a message to draw on its rule row, such as news
+// of an update. Each screen draws the last one it was given until the Program ends, and the
+// Switcher gives the last one to a screen it opens later.
+type BannerMsg struct{ Banner Line }
+
 // Switcher runs two screens in one Program, showing one at a time, so that each keeps its state
 // while the other is shown. The second is opened when it is first asked for. Keys, the mouse,
 // pastes and focus go to the screen shown; the window's size goes to both, and so does any other
-// message, which only the screen whose command sent it knows.
+// message, which only the screen whose command sent it knows. The window's size and the last
+// BannerMsg are also given to the second screen when it opens.
 type Switcher struct {
-	screens [2]Screen
-	open    func() (Screen, error)
-	shown   int
-	size    *tea.WindowSizeMsg
-	blurred bool
+	screens    [2]Screen
+	open       func() (Screen, error)
+	background tea.Cmd
+	shown      int
+	size       *tea.WindowSizeMsg
+	banner     *BannerMsg // the last, for a screen opened after it
+	blurred    bool
 }
 
-// NewSwitcher shows first, and opens the other screen with open when it is asked for.
-func NewSwitcher(first Screen, open func() (Screen, error)) *Switcher {
-	return &Switcher{screens: [2]Screen{first}, open: open}
+// NewSwitcher shows first, and opens the other screen with open when it is asked for. background,
+// when not nil, is a command Init starts beside first's, such as one that waits for a BannerMsg.
+func NewSwitcher(first Screen, open func() (Screen, error), background tea.Cmd) *Switcher {
+	return &Switcher{screens: [2]Screen{first}, open: open, background: background}
 }
 
 func (s *Switcher) cur() Screen { return s.screens[s.shown] }
 
 // Init implements Model.
-func (s *Switcher) Init() tea.Cmd { return s.cur().Init() }
+func (s *Switcher) Init() tea.Cmd { return tea.Batch(s.cur().Init(), s.background) }
 
 // Update implements Model.
 func (s *Switcher) Update(msg tea.Msg) tea.Cmd {
@@ -75,6 +84,9 @@ func (s *Switcher) Update(msg tea.Msg) tea.Cmd {
 		return tea.Quit
 	case tea.WindowSizeMsg:
 		s.size = &msg
+		return s.all(msg)
+	case BannerMsg:
+		s.banner = &msg
 		return s.all(msg)
 	case tea.FocusMsg:
 		s.blurred = false
@@ -114,6 +126,9 @@ func (s *Switcher) toggle() tea.Cmd {
 		cmds = append(cmds, sc.Init())
 		if s.size != nil {
 			cmds = append(cmds, sc.Update(*s.size))
+		}
+		if s.banner != nil {
+			cmds = append(cmds, sc.Update(*s.banner))
 		}
 	}
 	cmds = append(cmds, s.cur().Update(tea.BlurMsg{}))

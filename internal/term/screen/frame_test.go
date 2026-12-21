@@ -176,20 +176,20 @@ func TestHints_KeysAndTheirDescriptionsAreTwoSpacesApart(t *testing.T) {
 
 func TestRule_IsTheWidthInTheFaintRole(t *testing.T) {
 	t.Parallel()
-	if got := screen.Rule(palette.None, 5, ""); got != "─────" {
+	if got := screen.Rule(palette.None, 5, nil, ""); got != "─────" {
 		t.Errorf("Rule(None, 5) = %q", got)
 	}
-	if got, want := screen.Rule(palette.TrueColor, 5, ""), tc("faint", "─────"); got != want {
+	if got, want := screen.Rule(palette.TrueColor, 5, nil, ""), tc("faint", "─────"); got != want {
 		t.Errorf("Rule(TrueColor, 5) = %q, want %q", got, want)
 	}
-	if got := screen.Rule(palette.TrueColor, 0, ""); got != "" {
+	if got := screen.Rule(palette.TrueColor, 0, nil, ""); got != "" {
 		t.Errorf("Rule at width 0 = %q, want nothing", got)
 	}
 }
 
 func TestRule_AnEndSitsAtTheRightInTheHelpRole(t *testing.T) {
 	t.Parallel()
-	got := screen.Rule(palette.None, 20, "3/10")
+	got := screen.Rule(palette.None, 20, nil, "3/10")
 	if layout.Measure(got) != 20 {
 		t.Errorf("Rule(None, 20, 3/10) = %q, %d cells, want 20", got, layout.Measure(got))
 	}
@@ -199,7 +199,7 @@ func TestRule_AnEndSitsAtTheRightInTheHelpRole(t *testing.T) {
 	if rest := strings.Trim(strings.TrimSuffix(got, "3/10"), "─ "); rest != "" {
 		t.Errorf("Rule(None, 20, 3/10) = %q holds %q besides the rule and the end", got, rest)
 	}
-	colour := screen.Rule(palette.TrueColor, 20, "3/10")
+	colour := screen.Rule(palette.TrueColor, 20, nil, "3/10")
 	if !strings.HasSuffix(colour, tc("help", "3/10")) {
 		t.Errorf("at 24-bit colour, the end is not in the help role at the right: %q", colour)
 	}

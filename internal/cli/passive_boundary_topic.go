@@ -92,6 +92,8 @@ var passiveBoundarySections = []guideSection{
 			"checks."),
 		para("Spamhaus and ipapi.is: only an explicit threat-data update fetches the lists. Recon's local " +
 			"check can use an origin AS obtained from Team Cymru. See nyx help threat-data."),
+		para("GitHub: nyx setup and nyx view ask api.github.com for nyx's latest release, and download a " +
+			"newer release's build. They send nothing about a target. See the setup section."),
 		para("With dns.resolvers or dns.tcp_only set and no relay, source hostnames also resolve through " +
 			"the configured resolvers. A brokered request resolves the broker's hostname."),
 	}},
@@ -137,10 +139,15 @@ var passiveBoundarySections = []guideSection{
 		para("A requested key test sends one authenticated request to the selected source. It can spend " +
 			"quota. The endpoints are api.securitytrails.com, api.shodan.io, www.virustotal.com, " +
 			"user.whoisxmlapi.com, api.platform.censys.io, dns.projectdiscovery.io, api.github.com, " +
-			"api.certspotter.com, services.nvd.nist.gov and threatfox-api.abuse.ch. The other setup " +
-			"network action is a keyless " +
-			"threat-data update. Source broker settings apply to both. nyx help threat-data describes " +
-			"what an update requests."),
+			"api.certspotter.com, services.nvd.nist.gov and threatfox-api.abuse.ch. Setup also runs a " +
+			"keyless threat-data update when asked. Source broker settings apply to it as to key tests. " +
+			"nyx help threat-data describes what an update requests."),
+		para("As nyx setup or nyx view opens, a release build of nyx (version vX.Y.Z) sends one keyless " +
+			"request to api.github.com for its latest release. When that release is newer, nyx downloads " +
+			"its build and SHA256SUMS from github.com, which redirects to release-assets.githubusercontent.com " +
+			"or objects.githubusercontent.com, and replaces its own executable. It follows no redirect to " +
+			"any other host. A broker set for api.github.com carries the lookup. self_update: false turns " +
+			"it off."),
 		para("nyx runs no other program, except gh to read an existing GitHub token when keys.github is " +
 			"empty and no relay is set."),
 	}},

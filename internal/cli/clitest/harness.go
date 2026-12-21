@@ -54,6 +54,9 @@ type Harness struct {
 	Drop          *spamhaus.Lists
 	ThreatBuiltIn *threatdata.BuiltIn
 	GH            *FakeGH // nil means gh is not on the PATH; see UseGH
+	// Executable is the path self-update replaces, as cli.Deps.Executable gives it. Nil means
+	// nyx never updates itself.
+	Executable func() (string, error)
 
 	Stdout, Stderr bytes.Buffer
 	// Screen, when set, takes the command's stdout as it is written, for a test that reads it
@@ -125,6 +128,7 @@ func (h *Harness) Deps() cli.Deps {
 		WindowSize:    func() (int, int) { return h.Width, h.Height },
 		Getwd:         h.getwd,
 		ThreatBuiltIn: h.builtInThreat(),
+		Executable:    h.Executable,
 	}
 }
 
