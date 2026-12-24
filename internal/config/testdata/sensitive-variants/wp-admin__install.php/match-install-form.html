@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en-US">
+<head>
+	<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+	<meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
+	<meta name="robots" content="noindex,nofollow" />
+	<title>WordPress &rsaquo; Installation</title>
+	<link rel='stylesheet' id='dashicons-css' href='http://wp.example.com/wp-includes/css/dashicons.min.css?ver=7.2' media='all' />
+<link rel='stylesheet' id='buttons-css' href='http://wp.example.com/wp-includes/css/buttons.min.css?ver=7.2' media='all' />
+<link rel='stylesheet' id='forms-css' href='http://wp.example.com/wp-admin/css/forms.min.css?ver=7.2' media='all' />
+<link rel='stylesheet' id='l10n-css' href='http://wp.example.com/wp-admin/css/l10n.min.css?ver=7.2' media='all' />
+<link rel='stylesheet' id='wp-base-styles-css' href='http://wp.example.com/wp-includes/css/dist/base-styles/admin-schemes.min.css?ver=7.2' media='all' />
+<link rel='stylesheet' id='install-css' href='http://wp.example.com/wp-admin/css/install.min.css?ver=7.2' media='all' />
+</head>
+<body class="wp-core-ui admin-color-modern">
+<p id="logo">WordPress</p>
+
+	<h1>Welcome</h1>
+<p>Welcome to the famous five-minute WordPress installation process! Just fill in the information below and you&#8217;ll be on your way to using the most extendable and powerful personal publishing platform in the world.</p>
+
+<h2>Information needed</h2>
+<p>Please provide the following information. Do not worry, you can always change these settings later.</p>
+
+		<form id="setup" method="post" action="install.php?step=2" novalidate="novalidate">
+	<table class="form-table" role="presentation">
+		<tr>
+			<th scope="row"><label for="weblog_title">Site Title</label></th>
+			<td><input name="weblog_title" type="text" id="weblog_title" size="25" value="" /></td>
+		</tr>
+		<tr>
+							<th scope="row"><label for="user_login">Username</label></th>
+				<td>
+					<input name="user_name" type="text" id="user_login" size="25" aria-describedby="user-name-desc" value="" />
+					<p id="user-name-desc">Usernames can have only alphanumeric characters, spaces, underscores, hyphens, periods, and the @ symbol.</p>
+				</td>
+					</tr>
+				<tr class="form-field form-required user-pass1-wrap">
+			<th scope="row">
+				<label for="pass1">
+					Password				</label>
+			</th>
+			<td>
+				<div class="wp-pwd">
+										<div class="password-input-wrapper">
+						<input type="password" name="admin_password" id="pass1" class="regular-text" autocomplete="new-password" spellcheck="false" data-reveal="1" data-pw="Z#&amp;u6qUERT(bMZBe8B" aria-describedby="pass-strength-result admin-password-desc" />
+						<div id="pass-strength-result" aria-live="polite"></div>
+					</div>
+					<button type="button" class="button wp-hide-pw user-new-password-toggle hide-if-no-js" data-start-masked="0" data-toggle="0" aria-label="Hide password">
+						<span class="dashicons dashicons-hidden"></span>
+						<span class="text">Hide</span>
+					</button>
+				</div>
+				<p id="admin-password-desc"><span class="description important">
+				<strong>Important:</strong>
+								You will need this password to log&nbsp;in. Please store it in a secure location.</span></p>
+			</td>
+		</tr>
+		<tr class="form-field form-required user-pass2-wrap hide-if-js">
+			<th scope="row">
+				<label for="pass2">Repeat Password</label>
+			</th>
+			<td>
+				<input type="password" name="admin_password2" id="pass2" autocomplete="new-password" spellcheck="false" aria-describedby="admin-repeat-password-desc" />
+				<p id="admin-repeat-password-desc">
+					<span class="description important hide-if-js">
+					You can leave both password fields empty and one will be auto-generated for you.					</span>
+				</p>
+			</td>
+		</tr>
+		<tr class="pw-weak">
+			<th scope="row">Confirm Password</th>
+			<td>
+				<label>
+					<input type="checkbox" name="pw_weak" class="pw-checkbox" />
+					Confirm use of weak password				</label>
+			</td>
+		</tr>
+				<tr>
+			<th scope="row"><label for="admin_email">Your Email</label></th>
+			<td><input name="admin_email" type="email" id="admin_email" size="25" aria-describedby="admin-email-desc" value="" />
+			<p id="admin-email-desc">Double-check your email address before continuing.</p></td>
+		</tr>
+				<tr>
+			<th scope="row">Search engine visibility</th>
+			<td>
+				<fieldset>
+					<legend class="screen-reader-text">Search engine visibility</legend>
+											<input name="blog_public" type="checkbox" id="blog_public" aria-describedby="options-site-visibility-description" value="0"  />
+						<label for="blog_public">Discourage search engines from indexing this site</label>
+						<p id="options-site-visibility-description" class="description">It is up to search engines to honor this request.</p>
+									</fieldset>
+			</td>
+		</tr>
+	</table>
+	<p class="step"><input type="submit" name="Submit" id="submit" class="button button-large" value="Install WordPress"  /></p>
+	<input type="hidden" name="language" value="" />
+</form>
+	<script>
+const t = document.getElementById( 'weblog_title' );
+if ( t ) {
+	t.focus();
+}
+</script>
+<script id="jquery-core-js" src="http://wp.example.com/wp-includes/js/jquery/jquery.min.js?ver=3.7.1"></script>
+<script id="jquery-migrate-js" src="http://wp.example.com/wp-includes/js/jquery/jquery-migrate.min.js?ver=3.6.0"></script>
+<script id="clipboard-js" src="http://wp.example.com/wp-includes/js/clipboard.min.js?ver=2.0.11"></script>
+<script id="zxcvbn-async-js-extra">
+var _zxcvbnSettings = {"src":"http://wp.example.com/wp-includes/js/zxcvbn.min.js"};
+//# sourceURL=zxcvbn-async-js-extra
+</script>
+<script id="zxcvbn-async-js" src="http://wp.example.com/wp-includes/js/zxcvbn-async.min.js?ver=1.0"></script>
+<script id="wp-hooks-js" src="http://wp.example.com/wp-includes/js/dist/hooks.min.js?ver=f0f188028580e8dc1255"></script>
+<script id="wp-i18n-js" src="http://wp.example.com/wp-includes/js/dist/i18n.min.js?ver=1dfe7db3940c23ea9216"></script>
+<script id="wp-i18n-js-after">
+wp.i18n.setLocaleData( { 'text direction\u0004ltr': [ 'ltr' ] } );
+//# sourceURL=wp-i18n-js-after
+</script>
+<script id="password-strength-meter-js-extra">
+var pwsL10n = {"unknown":"Password strength unknown","short":"Very weak","bad":"Weak","good":"Medium","strong":"Strong","mismatch":"Mismatch"};
+//# sourceURL=password-strength-meter-js-extra
+</script>
+<script id="password-strength-meter-js" src="http://wp.example.com/wp-admin/js/password-strength-meter.min.js?ver=7.2"></script>
+<script id="underscore-js" src="http://wp.example.com/wp-includes/js/underscore.min.js?ver=1.13.8"></script>
+<script id="wp-util-js-extra">
+var _wpUtilSettings = {"ajax":{"url":"/wp-admin/admin-ajax.php"}};
+//# sourceURL=wp-util-js-extra
+</script>
+<script id="wp-util-js" src="http://wp.example.com/wp-includes/js/wp-util.min.js?ver=7.2"></script>
+<script id="wp-dom-ready-js" src="http://wp.example.com/wp-includes/js/dist/dom-ready.min.js?ver=3fe927cab37bf38d6a23"></script>
+<script id="wp-a11y-js" src="http://wp.example.com/wp-includes/js/dist/a11y.min.js?ver=31c6cec5a4ff7aff483d"></script>
+<script id="user-profile-js-extra">
+var userProfileL10n = {"user_id":"0","nonce":""};
+//# sourceURL=user-profile-js-extra
+</script>
+<script id="user-profile-js" src="http://wp.example.com/wp-admin/js/user-profile.min.js?ver=7.2"></script>
+<script>
+/**
+ * Shows the content intended only for browsers with JS enabled.
+ *
+ * @param {JQueryStatic} $ The jQuery object.
+ */
+jQuery( function ( $ ) {
+	$( '.hide-if-no-js' ).removeClass( 'hide-if-no-js' );
+} );
+</script>
+</body>
+</html>

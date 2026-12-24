@@ -34,12 +34,15 @@ var sourcePatterns = []string{
 	"www.cloudflare.com", "api.fastly.com", "www.digitalocean.com", "docs.oracle.com", "geoip.linode.com",
 	// The storage procedure's; their default answer is "no such bucket".
 	"s3.amazonaws.com", "s3.*.amazonaws.com", "storage.googleapis.com", "*.blob.core.windows.net",
+	// The firebase procedure's; their default answer is 404, "no such database".
+	"*.firebaseio.com", "*.firebasedatabase.app",
 	// The eol-cves procedure's; its default answer lists no CVE.
 	nvdHost,
 }
 
-// Worlds omit risk procedures by default to avoid unrelated sensitive-path traffic.
-var riskProcedures = []string{"email", "storage", "takeover", "sensitive-paths"}
+// Worlds omit risk procedures by default to avoid unrelated sensitive-path, CORS and Firebase
+// traffic.
+var riskProcedures = []string{"email", "storage", "firebase", "takeover", "sensitive-paths", "cors"}
 
 const noSuchBucketXML = `<?xml version="1.0" encoding="UTF-8"?><Error><Code>NoSuchBucket</Code><Message>The specified bucket does not exist</Message></Error>`
 

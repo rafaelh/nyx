@@ -49,3 +49,23 @@ func TestClassOf_Fallbacks(t *testing.T) {
 		t.Errorf("an unknown type means %q", got)
 	}
 }
+
+// The debug-page, CORS and Firebase types have report classes of their own, and the exposure
+// types that came before them keep their category's.
+func TestClassOf_MisconfigurationTypes(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		category, typ string
+		want          findings.Class
+	}{
+		{findings.WebPosture, "debug-page", findings.Class{VulnType: "INFODISC", CWE: "CWE-489"}},
+		{findings.WebPosture, "cors-credentials", findings.Class{VulnType: "CONFIG", CWE: "CWE-942"}},
+		{findings.Exposure, "firebase-readable", findings.Class{VulnType: "INFODISC", CWE: "CWE-306"}},
+		{findings.Exposure, "public-database", findings.Class{VulnType: "CONFIG", CWE: "CWE-668"}},
+		{findings.Exposure, "non-production", findings.Class{VulnType: "CONFIG", CWE: "CWE-668"}},
+	} {
+		if got := findings.ClassOf(c.category, c.typ); got != c.want {
+			t.Errorf("ClassOf(%s, %s) = %+v, want %+v", c.category, c.typ, got, c.want)
+		}
+	}
+}

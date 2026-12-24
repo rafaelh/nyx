@@ -2,6 +2,7 @@ package findings
 
 import (
 	"fmt"
+	"maps"
 	"net/netip"
 	"slices"
 	"strings"
@@ -11,6 +12,7 @@ import (
 	"github.com/rafaelh/nyx/internal/knowledge/dnsname"
 	"github.com/rafaelh/nyx/internal/knowledge/provider"
 	"github.com/rafaelh/nyx/internal/recon/kinds"
+	"github.com/rafaelh/nyx/internal/scope"
 )
 
 // publicDatabases: an in-scope name whose CNAME chain passes through a managed database endpoint
@@ -96,6 +98,66 @@ func (d *calc) nonProduction() []Finding {
 			"check whether it should be public", host, dnsname.NonProduction(host), strings.Join(keys, ", "))
 		out = append(out, newFinding(Exposure, "non-production", Severity(Exposure, "non-production"), host, detail,
 			map[string]any{"hostname": host}, refs...))
+	}
+	return out
+}
+
+// firebaseReadable derives one finding per in-scope hostname with a page or script that names a
+// Firebase Realtime Database anyone can read. It lists each such database with the first page or
+// script of that hostname, by URL, that names it. A page reached by IP address has no
+// hostname to report.
+func (d *calc) firebaseReadable() []Finding {
+	databases := map[string]kinds.FirebaseDatabaseAttrs{}
+	for _, r := range d.current(kinds.FirebaseDatabase) {
+		// A database whose own host is now in scope or excluded is no longer asked, so what it
+		// answered before is not reported.
+		if c := d.in.Scope.ClassifyHost(r.Key).Class; c == scope.InScope || c == scope.Excluded {
+			continue
+		}
+		if a := kinds.FirebaseDatabase.Attrs(r); a.Readable {
+			databases[r.Key] = a
+		}
+	}
+	if len(databases) == 0 {
+		return nil
+	}
+	type hostRefs struct {
+		refs  []kinds.Ref
+		first map[string]string // database -> the first page that names it, by URL
+	}
+	byHost := map[string]*hostRefs{} // by the page's hostname
+	for _, r := range d.current(kinds.FirebaseRef) {
+		a := kinds.FirebaseRef.Attrs(r)
+		if _, ok := databases[a.Database]; !ok || !d.vis.Shown(kinds.FirebaseRef, r) {
+			continue
+		}
+		if _, isIP := input.IPLiteral(a.PageHost); isIP {
+			continue
+		}
+		h := byHost[a.PageHost]
+		if h == nil {
+			h = &hostRefs{first: map[string]string{}}
+			byHost[a.PageHost] = h
+		}
+		h.refs = append(h.refs, kinds.RefTo(kinds.FirebaseRef, r.Key))
+		if u, seen := h.first[a.Database]; !seen || a.Page < u {
+			h.first[a.Database] = a.Page
+		}
+	}
+	var out []Finding
+	for host, h := range byHost {
+		var list []string
+		for _, database := range slices.Sorted(maps.Keys(h.first)) {
+			h.refs = append(h.refs, kinds.RefTo(kinds.FirebaseDatabase, database))
+			empty := ""
+			if databases[database].Empty {
+				empty = ", no data present"
+			}
+			list = append(list, fmt.Sprintf("%s (named by %s%s)", database, h.first[database], empty))
+		}
+		detail := fmt.Sprintf("%s names Firebase Realtime Databases that anyone can read: %s", host, strings.Join(list, "; "))
+		attrs := map[string]any{"hostname": host, "provider": "gcp", "service": "Firebase Realtime Database"}
+		out = append(out, newFinding(Exposure, "firebase-readable", Severity(Exposure, "firebase-readable"), host, detail, attrs, h.refs...))
 	}
 	return out
 }

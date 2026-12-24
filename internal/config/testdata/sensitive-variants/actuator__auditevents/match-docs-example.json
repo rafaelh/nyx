@@ -1,0 +1,7 @@
+{
+  "events" : [ {
+    "principal" : "alice",
+    "timestamp" : "2017-11-07T09:38:13Z",
+    "type" : "logout"
+  } ]
+}

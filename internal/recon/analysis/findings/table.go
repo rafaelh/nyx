@@ -82,6 +82,8 @@ var table = []Row{
 	{WebPosture, "directory-listing", Low, "The page shows an automatic directory listing (Index of /)"},
 	{WebPosture, "version-disclosure", Low, "The Server or X-Powered-By header discloses a version, such as Apache/2.4.41"},
 	{WebPosture, "origin-down", Low, "Every web service of a hostname, redirects aside, answered with the CDN's error for an unreachable origin: Cloudflare 520 to 526, or CloudFront's error page with 502 or 504. The site behind the CDN is down or gone"},
+	{WebPosture, "debug-page", Medium, "A response was a framework's debug error page: Django with DEBUG = True, Laravel, Symfony, Rails, Werkzeug or ASP.NET. Such a page shows source code, settings and the request to any visitor, and the Werkzeug page can run code. nyx reads the pages its other checks receive and sends no request of its own"},
+	{WebPosture, "cors-credentials", Medium, "The service repeats an Origin nyx made up, or null, in Access-Control-Allow-Origin and also sends Access-Control-Allow-Credentials: true, so any website a signed-in user visits can read the service's responses with that user's cookies"},
 	{Wildcard, "live-app", Low, "A name that exists only through a wildcard DNS record answered HTTP 2xx, so any made-up name under the zone serves a live site on the domain: a ready look-alike for phishing"},
 	{Wildcard, "default-vhost", Medium, "A name that exists only through a wildcard DNS record serves the same page as a named in-scope host. The server's default virtual host is a real site, so any made-up name under the zone serves that site, such as its sign-in page, on the domain"},
 	{SamePage, "unrelated-names", Low, "Three or more in-scope hostnames whose names share no word serve the same page, by title and favicon. Names for different tenants or systems that show one site's page suggest requests routed to the wrong site, such as one customer's page under other customers' names"},
@@ -97,6 +99,7 @@ var table = []Row{
 	{AbusiveNetwork, "asn", Low, "ipapi.is lists the announcing AS as abusive. No listed network or Spamhaus entry matches"},
 	{Exposure, "public-database", High, "An in-scope name is an alias of a managed database endpoint, such as Amazon RDS, that resolves to a public address. The provider gives one a public address only when the database accepts connections from the internet"},
 	{Exposure, "non-production", Low, "An in-scope hostname with a non-production word in its name, such as qa, uat, test, dev, beta, staging or pentest, answered HTTP 200 from the internet. Test systems often run development settings, test accounts or older builds"},
+	{Exposure, "firebase-readable", High, "A page or script of the hostname names a Firebase Realtime Database that answers an anonymous read, so anyone can read its data. nyx asks for the top-level keys only and keeps none of the answer"},
 	{ThreatFox, "ioc", High, "ThreatFox lists the address or hostname as an indicator of compromise, such as a botnet C2 server or a payload-delivery site. nyx applies no confidence or age filter"},
 }
 

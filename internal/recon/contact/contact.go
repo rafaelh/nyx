@@ -90,6 +90,8 @@ type Model struct {
 	Public func(netip.Addr) bool
 	// StorageRefs are the URLs of the recorded storage references.
 	StorageRefs []string
+	// FirebaseHosts are the database hosts of the recorded Firebase references.
+	FirebaseHosts []string
 
 	once      sync.Once
 	namesByIP map[netip.Addr][]string
@@ -379,12 +381,15 @@ func (m *Model) hostAddrs(host string) []netip.Addr {
 	return out
 }
 
-// thirdParty names the storage provider when the item is a candidate host that a recorded
-// storage reference names, which nyx contacts only as a third-party service. item is the host or
-// URL to match against the references.
+// thirdParty names the storage provider or Firebase service when the item is a candidate host
+// that a recorded reference names, which nyx contacts only as a third-party service. item is the
+// host or URL to match against the storage references.
 func (m *Model) thirdParty(host, item string) string {
 	if m.Scope.ClassifyHost(host).Class != scope.Candidate {
 		return ""
+	}
+	if slices.Contains(m.FirebaseHosts, host) {
+		return "Firebase Realtime Database"
 	}
 	ref, ok := cloudstorage.ParseRef(item)
 	if !ok {

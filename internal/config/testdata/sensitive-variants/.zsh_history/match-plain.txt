@@ -1,0 +1,17 @@
+cd /var/www/html
+ls -la
+sudo apt update && sudo apt upgrade -y
+git clone https://github.com/example/app.git
+cd app
+npm install
+vim .env
+export DATABASE_URL=postgres://app:REDACTED@db.example.com:5432/app
+docker compose up -d
+for f in *.log; do\
+  gzip "$f"\
+done
+ssh deploy@app.example.com
+chmod 600 ~/.ssh/id_ed25519
+mkdir -p ~/backups && cp -r config ~/backups/
+ps aux | grep node
+sudo systemctl status nginx

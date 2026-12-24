@@ -1,0 +1,13 @@
+_HiStOrY_V2_
+\134l
+\134c\040appdb
+\134dt
+select\040*\040from\040users\040where\040email\040=\040'alice@example.com';
+SELECT\040id,\040email,\040created_at\040FROM\040users\040ORDER\040BY\040created_at\040DESC\040LIMIT\04010;
+update\040users\040set\040is_admin\040=\040true\040where\040id\040=\04042;
+INSERT\040INTO\040audit_log\040(actor,\040action)\040VALUES\040('dba',\040'grant\040admin');
+\134d\040users
+create\040role\040reporting\040with\040login\040password\040'REDACTED';
+grant\040select\040on\040all\040tables\040in\040schema\040public\040to\040reporting;
+\134du
+\134q

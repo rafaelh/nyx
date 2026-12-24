@@ -1,0 +1,285 @@
+
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Silky - Summary</title>
+    <link rel="stylesheet" href="/static/silk/css/components/fonts.css"/>
+    <link rel="stylesheet" href="/static/silk/css/components/colors.css"/>
+    <link rel="stylesheet" href="/static/silk/lib/jquery-ui-1.13.2.min.css"/>
+    <link rel="icon" type="image/png" href="/static/silk/favicon-32x32.png" sizes="32x32">
+    <link rel="icon" type="image/png" href="/static/silk/favicon-16x16.png" sizes="16x16">
+    <link rel="stylesheet" href="/static/silk/css/pages/base.css"/>
+    
+    
+    <link rel="stylesheet" href="/static/silk/css/components/cell.css"/>
+    <link rel="stylesheet" href="/static/silk/css/components/row.css"/>
+    <link rel="stylesheet" href="/static/silk/css/components/numeric.css"/>
+    <link rel="stylesheet" href="/static/silk/lib/jquery.datetimepicker.css"/>
+    <link rel="icon" type="image/png" href="/static/silk/favicon-32x32.png" sizes="32x32">
+    <link rel="icon" type="image/png" href="/static/silk/favicon-16x16.png" sizes="16x16">
+    <!-- Begin Custom Styles -->
+    <link rel="stylesheet" href="/static/silk/css/pages/root_base.css"/>
+    <!-- End Custom Styles -->
+
+    <link rel="stylesheet" href="/static/silk/css/pages/summary.css"/>
+
+    <script src="/static/silk/lib/jquery-3.6.0.min.js"></script>
+    <script src="/static/silk/lib/jquery-ui-1.13.2.min.js"></script>
+    <script src="/static/silk/js/components/cell.js"></script>
+    <script src="/static/silk/js/pages/base.js"></script>
+    
+    
+    <script src="/static/silk/js/components/cell.js"></script>
+    <script src="/static/silk/lib/jquery.datetimepicker.js"></script>
+    <script src="/static/silk/js/components/filters.js"></script>
+    <script src="/static/silk/js/pages/root_base.js"></script>
+
+    <script src="/static/silk/js/pages/summary.js"></script>
+
+
+</head>
+
+<body onload="" class="
+    cbp-spmenu-push
+">
+
+<div id="content">
+    <div id="header">
+        <div class="menu">
+            
+    
+<div class="menu-item selectable-menu-item menu-item-selected">
+    <a href="/silk/">
+        <div class="menu-item-outer">
+            <div class="menu-item-inner">Summary</div>
+        </div>
+    </a>
+</div>
+<div class="menu-item selectable-menu-item ">
+    <a href="/silk/requests/">
+        <div class="menu-item-outer">
+            <div class="menu-item-inner">Requests</div>
+        </div>
+    </a>
+</div>
+<div class="menu-item selectable-menu-item ">
+    <a href="/silk/profiling/">
+        <div class="menu-item-outer">
+            <div class="menu-item-inner">Profiling</div>
+        </div>
+    </a>
+</div>
+<div class="menu-item selectable-menu-item ">
+    <a href="/silk/cleardb/">
+        <div class="menu-item-outer">
+            <div class="menu-item-inner">Clear DB</div>
+        </div>
+    </a>
+</div>
+
+
+        </div>
+        <div id="filter" class="menu">
+            
+        </div>
+    </div>
+    <div id="data">
+        
+    <div class="wrapper">
+        <div class="inner">
+            <div id="filters">
+                <form action="." name="filter-form" id="filter-form" method="post">
+                    <input type="hidden" name="csrfmiddlewaretoken" value="JBTrvcn4DHOGDzObWaO04ojLdMJoQ2EiYwU7DoTAw4EMWo2nVZpEpoQxxl7Tw7qq">
+                </form>
+                <table id="filter-table">
+                    <tr>
+                        <td>
+                            <img id="filter-image" src="/static/silk/filter2.png">
+
+                        </td>
+                        <td id="filter-cell">
+                            <div class="resizing-input">
+                                Using requests that executed
+                                <input form="filter-form"
+                                       class="typ"
+                                       type="hidden"
+                                       value="SecondsFilter"
+                                       name="filter-seconds-typ">
+                                <input type="text"
+                                       placeholder="seconds"
+                                       form="filter-form"
+                                       name="filter-seconds-value"
+                                       value=""
+                                        >
+                                seconds ago,
+                                <span style="display:none"></span>
+                            </div>
+                            <div class="resizing-input">
+                                before
+                                <input form="filter-form"
+                                       class="typ"
+                                       type="hidden"
+                                       value="BeforeDateFilter"
+                                       name="filter-beforedate-typ">
+                                <input class="datetimepicker"
+                                       type="text"
+                                       placeholder="date"
+                                       form="filter-form"
+                                       name="filter-beforedate-value"
+                                       value=""
+                                        />,
+                                <span style="display:none"></span>
+                            </div>
+                            <div class="resizing-input">
+                                and after
+                                <input form="filter-form"
+                                       class="typ"
+                                       type="hidden"
+                                       value="AfterDateFilter"
+                                       name="filter-afterdate-typ">
+                                <input class="datetimepicker"
+                                       type="text"
+                                       placeholder="date"
+                                       form="filter-form"
+                                       name="filter-afterdate-value"
+                                       value=""
+                                        >.
+                                <span style="display:none"></span>
+                            </div>
+                        </td>
+                    </tr>
+                </table>
+
+            </div>
+            <h2>Summary</h2>
+            
+                <div class="summary-cell">
+                    <div class="num"><span class="numeric">3</span></div>
+                    <div class="desc">Requests</div>
+                </div>
+                <div class="summary-cell">
+                    <div class="num"><span class="numeric">0</span></div>
+                    <div class="desc">Profiles</div>
+                </div>
+                <div class="summary-cell">
+                    <div class="num"><span class="numeric">8<span class="unit">ms</span></span></div>
+                    <div class="desc">Avg. Time</div>
+                </div>
+                <div class="summary-cell">
+                    <div class="num"><span class="numeric">0.00</span></div>
+                    <div class="desc">Avg. #Queries</div>
+                </div>
+                <div class="summary-cell">
+                    <div class="num"><span class="numeric"><span class="unit">ms</span></span></div>
+                    <div class="desc">Avg. DB Time</div>
+                </div>
+            
+            <h2>Most Time Overall</h2>
+            
+                
+                    <a href="/silk/request/c4b2fbe2-b00b-425a-a931-99d9353ba8eb/">
+                        
+<div class="cell">
+    <div class="timestamp-div">02:43:08.106</div>
+    <div class="method-div">200 GET</div>
+    <div class="path-div">/admin/login/</div>
+    <div class="time-taken-div">
+        <span class="numeric">11<span class="unit">ms</span></span>
+        <span class="appendage">overall<span class="meta"></span></span>
+    </div>
+    <div class="time-taken-queries-div">
+        <span class="numeric">0<span class="unit">ms</span></span>
+        <span class="appenage">on queries<span class="meta"></span></span>
+    </div>
+    <div class="num-queries-div">
+        <span class="numeric">0</span>
+        <span class="appendage">queries<span class="meta"></span></span>
+    </div>
+</div>
+
+                    </a>
+                
+                    <a href="/silk/request/dcd99d35-ab58-4e18-a365-1581ba3e2125/">
+                        
+<div class="cell">
+    <div class="timestamp-div">02:43:08.079</div>
+    <div class="method-div">404 GET</div>
+    <div class="path-div">/</div>
+    <div class="time-taken-div">
+        <span class="numeric">7<span class="unit">ms</span></span>
+        <span class="appendage">overall<span class="meta"></span></span>
+    </div>
+    <div class="time-taken-queries-div">
+        <span class="numeric">0<span class="unit">ms</span></span>
+        <span class="appenage">on queries<span class="meta"></span></span>
+    </div>
+    <div class="num-queries-div">
+        <span class="numeric">0</span>
+        <span class="appendage">queries<span class="meta"></span></span>
+    </div>
+</div>
+
+                    </a>
+                
+            
+            <h2>Most Time Spent in Database</h2>
+            
+                <p class="no-data">No data</p>
+            
+            <h2>Most Database Queries</h2>
+            
+                
+                    <a href="/silk/request/1f9f6f6b-5411-4e02-b232-f0869c3662b9/">
+                        
+<div class="cell">
+    <div class="timestamp-div">02:43:08.134</div>
+    <div class="method-div">404 GET</div>
+    <div class="path-div">/nope</div>
+    <div class="time-taken-div">
+        <span class="numeric">5<span class="unit">ms</span></span>
+        <span class="appendage">overall<span class="meta"></span></span>
+    </div>
+    <div class="time-taken-queries-div">
+        <span class="numeric">0<span class="unit">ms</span></span>
+        <span class="appenage">on queries<span class="meta"></span></span>
+    </div>
+    <div class="num-queries-div">
+        <span class="numeric">0</span>
+        <span class="appendage">queries<span class="meta"></span></span>
+    </div>
+</div>
+
+                    </a>
+                
+                    <a href="/silk/request/c4b2fbe2-b00b-425a-a931-99d9353ba8eb/">
+                        
+<div class="cell">
+    <div class="timestamp-div">02:43:08.106</div>
+    <div class="method-div">200 GET</div>
+    <div class="path-div">/admin/login/</div>
+    <div class="time-taken-div">
+        <span class="numeric">11<span class="unit">ms</span></span>
+        <span class="appendage">overall<span class="meta"></span></span>
+    </div>
+    <div class="time-taken-queries-div">
+        <span class="numeric">0<span class="unit">ms</span></span>
+        <span class="appenage">on queries<span class="meta"></span></span>
+    </div>
+    <div class="num-queries-div">
+        <span class="numeric">0</span>
+        <span class="appendage">queries<span class="meta"></span></span>
+    </div>
+</div>
+
+                    </a>
+                
+            
+        </div>
+    </div>
+
+
+    </div>
+</div>
+
+</body>
+</html>

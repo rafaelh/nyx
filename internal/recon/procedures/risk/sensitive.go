@@ -10,6 +10,7 @@ import (
 	"github.com/rafaelh/nyx/internal/config"
 	"github.com/rafaelh/nyx/internal/egress"
 	"github.com/rafaelh/nyx/internal/knowledge/challenge"
+	"github.com/rafaelh/nyx/internal/knowledge/debugpage"
 	"github.com/rafaelh/nyx/internal/knowledge/technology"
 	"github.com/rafaelh/nyx/internal/knowledge/weburl"
 	"github.com/rafaelh/nyx/internal/recon/kinds"
@@ -55,13 +56,9 @@ func (*SensitivePaths) Budget(s config.Settings) int { return s.SensitivePathMax
 func (*SensitivePaths) Jobs(ctx context.Context, v run.View) iter.Seq2[run.Job, error] {
 	return func(yield func(run.Job, error) bool) {
 		var svcs []pathInput
-		all := v.WebServices()
-		upgraded := upgradedServices(v, all)
 		facts := serviceFacts(v)
-		for _, ws := range all {
-			if !v.SaaSServed(ws.Svc.Host) && !upgraded[ws.Key] {
-				svcs = append(svcs, pathInput{service: ws.Key, svc: ws.Svc, facts: facts[ws.Key]})
-			}
+		for _, ws := range askedServices(v) {
+			svcs = append(svcs, pathInput{service: ws.Key, svc: ws.Svc, facts: facts[ws.Key]})
 		}
 		entries := v.Settings().SensitivePathList()
 		order := make([]int, len(entries))
@@ -84,6 +81,20 @@ func (*SensitivePaths) Jobs(ctx context.Context, v run.View) iter.Seq2[run.Job, 
 			}
 		}
 	}
+}
+
+// askedServices are the web services the sensitive-path and CORS checks ask: the live ones that
+// are not SaaS-served, leaving out an HTTP service that only redirects to its HTTPS one.
+func askedServices(v run.View) []run.WebService {
+	all := v.WebServices()
+	upgraded := upgradedServices(v, all)
+	var out []run.WebService
+	for _, ws := range all {
+		if !v.SaaSServed(ws.Svc.Host) && !upgraded[ws.Key] {
+			out = append(out, ws)
+		}
+	}
+	return out
 }
 
 // serviceFacts is what each web service's probe read, by service key.
@@ -138,15 +149,20 @@ func (*SensitivePaths) Run(ctx context.Context, c run.Job, e egress.Clients) ([]
 		run.NoteChallenge(ctx, in.service, p)
 		return nil, &run.Challenged{Provider: p}
 	}
+	var obs []run.Observation
+	// Any answer can be a debug page, whether or not it matches the path's signature.
+	if o, ok := kinds.DebugPageObs(r.URL(), r.Status, debugpage.Detect(r.Header, r.Body)); ok {
+		obs = append(obs, o)
+	}
 	sig, ok := in.entry.Match(r.Status, r.Body)
 	if !ok {
-		return nil, nil
+		return obs, nil
 	}
 	hash := in.entry.Hash()
-	return []run.Observation{kinds.SensitiveHit.Obs(in.service+"|"+in.entry.Path+"|"+hash, kinds.SensitiveHitAttrs{
+	return append(obs, kinds.SensitiveHit.Obs(in.service+"|"+in.entry.Path+"|"+hash, kinds.SensitiveHitAttrs{
 		Service: in.service, Host: in.svc.Host, URL: in.service + in.entry.Path, Path: in.entry.Path,
 		Status: r.Status, Size: bodySize(r), Signature: sig, Hash: hash,
-	})}, nil
+	})), nil
 }
 
 // bodySize prefers Content-Length for capped bodies when valid, otherwise reports the read

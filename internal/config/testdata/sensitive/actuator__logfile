@@ -1,0 +1,24 @@
+2026-12-24T02:40:06.355Z  INFO 1 --- [orders] [main] com.example.demo.DemoApplication         : Starting DemoApplication v0.0.1-SNAPSHOT using Java 21.0.12.1 with PID 1 (/app/target/demo-0.0.1-SNAPSHOT.jar started by root in /app)
+2026-12-24T02:40:06.358Z  INFO 1 --- [orders] [main] com.example.demo.DemoApplication         : No active profile set, falling back to 1 default profile: "default"
+2026-12-24T02:40:06.916Z  INFO 1 --- [orders] [main] o.s.cloud.context.scope.GenericScope     : BeanFactory id=6ea86909-7f8a-3956-9917-de7465217370
+2026-12-24T02:40:07.212Z  WARN 1 --- [orders] [main] o.h.v.i.m.a.CascadingMetaDataBuilder     : HV000271: Using `@Valid` on a container (java.util.List) is deprecated. You should apply the annotation on the type argument(s). Affected element: routes
+2026-12-24T02:40:07.242Z  WARN 1 --- [orders] [main] o.h.v.i.m.a.CascadingMetaDataBuilder     : HV000271: Using `@Valid` on a container (java.util.List) is deprecated. You should apply the annotation on the type argument(s). Affected element: filters
+2026-12-24T02:40:07.242Z  WARN 1 --- [orders] [main] o.h.v.i.m.a.CascadingMetaDataBuilder     : HV000271: Using `@Valid` on a container (java.util.List) is deprecated. You should apply the annotation on the type argument(s). Affected element: predicates
+2026-12-24T02:40:07.318Z  INFO 1 --- [orders] [main] o.s.c.g.r.RouteDefinitionRouteLocator    : Loaded RoutePredicateFactory [After]
+2026-12-24T02:40:07.318Z  INFO 1 --- [orders] [main] o.s.c.g.r.RouteDefinitionRouteLocator    : Loaded RoutePredicateFactory [Before]
+2026-12-24T02:40:07.318Z  INFO 1 --- [orders] [main] o.s.c.g.r.RouteDefinitionRouteLocator    : Loaded RoutePredicateFactory [Between]
+2026-12-24T02:40:07.318Z  INFO 1 --- [orders] [main] o.s.c.g.r.RouteDefinitionRouteLocator    : Loaded RoutePredicateFactory [Cookie]
+2026-12-24T02:40:07.318Z  INFO 1 --- [orders] [main] o.s.c.g.r.RouteDefinitionRouteLocator    : Loaded RoutePredicateFactory [Header]
+2026-12-24T02:40:07.318Z  INFO 1 --- [orders] [main] o.s.c.g.r.RouteDefinitionRouteLocator    : Loaded RoutePredicateFactory [Host]
+2026-12-24T02:40:07.318Z  INFO 1 --- [orders] [main] o.s.c.g.r.RouteDefinitionRouteLocator    : Loaded RoutePredicateFactory [Method]
+2026-12-24T02:40:07.318Z  INFO 1 --- [orders] [main] o.s.c.g.r.RouteDefinitionRouteLocator    : Loaded RoutePredicateFactory [Path]
+2026-12-24T02:40:07.320Z  INFO 1 --- [orders] [main] o.s.c.g.r.RouteDefinitionRouteLocator    : Loaded RoutePredicateFactory [Query]
+2026-12-24T02:40:07.320Z  INFO 1 --- [orders] [main] o.s.c.g.r.RouteDefinitionRouteLocator    : Loaded RoutePredicateFactory [ReadBody]
+2026-12-24T02:40:07.320Z  INFO 1 --- [orders] [main] o.s.c.g.r.RouteDefinitionRouteLocator    : Loaded RoutePredicateFactory [RemoteAddr]
+2026-12-24T02:40:07.320Z  INFO 1 --- [orders] [main] o.s.c.g.r.RouteDefinitionRouteLocator    : Loaded RoutePredicateFactory [Version]
+2026-12-24T02:40:07.320Z  INFO 1 --- [orders] [main] o.s.c.g.r.RouteDefinitionRouteLocator    : Loaded RoutePredicateFactory [XForwardedRemoteAddr]
+2026-12-24T02:40:07.320Z  INFO 1 --- [orders] [main] o.s.c.g.r.RouteDefinitionRouteLocator    : Loaded RoutePredicateFactory [Weight]
+2026-12-24T02:40:07.320Z  INFO 1 --- [orders] [main] o.s.c.g.r.RouteDefinitionRouteLocator    : Loaded RoutePredicateFactory [CloudFoundryRouteService]
+2026-12-24T02:40:07.475Z  INFO 1 --- [orders] [main] o.s.b.a.e.web.EndpointLinksResolver      : Exposing 18 endpoints beneath base path '/actuator'
+2026-12-24T02:40:07.651Z  INFO 1 --- [orders] [main] o.s.boot.reactor.netty.NettyWebServer    : Netty started on port 8080 (http)
+2026-12-24T02:40:07.701Z  INFO 1 --- [orders] [main] com.example.demo.DemoApplication         : Started DemoApplication in 1.557 seconds (process running for 1.767)

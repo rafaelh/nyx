@@ -248,3 +248,25 @@ func TestWebPostureFollowsScopeAndCurrency(t *testing.T) {
 		t.Errorf("target = %s", got[0].Target)
 	}
 }
+
+// A crawled URL can hold a raw space in its query. The detail still has one ": ", before the
+// frameworks, because grouping reads what follows the first one.
+func TestDebugPage_SpaceInTheURLLeavesOneSeparator(t *testing.T) {
+	t.Parallel()
+	const service, page = "https://www.example.com", "https://www.example.com/search?q=a: b"
+	f := newFixture()
+	f.host("www.example.com", "203.0.113.5")
+	f.add(rec("web_service", service, "url", service, "host", "www.example.com", "status", 200))
+	f.add(rec("debug_page", service+"|Django|"+page, "service", service, "host", "www.example.com",
+		"framework", "Django", "url", page, "status", 404))
+	var details []string
+	for _, x := range f.derive(t) {
+		if x.Type == "debug-page" {
+			details = append(details, x.Detail)
+		}
+	}
+	want := service + " serves framework debug error pages (https://www.example.com/search?q=a:%20b): Django"
+	if len(details) != 1 || details[0] != want {
+		t.Errorf("details = %q, want one, %q", details, want)
+	}
+}

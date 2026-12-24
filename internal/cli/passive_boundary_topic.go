@@ -1,6 +1,9 @@
 package cli
 
-import "github.com/rafaelh/nyx/internal/term/layout"
+import (
+	"github.com/rafaelh/nyx/internal/egress"
+	"github.com/rafaelh/nyx/internal/term/layout"
+)
 
 // passiveBoundaryShort is the passive-boundary topic's summary in the root help.
 const passiveBoundaryShort = "Look up what nyx sends to targets and third parties, and what passive mode skips"
@@ -18,7 +21,7 @@ var passiveBoundarySections = []guideSection{
 	}},
 	{"passive", "Passive-only mode", []guideItem{
 		para("--passive applies to this run. It skips httpprobe, crawl, archived-pages, jsparse, " +
-			"sensitive-paths, origincheck, ports and takeover's HTTP fingerprinting. DNS evidence can " +
+			"sensitive-paths, cors, origincheck, ports and takeover's HTTP fingerprinting. DNS evidence can " +
 			"still produce takeover findings. The local banner-names and text-names procedures can use " +
 			"data from an earlier active run. A later run without --passive can perform skipped work."),
 	}},
@@ -32,15 +35,20 @@ var passiveBoundarySections = []guideSection{
 			"retries them next run."),
 		para("HTTP or HTTPS: GET or HEAD to an in-scope, non-excluded host. Requests cover the service " +
 			"probe, same-host crawl links, robots and sitemap entries, archived pages, configured " +
-			"sensitive paths, same-site scripts and one favicon per service."),
+			"sensitive paths, same-site scripts, one favicon per service and the CORS check."),
+		para("CORS check: two GETs of / to each web service the sensitive-path check asks. One carries " +
+			"the header Origin: " + egress.CORSOriginSite + ", a made-up site under a reserved domain " +
+			"that nobody can register, and the other Origin: " + egress.CORSOriginNull + ". It does " +
+			"not follow redirects."),
 		para("Origin check: a GET of / to an already port-eligible address, with the in-scope hostname " +
 			"in TLS SNI and the HTTP Host header. HTTPS on 443 is tried first. Only if it gets no answer " +
 			"does nyx try HTTP on 80. It does not follow redirects."),
 		para("The crawler reads /robots.txt for URLs and does not enforce its directives. Archived pages " +
 			"are requested once per path, without a query, up to archived_pages.max_per_origin. URLs " +
 			"found inside scripts are recorded only. The favicon is the page's same-host icon or " +
-			"/favicon.ico. Target requests exclude credentials, form submissions and injected payloads. " +
-			"Port checks use TCP only."),
+			"/favicon.ico. Target requests exclude credentials, form submissions and injected payloads, " +
+			"apart from the two Origin values of the CORS check, \"" + egress.CORSOriginSite + "\" and \"" +
+			egress.CORSOriginNull + "\". Port checks use TCP only."),
 	}},
 	{"eligibility", "Which addresses nyx contacts", []guideItem{
 		para("Outside an in-scope netblock, port checks require a known, dedicated address of an " +
@@ -66,7 +74,7 @@ var passiveBoundarySections = []guideSection{
 			"the named header. The export includes the ID in the request reference. The header is off by " +
 			"default and applies only to target HTTP requests."),
 		para("nyx validates the header name before sending requests. It rejects invalid field names, " +
-			"User-Agent, Accept, Accept-Language, Host, Connection, Content-Length, Transfer-Encoding, " +
+			"User-Agent, Accept, Accept-Language, Origin, Host, Connection, Content-Length, Transfer-Encoding, " +
 			"TE, Upgrade, Cookie, Authorization and all Proxy- names, case-insensitively."),
 	}},
 	{"third-parties", "What third parties receive", []guideItem{
@@ -90,6 +98,10 @@ var passiveBoundarySections = []guideSection{
 			"the end of security support. nyx cve sends the CVE IDs it looks up."),
 		para("Cloud providers: published address-range requests and supported cloud-storage endpoint " +
 			"checks."),
+		para("Firebase (<name>.firebaseio.com and <name>.<region>.firebasedatabase.app): one anonymous " +
+			"GET of /.json?shallow=true, which asks for top-level keys only, to each Realtime Database " +
+			"that a fetched page or script of an in-scope host names. nyx never writes to a database " +
+			"and keeps none of the answer. Under --passive it asks the databases an earlier run found."),
 		para("Spamhaus and ipapi.is: only an explicit threat-data update fetches the lists. Recon's local " +
 			"check can use an origin AS obtained from Team Cymru. See nyx help threat-data."),
 		para("GitHub: nyx setup and nyx view ask api.github.com for nyx's latest release, and download a " +

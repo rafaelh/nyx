@@ -71,17 +71,18 @@ func TestBuiltinWordlistAttribution(t *testing.T) {
 }
 
 // sampleName encodes paths for fixtures and renames tilde/.DS_Store cases that Git would
-// otherwise ignore. This ensures fixtures exist after checkout, not only locally.
+// otherwise ignore. This ensures fixtures exist after checkout, not only locally. A query's "?"
+// becomes "_q_", since a Windows file name cannot hold it.
 func sampleName(path string) string {
 	name := strings.ReplaceAll(strings.TrimPrefix(path, "/"), "/", "__")
 	if name == ".DS_Store" {
 		return "dot-DS_Store"
 	}
-	return strings.ReplaceAll(name, "~", "-tilde")
+	return strings.NewReplacer("~", "-tilde", "?", "_q_").Replace(name)
 }
 
-// entrySamples names each entry's sample. Entries that share a path add "@" and their hash,
-// since each has its own matchers.
+// entrySamples names each entry's sample. Entries that share a path have their own matchers, so
+// each adds "@" and its product's technology name (or its hash, if it names no technology).
 func entrySamples(entries []config.SensitivePath) []string {
 	uses := map[string]int{}
 	for _, e := range entries {
@@ -90,7 +91,12 @@ func entrySamples(entries []config.SensitivePath) []string {
 	out := make([]string, len(entries))
 	for i, e := range entries {
 		out[i] = sampleName(e.Path)
-		if uses[e.Path] > 1 {
+		if uses[e.Path] < 2 {
+			continue
+		}
+		if product := e.When.Technology; product != "" {
+			out[i] += "@" + strings.ReplaceAll(strings.ToLower(product), " ", "-")
+		} else {
 			out[i] += "@" + e.Hash()
 		}
 	}

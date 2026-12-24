@@ -5,6 +5,21 @@
   background for a newer release. If there is one, it downloads the build for your platform, checks
   it against the release's SHA256SUMS and replaces the nyx executable, then asks you to restart.
   This behaviour can be turned off in _Settings_.
+- **HTTP misconfiguration checks** A default `nyx recon` run now reports more of the medium and
+  high HTTP misconfigurations that used to need a second tool:
+  - 44 more sensitive paths: Spring Boot actuators, debug tools (Symfony profiler, Laravel
+    Telescope, Debugbar, Horizon, Clockwork, Django Silk, rack-mini-profiler), status pages,
+    unfinished installers, open sign-up pages, OpenID Connect discovery that allows unsigned ID
+    tokens, unauthenticated service APIs and leftover shell history files.
+  - Framework debug error pages (`web-posture` / `debug-page`): Django, Laravel, Symfony, Rails,
+    Werkzeug and ASP.NET, read from the responses nyx already receives.
+  - CORS that lets any website read a signed-in user's responses (`web-posture` /
+    `cors-credentials`), from two requests per web service. `--passive` or `--skip cors` leaves
+    it out.
+  - Firebase Realtime Databases that anyone can read (`exposure` / `firebase-readable`), asked at
+    Google when a page or script names one.
+  - The default port list gains 4444, 4646, 5984, 9090, 9093 and 9901, where Selenium Grid, Nomad,
+    CouchDB, Prometheus, Alertmanager and Envoy's admin interface listen.
 
 ## Version 1.0
 - **Initial Release** nyx provides reconnaisance of a target domain, asn, or organisation. By

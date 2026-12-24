@@ -181,14 +181,14 @@ var docs = map[string]fileDoc{
 		"cname":    "The alias target",
 		"detail":   detailDoc,
 	}},
-	"risk-exposure.csv": {"Managed databases that in-scope names lead to and that are open to the internet, and non-production hosts that answer HTTP 200 from it", colDocs{
+	"risk-exposure.csv": {"Managed databases that in-scope names lead to and that are open to the internet, non-production hosts that answer HTTP 200 from it, and Firebase databases anyone can read", colDocs{
 		"severity":  severityDoc,
-		"hostname":  "The in-scope name: an alias of the database endpoint, or the non-production host",
-		"type":      "What was found: public-database, a database endpoint that resolves to a public address, or non-production, a test system's name that answers HTTP 200",
+		"hostname":  "The in-scope name: an alias of the database endpoint, the non-production host, or the host whose pages name the Firebase database",
+		"type":      "What was found: public-database, a database endpoint that resolves to a public address; non-production, a test system's name that answers HTTP 200; or firebase-readable, a Firebase Realtime Database that answers an anonymous read",
 		"provider":  "The cloud provider; blank for non-production",
-		"service":   "The database service, such as RDS, Redshift or Cloud SQL; blank for non-production",
-		"cname":     "The database endpoint the name's alias chain passes through; blank for non-production",
-		"addresses": "The public addresses the name resolves to; blank for non-production",
+		"service":   "The database service, such as RDS, Redshift, Cloud SQL or Firebase Realtime Database; blank for non-production",
+		"cname":     "The database endpoint the name's alias chain passes through; blank for non-production and firebase-readable",
+		"addresses": "The public addresses the name resolves to; blank for non-production and firebase-readable",
 		"detail":    detailDoc,
 	}},
 	"risk-storage.csv": {"Cloud-storage buckets that exist, are public or are listable, and that something in scope references", colDocs{
@@ -260,10 +260,10 @@ var docs = map[string]fileDoc{
 		"snippet":      "The lines around the root, as in code-mentions.csv, with the secret as found",
 		"detail":       detailDoc,
 	}},
-	"risk-web-posture.csv": {"Web posture findings: missing HSTS, insecure cookies, directory listings, version disclosure, a CDN whose origin is down", colDocs{
+	"risk-web-posture.csv": {"Web posture findings: missing HSTS, insecure cookies, directory listings, version disclosure, a CDN whose origin is down, framework debug pages, CORS that allows any site with credentials", colDocs{
 		"severity": severityDoc,
 		"url":      "The web service's origin",
-		"type":     "What was found: missing-hsts, insecure-session, insecure-cookie, directory-listing, version-disclosure or origin-down",
+		"type":     "What was found: missing-hsts, insecure-session, insecure-cookie, directory-listing, version-disclosure, origin-down, debug-page or cors-credentials",
 		"detail":   detailDoc,
 	}},
 	"risk-wildcard.csv": {"Wildcard DNS zones where a name that does not exist reaches a live site, one row per zone", colDocs{

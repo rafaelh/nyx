@@ -2,6 +2,7 @@ package findings
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -50,6 +51,76 @@ func (d *calc) webPosture() []Finding {
 		if v := disclosedVersions(a.VersionDisclosure); v != "" {
 			add("version-disclosure", fmt.Sprintf("%s discloses a version: %s", url, v))
 		}
+	}
+	return out
+}
+
+// debugPages derives one finding per web service of which a response was a framework's debug
+// error page. Unlike the other web-posture types it is reported for a service reached by IP
+// address. A SaaS-served host is left out, and so is a page whose service is not a listed one,
+// which a redirect out of the service asked can give. The detail names each framework with the
+// first of its URLs in order; the evidence is every page, so that checking the finding again
+// asks for them all.
+func (d *calc) debugPages() []Finding {
+	type service struct {
+		refs  []kinds.Ref
+		first map[string]string // framework -> its first URL
+	}
+	attrs := d.serviceAttrs()
+	byService := map[string]*service{}
+	for _, r := range d.current(kinds.DebugPage) {
+		a := kinds.DebugPage.Attrs(r)
+		svc, ok := attrs[a.Service]
+		if !ok || a.Framework == "" || d.in.Inv.SaaSServed(svc.Host) {
+			continue
+		}
+		s := byService[a.Service]
+		if s == nil {
+			s = &service{first: map[string]string{}}
+			byService[a.Service] = s
+		}
+		s.refs = append(s.refs, kinds.RefTo(kinds.DebugPage, r.Key))
+		if u, seen := s.first[a.Framework]; !seen || a.URL < u {
+			s.first[a.Framework] = a.URL
+		}
+	}
+	var out []Finding
+	for url, s := range byService {
+		frameworks := slices.Sorted(maps.Keys(s.first))
+		pages := make([]string, len(frameworks))
+		for i, f := range frameworks {
+			// A query can hold a raw space. Escaped, it cannot add a second ": " to the detail, whose
+			// first one query's groupValue takes as the start of the frameworks.
+			pages[i] = strings.ReplaceAll(s.first[f], " ", "%20")
+		}
+		detail := fmt.Sprintf("%s serves framework debug error pages (%s): %s", url, strings.Join(pages, ", "), strings.Join(frameworks, ";"))
+		out = append(out, newFinding(WebPosture, "debug-page", Severity(WebPosture, "debug-page"), url, detail,
+			map[string]any{"url": url}, s.refs...))
+	}
+	return out
+}
+
+// corsCredentials derives one finding per web service whose root page accepted an origin nyx
+// sent, with credentials allowed. Like debugPages it covers a service reached by IP address and
+// leaves out a SaaS-served host. The response headers stay in the evidence record.
+func (d *calc) corsCredentials() []Finding {
+	attrs := d.serviceAttrs()
+	var out []Finding
+	for _, r := range d.current(kinds.CORSCheck) {
+		svc, ok := attrs[r.Key]
+		if !ok || d.in.Inv.SaaSServed(svc.Host) {
+			continue
+		}
+		var origins []string
+		for _, a := range kinds.CORSCheck.Attrs(r).Accepted {
+			origins = append(origins, a.Origin)
+		}
+		if len(origins) == 0 {
+			continue
+		}
+		detail := fmt.Sprintf("%s lets another site read responses with the user's credentials; origins accepted: %s", r.Key, strings.Join(origins, ";"))
+		out = append(out, newFinding(WebPosture, "cors-credentials", Severity(WebPosture, "cors-credentials"), r.Key, detail,
+			map[string]any{"url": r.Key}, kinds.RefTo(kinds.CORSCheck, r.Key)))
 	}
 	return out
 }

@@ -140,7 +140,8 @@ func Build(r store.Reader, o Options) (*Model, error) {
 		Policy: m.Policy, Scope: m.Built.Scope, Inventory: m.Built.Inv,
 		HistoryOnly: run.HistoryOnly(o.Procedures, m.Snapshot.Records[kinds.IP.Name()]),
 		Procedures:  o.Procedures, Skip: settings.Skip, Public: o.Public,
-		StorageRefs: storageRefs(m.Snapshot.Records[kinds.StorageRef.Name()]),
+		StorageRefs:   storageRefs(m.Snapshot.Records[kinds.StorageRef.Name()]),
+		FirebaseHosts: firebaseHosts(m.Snapshot.Records[kinds.FirebaseRef.Name()]),
 	}
 	m.rec = newRecorded(m.Snapshot.Records, m.Built, m.Parsed.Roots)
 	m.render()
@@ -206,6 +207,17 @@ func storageRefs(recs []store.Record) []string {
 			if u := kinds.StorageRef.Attrs(r).URL; u != "" {
 				out = append(out, u)
 			}
+		}
+	}
+	return out
+}
+
+// firebaseHosts are the database hosts of the current Firebase references.
+func firebaseHosts(recs []store.Record) []string {
+	var out []string
+	for _, r := range recs {
+		if r.Current {
+			out = append(out, kinds.FirebaseRef.Attrs(r).Database)
 		}
 	}
 	return out

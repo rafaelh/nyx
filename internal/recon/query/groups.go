@@ -109,8 +109,8 @@ func groupValue(category string, sec results.Section, row []results.Cell) string
 		}
 		return product + "@" + version
 	case findings.WebPosture:
-		// Cookie and version details end with what was found, after ": "; the others name only
-		// the service.
+		// Cookie, version, debug-page and CORS details end with what was found, after ": "; the
+		// others name only the service.
 		_, v, _ := strings.Cut(sec.Value(row, "detail"), ": ")
 		return v
 	case findings.Ports:

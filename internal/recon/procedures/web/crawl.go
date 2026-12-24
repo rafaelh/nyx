@@ -201,6 +201,8 @@ func (c *crawler) fetchPage(req egress.Request, page string) (resp egress.Respon
 			return resp, false, nil
 		}
 		c.names.read(r, c.keep)
+		firebaseRefs(c.ctx, c.ids.obs, r)
+		noteDebugPage(c.ids.obs, r)
 		if !isRedirect(r.Status) || r.Location == "" || hop >= maxHops {
 			return resp, true, nil
 		}

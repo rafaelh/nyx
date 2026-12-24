@@ -1,0 +1,192 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>phpMyAdmin setup</title>
+  <link href="../favicon.ico" rel="icon" type="image/x-icon">
+  <link href="../favicon.ico" rel="shortcut icon" type="image/x-icon">
+  <link href="../setup/styles.css" rel="stylesheet" type="text/css">
+  <script type="text/javascript" src="../js/vendor/jquery/jquery.min.js"></script>
+  <script type="text/javascript" src="../js/vendor/jquery/jquery-ui.min.js"></script>
+  <script type="text/javascript" src="../js/vendor/bootstrap/bootstrap.bundle.min.js"></script>
+  <script type="text/javascript" src="../js/dist/setup/ajax.js"></script>
+  <script type="text/javascript" src="../js/dist/config.js"></script>
+  <script type="text/javascript" src="../js/dist/setup/scripts.js"></script>
+  <script type="text/javascript" src="../js/messages.php"></script>
+</head>
+<body>
+
+<h1>
+  <span class="blue">php</span><span class="orange">MyAdmin</span>
+  setup
+</h1>
+
+<div id="menu">
+  <ul>
+    <li>
+      <a href="index.php?lang=en" class="active">
+        Overview      </a>
+    </li>
+          <li>
+        <a href="index.php?page=form&formset=Export&lang=en">
+          Export
+        </a>
+      </li>
+          <li>
+        <a href="index.php?page=form&formset=Features&lang=en">
+          Features
+        </a>
+      </li>
+          <li>
+        <a href="index.php?page=form&formset=Import&lang=en">
+          Import
+        </a>
+      </li>
+          <li>
+        <a href="index.php?page=form&formset=Main&lang=en">
+          Main panel
+        </a>
+      </li>
+          <li>
+        <a href="index.php?page=form&formset=Navi&lang=en">
+          Navigation panel
+        </a>
+      </li>
+          <li>
+        <a href="index.php?page=form&formset=Sql&lang=en">
+          SQL queries
+        </a>
+      </li>
+      </ul>
+</div>
+
+<div id="page" class="setup-page">
+  
+<form id="select_lang" method="post">
+  <input type="hidden" name="lang" value="en"><input type="hidden" name="token" value="4a7c2976502a5d795460736e666e682f">
+  <bdo lang="en" dir="ltr">
+    <label for="lang">
+      Language      
+    </label>
+  </bdo>
+  <br>
+  <select id="lang" name="lang" class="autosubmit" lang="en" dir="ltr">
+          <option value="en" selected>English</option>
+      </select>
+</form>
+
+<h2>Overview</h2>
+
+<a href="#" id="show_hidden_messages" class="hide">
+  Show hidden messages (#MSG_COUNT)
+</a>
+
+  <div class="notice" id="TempDir">
+    <h4 class="fs-6">TempDir</h4>
+    This value should be double checked to ensure that this directory is neither world accessible nor readable or writable by other users on your server.
+  </div>
+  <div class="notice" id="no_https">
+    <h4 class="fs-6">Insecure connection</h4>
+    You are not using a secure connection; all data (including potentially sensitive information, like passwords) is transferred unencrypted! <a href="#">If your server is also configured to accept HTTPS requests follow this link to use a secure connection.</a>
+  </div>
+
+<fieldset class="pma-fieldset simple">
+  <legend>Servers</legend>
+
+  <form method="get" action="index.php" class="config-form disableAjax">
+    <input type="hidden" name="tab_hash" value="">
+          <input type="hidden" name="check_page_refresh" id="check_page_refresh" value="">
+        <input type="hidden" name="lang" value="en"><input type="hidden" name="token" value="4a7c2976502a5d795460736e666e682f">
+    <input type="hidden" name="page" value="servers"><input type="hidden" name="mode" value="add">
+
+  <div class="form">
+          <table class="table mb-0">
+        <tr>
+          <td>
+            <em>There are no configured servers</em>
+          </td>
+        </tr>
+      </table>
+    
+    <table class="table mb-0">
+      <tr>
+        <td class="lastrow text-start">
+          <input type="submit" name="submit" value="New server">
+        </td>
+      </tr>
+    </table>
+  </div>
+
+  </form>
+</fieldset>
+
+<fieldset class="pma-fieldset simple">
+  <legend>Configuration file</legend>
+
+  <form method="post" action="config.php" class="config-form disableAjax">
+    <input type="hidden" name="tab_hash" value="">
+          <input type="hidden" name="check_page_refresh" id="check_page_refresh" value="">
+        <input type="hidden" name="lang" value="en"><input type="hidden" name="token" value="4a7c2976502a5d795460736e666e682f">
+
+  <table class="table table-borderless">
+    <tr>
+      <th>
+        <label for="DefaultLang">Default language</label>
+        <span class="doc">
+          <a href="../doc/html/config.html#cfg_DefaultLang" target="_blank" rel="noreferrer noopener"><img src="themes/dot.gif" title="Documentation" alt="Documentation" class="icon ic_b_help"></a>
+        </span>
+      </th>
+      <td>
+        <select name="DefaultLang" id="DefaultLang" class="w-75">
+                      <option value="en" selected>English</option>
+                  </select>
+      </td>
+    </tr>
+
+    <tr>
+      <th>
+        <label for="ServerDefault">Default server</label>
+        <span class="doc">
+          <a href="../doc/html/config.html#cfg_ServerDefault" target="_blank" rel="noreferrer noopener"><img src="themes/dot.gif" title="Documentation" alt="Documentation" class="icon ic_b_help"></a>
+        </span>
+      </th>
+      <td>
+        <select name="ServerDefault" id="ServerDefault" class="w-75">
+                      <option value="1">- none -</option>
+                  </select>
+      </td>
+    </tr>
+
+    <tr>
+      <th><label for="eol">End of line</label></th>
+      <td>
+        <select name="eol" id="eol" class="w-75">
+          <option value="unix" selected>UNIX / Linux (\n)</option>
+          <option value="win">Windows (\r\n)</option>
+        </select>
+      </td>
+    </tr>
+
+    <tr>
+      <td colspan="2" class="lastrow text-start">
+        <input type="submit" name="submit_display" value="Display">
+        <input type="submit" name="submit_download" value="Download">
+        <input class="red" type="submit" name="submit_clear" value="Clear">
+      </td>
+    </tr>
+  </table>
+
+  </form>
+</fieldset>
+
+<div id="footer">
+  <a href="../url.php?url=https://www.phpmyadmin.net/">phpMyAdmin homepage</a>
+  <a href="../url.php?url=https://www.phpmyadmin.net/donate/">Donate</a>
+  <a href="?version_check=1&lang=en">Check for latest version</a>
+</div>
+
+</div>
+
+</body>
+</html>

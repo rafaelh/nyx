@@ -1,0 +1,1 @@
+{"events":[{"data":{"remoteAddress":"203.0.113.10"},"principal":"alice","timestamp":"2026-12-24T02:40:07.702563464Z","type":"AUTHENTICATION_SUCCESS"},{"data":{"message":"Bad credentials","type":"BadCredentialsException"},"principal":"bob","timestamp":"2026-12-24T02:40:07.702578172Z","type":"AUTHENTICATION_FAILURE"}]}

@@ -1,0 +1,49 @@
+{
+  "cron" : [ {
+    "expression" : "0 0 0/3 1/1 * ?",
+    "nextExecution" : {
+      "time" : "2026-11-17T05:59:59.999809648Z"
+    },
+    "runnable" : {
+      "target" : "com.example.Processor.processOrders"
+    }
+  } ],
+  "custom" : [ {
+    "lastExecution" : {
+      "exception" : {
+        "message" : "Failed while running custom task",
+        "type" : "java.lang.IllegalStateException"
+      },
+      "status" : "ERROR",
+      "time" : "2026-11-17T03:42:29.195106707Z"
+    },
+    "runnable" : {
+      "target" : "com.example.Processor$CustomTriggeredRunnable@563b9462"
+    },
+    "trigger" : "com.example.Processor$CustomTrigger@368814bb"
+  } ],
+  "fixedDelay" : [ {
+    "initialDelay" : 0,
+    "interval" : 5000,
+    "lastExecution" : {
+      "status" : "SUCCESS",
+      "time" : "2026-11-17T03:42:29.171021369Z"
+    },
+    "nextExecution" : {
+      "time" : "2026-11-17T03:42:34.178726346Z"
+    },
+    "runnable" : {
+      "target" : "com.example.Processor.purge"
+    }
+  } ],
+  "fixedRate" : [ {
+    "initialDelay" : 10000,
+    "interval" : 3000,
+    "nextExecution" : {
+      "time" : "2026-11-17T03:42:39.169029099Z"
+    },
+    "runnable" : {
+      "target" : "com.example.Processor.retrieveIssues"
+    }
+  } ]
+}

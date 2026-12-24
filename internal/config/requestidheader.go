@@ -8,10 +8,11 @@ import (
 )
 
 // requestIDHeaderDenied lists, in lower case, the headers http.request_id_header may not name:
-// those nyx sets on every target request, and those that frame the message, route it or carry
-// credentials, which a request ID must not replace. A Proxy- header is refused as well.
+// those nyx sets on every target request, the Origin header its CORS check sets, and those that
+// frame the message, route it or carry credentials, which a request ID must not replace. A
+// Proxy- header is refused as well.
 var requestIDHeaderDenied = []string{
-	"user-agent", "accept", "accept-language",
+	"user-agent", "accept", "accept-language", "origin",
 	"host", "connection", "content-length", "transfer-encoding", "te", "upgrade", "cookie", "authorization",
 }
 

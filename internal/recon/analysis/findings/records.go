@@ -110,6 +110,8 @@ var categories = []category{
 			"insecure-cookie":    {"CONFIG", "CWE-614"},
 			"directory-listing":  {"INFODISC", "CWE-548"},
 			"version-disclosure": {"INFODISC", "CWE-497"},
+			"debug-page":         {"INFODISC", "CWE-489"},
+			"cors-credentials":   {"CONFIG", "CWE-942"},
 		},
 		fromKey: targetAs("url"),
 	},
@@ -196,10 +198,17 @@ var categories = []category{
 		fromKey: targetAs("ip"),
 	},
 	{
-		// One per hostname. Console text names the database service.
+		// One per hostname and type. Console text says what the type found.
 		name:  Exposure,
 		class: Class{"CONFIG", "CWE-668"},
+		types: map[string]Class{"firebase-readable": {"INFODISC", "CWE-306"}},
 		found: func(f Finding) string {
+			switch f.Type {
+			case "non-production":
+				return "non-production host " + f.Target + " answers from the internet"
+			case "firebase-readable":
+				return "Firebase database that anyone can read, referenced by " + f.Target
+			}
 			service, _ := f.Attrs["service"].(string)
 			return "public " + service + " database " + f.Target
 		},

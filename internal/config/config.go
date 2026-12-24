@@ -311,7 +311,7 @@ func (s Settings) SensitivePathList() []SensitivePath {
 // wordlist; lists_test.go checks them against the parsed lists, so update them with the lists.
 const (
 	builtinWordlistEntries       = 103151
-	builtinSensitivePathsEntries = 285
+	builtinSensitivePathsEntries = 329
 )
 
 func builtinLabel(n int) string { return fmt.Sprintf("built-in (%d entries)", n) }

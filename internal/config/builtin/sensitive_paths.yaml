@@ -826,6 +826,115 @@
 - path: '/phpldapadmin/'
   signature: 'phpLDAPadmin \(|alt="phpLDAPadmin logo|/projects/phpldapadmin'
   severity: medium
+# Exposed management endpoints, debug tools, status pages, unfinished installers and leftover
+# files. Each matcher follows the page the product itself serves, checked against a captured
+# answer; where ProjectDiscovery's nuclei template for the page is looser, the product's own
+# markup decides.
+- path: '/actuator/gateway/routes'
+  signature: '(?s)"predicates?".*"route_id"|"route_id".*"predicates?"'
+  severity: high
+- path: '/actuator/jolokia'
+  signature: '(?s)"config"\s*:.*"agentId"\s*:'
+  severity: high
+- path: '/_profiler/empty/search/results?limit=10'
+  signature: '<title>(Symfony )?Profiler</title>'
+  severity: high
+- path: '/telescope/requests'
+  signature: '(?s)<title>Telescope.*id="telescope"'
+  severity: high
+# An installer that still offers to install. The page of a site already installed has no form.
+- path: '/wp-admin/install.php'
+  signature: 'id="setup"[^>]*\?step=1|name="weblog_title"'
+  severity: high
+- path: '/wp-admin/setup-config.php'
+  signature: '(?s)<title>WordPress &rsaquo; Setup Configuration File</title>.*step=\d'
+  severity: high
+- path: '/installation/index.php'
+  signature: 'id="container-installation"|Joomla! Web Installer'
+  severity: high
+- path: '/core/install.php'
+  signature: '<title>Choose language \| Drupal</title>'
+  severity: high
+- path: '/index.php/install/'
+  signature: '(Magento|OpenMage) Installation Wizard'
+  severity: high
+- path: '/_vti_pvt/service.pwd'
+  signature: '# -FrontPage-'
+  severity: high
+- path: '/actuator/configprops'
+  signature: '(?s)"contexts".*"prefix"'
+  severity: medium
+- path: '/actuator/logfile'
+  signature: '(TRACE|DEBUG|INFO|WARN|ERROR)\s+\d+ --- \['
+  severity: medium
+- path: '/actuator/httpexchanges'
+  signature: '^\s*\{\s*"exchanges"\s*:\s*\['
+  severity: medium
+- path: '/actuator/scheduledtasks'
+  signature: '"fixedDelay"'
+  severity: medium
+- path: '/actuator/auditevents'
+  signature: '^\s*\{\s*"events"\s*:\s*\['
+  severity: medium
+# Debugbar 4 lists stored requests only with op=find, which older versions accept too. With its
+# storage closed it answers 200 with an entry whose id is null, which this does not match.
+- path: '/_debugbar/open?op=find'
+  signature: '^\s*\[\{"id":"[^"]+","datetime":"[^"]*","utime":'
+  severity: medium
+- path: '/horizon/api/stats'
+  signature: '(?s)queueWithMaxRuntime.*recentJobs|recentJobs.*queueWithMaxRuntime'
+  severity: medium
+# Clockwork 3.0 to 4.0 has no type member.
+- path: '/__clockwork/latest'
+  signature: '^\{"id":"[^"]*","version":\d+,("type":"[^"]*",)?"time":[\d.]+,"method":"[^"]*","url":'
+  severity: medium
+- path: '/silk/'
+  signature: '<title>Silky - Summary</title>'
+  severity: medium
+# rack-mini-profiler answers a home page's pp=env with plain text. The words alone could be in
+# any home page, so the body must start with its heading and rule.
+- path: '/?pp=env'
+  signature: '^Rack Environment\n-{15}\n'
+  severity: medium
+- path: '/status?full'
+  signature: 'pool:\s+\S+\nprocess manager:'
+  severity: medium
+- path: '/fpm-status'
+  signature: 'pool:\s+\S+\nprocess manager:'
+  severity: medium
+- path: '/apc.php'
+  signature: 'General Cache Information|APCu Version Information'
+  severity: medium
+- path: '/ocp.php'
+  signature: 'Opcache Control Panel'
+  severity: medium
+- path: '/haproxy?stats'
+  signature: 'Statistics Report for HAProxy'
+  severity: medium
+- path: '/haproxy-status'
+  signature: 'Statistics Report for HAProxy'
+  severity: medium
+- path: '/status/format/json'
+  signature: '(?s)"nginxVersion".*"serverZones"'
+  severity: medium
+- path: '/phpmyadmin/setup/'
+  signature: '<title>phpMyAdmin setup</title>'
+  severity: medium
+# An OpenID Connect provider that accepts unsigned ID tokens.
+- path: '/.well-known/openid-configuration'
+  signature: '"id_token_signing_alg_values_supported"\s*:\s*\[[^\]]*"none"'
+  severity: medium
+# A history file: a command at the start of a line, with no markup before it, so a page served
+# in place of the file does not match.
+- path: '/.bash_history'
+  signature: '^[^<]*?(?m:^)(sudo|cd|ls|cat|mkdir|chmod|chown|cp|mv|rm|vim?|nano|git|ssh|scp|curl|wget|apt|apt-get|yum|docker|kubectl|systemctl|export|mysql|psql) '
+  severity: medium
+- path: '/.zsh_history'
+  signature: '^[^<]*?(?m:^)((sudo|cd|ls|cat|mkdir|chmod|chown|cp|mv|rm|vim?|nano|git|ssh|scp|curl|wget|apt|apt-get|yum|docker|kubectl|systemctl|export|mysql|psql) |: \d+:\d+;)'
+  severity: medium
+- path: '/.psql_history'
+  signature: '^_HiStOrY_V2_|^[^<]*?(?m:^)(?i:select|insert into|update|delete from|create|alter|drop|grant) '
+  severity: medium
 # Product-specific entries, asked only of services showing the product. Matchers follow
 # ProjectDiscovery's nuclei templates where one covers the page.
 - path: '/admin/'
@@ -912,3 +1021,71 @@
   when:
     server: '^Nexus/'
     title: 'Nexus Repository'
+# Sign-up left open. Each matcher is on what the page shows only while registration is open.
+- path: '/signup'
+  signature: '"disableUserSignUp":\s*false'
+  severity: medium
+  when:
+    title: 'Grafana'
+    technology: 'Grafana'
+- path: '/user/sign_up'
+  signature: 'name="retype"'
+  severity: medium
+  when:
+    technology: 'Gitea'
+# GitLab's sign-up page served its form whatever the setting until 18.6, so the sign-in page's
+# link to it, which is there only while sign-up is open, is the evidence.
+- path: '/users/sign_in'
+  signature: 'data-(qa-selector|testid)="register[_-]link"'
+  severity: medium
+  when:
+    technology: 'GitLab'
+- path: '/wp-login.php?action=register'
+  signature: 'id="registerform"'
+  severity: medium
+  when:
+    technology: 'WordPress'
+# Service APIs that answer without a login.
+- path: '/config_dump'
+  signature: '(?s)"configs".*envoy\.admin\.v'
+  severity: high
+  when:
+    title: '^Envoy Admin'
+    technology: 'Envoy'
+- path: '/api/kernels'
+  signature: '"execution_state"|^\s*\[\s*\]\s*$'
+  severity: high
+  when:
+    server: 'TornadoServer'
+    title: 'Jupyter|Home Page - Select or create a notebook'
+- path: '/_all_dbs'
+  signature: '^\s*\[\s*"[^"]*"(\s*,\s*"[^"]*")*\s*\]\s*$'
+  severity: high
+  when:
+    server: '^CouchDB'
+    technology: 'CouchDB'
+- path: '/v1/jobs'
+  signature: '"JobSummary"'
+  severity: high
+  when:
+    title: '^Nomad'
+- path: '/wd/hub/status'
+  signature: 'Selenium Grid ready|"ready"\s*:'
+  severity: high
+  when:
+    title: 'Selenium'
+- path: '/api/v1/targets'
+  signature: '"activeTargets"'
+  severity: medium
+  when:
+    title: '^Prometheus'
+- path: '/api/v2/status'
+  signature: '"versionInfo"'
+  severity: medium
+  when:
+    title: 'Alertmanager'
+- path: '/api/rawdata'
+  signature: '(?s)"routers".*"service"'
+  severity: medium
+  when:
+    title: '^Traefik'

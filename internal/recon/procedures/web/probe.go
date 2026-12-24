@@ -292,6 +292,10 @@ func (p *Probe) service(ctx context.Context, in probeInput, scheme string, first
 	if err != nil {
 		return nil, "", err
 	}
+	for _, h := range chain {
+		noteDebugPage(obs, h.resp)
+		firebaseRefs(ctx, obs, h.resp)
+	}
 	last := chain[len(chain)-1].resp
 	challenged = challenge.Detect(last.Header, last.Body)
 
@@ -321,7 +325,7 @@ func (p *Probe) service(ctx context.Context, in probeInput, scheme string, first
 	ids.chain(chain)
 	out := []run.Observation{kinds.WebService.Obs(attrs.URL, attrs)}
 	if challenged == "" {
-		hash, err := fetchFavicon(ctx, chain, e)
+		hash, err := fetchFavicon(ctx, chain, e, func(r egress.Response) { noteDebugPage(obs, r) })
 		if err != nil {
 			return nil, "", err
 		}

@@ -1,0 +1,14 @@
+pool:                 www
+process manager:      dynamic
+start time:           24/Dec/2026:02:38:22 +0000
+start since:          6
+accepted conn:        3
+listen queue:         0
+max listen queue:     0
+listen queue len:     4096
+idle processes:       1
+active processes:     1
+total processes:      2
+max active processes: 1
+max children reached: 0
+slow requests:        0

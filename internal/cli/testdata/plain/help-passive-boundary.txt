@@ -9,7 +9,7 @@ Passive boundary:
 
 Passive-only mode:
   --passive applies to this run. It skips httpprobe, crawl, archived-pages,
-  jsparse, sensitive-paths, origincheck, ports and takeover's HTTP
+  jsparse, sensitive-paths, cors, origincheck, ports and takeover's HTTP
   fingerprinting. DNS evidence can still produce takeover findings. The local
   banner-names and text-names procedures can use data from an earlier active
   run. A later run without --passive can perform skipped work.
@@ -28,8 +28,13 @@ What a target can receive:
 
   HTTP or HTTPS: GET or HEAD to an in-scope, non-excluded host. Requests cover
   the service probe, same-host crawl links, robots and sitemap entries, archived
-  pages, configured sensitive paths, same-site scripts and one favicon per
-  service.
+  pages, configured sensitive paths, same-site scripts, one favicon per service
+  and the CORS check.
+
+  CORS check: two GETs of / to each web service the sensitive-path check asks.
+  One carries the header Origin: https://origin-check.example, a made-up site
+  under a reserved domain that nobody can register, and the other Origin: null.
+  It does not follow redirects.
 
   Origin check: a GET of / to an already port-eligible address, with the
   in-scope hostname in TLS SNI and the HTTP Host header. HTTPS on 443 is tried
@@ -40,8 +45,9 @@ What a target can receive:
   Archived pages are requested once per path, without a query, up to
   archived_pages.max_per_origin. URLs found inside scripts are recorded only.
   The favicon is the page's same-host icon or /favicon.ico. Target requests
-  exclude credentials, form submissions and injected payloads. Port checks use
-  TCP only.
+  exclude credentials, form submissions and injected payloads, apart from the
+  two Origin values of the CORS check, "https://origin-check.example" and
+  "null". Port checks use TCP only.
 
 Which addresses nyx contacts:
   Outside an in-scope netblock, port checks require a known, dedicated address
@@ -75,7 +81,7 @@ Identify nyx's HTTP requests:
   HTTP requests.
 
   nyx validates the header name before sending requests. It rejects invalid
-  field names, User-Agent, Accept, Accept-Language, Host, Connection,
+  field names, User-Agent, Accept, Accept-Language, Origin, Host, Connection,
   Content-Length, Transfer-Encoding, TE, Upgrade, Cookie, Authorization and all
   Proxy- names, case-insensitively.
 
@@ -110,6 +116,12 @@ What third parties receive:
 
   Cloud providers: published address-range requests and supported cloud-storage
   endpoint checks.
+
+  Firebase (<name>.firebaseio.com and <name>.<region>.firebasedatabase.app): one
+  anonymous GET of /.json?shallow=true, which asks for top-level keys only, to
+  each Realtime Database that a fetched page or script of an in-scope host
+  names. nyx never writes to a database and keeps none of the answer. Under
+  --passive it asks the databases an earlier run found.
 
   Spamhaus and ipapi.is: only an explicit threat-data update fetches the lists.
   Recon's local check can use an origin AS obtained from Team Cymru. See nyx

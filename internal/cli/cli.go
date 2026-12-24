@@ -218,7 +218,7 @@ func defaultProcedures() []run.Procedure {
 		github.New(), shodan.New(), shodan.NewDNS(), providerranges.New(),
 		dns.NewResolve(), dns.NewWildcard(nil), dns.NewPermutations(), dns.NewLearnedNames(), dns.NewDNSRecords(), dns.NewRDNS(), dns.NewInNetblock(), dns.NewIPOwner(), dns.NewNetblockOwner(), dns.NewDNSRoot(), rdap.New(), shodan.NewHost(), reverseip.New(), ipdetail.NewGeolocation(), ipdetail.NewInternetDB(),
 		dnshistory.New(), risk.NewEmail(), nsreverse.New(), web.NewProbe(), web.NewCrawl(), web.NewArchivedPages(), web.NewJSParse(), shodan.NewPivot(),
-		risk.NewStorage(), risk.NewTakeover(), risk.NewSensitivePaths(), web.NewOriginCheck(), web.NewTextNames(), ports.New(), ports.NewBannerNames(), eolcves.New(), threatfox.New())
+		risk.NewStorage(), risk.NewFirebase(), risk.NewTakeover(), risk.NewSensitivePaths(), risk.NewCORS(), web.NewOriginCheck(), web.NewTextNames(), ports.New(), ports.NewBannerNames(), eolcves.New(), threatfox.New())
 }
 
 // streams holds terminal capabilities for stdout and stderr. Colour depth is fixed per

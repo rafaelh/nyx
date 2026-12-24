@@ -309,6 +309,14 @@ var (
 	SensitiveHit   = define[SensitiveHitAttrs](Kind{Name: "sensitive_hit"})
 	EmailPosture   = define[EmailPostureAttrs](Kind{Name: "email_posture", HostKey: true, Change: "email posture"})
 	DNSPosture     = define[DNSPostureAttrs](Kind{Name: "dns_posture", HostKey: true})
+	// CORSCheck is keyed by web service, and DebugPage by "<service>|<framework>|<url>".
+	CORSCheck = define[CORSCheckAttrs](Kind{Name: "cors_check", HostAttr: "host"})
+	DebugPage = defineJoined(Kind{Name: "debug_page", HostAttr: "host"},
+		func(a *DebugPageAttrs) []*string { return []*string{&a.Service, &a.Framework, &a.URL} })
+	// FirebaseRef is keyed by "<page>|<database host>", and FirebaseDatabase by database host.
+	FirebaseRef = defineJoined(Kind{Name: "firebase_ref", HostAttr: "page_host"},
+		func(a *FirebaseRefAttrs) []*string { return []*string{&a.Page, &a.Database} })
+	FirebaseDatabase = define[FirebaseDatabaseAttrs](Kind{Name: "firebase_database"})
 )
 
 // TakeoverHTTPAttrs records an unclaimed-resource page on a provider-hosted service.

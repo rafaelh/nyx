@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="en-US" data-theme="gitea-auto">
+<head>
+	<meta http-equiv="Content-Security-Policy" content="default-src * data: blob:;script-src * &#39;nonce-7ab79f34e4eb973875ac35df5980cf13&#39;;style-src * &#39;unsafe-inline&#39;;">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>Register - Gitea: Git with a cup of tea</title>
+	<link rel="manifest" href="/assets/site-manifest.json">
+	<meta name="author" content="Gitea - Git with a cup of tea">
+	<meta name="description" content="Gitea (Git with a cup of tea) is a painless self-hosted Git service written in Go">
+	<meta name="keywords" content="go,git,self-hosted,gitea">
+	<meta name="referrer" content="same-origin">
+
+
+	<link rel="icon" href="/assets/img/favicon.svg" type="image/svg+xml">
+	<link rel="alternate icon" href="/assets/img/favicon.png" type="image/png">
+	
+	<meta property="og:title" content="Gitea: Git with a cup of tea">
+	<meta property="og:type" content="website">
+	<meta property="og:image" content="/assets/img/logo.png">
+	<meta property="og:url" content="http://gitea.example.com">
+	<meta property="og:description" content="Gitea (Git with a cup of tea) is a painless self-hosted Git service written in Go">
+
+<meta property="og:site_name" content="Gitea: Git with a cup of tea">
+
+	<link rel="stylesheet" href="/assets/css/index.DleUJaOD.css">
+<link rel="stylesheet" href="/assets/css/theme-gitea-auto.v3RW7v-i.css">
+
+	
+<script nonce="7ab79f34e4eb973875ac35df5980cf13">
+	
+	window.addEventListener('error', function(e) {window._globalHandlerErrors=window._globalHandlerErrors||[]; window._globalHandlerErrors.push(e);});
+	window.addEventListener('unhandledrejection', function(e) {window._globalHandlerErrors=window._globalHandlerErrors||[]; window._globalHandlerErrors.push(e);});
+	window.config = {
+		appUrl: 'http:\/\/gitea.example.com\/',
+		appSubUrl: '',
+		assetUrlPrefix: '\/assets',
+		runModeIsProd:  true ,
+		customEmojis: {"codeberg":":codeberg:","git":":git:","gitea":":gitea:","github":":github:","gitlab":":gitlab:","gogs":":gogs:"},
+		pageData: {},
+		notificationSettings: {"EventSourceUpdateTime":10000,"MaxTimeout":60000,"MinTimeout":10000,"TimeoutStep":10000}, 
+		enableTimeTracking:  true ,
+		mermaidMaxSourceCharacters:  50000 ,
+		sharedWorkerUri: '\/assets\/js\/eventsource.sharedworker.DV1Z2uJv.js',
+		
+		i18n: {
+			error_occurred: "An error occurred",
+			remove_label_str: "Remove item \"%s\"",
+			modal_confirm: "Confirm",
+			modal_cancel: "Cancel",
+			more_items: "More items",
+			copy_success: "Copied!",
+			copy_error: "Copy failed",
+		},
+	};
+	
+	window.config.pageData = window.config.pageData || {};
+</script>
+<script nonce="7ab79f34e4eb973875ac35df5980cf13" src="/assets/js/iife.D2XhYhS2.js"></script>
+
+	
+</head>
+<body>
+	
+
+	<div class="full height">
+		<noscript>This website requires JavaScript.</noscript>
+
+		
+
+		
+			<nav id="navbar" aria-label="Navigation Bar">
+	<div class="navbar-left">
+		
+		<a class="item" id="navbar-logo" href="/" aria-label="Home">
+			<img width="30" height="30" src="/assets/img/logo.svg" alt="Logo" aria-hidden="true">
+		</a>
+
+		
+		<div class="ui secondary menu navbar-mobile-right only-mobile">
+			
+
+			<button class="item ui icon mini button tw-m-0" id="navbar-expand-toggle" aria-label="Navigation Menu"><svg viewBox="0 0 16 16" class="svg octicon-three-bars" aria-hidden="true" width="16" height="16"><path d="M1 2.75A.75.75 0 0 1 1.75 2h12.5a.75.75 0 0 1 0 1.5H1.75A.75.75 0 0 1 1 2.75m0 5A.75.75 0 0 1 1.75 7h12.5a.75.75 0 0 1 0 1.5H1.75A.75.75 0 0 1 1 7.75M1.75 12h12.5a.75.75 0 0 1 0 1.5H1.75a.75.75 0 0 1 0-1.5"/></svg></button>
+		</div>
+
+		
+		
+			<a class="item" href="/explore/repos">Explore</a>
+		
+
+		
+
+		
+			<a class="item" target="_blank" href="https://docs.gitea.com">Help</a>
+		
+	</div>
+
+	
+	<div class="navbar-right">
+		
+			
+				<a class="item active" href="/user/sign_up">
+					<svg viewBox="0 0 16 16" class="svg octicon-person" aria-hidden="true" width="16" height="16"><path d="M10.561 8.073a6 6 0 0 1 3.432 5.142.75.75 0 1 1-1.498.07 4.5 4.5 0 0 0-8.99 0 .75.75 0 0 1-1.498-.07 6 6 0 0 1 3.431-5.142 3.999 3.999 0 1 1 5.123 0M10.5 5a2.5 2.5 0 1 0-5 0 2.5 2.5 0 0 0 5 0"/></svg>
+					<span class="tw-ml-1">Register</span>
+				</a>
+			
+			<a class="item" rel="nofollow" href="/user/login">
+				<svg viewBox="0 0 16 16" class="svg octicon-sign-in" aria-hidden="true" width="16" height="16"><path d="M2 2.75C2 1.784 2.784 1 3.75 1h2.5a.75.75 0 0 1 0 1.5h-2.5a.25.25 0 0 0-.25.25v10.5c0 .138.112.25.25.25h2.5a.75.75 0 0 1 0 1.5h-2.5A1.75 1.75 0 0 1 2 13.25Zm6.56 4.5h5.69a.75.75 0 0 1 0 1.5H8.56l1.97 1.97a.749.749 0 0 1-.326 1.275.75.75 0 0 1-.734-.215L6.22 8.53a.75.75 0 0 1 0-1.06l3.25-3.25a.749.749 0 0 1 1.275.326.75.75 0 0 1-.215.734Z"/></svg>
+				<span class="tw-ml-1">Sign In</span>
+			</a>
+		
+	</div>
+
+	
+	
+</nav>
+
+
+
+
+		
+
+
+
+<div role="main" aria-label="Register" class="page-content user signin">
+	<div class="ui middle very relaxed page grid">
+		<div class="column tw-flex tw-flex-col tw-gap-4 tw-max-w-2xl tw-m-auto">
+			<div class="ui container fluid">
+	<h4 class="ui top attached header center">
+		
+			Register
+		
+	</h4>
+	<div class="ui attached segment">
+		
+			<p>You are registering the first account in the system, which has administrator privileges. Please carefully remember your username and password. If you forget the username or password, please refer to the Gitea documentation to recover the account.</p>
+		
+		<form class="ui form" action="/user/sign_up" method="post">
+			
+			
+			
+			
+				<div class="required field ">
+					<label for="user_name">Username</label>
+					<input id="user_name" type="text" name="user_name" value="" autofocus required>
+				</div>
+				<div class="required field ">
+					<label for="email">Email Address</label>
+					<input id="email" name="email" type="email" value="" required>
+				</div>
+
+				
+					<div class="required field ">
+						<label for="password">Password</label>
+						<input id="password" name="password" type="password" value="" autocomplete="new-password" required>
+					</div>
+					<div class="required field ">
+						<label for="retype">Confirm Password</label>
+						<input id="retype" name="retype" type="password" value="" autocomplete="new-password" required>
+					</div>
+				
+
+				
+
+
+				<div class="inline field">
+					<button class="ui primary button tw-w-full">
+						
+							Register Account
+						
+					</button>
+				</div>
+			
+			
+			
+		</form>
+	</div>
+</div>
+
+<div class="ui container fluid">
+	
+	<div class="ui attached segment header top tw-flex tw-flex-col tw-items-center">
+		<div class="field">
+			<span>Already have an account?</span>
+			<a href="/user/login">Sign in now!</a>
+		</div>
+	</div>
+	
+</div>
+
+		</div>
+	</div>
+</div>
+
+
+		
+	</div>
+	
+	<footer class="page-footer" role="group" aria-label="Footer">
+	<div class="left-links" role="contentinfo" aria-label="About Software">
+		
+			<a target="_blank" href="https://about.gitea.com">Powered by Gitea</a>
+		
+		
+			<span>
+			Version:
+			
+				1.27.3
+			
+			</span>
+		
+		
+			<span>
+				Page: <strong>7ms</strong>
+				Template: <strong>6ms</strong>
+			</span>
+		
+		
+	</div>
+	<div class="right-links" role="group" aria-label="Links">
+		<div class="ui dropdown custom" id="footer-theme-selector">
+			<span class="default-text"><div class="theme-menu-item" data-tooltip-content=""><svg viewBox="490 490 820 820" class="svg gitea-eclipse" aria-hidden="true" width="16" height="16"><path d="M866.7 582.1A321.3 321.3 0 0 0 738.6 623a317.3 317.3 0 0 0-109.1 108.5A418 418 0 0 0 609 772a335.3 335.3 0 0 0-19.6 71.5 205.2 205.2 0 0 0-2.8 45c0 25.8.2 29.3 2.8 45 4.1 25.4 9.9 46.4 19.6 71.5a314.2 314.2 0 0 0 111.6 137.3A306.8 306.8 0 0 0 893 1196a308.6 308.6 0 0 0 303.6-262.5c2.6-15.7 2.8-19.2 2.8-45s-.2-29.3-2.8-45A335.3 335.3 0 0 0 1177 772a314.2 314.2 0 0 0-111.6-137.3A308.3 308.3 0 0 0 918 582c-13-1.1-38.2-1.1-51.3.1M747 663.5l-2.4 16.7c-4 26.4-4.9 41.1-4.3 65.3a323.7 323.7 0 0 0 37.2 145c18.2 36 41.3 66.6 72 95.5a346.4 346.4 0 0 0 208.5 93.1l18 1.6 4.5.5-8.5 8a259.3 259.3 0 0 1-141.5 65.8 281 281 0 0 1-123.9-11.4 267.2 267.2 0 0 1-181.7-269.9c2-27.6 5.7-47.6 13.3-70.7a281.2 281.2 0 0 1 46.4-85c8-10.1 28-30.2 37.9-38.1 13.8-11.1 24.5-18.3 24.5-16.4"/></svg> Auto </div></span>
+			<div class="menu theme-menu"></div>
+		</div>
+		<div class="ui dropdown upward">
+			<span class="flex-text-inline"><svg viewBox="0 0 16 16" class="svg octicon-globe" aria-hidden="true" width="14" height="14"><path d="M8 0a8 8 0 1 1 0 16A8 8 0 0 1 8 0M5.78 8.75a9.64 9.64 0 0 0 1.363 4.177q.383.64.857 1.215c.245-.296.551-.705.857-1.215A9.64 9.64 0 0 0 10.22 8.75Zm4.44-1.5a9.64 9.64 0 0 0-1.363-4.177c-.307-.51-.612-.919-.857-1.215a10 10 0 0 0-.857 1.215A9.64 9.64 0 0 0 5.78 7.25Zm-5.944 1.5H1.543a6.51 6.51 0 0 0 4.666 5.5q-.184-.271-.352-.552c-.715-1.192-1.437-2.874-1.581-4.948m-2.733-1.5h2.733c.144-2.074.866-3.756 1.58-4.948q.18-.295.353-.552a6.51 6.51 0 0 0-4.666 5.5m10.181 1.5c-.144 2.074-.866 3.756-1.58 4.948q-.18.296-.353.552a6.51 6.51 0 0 0 4.666-5.5Zm2.733-1.5a6.51 6.51 0 0 0-4.666-5.5q.184.272.353.552c.714 1.192 1.436 2.874 1.58 4.948Z"/></svg> English</span>
+			<div class="menu language-menu">
+				<a lang="id-ID" data-url="/?lang=id-ID" class="item ">Bahasa Indonesia</a>
+				<a lang="de-DE" data-url="/?lang=de-DE" class="item ">Deutsch</a>
+				<a lang="en-US" data-url="/?lang=en-US" class="item selected">English</a>
+				<a lang="es-ES" data-url="/?lang=es-ES" class="item ">Español</a>
+				<a lang="fr-FR" data-url="/?lang=fr-FR" class="item ">Français</a>
+				<a lang="ga-IE" data-url="/?lang=ga-IE" class="item ">Gaeilge</a>
+				<a lang="it-IT" data-url="/?lang=it-IT" class="item ">Italiano</a>
+				<a lang="lv-LV" data-url="/?lang=lv-LV" class="item ">Latviešu</a>
+				<a lang="hu-HU" data-url="/?lang=hu-HU" class="item ">Magyar nyelv</a>
+				<a lang="nl-NL" data-url="/?lang=nl-NL" class="item ">Nederlands</a>
+				<a lang="pl-PL" data-url="/?lang=pl-PL" class="item ">Polski</a>
+				<a lang="pt-PT" data-url="/?lang=pt-PT" class="item ">Português de Portugal</a>
+				<a lang="pt-BR" data-url="/?lang=pt-BR" class="item ">Português do Brasil</a>
+				<a lang="fi-FI" data-url="/?lang=fi-FI" class="item ">Suomi</a>
+				<a lang="sv-SE" data-url="/?lang=sv-SE" class="item ">Svenska</a>
+				<a lang="tr-TR" data-url="/?lang=tr-TR" class="item ">Türkçe</a>
+				<a lang="cs-CZ" data-url="/?lang=cs-CZ" class="item ">Čeština</a>
+				<a lang="el-GR" data-url="/?lang=el-GR" class="item ">Ελληνικά</a>
+				<a lang="bg-BG" data-url="/?lang=bg-BG" class="item ">Български</a>
+				<a lang="ru-RU" data-url="/?lang=ru-RU" class="item ">Русский</a>
+				<a lang="uk-UA" data-url="/?lang=uk-UA" class="item ">Українська</a>
+				<a lang="fa-IR" data-url="/?lang=fa-IR" class="item ">فارسی</a>
+				<a lang="ml-IN" data-url="/?lang=ml-IN" class="item ">മലയാളം</a>
+				<a lang="ja-JP" data-url="/?lang=ja-JP" class="item ">日本語</a>
+				<a lang="zh-CN" data-url="/?lang=zh-CN" class="item ">简体中文</a>
+				<a lang="zh-TW" data-url="/?lang=zh-TW" class="item ">繁體中文（台灣）</a>
+				<a lang="zh-HK" data-url="/?lang=zh-HK" class="item ">繁體中文（香港）</a>
+				<a lang="ko-KR" data-url="/?lang=ko-KR" class="item ">한국어</a>
+				</div>
+		</div>
+		<a href="/assets/licenses.txt">Licenses</a>
+		<a href="/api/swagger">API</a>
+		
+	</div>
+</footer>
+
+	<script nonce="7ab79f34e4eb973875ac35df5980cf13" type="module" src="/assets/js/index.C6rrIx7F.js"></script>
+	
+	<script nonce="7ab79f34e4eb973875ac35df5980cf13" type="module">
+	if (!window.config?.frontendInited && window.config?.runModeIsProd) alert("Frontend is not initialized, check console errors or asset files.");
+	</script>
+</body>
+</html>
+

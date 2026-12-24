@@ -174,7 +174,8 @@ type target struct {
 	sensitive    int        // kindSensitive: the index into Policy.SensitivePaths
 	pin          netip.Addr // if valid, the only address dialled
 	maxBody      int        // 0 means MaxTargetBody
-	invalid      string     // why the URL a URL or Script request named gives no target; "" if it does
+	origin       string     // RootWithOrigin: the Origin header to send; "" sends none
+	invalid      string     // why the request names no target the policy can judge; "" if it does
 }
 
 // bodyCap is how much of the response body is read.
@@ -205,6 +206,24 @@ func RootAt(host, scheme string, port int, addr netip.Addr) Request {
 // for host. Redirects are not followed.
 func OriginCheck(host, scheme string, addr netip.Addr) Request {
 	return req{target{scheme: scheme, host: host, port: weburl.DefaultPort(scheme), requestURI: "/", pin: addr.Unmap(), kind: kindOrigin}}
+}
+
+// The origins RootWithOrigin may send, and the only Origin header values nyx sends:
+// CORSOriginSite is a made-up site under a reserved domain nobody can register, and
+// CORSOriginNull is the opaque origin, which a sandboxed page sends.
+const (
+	CORSOriginSite = "https://origin-check.example"
+	CORSOriginNull = "null"
+)
+
+// RootWithOrigin requests "/" of a service with an Origin header that is CORSOriginSite or
+// CORSOriginNull. It is the only request that carries a header a caller chooses, and any other
+// value gives a request the policy refuses, so nothing is sent.
+func RootWithOrigin(svc Service, origin string) Request {
+	if origin != CORSOriginSite && origin != CORSOriginNull {
+		return req{target{invalid: "an Origin header other than the CORS check's two"}}
+	}
+	return req{target{scheme: svc.Scheme, host: svc.Host, port: svc.Port, requestURI: "/", origin: origin}}
 }
 
 // SensitivePath requests entry index of the configured sensitive-path list.
@@ -294,8 +313,9 @@ func Redirect(resp Response) (Request, error) {
 	return req{t}, nil
 }
 
-// TargetHTTP issues GET and HEAD requests to in-scope services. Credentials,
-// cookies, caller-supplied headers and other methods do not exist in this API.
+// TargetHTTP issues GET and HEAD requests to in-scope services. Credentials, cookies and other
+// methods do not exist in this API, and nor do caller-supplied headers, apart from the Origin
+// header of RootWithOrigin, which takes one of two fixed values.
 type TargetHTTP interface {
 	Get(ctx context.Context, r Request) (HTTPResult, error)
 	Head(ctx context.Context, r Request) (HTTPResult, error)
@@ -479,6 +499,9 @@ func (e *Egress) fetch(ctx context.Context, method string, tg target, pl httpPla
 	hreq.Header.Set("User-Agent", e.opts.UserAgent)
 	hreq.Header.Set("Accept", targetAccept)
 	hreq.Header.Set("Accept-Language", targetAcceptLanguage)
+	if tg.origin != "" {
+		hreq.Header.Set("Origin", tg.origin)
+	}
 	var rid string
 	if name := e.opts.RequestIDHeader; name != "" {
 		rid = e.requestID()

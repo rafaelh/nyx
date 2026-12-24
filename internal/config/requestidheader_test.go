@@ -74,7 +74,8 @@ func TestRequestIDHeaderAcceptsFieldNames(t *testing.T) {
 
 // A name that is not a valid HTTP field name, or that matches, ignoring case, a header nyx sets on
 // target requests, Host, Connection, Content-Length, Transfer-Encoding, TE, Upgrade, Cookie,
-// Authorization or any Proxy- header, is refused as an invalid value of the setting.
+// Authorization, Origin (which the CORS check sends) or any Proxy- header, is refused as an
+// invalid value of the setting.
 func TestRequestIDHeaderRefusals(t *testing.T) {
 	t.Parallel()
 	invalid := []string{
@@ -93,6 +94,7 @@ func TestRequestIDHeaderRefusals(t *testing.T) {
 		"Upgrade", "UPGRADE",
 		"Cookie", "cOOKIE",
 		"Authorization", "AUTHORIZATION",
+		"Origin", "origin", "ORIGIN",
 		"Proxy-Authorization", "proxy-foo", "PROXY-CONNECTION", "Proxy-X",
 	}
 	for _, v := range slices.Concat(invalid, denied) {

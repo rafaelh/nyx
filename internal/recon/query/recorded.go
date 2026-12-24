@@ -46,6 +46,9 @@ func newRecorded(records map[string][]store.Record, b *run.Built, roots []string
 			r.names[dnsname.Normalise(u.Hostname())] = true
 		}
 	})
+	current(kinds.FirebaseRef, func(rec store.Record) { // likewise a Firebase database's host
+		r.names[dnsname.Normalise(kinds.FirebaseRef.Attrs(rec).Database)] = true
+	})
 	for _, root := range roots {
 		n := dnsname.Normalise(root)
 		r.names[n], r.roots[n] = true, true

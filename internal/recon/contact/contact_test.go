@@ -360,3 +360,20 @@ func TestVerdict_ThirdPartyStorage(t *testing.T) {
 		}
 	}
 }
+
+// A candidate host that a recorded Firebase reference names is contacted as a third party. A host
+// no reference names is not, nor is one that is in scope.
+func TestVerdict_ThirdPartyFirebase(t *testing.T) {
+	t.Parallel()
+	const database, other, inScope = "acme-app.firebaseio.com", "acme-other.firebaseio.com", "www.example.com"
+	m := newModel(t, modelOptions{})
+	m.FirebaseHosts = []string{database, inScope}
+	for host, want := range map[string]string{database: "Firebase Realtime Database", other: "", inScope: ""} {
+		if got := m.Hostname(host, true).ThirdParty; got != want {
+			t.Errorf("third party for %s = %q, want %q", host, got, want)
+		}
+		if got := m.URL("https://" + host + "/users.json").ThirdParty; got != want {
+			t.Errorf("third party for a URL at %s = %q, want %q", host, got, want)
+		}
+	}
+}

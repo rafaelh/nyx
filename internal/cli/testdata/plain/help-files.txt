@@ -194,14 +194,15 @@ risk-takeover.csv:
 
 risk-exposure.csv:
   Managed databases that in-scope names lead to and that are open to the
-  internet, and non-production hosts that answer HTTP 200 from it
+  internet, non-production hosts that answer HTTP 200 from it, and Firebase
+  databases anyone can read
   severity               Finding severity (high, medium or low)
-  hostname               The in-scope name: an alias of the database endpoint, or the non-production host
-  type                   What was found: public-database, a database endpoint that resolves to a public address, or non-production, a test system's name that answers HTTP 200
+  hostname               The in-scope name: an alias of the database endpoint, the non-production host, or the host whose pages name the Firebase database
+  type                   What was found: public-database, a database endpoint that resolves to a public address; non-production, a test system's name that answers HTTP 200; or firebase-readable, a Firebase Realtime Database that answers an anonymous read
   provider               The cloud provider; blank for non-production
-  service                The database service, such as RDS, Redshift or Cloud SQL; blank for non-production
-  cname                  The database endpoint the name's alias chain passes through; blank for non-production
-  addresses              The public addresses the name resolves to; blank for non-production (separator ";")
+  service                The database service, such as RDS, Redshift, Cloud SQL or Firebase Realtime Database; blank for non-production
+  cname                  The database endpoint the name's alias chain passes through; blank for non-production and firebase-readable
+  addresses              The public addresses the name resolves to; blank for non-production and firebase-readable (separator ";")
   detail                 Summary of the evidence for the finding
 
 risk-storage.csv:
@@ -262,10 +263,11 @@ risk-certificates.csv:
 
 risk-web-posture.csv:
   Web posture findings: missing HSTS, insecure cookies, directory listings,
-  version disclosure, a CDN whose origin is down
+  version disclosure, a CDN whose origin is down, framework debug pages, CORS
+  that allows any site with credentials
   severity               Finding severity (high, medium or low)
   url                    The web service's origin
-  type                   What was found: missing-hsts, insecure-session, insecure-cookie, directory-listing, version-disclosure or origin-down
+  type                   What was found: missing-hsts, insecure-session, insecure-cookie, directory-listing, version-disclosure, origin-down, debug-page or cors-credentials
   detail                 Summary of the evidence for the finding
 
 risk-shared-certificate.csv:

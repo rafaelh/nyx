@@ -1,0 +1,38 @@
+#1798080474
+mkdir -p /var/www/html /var/backups && cd /var/www/html
+#1798080474
+ls -la
+#1798080474
+sudo apt-get update
+#1798080474
+sudo apt-get install -y nginx php-fpm
+#1798080474
+vim /etc/nginx/sites-available/default
+#1798080474
+sudo systemctl restart nginx
+#1798080474
+mkdir uploads
+#1798080474
+chmod 755 uploads
+#1798080474
+cp wp-config-sample.php wp-config.php
+#1798080474
+nano wp-config.php
+#1798080474
+mysql -u wpuser -p wordpress
+#1798080474
+tar czf /var/backups/site-backup.tar.gz .
+#1798080474
+mv /var/backups/site-backup.tar.gz /var/www/html/backup.tar.gz
+#1798080474
+ps aux | grep nginx
+#1798080474
+cat /var/log/nginx/error.log | tail -n 50
+#1798080474
+git pull origin main
+#1798080474
+curl -I http://localhost/
+#1798080474
+cd ..
+#1798080474
+ls

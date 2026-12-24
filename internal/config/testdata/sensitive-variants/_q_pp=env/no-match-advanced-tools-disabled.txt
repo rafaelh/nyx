@@ -1,0 +1,1 @@
+This feature is disabled by default, to enable set the enable_advanced_debugging_tools option to true in Mini Profiler config.

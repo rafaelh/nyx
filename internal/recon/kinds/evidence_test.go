@@ -32,6 +32,21 @@ func TestEvidenceKinds(t *testing.T) {
 	if k, _ := kinds.Get("web_posture"); k.HostAttr != "host" {
 		t.Errorf("web_posture = %+v, want HostAttr \"host\"", k)
 	}
+	// CORS, debug-page and Firebase evidence is internal too. What a service or page showed
+	// follows its host's visibility; a database's own answer belongs to no in-scope host.
+	for _, name := range []string{"cors_check", "debug_page", "firebase_ref", "firebase_database"} {
+		k, ok := kinds.Get(name)
+		if !ok {
+			t.Errorf("kind %s not registered", name)
+			continue
+		}
+		if k.Category != "" || k.Printed || k.Entity() {
+			t.Errorf("%s = %+v, want an internal kind with no category", name, k)
+		}
+		if hosted := name != "firebase_database"; hosted != (k.HostAttr != "") || k.HostKey {
+			t.Errorf("%s = %+v, want a host attribute: %v, and a key that is no in-scope host", name, k, hosted)
+		}
+	}
 	if k, _ := kinds.Get("finding"); !k.Printed || k.Category != "findings" {
 		t.Errorf("finding = %+v", k)
 	}

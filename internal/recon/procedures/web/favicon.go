@@ -119,10 +119,11 @@ func iconRequest(chain []*hop) (egress.Request, bool) {
 	return req, err == nil
 }
 
-// fetchFavicon follows at most one same-host redirect and hashes complete 2xx image responses.
+// fetchFavicon follows at most one same-host redirect and hashes complete 2xx image responses,
+// handing every response it receives to seen.
 // Missing content type is accepted; markup is rejected. Icon failures do not discard an
 // otherwise valid service. Only run cancellation returns an error.
-func fetchFavicon(ctx context.Context, chain []*hop, e egress.Clients) (string, error) {
+func fetchFavicon(ctx context.Context, chain []*hop, e egress.Clients, seen func(egress.Response)) (string, error) {
 	req, ok := iconRequest(chain)
 	if !ok {
 		return "", nil
@@ -136,6 +137,7 @@ func fetchFavicon(ctx context.Context, chain []*hop, e egress.Clients) (string, 
 		if !live {
 			return "", nil
 		}
+		seen(r)
 		if isRedirect(r.Status) && r.Location != "" && !redirected {
 			if req, err = egress.Link(r, r.Location); err != nil { // another host
 				return "", nil //nolint:nilerr // a redirect to another host is not followed, so there is no favicon to fetch

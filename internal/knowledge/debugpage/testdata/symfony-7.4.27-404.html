@@ -1,0 +1,970 @@
+<!-- No route found for &quot;GET http://127.0.0.1:47113/no-such-page&quot; (404 Not Found) -->
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="robots" content="noindex,nofollow" />
+        <meta name="viewport" content="width=device-width,initial-scale=1" />
+        <title>No route found for &quot;GET http://127.0.0.1:47113/no-such-page&quot; (404 Not Found)</title>
+        <link rel="icon" type="image/png" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABwAAAAgCAYAAAABtRhCAAADVUlEQVRIx82XX0jTURTHLYPyqZdefQx66CEo80+aYpoIkqzUikz6Z5klQoWUWYRIJYEUGpQ+lIr9U5dOTLdCtkmWZis3rbnC5fw/neYW002307mX/cZvP3/7o1PwwOdh95x7vnf39zvnd29AgBer2xO6DclAXiMqZAqxIiNIN/IYSUS2BPhjmGATchUxI+ADWiRhpWK7HKuHFVBFdmU5YvnI4grFGCaReF/EBH4KsZlGgj2JBTuCYBWRIYF8YoEOJ6wBt/gEs7mBbyOjQXruPLSdOgPCiEiPSUUHDoL8Ug5IUo9B/d5wrt+G7OAKNrODPuVdB6vRCIzN6SdBlpW9RIgk/1FeAXabzRlrUPVCS/JhbmwudztnGeeH9AyXBIwtmM3wLinZJZHifjHw2V+NBoRh+9ixQrbgbnaSIcl7cGea6hoXQbNe7za241oeO5Z0p42M4BV2EqP2D50wo+6HzvwC6C4sApNOR8cmOrtcnhtj2kYRyC9eBvXzKrBZrXSs72kFd1t3MoKVbMekQkEnSNKOO8fac3LpmK6l1TlGtsxmsdKFsecPYgwxst0cwROMYDXboSotg0WLBRqjY51jLYcENElXwW2XJKPydvoI2GN9T8rBtrAArYIUruBJXkFheCQYlCpQP6uk5dAQFQNaUROMSGVQFxLmkoQsxDJrhLbTZ+nvVsERME9MgPJRKV/58AsyomTSzE813WLFvWK++qI0xSfQl8k8Pg46sYRuv5t6dS+4RqxDwaa4BGjYH+NTQvKScIp9+YL/hoZh3jDtLRHtt2C3g6bmhX+CpsFBWg7ilDSPgj0lD2ncr5ev/BP8VvyAJhqVyZeUhPOrEhEFxgEtjft846Z/guQTNT89Q5P9flMLoth4F7808wKtWWKzAwNQHxrh/1vaid2F+XpYTSbQf1XA2McOmOpROnvpvMEA4tSjq1cW0sws2gCYxswY6TKkvzYnJq1NHZLnRU4BX+4U0uburvusu8Kv8iHY7qefkM4IFngJHEOUXmLEPgiGsI8YnlZILit3vSSLRTQe/MPIZva5pshNIEmyFQlCvruJKXPkCEfmePzkphXHdzZNQdoRI9KPlBAxlj/I8U97ERPS5bjGbWDFbEdqHVe5caTBeZZx2H/IMvzeN15yoQAAAABJRU5ErkJggg==" />
+        <style>/* This file is based on WebProfilerBundle/Resources/views/Profiler/profiler.css.twig.
+   If you make any change in this file, verify the same change is needed in the other file. */
+:root {
+    --font-sans-serif: Helvetica, Arial, sans-serif;
+    --page-background: #f9f9f9;
+    --color-text: #222;
+    /* when updating any of these colors, do the same in toolbar.css.twig */
+    --color-success: #4f805d;
+    --color-warning: #a46a1f;
+    --color-error: #b0413e;
+    --color-muted: #999;
+    --tab-background: #f0f0f0;
+    --tab-border-color: #e5e5e5;
+    --tab-active-border-color: #d4d4d4;
+    --tab-color: #444;
+    --tab-active-background: #fff;
+    --tab-active-color: var(--color-text);
+    --tab-disabled-background: #f5f5f5;
+    --tab-disabled-color: #999;
+    --selected-badge-background: #e5e5e5;
+    --selected-badge-color: #525252;
+    --selected-badge-shadow: inset 0 0 0 1px #d4d4d4;
+    --selected-badge-warning-background: #fde496;
+    --selected-badge-warning-color: #785b02;
+    --selected-badge-warning-shadow: inset 0 0 0 1px #e6af05;
+    --selected-badge-danger-background: #FCE9ED;
+    --selected-badge-danger-color: #83122A;
+    --selected-badge-danger-shadow: inset 0 0 0 1px #F5B8C5;
+    --metric-value-background: #fff;
+    --metric-value-color: inherit;
+    --metric-unit-color: #999;
+    --metric-label-background: #e0e0e0;
+    --metric-label-color: inherit;
+    --table-border: #e0e0e0;
+    --table-background: #fff;
+    --table-header: #e0e0e0;
+    --trace-selected-background: #F7E5A1;
+    --tree-active-background: #F7E5A1;
+    --exception-title-color: var(--base-2);
+    --shadow: 0px 0px 1px rgba(128, 128, 128, .2);
+    --border: 1px solid #e0e0e0;
+    --background-error: var(--color-error);
+    --highlight-comment: #969896;
+    --highlight-default: #222222;
+    --highlight-keyword: #a71d5d;
+    --highlight-string: #183691;
+    --base-0: #fff;
+    --base-1: #f5f5f5;
+    --base-2: #e0e0e0;
+    --base-3: #ccc;
+    --base-4: #666;
+    --base-5: #444;
+    --base-6: #222;
+}
+
+.theme-dark {
+    --page-background: #36393e;
+    --color-text: #e0e0e0;
+    --color-muted: #777;
+    --color-error: #f76864;
+    --tab-background: #404040;
+    --tab-border-color: #737373;
+    --tab-active-border-color: #171717;
+    --tab-color: var(--color-text);
+    --tab-active-background: #d4d4d4;
+    --tab-active-color: #262626;
+    --tab-disabled-background: var(--page-background);
+    --tab-disabled-color: #a3a3a3;
+    --selected-badge-background: #555;
+    --selected-badge-color: #ddd;
+    --selected-badge-shadow: none;
+    --selected-badge-warning-background: #fcd55f;
+    --selected-badge-warning-color: #785b02;
+    --selected-badge-warning-shadow: inset 0 0 0 1px #af8503;
+    --selected-badge-danger-background: #B41939;
+    --selected-badge-danger-color: #FCE9ED;
+    --selected-badge-danger-shadow: none;
+    --metric-value-background: #555;
+    --metric-value-color: inherit;
+    --metric-unit-color: #999;
+    --metric-label-background: #777;
+    --metric-label-color: #e0e0e0;
+    --trace-selected-background: #5d5227cc;
+    --table-border: #444;
+    --table-background: #333;
+    --table-header: #555;
+    --info-background: rgba(79, 148, 195, 0.5);
+    --tree-active-background: var(--metric-label-background);
+    --exception-title-color: var(--base-2);
+    --shadow: 0px 0px 1px rgba(32, 32, 32, .2);
+    --border: 1px solid #666;
+    --background-error: #b0413e;
+    --highlight-comment: #dedede;
+    --highlight-default: var(--base-6);
+    --highlight-keyword: #de8986;
+    --highlight-string: #70a6fd;
+    --base-0: #2e3136;
+    --base-1: #444;
+    --base-2: #666;
+    --base-3: #666;
+    --base-4: #666;
+    --base-5: #e0e0e0;
+    --base-6: #f5f5f5;
+    --card-label-background: var(--tab-active-background);
+    --card-label-color: var(--tab-active-color);
+}
+
+html{font-family:sans-serif;-webkit-text-size-adjust:100%;-ms-text-size-adjust:100%}body{margin:0}article,aside,details,figcaption,figure,footer,header,hgroup,main,menu,nav,section{display:block}audio,canvas,progress,video{display:inline-block;vertical-align:baseline}audio:not([controls]){display:none;height:0}[hidden],template{display:none}a{background-color:transparent}a:active,a:hover{outline:0}abbr[title]{border-bottom:1px dotted}b,strong{font-weight:700}dfn{font-style:italic}h1{margin:.67em 0;font-size:2em}mark{color:#000;background:#ff0}small{font-size:80%}sub,sup{position:relative;font-size:75%;line-height:0;vertical-align:baseline}sup{top:-.5em}sub{bottom:-.25em}img{border:0}svg:not(:root){overflow:hidden}figure{margin:1em 40px}hr{height:0;-webkit-box-sizing:content-box;-moz-box-sizing:content-box;box-sizing:content-box}pre{overflow:auto}code,kbd,pre,samp{font-family:monospace,monospace;font-size:1em}button,input,optgroup,select,textarea{margin:0;font:inherit;color:inherit}button{overflow:visible}button,select{text-transform:none}button,html input[type="button"],input[type="reset"],input[type="submit"]{-webkit-appearance:button;cursor:pointer}button[disabled],html input[disabled]{cursor:default}button::-moz-focus-inner,input::-moz-focus-inner{padding:0;border:0}input{line-height:normal}input[type="checkbox"],input[type="radio"]{-webkit-box-sizing:border-box;-moz-box-sizing:border-box;box-sizing:border-box;padding:0}input[type="number"]::-webkit-inner-spin-button,input[type="number"]::-webkit-outer-spin-button{height:auto}input[type="search"]{-webkit-box-sizing:content-box;-moz-box-sizing:content-box;box-sizing:content-box;-webkit-appearance:textfield}input[type="search"]::-webkit-search-cancel-button,input[type="search"]::-webkit-search-decoration{-webkit-appearance:none}fieldset{padding:.35em .625em .75em;margin:0 2px;border:1px solid silver}legend{padding:0;border:0}textarea{overflow:auto}optgroup{font-weight:700}table{border-spacing:0;border-collapse:collapse}td,th{padding:0}summary{cursor: pointer}
+
+html {
+    /* always display the vertical scrollbar to avoid jumps when toggling contents */
+    overflow-y: scroll;
+}
+body { background-color: var(--page-background); color: var(--base-6); font: 14px/1.4 Helvetica, Arial, sans-serif; padding-bottom: 45px; }
+
+a { cursor: pointer; text-decoration: none; }
+a:hover { text-decoration: underline; }
+abbr[title] { border-bottom: none; cursor: help; text-decoration: none; }
+
+code, pre { font: 13px/1.5 Consolas, Monaco, Menlo, "Ubuntu Mono", "Liberation Mono", monospace; }
+
+table, tr, th, td { background: var(--base-0); border-collapse: collapse; vertical-align: top; }
+table { background: var(--base-0); border: var(--border); box-shadow: 0px 0px 1px rgba(128, 128, 128, .2); margin: 1em 0; width: 100%; }
+table th, table td { border: solid var(--base-2); border-width: 1px 0; padding: 8px 10px; }
+table th { background-color: var(--base-2); font-weight: bold; text-align: left; }
+
+.m-t-5 { margin-top: 5px; }
+.hidden-xs-down { display: none; }
+.block { display: block; }
+.full-width { width: 100%; }
+.hidden { display: none; }
+.prewrap { white-space: pre-wrap; }
+.nowrap { white-space: nowrap; }
+.newline { display: block; }
+.break-long-words { word-wrap: break-word; overflow-wrap: break-word; -webkit-hyphens: auto; -moz-hyphens: auto; hyphens: auto; hyphenate-character: ''; min-width: 0; }
+.text-small { font-size: 12px !important; }
+.text-muted { color: #999; }
+.text-bold { font-weight: bold; }
+.empty { border: 4px dashed var(--base-2); color: #999; margin: 1em 0; padding: .5em 2em; }
+
+.status-success { background: rgba(94, 151, 110, 0.3); }
+.status-warning { background: rgba(240, 181, 24, 0.3); }
+.status-error { background: rgba(176, 65, 62, 0.2); }
+.status-success td, .status-warning td, .status-error td { background: transparent; }
+tr.status-error td, tr.status-warning td { border-bottom: 1px solid var(--base-2); border-top: 1px solid var(--base-2); }
+.status-warning .colored { color: #A46A1F; }
+.status-error .colored  { color: var(--color-error); }
+
+.sf-toggle { cursor: pointer; position: relative; }
+.sf-toggle-content { -moz-transition: display .25s ease; -webkit-transition: display .25s ease; transition: display .25s ease; }
+.sf-toggle-content.sf-toggle-hidden { display: none; }
+.sf-toggle-content.sf-toggle-visible { display: block; }
+thead.sf-toggle-content.sf-toggle-visible, tbody.sf-toggle-content.sf-toggle-visible { display: table-row-group; }
+.sf-toggle-off .icon-close, .sf-toggle-on .icon-open { display: none; }
+.sf-toggle-off .icon-open, .sf-toggle-on .icon-close { display: block; }
+
+.tab-navigation {
+    background-color: var(--tab-background);
+    border-radius: 6px;
+    box-shadow: inset 0 0 0 1px var(--tab-border-color), 0 0 0 5px var(--page-background);
+    display: inline-flex;
+    flex-wrap: wrap;
+    margin: 0 0 15px;
+    padding: 0;
+    user-select: none;
+    -webkit-user-select: none;
+}
+.sf-tabs-sm .tab-navigation {
+    box-shadow: inset 0 0 0 1px var(--tab-border-color), 0 0 0 4px var(--page-background);
+    margin: 0 0 10px;
+}
+.tab-navigation .tab-control {
+    background: transparent;
+    border: 0;
+    box-shadow: none;
+    transition: box-shadow .05s ease-in, background-color .05s ease-in;
+    cursor: pointer;
+    font-size: 14px;
+    font-weight: 500;
+    line-height: 1.4;
+    margin: 0;
+    padding: 4px 14px;
+    position: relative;
+    text-align: center;
+    z-index: 1;
+}
+.sf-tabs-sm .tab-navigation .tab-control {
+    font-size: 13px;
+    padding: 2.5px 10px;
+}
+.tab-navigation .tab-control:before {
+    background: var(--tab-border-color);
+    bottom: 15%;
+    content: "";
+    left: 0;
+    position: absolute;
+    top: 15%;
+    width: 1px;
+}
+.tab-navigation .tab-control:first-child:before,
+.tab-navigation .tab-control.active + .tab-control:before,
+.tab-navigation .tab-control.active:before {
+    width: 0;
+}
+.tab-navigation .tab-control .badge {
+    background: var(--selected-badge-background);
+    box-shadow: var(--selected-badge-shadow);
+    color: var(--selected-badge-color);
+    display: inline-block;
+    font-size: 12px;
+    font-weight: bold;
+    line-height: 1;
+    margin-left: 8px;
+    min-width: 10px;
+    padding: 2px 6px;
+    text-align: center;
+    white-space: nowrap;
+}
+.tab-navigation .tab-control.disabled {
+    color: var(--tab-disabled-color);
+}
+.tab-navigation .tab-control.active {
+    background-color: var(--tab-active-background);
+    border-radius: 6px;
+    box-shadow: inset 0 0 0 1.5px var(--tab-active-border-color);
+    color: var(--tab-active-color);
+    position: relative;
+    z-index: 1;
+}
+.theme-dark .tab-navigation li.active {
+    box-shadow: inset 0 0 0 1px var(--tab-border-color);
+}
+.tab-content > *:first-child {
+    margin-top: 0;
+}
+.tab-navigation .tab-control .badge.status-warning {
+    background: var(--selected-badge-warning-background);
+    box-shadow: var(--selected-badge-warning-shadow);
+    color: var(--selected-badge-warning-color);
+}
+.tab-navigation .tab-control .badge.status-error {
+    background: var(--selected-badge-danger-background);
+    box-shadow: var(--selected-badge-danger-shadow);
+    color: var(--selected-badge-danger-color);
+}
+
+.sf-tabs .tab:not(:first-child) { display: none; }
+
+[data-filters] { position: relative; }
+[data-filtered] { cursor: pointer; }
+[data-filtered]:after { content: '\00a0\25BE'; }
+[data-filtered]:hover .filter-list li { display: inline-flex; }
+[class*="filter-hidden-"] { display: none; }
+.filter-list { position: absolute; border: var(--border); box-shadow: var(--shadow); margin: 0; padding: 0; display: flex; flex-direction: column; }
+.filter-list :after { content: ''; }
+.filter-list li {
+    background: var(--tab-disabled-background);
+    border-bottom: var(--border);
+    color: var(--tab-disabled-color);
+    display: none;
+    list-style: none;
+    margin: 0;
+    padding: 5px 10px;
+    text-align: left;
+    font-weight: normal;
+}
+.filter-list li.active {
+    background: var(--tab-background);
+    color: var(--tab-color);
+}
+.filter-list li.last-active {
+    background: var(--tab-active-background);
+    color: var(--tab-active-color);
+}
+
+.filter-list-level li { cursor: s-resize; }
+.filter-list-level li.active { cursor: n-resize; }
+.filter-list-level li.last-active { cursor: default; }
+.filter-list-level li.last-active:before { content: '\2714\00a0'; }
+.filter-list-choice li:before { content: '\2714\00a0'; color: transparent; }
+.filter-list-choice li.active:before { color: unset; }
+
+.container { max-width: 1024px; margin: 0 auto; padding: 0 15px; }
+.container::after { content: ""; display: table; clear: both; }
+
+header { background-color: #222; color: rgba(255, 255, 255, 0.75); font-size: 13px; height: 33px; line-height: 33px; padding: 0; }
+header .container { display: flex; justify-content: space-between; }
+.logo { flex: 1; font-size: 13px; font-weight: normal; margin: 0; padding: 0; }
+.logo svg { height: 18px; width: 18px; opacity: .8; vertical-align: -5px; }
+
+.help-link { margin-left: 15px; }
+.help-link a { color: inherit; }
+.help-link .icon svg { height: 15px; width: 15px; opacity: .7; vertical-align: -2px; }
+.help-link a:hover { color: #EEE; text-decoration: none; }
+.help-link a:hover svg { opacity: .9; }
+
+.exception-summary { background: var(--background-error); border-bottom: 2px solid rgba(0, 0, 0, 0.1); border-top: 1px solid rgba(0, 0, 0, .3); flex: 0 0 auto; margin-bottom: 15px; }
+.exception-metadata { background: rgba(0, 0, 0, 0.1); padding: 7px 0; }
+.exception-metadata .container { display: flex; flex-direction: row; justify-content: space-between; }
+.exception-metadata h2, .exception-metadata h2 > a { color: rgba(255, 255, 255, 0.8); font-size: 13px; font-weight: 400; margin: 0; }
+.exception-http small { font-size: 13px; opacity: .7; }
+.exception-hierarchy { flex: 1; }
+.exception-hierarchy .icon { margin: 0 3px; opacity: .7; }
+.exception-hierarchy .icon svg { height: 13px; width: 13px; vertical-align: -2px; }
+
+.exception-without-message .exception-message-wrapper { display: none; }
+.exception-message-wrapper .container { display: flex; align-items: flex-start; min-height: 70px; padding: 10px 15px 8px; }
+.exception-message { flex-grow: 1; }
+.exception-message, .exception-message a { color: #FFF; font-size: 21px; font-weight: 400; margin: 0; }
+.exception-message.long { font-size: 18px; }
+.exception-message a { border-bottom: 1px solid rgba(255, 255, 255, 0.5); font-size: inherit; text-decoration: none; }
+.exception-message a:hover { border-bottom-color: #ffffff; }
+
+.exception-properties-wrapper { margin: .8em 0; }
+.exception-properties { background: var(--base-0); border: var(--border); box-shadow: 0px 0px 1px rgba(128, 128, 128, .2); }
+.exception-properties pre { margin: 0; padding: 0.2em 0; }
+
+.exception-illustration { flex-basis: 111px; flex-shrink: 0; height: 66px; margin-left: 15px; opacity: .7; }
+
+.trace + .trace { margin-top: 30px; }
+.trace-head { background-color: var(--base-2); padding: 10px; position: relative; }
+.trace-head .trace-class { color: var(--base-6); font-size: 18px; font-weight: bold; line-height: 1.3; margin: 0; position: relative; }
+.trace-head .trace-namespace { color: #999; display: block; font-size: 13px; }
+.trace-head .icon { position: absolute; right: 0; top: 0; }
+.trace-head .icon svg { fill: var(--base-5); height: 24px; width: 24px; }
+
+.trace-details { background: var(--base-0); border: var(--border); box-shadow: 0px 0px 1px rgba(128, 128, 128, .2); margin: 0 0 1em; table-layout: fixed; }
+
+.trace-message { font-size: 14px; font-weight: normal; margin: .5em 0 0; }
+
+.trace-line { position: relative; padding-top: 8px; padding-bottom: 8px; }
+.trace-line + .trace-line { border-top: var(--border); }
+.trace-line:hover { background: var(--base-1); }
+.trace-line a { color: var(--base-6); }
+.trace-line .icon { opacity: .4; position: absolute; left: 10px; }
+.trace-line .icon svg { fill: var(--base-5); height: 16px; width: 16px; }
+.trace-line .icon.icon-copy { left: auto; top: auto; padding-left: 5px; display: none }
+.trace-line:hover .icon.icon-copy:not(.hidden) { display: inline-block }
+.trace-line-header { padding-left: 36px; padding-right: 10px; }
+
+.trace-file-path, .trace-file-path a { color: var(--base-6); font-size: 13px; }
+.trace-class { color: var(--color-error); }
+.trace-type { padding: 0 2px; }
+.trace-method { color: var(--color-error); font-weight: bold; }
+.trace-arguments { color: #777; font-weight: normal; padding-left: 2px; }
+
+.trace-code { background: var(--base-0); font-size: 12px; margin: 10px 10px 2px 10px; padding: 10px; overflow-x: auto; white-space: nowrap; }
+.trace-code ol { margin: 0; float: left; }
+.trace-code li { color: #969896; margin: 0; padding-left: 10px; float: left; width: 100%; }
+.trace-code li + li { margin-top: 5px; }
+.trace-code li.selected { background: var(--trace-selected-background); margin-top: 2px; }
+.trace-code li code { color: var(--base-6); white-space: pre; }
+
+.trace-as-text .stacktrace { line-height: 1.8; margin: 0 0 15px; white-space: pre-wrap; }
+
+@media (min-width: 575px) {
+    .hidden-xs-down { display: initial; }
+    .help-link { margin-left: 30px; }
+}</style>
+        <style>.sf-reset .traces {
+    padding-bottom: 14px;
+}
+.sf-reset .traces li {
+    font-size: 12px;
+    color: #868686;
+    padding: 5px 4px;
+    list-style-type: decimal;
+    margin-left: 20px;
+}
+.sf-reset #logs .traces li.error {
+    font-style: normal;
+    color: #AA3333;
+    background: #f9ecec;
+}
+.sf-reset #logs .traces li.warning {
+    font-style: normal;
+    background: #ffcc00;
+}
+/* fix for Opera not liking empty <li> */
+.sf-reset .traces li:after {
+    content: "\00A0";
+}
+.sf-reset .trace {
+    border: 1px solid #D3D3D3;
+    padding: 10px;
+    overflow: auto;
+    margin: 10px 0 20px;
+}
+.sf-reset .block-exception {
+    -moz-border-radius: 16px;
+    -webkit-border-radius: 16px;
+    border-radius: 16px;
+    margin-bottom: 20px;
+    background-color: #f6f6f6;
+    border: 1px solid #dfdfdf;
+    padding: 30px 28px;
+    word-wrap: break-word;
+    overflow: hidden;
+}
+.sf-reset .block-exception div {
+    color: #313131;
+    font-size: 10px;
+}
+.sf-reset .block-exception-detected .illustration-exception,
+.sf-reset .block-exception-detected .text-exception {
+    float: left;
+}
+.sf-reset .block-exception-detected .illustration-exception {
+    width: 152px;
+}
+.sf-reset .block-exception-detected .text-exception {
+    width: 670px;
+    padding: 30px 44px 24px 46px;
+    position: relative;
+}
+.sf-reset .text-exception .open-quote,
+.sf-reset .text-exception .close-quote {
+    font-family: Arial, Helvetica, sans-serif;
+    position: absolute;
+    color: #C9C9C9;
+    font-size: 8em;
+}
+.sf-reset .open-quote {
+    top: 0;
+    left: 0;
+}
+.sf-reset .close-quote {
+    bottom: -0.5em;
+    right: 50px;
+}
+.sf-reset .block-exception p {
+    font-family: Arial, Helvetica, sans-serif;
+}
+.sf-reset .block-exception p a,
+.sf-reset .block-exception p a:hover {
+    color: #565656;
+}
+.sf-reset .logs h2 {
+    float: left;
+    width: 654px;
+}
+.sf-reset .error-count, .sf-reset .support {
+    float: right;
+    width: 170px;
+    text-align: right;
+}
+.sf-reset .error-count span {
+    display: inline-block;
+    background-color: #aacd4e;
+    -moz-border-radius: 6px;
+    -webkit-border-radius: 6px;
+    border-radius: 6px;
+    padding: 4px;
+    color: white;
+    margin-right: 2px;
+    font-size: 11px;
+    font-weight: bold;
+}
+
+.sf-reset .support a {
+    display: inline-block;
+    -moz-border-radius: 6px;
+    -webkit-border-radius: 6px;
+    border-radius: 6px;
+    padding: 4px;
+    color: #000000;
+    margin-right: 2px;
+    font-size: 11px;
+    font-weight: bold;
+}
+
+.sf-reset .toggle {
+    vertical-align: middle;
+}
+.sf-reset .linked ul,
+.sf-reset .linked li {
+    display: inline;
+}
+.sf-reset #output-content {
+    color: #000;
+    font-size: 12px;
+}
+.sf-reset #traces-text pre {
+    white-space: pre;
+    font-size: 12px;
+    font-family: monospace;
+}</style>
+    </head>
+    <body>
+        <script>
+            document.body.classList.add(
+                localStorage.getItem('symfony/profiler/theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'theme-dark' : 'theme-light')
+            );
+        </script>
+
+                    <header>
+                <div class="container">
+                    <h1 class="logo"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path fill="#FFF" d="M12 .9C5.8.9.9 5.8.9 12a11 11 0 1 0 22.2 0A11 11 0 0 0 12 .9zm6.5 6c-.6 0-.9-.3-.9-.8 0-.2 0-.4.2-.6l.2-.4c0-.3-.5-.4-.6-.4-1.8.1-2.3 2.5-2.7 4.4l-.2 1c1 .2 1.8 0 2.2-.3.6-.4-.2-.7-.1-1.2.1-.3.5-.5.7-.6.5 0 .7.5.7.9 0 .7-1 1.8-3 1.8l-.6-.1-.6 2.4c-.4 1.6-.8 3.8-2.4 5.7-1.4 1.7-2.9 1.9-3.5 1.9-1.2 0-1.9-.6-2-1.5 0-.8.7-1.3 1.2-1.3.6 0 1.1.5 1.1 1s-.2.6-.4.6c-.1.1-.3.2-.3.4 0 .1.1.3.4.3.5 0 .8-.3 1.1-.5 1.2-.9 1.6-2.7 2.2-5.7l.1-.7.7-3.2c-.8-.6-1.3-1.4-2.4-1.7-.6-.1-1.1.1-1.5.5-.4.5-.2 1.1.2 1.5l.7.6c.7.8 1.2 1.6 1 2.5-.3 1.5-2 2.6-4 1.9-1.8-.6-2-1.8-1.8-2.5.2-.6.6-.7 1.1-.6.5.2.6.7.6 1.2l-.1.3c-.2.1-.3.3-.3.4-.1.4.4.6.7.7.7.3 1.6-.2 1.8-.8a1 1 0 0 0-.4-1.1l-.7-.8c-.4-.4-1.1-1.4-.7-2.6.1-.5.4-.9.7-1.3a4 4 0 0 1 2.8-.6c1.2.4 1.8 1.1 2.6 1.8.5-1.2 1-2.4 1.8-3.5.9-.9 1.9-1.6 3.1-1.7 1.3.2 2.2.7 2.2 1.6 0 .4-.2 1.1-.9 1.1z"/></svg> Symfony Exception</h1>
+
+                    <div class="help-link">
+                        <a href="https://symfony.com/doc/7.4/index.html">
+                            <span class="icon"><svg width="1792" height="1792" viewBox="0 0 1792 1792" xmlns="http://www.w3.org/2000/svg"><path fill="#FFF" d="M1703 478q40 57 18 129l-275 906q-19 64-76.5 107.5T1247 1664H324q-77 0-148.5-53.5T76 1479q-24-67-2-127 0-4 3-27t4-37q1-8-3-21.5t-3-19.5q2-11 8-21t16.5-23.5T116 1179q23-38 45-91.5t30-91.5q3-10 .5-30t-.5-28q3-11 17-28t17-23q21-36 42-92t25-90q1-9-2.5-32t.5-28q4-13 22-30.5t22-22.5q19-26 42.5-84.5T404 411q1-8-3-25.5t-2-26.5q2-8 9-18t18-23 17-21q8-12 16.5-30.5t15-35 16-36 19.5-32 26.5-23.5 36-11.5T620 134l-1 3q38-9 51-9h761q74 0 114 56t18 130l-274 906q-36 119-71.5 153.5T1089 1408H220q-27 0-38 15-11 16-1 43 24 70 144 70h923q29 0 56-15.5t35-41.5l300-987q7-22 5-57 38 15 59 43zm-1064 2q-4 13 2 22.5t20 9.5h608q13 0 25.5-9.5T1311 480l21-64q4-13-2-22.5t-20-9.5H702q-13 0-25.5 9.5T660 416zm-83 256q-4 13 2 22.5t20 9.5h608q13 0 25.5-9.5T1228 736l21-64q4-13-2-22.5t-20-9.5H619q-13 0-25.5 9.5T577 672z"/></svg></span>
+                            <span class="hidden-xs-down">Symfony</span> Docs
+                        </a>
+                    </div>
+                </div>
+            </header>
+        
+        <div class="exception-summary ">
+    <div class="exception-metadata">
+        <div class="container">
+            <h2 class="exception-hierarchy">
+                                    <a href="#trace-box-2"><abbr title="Symfony\Component\Routing\Exception\ResourceNotFoundException">ResourceNotFoundException</abbr></a>
+                    <span class="icon"><svg width="1792" height="1792" viewBox="0 0 1792 1792" xmlns="http://www.w3.org/2000/svg"><path fill="#FFF" d="M1363 877l-742 742q-19 19-45 19t-45-19l-166-166q-19-19-19-45t19-45l531-531-531-531q-19-19-19-45t19-45L531 45q19-19 45-19t45 19l742 742q19 19 19 45t-19 45z"/></svg></span>
+                                <a href="#trace-box-1"><abbr title="Symfony\Component\HttpKernel\Exception\NotFoundHttpException">NotFoundHttpException</abbr></a>
+            </h2>
+            <h2 class="exception-http">
+                HTTP 404 <small>Not Found</small>
+            </h2>
+        </div>
+    </div>
+    <div class="exception-message-wrapper">
+        <div class="container">
+            <h1 class="break-long-words exception-message">No route found for &quot;GET http://127.0.0.1:47113/no-such-page&quot;</h1>
+
+            <div class="exception-illustration hidden-xs-down">
+                <svg viewBox="0 0 136 81" xmlns="http://www.w3.org/2000/svg" fill-rule="evenodd" clip-rule="evenodd" stroke-linejoin="round" stroke-miterlimit="1.4"><path d="M92.4 20.4a23.2 23.2 0 0 1 9 1.9 23.7 23.7 0 0 1 5.2 3 24.3 24.3 0 0 1 3.4 3.4 24.8 24.8 0 0 1 5 9.4c.5 1.7.8 3.4 1 5.2v14.5h.4l.5.2a7.4 7.4 0 0 0 2.5.2l.2-.2.6-.8.8-1.3-.2-.1a5.5 5.5 0 0 1-.8-.3 5.6 5.6 0 0 1-2.3-1.8 5.7 5.7 0 0 1-.9-1.6 6.5 6.5 0 0 1-.2-2.8 7.3 7.3 0 0 1 .5-2l.3-.3.8-.9.3-.3c.2-.2.5-.3.8-.3H120.7c.2 0 .3-.1.4 0h.4l.2.1.3.2.2-.4.3-.4.1-.1 1.2-1 .3-.2.4-.1.4-.1h.3l1.5.1.4.1.8.5.1.2 1 1.1v.2H129.4l.4-.2 1.4-.5h1.1c.3 0 .7.2 1 .4.2 0 .3.2.5.3l.2.2.5.3.4.6.1.3.4 1.4.1.4v.6a7.8 7.8 0 0 1-.1.6 9.9 9.9 0 0 1-.8 2.4 7.8 7.8 0 0 1-3 3.3 6.4 6.4 0 0 1-1 .5 6.1 6.1 0 0 1-.6.2l-.7.1h-.1<!-- nyx testdata: 6982 bytes left out -->zm-21.5 12c.4 0 .7.3 1 1.1.2 1.3-.3 2.6-.9 2.8-.2 0-.7 0-1-1.2v-.4c0-1.3.4-2 1-2.2zm-5.2 1c.3 0 .6.2.6.5.2.6-.3 1.3-1.2 2-.3-1.4.1-2.3.6-2.5zm18-.4c-.5.2-1-.4-1.2-1.2-.2-1 0-2.1.7-2.5v.5c.2.7.6 1.5 1.3 1.9 0 .7-.2 1.2-.7 1.3zm10-1.6c0 .5.4.7 1 .6.8-.2 1-1 .8-1.6 0-.5-.4-1-1-.8-.5.1-1 .9-.8 1.8zm-14.3-5.5c0-.4-.5-.7-1-.5-.8.2-1 1-.9 1.5.2.6.5 1 1 .8.5 0 1.1-1 1-1.8z" fill="#fff" fill-opacity=".6"/></svg>            </div>
+        </div>
+    </div>
+</div>
+
+<div class="container">
+    <div class="sf-tabs">
+        <div class="tab">
+                        <h3 class="tab-title">
+                                    Exceptions <span class="badge">2</span>
+                            </h3>
+
+            <div class="tab-content">
+                <div class="trace trace-as-html" id="trace-box-1">
+    <div class="trace-details">
+        <div class="trace-head">
+            <div class="sf-toggle" data-toggle-selector="#trace-html-1" data-toggle-initial="display">
+                <span class="icon icon-close"><svg width="1792" height="1792" viewBox="0 0 1792 1792" xmlns="http://www.w3.org/2000/svg"><path d="M1344 800v64q0 14-9 23t-23 9H480q-14 0-23-9t-9-23v-64q0-14 9-23t23-9h832q14 0 23 9t9 23zm128 448V416q0-66-47-113t-113-47H480q-66 0-113 47t-47 113v832q0 66 47 113t113 47h832q66 0 113-47t47-113zm128-832v832q0 119-84.5 203.5T1312 1536H480q-119 0-203.5-84.5T192 1248V416q0-119 84.5-203.5T480 128h832q119 0 203.5 84.5T1600 416z"/></svg></span>
+                <span class="icon icon-open"><svg width="1792" height="1792" viewBox="0 0 1792 1792" xmlns="http://www.w3.org/2000/svg"><path d="M1344 800v64q0 14-9 23t-23 9H960v352q0 14-9 23t-23 9h-64q-14 0-23-9t-9-23V896H480q-14 0-23-9t-9-23v-64q0-14 9-23t23-9h352V416q0-14 9-23t23-9h64q14 0 23 9t9 23v352h352q14 0 23 9t9 23zm128 448V416q0-66-47-113t-113-47H480q-66 0-113 47t-47 113v832q0 66 47 113t113 47h832q66 0 113-47t47-113zm128-832v832q0 119-84.5 203.5T1312 1536H480q-119 0-203.5-84.5T192 1248V416q0-119 84.5-203.5T480 128h832q119 0 203.5 84.5T1600 416z"/></svg></span>
+                                                    <h3 class="trace-class">
+                                                    <span class="trace-namespace">Symfony\Component\HttpKernel\Exception\</span>
+                                                NotFoundHttpException                    </h3>
+                                            </div>
+                            <details class="exception-properties-wrapper">
+                    <summary>Show exception properties</summary>
+                    <div class="exception-properties">
+                        <script> Sfdump = window.Sfdump || (function (doc) { doc.documentElement.classList.add('sf-js-enabled'); var rxEsc = /([.*+?^${}()|\[\]\/\\])/g, idRx = /\bsf-dump-\d+-ref[012]\w+\b/, keyHint = 0 <= navigator.platform.toUpperCase().indexOf('MAC') ? 'Cmd' : 'Ctrl', addEventListener = function (e, n, cb) { e.addEventListener(n, cb, false); }; if (!doc.addEventListener) { addEventListener = function (element,/* nyx testdata: 11506 bytes left out */bstring(0, options.maxStringLength); elt.className += ' sf-dump-str-collapse'; elt.innerHTML = '<span class=sf-dump-str-collapse>'+h+'<a class="sf-dump-ref sf-dump-str-toggle" title="Collapse"> &#9664;</a></span>'+ '<span class=sf-dump-str-expand>'+elt.innerHTML+'<a class="sf-dump-ref sf-dump-str-toggle" title="'+x+' remaining characters"> &#9654;</a></span>'; } } } catch (e) { } }; })(document); </script><style> .sf-js-enabled pre.sf-dump .sf-dump-compact, .sf-js-enabled .sf-dump-str-collapse .sf-dump-str-collapse, .sf-js-enabled .sf-dump-str-expand .sf-dump-str-expand { display: none; } .sf-dump-hover:hover { background-color: #B729D9; color: #FFF !important; border-radius: 2px; } pre.sf-dump { display: block; white-space: pre; padding: 5px; overflow: initial !important; } pre.sf-dump:after { content: "/* nyx testdata: 3153 bytes left out */{color:#6E6E6E}pre.sf-dump .sf-dump-public{color:#262626}pre.sf-dump .sf-dump-protected{color:#262626}pre.sf-dump .sf-dump-private{color:#262626}pre.sf-dump .sf-dump-meta{color:#B729D9}pre.sf-dump .sf-dump-key{color:#789339}pre.sf-dump .sf-dump-index{color:#1299DA}pre.sf-dump .sf-dump-ellipsis{color:#CC7832}pre.sf-dump .sf-dump-ns{user-select:none;}pre.sf-dump .sf-dump-ellipsis-note{color:#6897BB}</style><pre class=sf-dump id=sf-dump-1314343322 data-indent-pad="  "><span class=sf-dump-note>Symfony\Component\HttpKernel\Exception\NotFoundHttpException</span> {<a class=sf-dump-ref>#98</a><samp data-depth=1 class=sf-dump-expanded>
+  -<span class=sf-dump-private title="Private property defined in class:&#10;`Symfony\Component\HttpKernel\Exception\HttpException`">statusCode</span>: <span class=sf-dump-num>404</span>
+  -<span class=sf-dump-private title="Private property defined in class:&#10;`Symfony\Component\HttpKernel\Exception\HttpException`">headers</span>: []
+</samp>}
+</pre><script>Sfdump("sf-dump-1314343322")</script>
+                    </div>
+                </details>
+                    </div>
+
+        <div id="trace-html-1" class="sf-toggle-content">
+                    <div class="trace-line trace-from-vendor">
+                <div class="trace-line-header break-long-words sf-toggle" data-toggle-selector="#trace-html-1-0" data-toggle-initial="">
+            <span class="icon icon-close"><svg width="1792" height="1792" viewBox="0 0 1792 1792" xmlns="http://www.w3.org/2000/svg"><path d="M1408 960V832q0-26-19-45t-45-19H448q-26 0-45 19t-19 45v128q0 26 19 45t45 19h896q26 0 45-19t19-45zm256-544v960q0 119-84.5 203.5T1376 1664H416q-119 0-203.5-84.5T128 1376V416q0-119 84.5-203.5T416 128h960q119 0 203.5 84.5T1664 416z"/></svg></span>
+        <span class="icon icon-open"><svg width="1792" height="1792" viewBox="0 0 1792 1792" xmlns="http://www.w3.org/2000/svg"><path d="M1408 960V832q0-26-19-45t-45-19h-320V448q0-26-19-45t-45-19H832q-26 0-45 19t-19 45v320H448q-26 0-45 19t-19 45v128q0 26 19 45t45 19h320v320q0 26 19 45t45 19h128q26 0 45-19t19-45v-320h320q26 0 45-19t19-45zm256-544v960q0 119-84.5 203.5T1376 1664H416q-119 0-203.5-84.5T128 1376V416q0-119 84.5-203.5T416 128h960q119 0 203.5 84.5T1664 416z"/></svg></span>
+    
+    
+                    <span class="block trace-file-path">
+            in
+            <a href="file:///srv/app/vendor/symfony/http-kernel/EventListener/RouterListener.php#L192">
+                vendor/symfony/http-kernel/EventListener/<strong>RouterListener.php</strong>
+            </a>
+                        (line 192)
+            <span class="icon icon-copy hidden" data-clipboard-text="vendor/symfony/http-kernel/EventListener/RouterListener.php:192">
+                <svg xmlns="http://www.w3.org/2000/svg" height="24" viewBox="0 0 24 24" width="24"><path d="M0 0h24v24H0z" fill="none"/><path d="M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z"/></svg>            </span>
+        </span>
+    </div>
+    <div id="trace-html-1-0" class="trace-code sf-toggle-content">
+        <ol start="187"><li><code><span style="color: var(--highlight-keyword)"></span></code></li>
+<li><code><span style="color: var(--highlight-keyword)">            if (</span><span style="color: var(--highlight-default)">$referer </span><span style="color: var(--highlight-keyword)">= </span><span style="color: var(--highlight-default)">$request</span><span style="color: var(--highlight-keyword)">-&gt;</span><span style="color: var(--highlight-default)">headers</span><span style="color: var(--highlight-keyword)">-&gt;</span><span style="color: var(--highlight-default)">get</span><span style="color: var(--highlight-keyword)">(</span><span style="color: var(--highlight-string)">'referer'</span><span style="color: var(--highlight-keyword)">)) {</span></code></li>
+<!-- nyx testdata: 3172 bytes left out -->
+<li><code><span style="color: var(--highlight-keyword)">            throw new </span><span style="color: var(--highlight-default)">MethodNotAllowedHttpException</span><span style="color: var(--highlight-keyword)">(</span><span style="color: var(--highlight-default)">$e</span><span style="color: var(--highlight-keyword)">-&gt;</span><span style="color: var(--highlight-default)">getAllowedMethods</span><span style="color: var(--highlight-keyword)">(), </span><span style="color: var(--highlight-default)">$message</span><span style="color: var(--highlight-keyword)">, </span><span style="color: var(--highlight-default)">$e</span><span style="color: var(--highlight-keyword)">);</span></code></li>
+<li><code><span style="color: var(--highlight-keyword)">        }</span></code></li></ol>    </div>            </div>
+                        <div class="trace-line trace-from-vendor">
+                <div class="trace-line-header break-long-words sf-toggle" data-toggle-selector="#trace-html-1-1" data-toggle-initial="">
+            <span class="icon icon-close"><svg width="1792" height="1792" viewBox="0 0 1792 1792" xmlns="http://www.w3.org/2000/svg"><path d="M1408 960V832q0-26-19-45t-45-19H448q-26 0-45 19t-19 45v128q0 26 19 45t45 19h896q26 0 45-19t19-45zm256-544v960q0 119-84.5 203.5T1376 1664H416q-119 0-203.5-84.5T128 1376V416q0-119 84.5-203.5T416 128h960q119 0 203.5 84.5T1664 416z"/></svg></span>
+        <span class="icon icon-open"><svg width="1792" height="1792" viewBox="0 0 1792 1792" xmlns="http://www.w3.org/2000/svg"><path d="M1408 960V832q0-26-19-45t-45-19h-320V448q0-26-19-45t-45-19H832q-26 0-45 19t-19 45v320H448q-26 0-45 19t-19 45v128q0 26 19 45t45 19h320v320q0 26 19 45t45 19h128q26 0 45-19t19-45v-320h320q26 0 45-19t19-45zm256-544v960q0 119-84.5 203.5T1376 1664H416q-119 0-203.5-84.5T128 1376V416q0-119 84.5-203.5T416 128h960q119 0 203.5 84.5T1664 416z"/></svg></span>
+    
+    
+                    <span class="block trace-file-path">
+            in
+            <a href="file:///srv/app/vendor/symfony/event-dispatcher/EventDispatcher.php#L254">
+                vendor/symfony/event-dispatcher/<strong>EventDispatcher.php</strong>
+            </a>
+                            <span class="trace-type">-></span>
+                <span class="trace-method">onKernelRequest</span>
+                        (line 254)
+            <span class="icon icon-copy hidden" data-clipboard-text="vendor/symfony/event-dispatcher/EventDispatcher.php:254">
+                <svg xmlns="http://www.w3.org/2000/svg" height="24" viewBox="0 0 24 24" width="24"><path d="M0 0h24v24H0z" fill="none"/><path d="M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z"/></svg>            </span>
+        </span>
+    </div>
+    <div id="trace-html-1-1" class="trace-code sf-toggle-content">
+        <ol start="249"><li><code><span style="color: var(--highlight-keyword)">                    </span><span style="color: var(--highlight-default)">$closure </span><span style="color: var(--highlight-keyword)">= static function (...</span><span style="color: var(--highlight-default)">$args</span><span style="color: var(--highlight-keyword)">) use (&amp;</span><span style="color: var(--highlight-default)">$listener</span><span style="color: var(--highlight-keyword)">, &amp;</span><span style="color: var(--highlight-default)">$closure</span><span style="color: var(--highlight-keyword)">) {</span></code></li>
+<li><code><span style="color: var(--highlight-keyword)">                        if (</span><span style="color: var(--highlight-default)">$listener</span><span style="color: var(--highlight-keyword)">[</span><span style="color: var(--highlight-default)">0</span><span style="color: var(--highlight-keyword)">] instanceof </span><span style="color: var(--highlight-default)">\Closure</span><span style="color: var(--highlight-keyword)">) {</span></code></li>
+<li><code><span style="color: var(--highlight-keyword)">                            </span><span style="color: var(--highlight-default)">$listener</span><span style="color: var(--highlight-keyword)">[</span><span style="color: var(--highlight-default)">0</span><span style="color: var(--highlight-keyword)">] = </span><span style="color: var(--highlight-default)">$listener</span><span style="color: var(--highlight-keyword)">[</span><span style="color: var(--highlight-default)">0</span><span style="color: var(--highlight-keyword)">]();</span></code></li>
+<li><code><span style="color: var(--highlight-keyword)">                            </span><span style="color: var(--highlight-default)">$listener</span><span style="color: var(--highlight-keyword)">[</span><span style="color: var(--highlight-default)">1</span><span style="color: var(--highlight-keyword)">] ??= </span><span style="color: var(--highlight-string)">'__invoke'</span><span style="color: var(--highlight-keyword)">;</span></code></li>
+<li><code><span style="color: var(--highlight-keyword)">                        }</span></code></li>
+<li class="selected"><code><span style="color: var(--highlight-keyword)">                        (</span><span style="color: var(--highlight-default)">$closure </span><span style="color: var(--highlight-keyword)">= </span><span style="color: var(--highlight-default)">$listener</span><span style="color: var(--highlight-keyword)">(...))(...</span><span style="color: var(--highlight-default)">$args</span><span style="color: var(--highlight-keyword)">);</span></code></li>
+<li><code><span style="color: var(--highlight-keyword)">                    };</span></code></li>
+<li><code><span style="color: var(--highlight-keyword)">                } else {</span></code></li>
+<li><code><span style="color: var(--highlight-keyword)">                    </span><span style="color: var(--highlight-default)">$closure </span><span style="color: var(--highlight-keyword)">= </span><span style="color: var(--highlight-default)">$listener </span><span style="color: var(--highlight-keyword)">instanceof </span><span style="color: var(--highlight-default)">WrappedListener </span><span style="color: var(--highlight-keyword)">? </span><span style="color: var(--highlight-default)">$listener </span><span style="color: var(--highlight-keyword)">: </span><span style="color: var(--highlight-default)">$listener</span><span style="color: var(--highlight-keyword)">(...);</span></code></li>
+<li><code><span style="color: var(--highlight-keyword)">                }</span></code></li>
+<li><code><span style="color: var(--highlight-keyword)">            }</span></code></li></ol>    </div>            </div>
+                        <!-- nyx testdata: 29782 bytes left out -->
+                        <div class="trace-line trace-from-vendor">
+                <div class="trace-line-header break-long-words sf-toggle" data-toggle-selector="#trace-html-1-8" data-toggle-initial="">
+            <span class="icon icon-close"><svg width="1792" height="1792" viewBox="0 0 1792 1792" xmlns="http://www.w3.org/2000/svg"><path d="M1408 960V832q0-26-19-45t-45-19H448q-26 0-45 19t-19 45v128q0 26 19 45t45 19h896q26 0 45-19t19-45zm256-544v960q0 119-84.5 203.5T1376 1664H416q-119 0-203.5-84.5T128 1376V416q0-119 84.5-203.5T416 128h960q119 0 203.5 84.5T1664 416z"/></svg></span>
+        <span class="icon icon-open"><svg width="1792" height="1792" viewBox="0 0 1792 1792" xmlns="http://www.w3.org/2000/svg"><path d="M1408 960V832q0-26-19-45t-45-19h-320V448q0-26-19-45t-45-19H832q-26 0-45 19t-19 45v320H448q-26 0-45 19t-19 45v128q0 26 19 45t45 19h320v320q0 26 19 45t45 19h128q26 0 45-19t19-45v-320h320q26 0 45-19t19-45zm256-544v960q0 119-84.5 203.5T1376 1664H416q-119 0-203.5-84.5T128 1376V416q0-119 84.5-203.5T416 128h960q119 0 203.5 84.5T1664 416z"/></svg></span>
+    
+    
+                    <span class="block trace-file-path">
+            in
+            <a href="file:///srv/app/vendor/autoload_runtime.php#L32">
+                vendor/<strong>autoload_runtime.php</strong>
+            </a>
+                            <span class="trace-type">-></span>
+                <span class="trace-method">run</span>
+                        (line 32)
+            <span class="icon icon-copy hidden" data-clipboard-text="vendor/autoload_runtime.php:32">
+                <svg xmlns="http://www.w3.org/2000/svg" height="24" viewBox="0 0 24 24" width="24"><path d="M0 0h24v24H0z" fill="none"/><path d="M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z"/></svg>            </span>
+        </span>
+    </div>
+    <div id="trace-html-1-8" class="trace-code sf-toggle-content">
+        <ol start="27"><li><code><span style="color: var(--highlight-keyword)"></span><span style="color: var(--highlight-default)">$app </span><span style="color: var(--highlight-keyword)">= </span><span style="color: var(--highlight-default)">$app</span><span style="color: var(--highlight-keyword)">(...</span><span style="color: var(--highlight-default)">$args</span><span style="color: var(--highlight-keyword)">);</span></code></li>
+<li><code><span style="color: var(--highlight-keyword)"></span></code></li>
+<li><code><span style="color: var(--highlight-keyword)">exit(</span></code></li>
+<li><code><span style="color: var(--highlight-keyword)">    </span><span style="color: var(--highlight-default)">$runtime</span></code></li>
+<li><code><span style="color: var(--highlight-default)">        </span><span style="color: var(--highlight-keyword)">-&gt;</span><span style="color: var(--highlight-default)">getRunner</span><span style="color: var(--highlight-keyword)">(</span><span style="color: var(--highlight-default)">$app</span><span style="color: var(--highlight-keyword)">)</span></code></li>
+<li class="selected"><code><span style="color: var(--highlight-keyword)">        -&gt;</span><span style="color: var(--highlight-default)">run</span><span style="color: var(--highlight-keyword)">()</span></code></li>
+<li><code><span style="color: var(--highlight-keyword)">);</span></code></li>
+<li><code><span style="color: var(--highlight-keyword)"></span></code></li></ol>    </div>            </div>
+                        <div class="trace-line ">
+                <div class="trace-line-header break-long-words sf-toggle" data-toggle-selector="#trace-html-1-9" data-toggle-initial="display">
+            <span class="icon icon-close"><svg width="1792" height="1792" viewBox="0 0 1792 1792" xmlns="http://www.w3.org/2000/svg"><path d="M1408 960V832q0-26-19-45t-45-19H448q-26 0-45 19t-19 45v128q0 26 19 45t45 19h896q26 0 45-19t19-45zm256-544v960q0 119-84.5 203.5T1376 1664H416q-119 0-203.5-84.5T128 1376V416q0-119 84.5-203.5T416 128h960q119 0 203.5 84.5T1664 416z"/></svg></span>
+        <span class="icon icon-open"><svg width="1792" height="1792" viewBox="0 0 1792 1792" xmlns="http://www.w3.org/2000/svg"><path d="M1408 960V832q0-26-19-45t-45-19h-320V448q0-26-19-45t-45-19H832q-26 0-45 19t-19 45v320H448q-26 0-45 19t-19 45v128q0 26 19 45t45 19h320v320q0 26 19 45t45 19h128q26 0 45-19t19-45v-320h320q26 0 45-19t19-45zm256-544v960q0 119-84.5 203.5T1376 1664H416q-119 0-203.5-84.5T128 1376V416q0-119 84.5-203.5T416 128h960q119 0 203.5 84.5T1664 416z"/></svg></span>
+    
+            <span class="trace-class"><abbr title=""></abbr></span><span class="trace-method">require_once</span><span class="trace-arguments">('/srv/app/vendor/autoload_runtime.php')</span>    
+                    <span class="block trace-file-path">
+            in
+            <a href="file:///srv/app/public/index.php#L5">
+                public/<strong>index.php</strong>
+            </a>
+                        (line 5)
+            <span class="icon icon-copy hidden" data-clipboard-text="public/index.php:5">
+                <svg xmlns="http://www.w3.org/2000/svg" height="24" viewBox="0 0 24 24" width="24"><path d="M0 0h24v24H0z" fill="none"/><path d="M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z"/></svg>            </span>
+        </span>
+    </div>
+    <div id="trace-html-1-9" class="trace-code sf-toggle-content">
+        <ol start="1"><li><code><span style="color: var(--highlight-default)">&lt;?php</span></code></li>
+<li><code><span style="color: var(--highlight-default)"></span></code></li>
+<li><code><span style="color: var(--highlight-default)"></span><span style="color: var(--highlight-keyword)">use </span><span style="color: var(--highlight-default)">App\Kernel</span><span style="color: var(--highlight-keyword)">;</span></code></li>
+<li><code><span style="color: var(--highlight-keyword)"></span></code></li>
+<li class="selected"><code><span style="color: var(--highlight-keyword)">require_once </span><span style="color: var(--highlight-default)">dirname</span><span style="color: var(--highlight-keyword)">(</span><span style="color: var(--highlight-default)">__DIR__</span><span style="color: var(--highlight-keyword)">).</span><span style="color: var(--highlight-string)">'/vendor/autoload_runtime.php'</span><span style="color: var(--highlight-keyword)">;</span></code></li>
+<li><code><span style="color: var(--highlight-keyword)"></span></code></li>
+<li><code><span style="color: var(--highlight-keyword)">return static function (array </span><span style="color: var(--highlight-default)">$context</span><span style="color: var(--highlight-keyword)">) {</span></code></li>
+<li><code><span style="color: var(--highlight-keyword)">    return new </span><span style="color: var(--highlight-default)">Kernel</span><span style="color: var(--highlight-keyword)">(</span><span style="color: var(--highlight-default)">$context</span><span style="color: var(--highlight-keyword)">[</span><span style="color: var(--highlight-string)">'APP_ENV'</span><span style="color: var(--highlight-keyword)">], (bool) </span><span style="color: var(--highlight-default)">$context</span><span style="color: var(--highlight-keyword)">[</span><span style="color: var(--highlight-string)">'APP_DEBUG'</span><span style="color: var(--highlight-keyword)">]);</span></code></li>
+<li><code><span style="color: var(--highlight-keyword)">};</span></code></li>
+<li><code><span style="color: var(--highlight-keyword)"></span></code></li></ol>    </div>            </div>
+                    </div>
+    </div>
+</div><div class="trace trace-as-html" id="trace-box-2">
+    <div class="trace-details">
+        <div class="trace-head">
+            <div class="sf-toggle" data-toggle-selector="#trace-html-2" data-toggle-initial="">
+                <span class="icon icon-close"><svg width="1792" height="1792" viewBox="0 0 1792 1792" xmlns="http://www.w3.org/2000/svg"><path d="M1344 800v64q0 14-9 23t-23 9H480q-14 0-23-9t-9-23v-64q0-14 9-23t23-9h832q14 0 23 9t9 23zm128 448V416q0-66-47-113t-113-47H480q-66 0-113 47t-47 113v832q0 66 47 113t113 47h832q66 0 113-47t47-113zm128-832v832q0 119-84.5 203.5T1312 1536H480q-119 0-203.5-84.5T192 1248V416q0-119 84.5-203.5T480 128h832q119 0 203.5 84.5T1600 416z"/></svg></span>
+                <span class="icon icon-open"><svg width="1792" height="1792" viewBox="0 0 1792 1792" xmlns="http://www.w3.org/2000/svg"><path d="M1344 800v64q0 14-9 23t-23 9H960v352q0 14-9 23t-23 9h-64q-14 0-23-9t-9-23V896H480q-14 0-23-9t-9-23v-64q0-14 9-23t23-9h352V416q0-14 9-23t23-9h64q14 0 23 9t9 23v352h352q14 0 23 9t9 23zm128 448V416q0-66-47-113t-113-47H480q-66 0-113 47t-47 113v832q0 66 47 113t113 47h832q66 0 113-47t47-113zm128-832v832q0 119-84.5 203.5T1312 1536H480q-119 0-203.5-84.5T192 1248V416q0-119 84.5-203.5T480 128h832q119 0 203.5 84.5T1600 416z"/></svg></span>
+                                                    <h3 class="trace-class">
+                                                    <span class="trace-namespace">Symfony\Component\Routing\Exception\</span>
+                                                ResourceNotFoundException                    </h3>
+                                                    <p class="break-long-words trace-message">No routes found for &quot;/no-such-page/&quot;.</p>
+                            </div>
+                    </div>
+
+        <div id="trace-html-2" class="sf-toggle-content">
+                    <div class="trace-line trace-from-vendor">
+                <div class="trace-line-header break-long-words sf-toggle" data-toggle-selector="#trace-html-2-0" data-toggle-initial="">
+            <span class="icon icon-close"><svg width="1792" height="1792" viewBox="0 0 1792 1792" xmlns="http://www.w3.org/2000/svg"><path d="M1408 960V832q0-26-19-45t-45-19H448q-26 0-45 19t-19 45v128q0 26 19 45t45 19h896q26 0 45-19t19-45zm256-544v960q0 119-84.5 203.5T1376 1664H416q-119 0-203.5-84.5T128 1376V416q0-119 84.5-203.5T416 128h960q119 0 203.5 84.5T1664 416z"/></svg></span>
+        <span class="icon icon-open"><svg width="1792" height="1792" viewBox="0 0 1792 1792" xmlns="http://www.w3.org/2000/svg"><path d="M1408 960V832q0-26-19-45t-45-19h-320V448q0-26-19-45t-45-19H832q-26 0-45 19t-19 45v320H448q-26 0-45 19t-19 45v128q0 26 19 45t45 19h320v320q0 26 19 45t45 19h128q26 0 45-19t19-45v-320h320q26 0 45-19t19-45zm256-544v960q0 119-84.5 203.5T1376 1664H416q-119 0-203.5-84.5T128 1376V416q0-119 84.5-203.5T416 128h960q119 0 203.5 84.5T1664 416z"/></svg></span>
+    
+    
+                    <span class="block trace-file-path">
+            in
+            <a href="file:///srv/app/vendor/symfony/routing/Matcher/Dumper/CompiledUrlMatcherTrait.php#L77">
+                vendor/symfony/routing/Matcher/Dumper/<strong>CompiledUrlMatcherTrait.php</strong>
+            </a>
+                        (line 77)
+            <span class="icon icon-copy hidden" data-clipboard-text="vendor/symfony/routing/Matcher/Dumper/CompiledUrlMatcherTrait.php:77">
+                <svg xmlns="http://www.w3.org/2000/svg" height="24" viewBox="0 0 24 24" width="24"><path d="M0 0h24v24H0z" fill="none"/><path d="M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z"/></svg>            </span>
+        </span>
+    </div>
+    <div id="trace-html-2-0" class="trace-code sf-toggle-content">
+        <ol start="72"><li><code><span style="color: var(--highlight-keyword)">                </span><span style="color: var(--highlight-default)">$pathinfo </span><span style="color: var(--highlight-keyword)">= </span><span style="color: var(--highlight-default)">$fallbackPathinfo</span><span style="color: var(--highlight-keyword)">;</span></code></li>
+<li><code><span style="color: var(--highlight-keyword)">                goto </span><span style="color: var(--highlight-default)">redirect_scheme</span><span style="color: var(--highlight-keyword)">;</span></code></li>
+<li><code><span style="color: var(--highlight-keyword)">            }</span></code></li>
+<li><code><span style="color: var(--highlight-keyword)">        }</span></code></li>
+<li><code><span style="color: var(--highlight-keyword)"></span></code></li>
+<li class="selected"><code><span style="color: var(--highlight-keyword)">        throw new </span><span style="color: var(--highlight-default)">ResourceNotFoundException</span><span style="color: var(--highlight-keyword)">(</span><span style="color: var(--highlight-default)">\sprintf</span><span style="color: var(--highlight-keyword)">(</span><span style="color: var(--highlight-string)">'No routes found for "%s".'</span><span style="color: var(--highlight-keyword)">, </span><span style="color: var(--highlight-default)">$pathinfo</span><span style="color: var(--highlight-keyword)">));</span></code></li>
+<li><code><span style="color: var(--highlight-keyword)">    }</span></code></li>
+<li><code><span style="color: var(--highlight-keyword)"></span></code></li>
+<li><code><span style="color: var(--highlight-keyword)">    private function </span><span style="color: var(--highlight-default)">doMatch</span><span style="color: var(--highlight-keyword)">(</span><span style="color: var(--highlight-default)">string $pathinfo</span><span style="color: var(--highlight-keyword)">, array &amp;</span><span style="color: var(--highlight-default)">$allow </span><span style="color: var(--highlight-keyword)">= [], array &amp;</span><span style="color: var(--highlight-default)">$allowSchemes </span><span style="color: var(--highlight-keyword)">= [], array &amp;</span><span style="color: var(--highlight-default)">$trailingSlashSchemes </span><span style="color: var(--highlight-keyword)">= []): array</span></code></li>
+<li><code><span style="color: var(--highlight-keyword)">    {</span></code></li>
+<li><code><span style="color: var(--highlight-keyword)">        </span><span style="color: var(--highlight-default)">$allow </span><span style="color: var(--highlight-keyword)">= </span><span style="color: var(--highlight-default)">$allowSchemes </span><span style="color: var(--highlight-keyword)">= </span><span style="color: var(--highlight-default)">$trailingSlashSchemes </span><span style="color: var(--highlight-keyword)">= [];</span></code></li></ol>    </div>            </div>
+                        <div class="trace-line trace-from-vendor">
+                <div class="trace-line-header break-long-words sf-toggle" data-toggle-selector="#trace-html-2-1" data-toggle-initial="">
+            <span class="icon icon-close"><svg width="1792" height="1792" viewBox="0 0 1792 1792" xmlns="http://www.w3.org/2000/svg"><path d="M1408 960V832q0-26-19-45t-45-19H448q-26 0-45 19t-19 45v128q0 26 19 45t45 19h896q26 0 45-19t19-45zm256-544v960q0 119-84.5 203.5T1376 1664H416q-119 0-203.5-84.5T128 1376V416q0-119 84.5-203.5T416 128h960q119 0 203.5 84.5T1664 416z"/></svg></span>
+        <span class="icon icon-open"><svg width="1792" height="1792" viewBox="0 0 1792 1792" xmlns="http://www.w3.org/2000/svg"><path d="M1408 960V832q0-26-19-45t-45-19h-320V448q0-26-19-45t-45-19H832q-26 0-45 19t-19 45v320H448q-26 0-45 19t-19 45v128q0 26 19 45t45 19h320v320q0 26 19 45t45 19h128q26 0 45-19t19-45v-320h320q26 0 45-19t19-45zm256-544v960q0 119-84.5 203.5T1376 1664H416q-119 0-203.5-84.5T128 1376V416q0-119 84.5-203.5T416 128h960q119 0 203.5 84.5T1664 416z"/></svg></span>
+    
+    
+                    <span class="block trace-file-path">
+            in
+            <a href="file:///srv/app/vendor/symfony/routing/Matcher/UrlMatcher.php#L106">
+                vendor/symfony/routing/Matcher/<strong>UrlMatcher.php</strong>
+            </a>
+                            <span class="trace-type">-></span>
+                <span class="trace-method">match</span>
+                        (line 106)
+            <span class="icon icon-copy hidden" data-clipboard-text="vendor/symfony/routing/Matcher/UrlMatcher.php:106">
+                <svg xmlns="http://www.w3.org/2000/svg" height="24" viewBox="0 0 24 24" width="24"><path d="M0 0h24v24H0z" fill="none"/><path d="M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z"/></svg>            </span>
+        </span>
+    </div>
+    <div id="trace-html-2-1" class="trace-code sf-toggle-content">
+        <ol start="101"><li><code><span style="color: var(--highlight-keyword)">        </span><span style="color: var(--highlight-default)">$this</span><span style="color: var(--highlight-keyword)">-&gt;</span><span style="color: var(--highlight-default)">request </span><span style="color: var(--highlight-keyword)">= </span><span style="color: var(--highlight-default)">$request</span><span style="color: var(--highlight-keyword)">;</span></code></li>
+<li><code><span style="color: var(--highlight-keyword)">        </span><span style="color: var(--highlight-default)">$originalContext </span><span style="color: var(--highlight-keyword)">= </span><span style="color: var(--highlight-default)">$this</span><span style="color: var(--highlight-keyword)">-&gt;</span><span style="color: var(--highlight-default)">context</span><span style="color: var(--highlight-keyword)">;</span></code></li>
+<li><code><span style="color: var(--highlight-keyword)">        </span><span style="color: var(--highlight-default)">$this</span><span style="color: var(--highlight-keyword)">-&gt;</span><span style="color: var(--highlight-default)">context </span><span style="color: var(--highlight-keyword)">= (clone </span><span style="color: var(--highlight-default)">$originalContext</span><span style="color: var(--highlight-keyword)">)-&gt;</span><span style="color: var(--highlight-default)">fromRequest</span><span style="color: var(--highlight-keyword)">(</span><span style="color: var(--highlight-default)">$request</span><span style="color: var(--highlight-keyword)">);</span></code></li>
+<li><code><span style="color: var(--highlight-keyword)"></span></code></li>
+<li><code><span style="color: var(--highlight-keyword)">        try {</span></code></li>
+<li class="selected"><code><span style="color: var(--highlight-keyword)">            return </span><span style="color: var(--highlight-default)">$this</span><span style="color: var(--highlight-keyword)">-&gt;</span><span style="color: var(--highlight-default)">match</span><span style="color: var(--highlight-keyword)">(</span><span style="color: var(--highlight-default)">$request</span><span style="color: var(--highlight-keyword)">-&gt;</span><span style="color: var(--highlight-default)">getPathInfo</span><span style="color: var(--highlight-keyword)">());</span></code></li>
+<li><code><span style="color: var(--highlight-keyword)">        } finally {</span></code></li>
+<li><code><span style="color: var(--highlight-keyword)">            </span><span style="color: var(--highlight-default)">$this</span><span style="color: var(--highlight-keyword)">-&gt;</span><span style="color: var(--highlight-default)">context </span><span style="color: var(--highlight-keyword)">= </span><span style="color: var(--highlight-default)">$originalContext</span><span style="color: var(--highlight-keyword)">;</span></code></li>
+<li><code><span style="color: var(--highlight-keyword)">            </span><span style="color: var(--highlight-default)">$this</span><span style="color: var(--highlight-keyword)">-&gt;</span><span style="color: var(--highlight-default)">request </span><span style="color: var(--highlight-keyword)">= </span><span style="color: var(--highlight-default)">null</span><span style="color: var(--highlight-keyword)">;</span></code></li>
+<li><code><span style="color: var(--highlight-keyword)">        }</span></code></li>
+<li><code><span style="color: var(--highlight-keyword)">    }</span></code></li></ol>    </div>            </div>
+                        <!-- nyx testdata: 45549 bytes left out -->
+                        <div class="trace-line trace-from-vendor">
+                <div class="trace-line-header break-long-words sf-toggle" data-toggle-selector="#trace-html-2-11" data-toggle-initial="">
+            <span class="icon icon-close"><svg width="1792" height="1792" viewBox="0 0 1792 1792" xmlns="http://www.w3.org/2000/svg"><path d="M1408 960V832q0-26-19-45t-45-19H448q-26 0-45 19t-19 45v128q0 26 19 45t45 19h896q26 0 45-19t19-45zm256-544v960q0 119-84.5 203.5T1376 1664H416q-119 0-203.5-84.5T128 1376V416q0-119 84.5-203.5T416 128h960q119 0 203.5 84.5T1664 416z"/></svg></span>
+        <span class="icon icon-open"><svg width="1792" height="1792" viewBox="0 0 1792 1792" xmlns="http://www.w3.org/2000/svg"><path d="M1408 960V832q0-26-19-45t-45-19h-320V448q0-26-19-45t-45-19H832q-26 0-45 19t-19 45v320H448q-26 0-45 19t-19 45v128q0 26 19 45t45 19h320v320q0 26 19 45t45 19h128q26 0 45-19t19-45v-320h320q26 0 45-19t19-45zm256-544v960q0 119-84.5 203.5T1376 1664H416q-119 0-203.5-84.5T128 1376V416q0-119 84.5-203.5T416 128h960q119 0 203.5 84.5T1664 416z"/></svg></span>
+    
+    
+                    <span class="block trace-file-path">
+            in
+            <a href="file:///srv/app/vendor/autoload_runtime.php#L32">
+                vendor/<strong>autoload_runtime.php</strong>
+            </a>
+                            <span class="trace-type">-></span>
+                <span class="trace-method">run</span>
+                        (line 32)
+            <span class="icon icon-copy hidden" data-clipboard-text="vendor/autoload_runtime.php:32">
+                <svg xmlns="http://www.w3.org/2000/svg" height="24" viewBox="0 0 24 24" width="24"><path d="M0 0h24v24H0z" fill="none"/><path d="M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z"/></svg>            </span>
+        </span>
+    </div>
+    <div id="trace-html-2-11" class="trace-code sf-toggle-content">
+        <ol start="27"><li><code><span style="color: var(--highlight-keyword)"></span><span style="color: var(--highlight-default)">$app </span><span style="color: var(--highlight-keyword)">= </span><span style="color: var(--highlight-default)">$app</span><span style="color: var(--highlight-keyword)">(...</span><span style="color: var(--highlight-default)">$args</span><span style="color: var(--highlight-keyword)">);</span></code></li>
+<li><code><span style="color: var(--highlight-keyword)"></span></code></li>
+<li><code><span style="color: var(--highlight-keyword)">exit(</span></code></li>
+<li><code><span style="color: var(--highlight-keyword)">    </span><span style="color: var(--highlight-default)">$runtime</span></code></li>
+<li><code><span style="color: var(--highlight-default)">        </span><span style="color: var(--highlight-keyword)">-&gt;</span><span style="color: var(--highlight-default)">getRunner</span><span style="color: var(--highlight-keyword)">(</span><span style="color: var(--highlight-default)">$app</span><span style="color: var(--highlight-keyword)">)</span></code></li>
+<li class="selected"><code><span style="color: var(--highlight-keyword)">        -&gt;</span><span style="color: var(--highlight-default)">run</span><span style="color: var(--highlight-keyword)">()</span></code></li>
+<li><code><span style="color: var(--highlight-keyword)">);</span></code></li>
+<li><code><span style="color: var(--highlight-keyword)"></span></code></li></ol>    </div>            </div>
+                        <div class="trace-line ">
+                <div class="trace-line-header break-long-words sf-toggle" data-toggle-selector="#trace-html-2-12" data-toggle-initial="display">
+            <span class="icon icon-close"><svg width="1792" height="1792" viewBox="0 0 1792 1792" xmlns="http://www.w3.org/2000/svg"><path d="M1408 960V832q0-26-19-45t-45-19H448q-26 0-45 19t-19 45v128q0 26 19 45t45 19h896q26 0 45-19t19-45zm256-544v960q0 119-84.5 203.5T1376 1664H416q-119 0-203.5-84.5T128 1376V416q0-119 84.5-203.5T416 128h960q119 0 203.5 84.5T1664 416z"/></svg></span>
+        <span class="icon icon-open"><svg width="1792" height="1792" viewBox="0 0 1792 1792" xmlns="http://www.w3.org/2000/svg"><path d="M1408 960V832q0-26-19-45t-45-19h-320V448q0-26-19-45t-45-19H832q-26 0-45 19t-19 45v320H448q-26 0-45 19t-19 45v128q0 26 19 45t45 19h320v320q0 26 19 45t45 19h128q26 0 45-19t19-45v-320h320q26 0 45-19t19-45zm256-544v960q0 119-84.5 203.5T1376 1664H416q-119 0-203.5-84.5T128 1376V416q0-119 84.5-203.5T416 128h960q119 0 203.5 84.5T1664 416z"/></svg></span>
+    
+            <span class="trace-class"><abbr title=""></abbr></span><span class="trace-method">require_once</span><span class="trace-arguments">('/srv/app/vendor/autoload_runtime.php')</span>    
+                    <span class="block trace-file-path">
+            in
+            <a href="file:///srv/app/public/index.php#L5">
+                public/<strong>index.php</strong>
+            </a>
+                        (line 5)
+            <span class="icon icon-copy hidden" data-clipboard-text="public/index.php:5">
+                <svg xmlns="http://www.w3.org/2000/svg" height="24" viewBox="0 0 24 24" width="24"><path d="M0 0h24v24H0z" fill="none"/><path d="M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z"/></svg>            </span>
+        </span>
+    </div>
+    <div id="trace-html-2-12" class="trace-code sf-toggle-content">
+        <ol start="1"><li><code><span style="color: var(--highlight-default)">&lt;?php</span></code></li>
+<li><code><span style="color: var(--highlight-default)"></span></code></li>
+<li><code><span style="color: var(--highlight-default)"></span><span style="color: var(--highlight-keyword)">use </span><span style="color: var(--highlight-default)">App\Kernel</span><span style="color: var(--highlight-keyword)">;</span></code></li>
+<li><code><span style="color: var(--highlight-keyword)"></span></code></li>
+<li class="selected"><code><span style="color: var(--highlight-keyword)">require_once </span><span style="color: var(--highlight-default)">dirname</span><span style="color: var(--highlight-keyword)">(</span><span style="color: var(--highlight-default)">__DIR__</span><span style="color: var(--highlight-keyword)">).</span><span style="color: var(--highlight-string)">'/vendor/autoload_runtime.php'</span><span style="color: var(--highlight-keyword)">;</span></code></li>
+<li><code><span style="color: var(--highlight-keyword)"></span></code></li>
+<li><code><span style="color: var(--highlight-keyword)">return static function (array </span><span style="color: var(--highlight-default)">$context</span><span style="color: var(--highlight-keyword)">) {</span></code></li>
+<li><code><span style="color: var(--highlight-keyword)">    return new </span><span style="color: var(--highlight-default)">Kernel</span><span style="color: var(--highlight-keyword)">(</span><span style="color: var(--highlight-default)">$context</span><span style="color: var(--highlight-keyword)">[</span><span style="color: var(--highlight-string)">'APP_ENV'</span><span style="color: var(--highlight-keyword)">], (bool) </span><span style="color: var(--highlight-default)">$context</span><span style="color: var(--highlight-keyword)">[</span><span style="color: var(--highlight-string)">'APP_DEBUG'</span><span style="color: var(--highlight-keyword)">]);</span></code></li>
+<li><code><span style="color: var(--highlight-keyword)">};</span></code></li>
+<li><code><span style="color: var(--highlight-keyword)"></span></code></li></ol>    </div>            </div>
+                    </div>
+    </div>
+</div>            </div>
+        </div>
+
+                <div class="tab ">
+            <h3 class="tab-title">
+                Logs
+                <span class="badge status-error">1</span>            </h3>
+
+            <div class="tab-content">
+                                    <table class="logs" data-filter-level="Emergency,Alert,Critical,Error,Warning,Notice,Info,Debug" data-filters>
+    <thead>
+        <tr>
+            <th data-filter="level">Level</th>
+                        <th class="full-width">Message</th>
+        </tr>
+    </thead>
+
+    <tbody>
+            <tr class="status-error" data-filter-level="error">
+            <td class="text-small nowrap">
+                <span class="colored text-bold">error</span>
+                <span class="text-muted newline">02:39:54</span>
+            </td>
+                        <td>
+                Uncaught PHP Exception Symfony\Component\HttpKernel\Exception\NotFoundHttpException: &quot;No route found for &quot;GET http://127.0.0.1:47113/no-such-page&quot;&quot; at RouterListener.php line 192                                <pre class="text-muted prewrap m-t-5">{
+    &quot;exception&quot;: {}
+}</pre>
+                            </td>
+        </tr>
+        </tbody>
+</table>                            </div>
+        </div>
+        
+        <div class="tab">
+            <h3 class="tab-title">
+                                    Stack Traces <span class="badge">2</span>
+                            </h3>
+
+            <div class="tab-content">
+                <table class="trace trace-as-text">
+    <thead class="trace-head">
+        <tr>
+            <th class="sf-toggle" data-toggle-selector="#trace-text-1" data-toggle-initial="display">
+                <div class="trace-class">
+                                            <span class="text-muted">[2/2]</span>
+                                        NotFoundHttpException                    <span class="icon icon-close"><svg width="1792" height="1792" viewBox="0 0 1792 1792" xmlns="http://www.w3.org/2000/svg"><path d="M1344 800v64q0 14-9 23t-23 9H480q-14 0-23-9t-9-23v-64q0-14 9-23t23-9h832q14 0 23 9t9 23zm128 448V416q0-66-47-113t-113-47H480q-66 0-113 47t-47 113v832q0 66 47 113t113 47h832q66 0 113-47t47-113zm128-832v832q0 119-84.5 203.5T1312 1536H480q-119 0-203.5-84.5T192 1248V416q0-119 84.5-203.5T480 128h832q119 0 203.5 84.5T1600 416z"/></svg></span>
+                    <span class="icon icon-open"><svg width="1792" height="1792" viewBox="0 0 1792 1792" xmlns="http://www.w3.org/2000/svg"><path d="M1344 800v64q0 14-9 23t-23 9H960v352q0 14-9 23t-23 9h-64q-14 0-23-9t-9-23V896H480q-14 0-23-9t-9-23v-64q0-14 9-23t23-9h352V416q0-14 9-23t23-9h64q14 0 23 9t9 23v352h352q14 0 23 9t9 23zm128 448V416q0-66-47-113t-113-47H480q-66 0-113 47t-47 113v832q0 66 47 113t113 47h832q66 0 113-47t47-113zm128-832v832q0 119-84.5 203.5T1312 1536H480q-119 0-203.5-84.5T192 1248V416q0-119 84.5-203.5T480 128h832q119 0 203.5 84.5T1600 416z"/></svg></span>
+                </div>
+            </th>
+        </tr>
+    </thead>
+
+    <tbody id="trace-text-1">
+        <tr>
+            <td>
+                                <pre class="stacktrace">
+Symfony\Component\HttpKernel\Exception\NotFoundHttpException:
+No route found for &quot;GET http://127.0.0.1:47113/no-such-page&quot;
+
+  at vendor/symfony/http-kernel/EventListener/RouterListener.php:192
+  at Symfony\Component\HttpKernel\EventListener\RouterListener-&gt;onKernelRequest(object(RequestEvent), 'kernel.request', object(EventDispatcher))
+     (vendor/symfony/event-dispatcher/EventDispatcher.php:254)
+  at Symfony\Component\EventDispatcher\EventDispatcher::{closure:Symfony\Component\EventDispatcher\EventDispatcher::optimizeListeners():249}(object(RequestEvent), 'kernel.request', object(EventDispatcher))
+     (vendor/symfony/event-dispatcher/EventDispatcher.php:206)
+  at Symfony\Component\EventDispatcher\EventDispatcher-&gt;callListeners(array(object(Closure), object(Closure), object(Closure), object(Closure), object(Closure), object(Closure)), 'kernel.request', object(RequestEvent))
+     (vendor/symfony/event-dispatcher/EventDispatcher.php:56)
+  at Symfony\Component\EventDispatcher\EventDispatcher-&gt;dispatch(object(RequestEvent), 'kernel.request')
+     (vendor/symfony/http-kernel/HttpKernel.php:171)
+  at Symfony\Component\HttpKernel\HttpKernel-&gt;handleRaw(object(Request), 1)
+     (vendor/symfony/http-kernel/HttpKernel.php:77)
+  at Symfony\Component\HttpKernel\HttpKernel-&gt;handle(object(Request), 1, true)
+     (vendor/symfony/http-kernel/Kernel.php:216)
+  at Symfony\Component\HttpKernel\Kernel-&gt;handle(object(Request))
+     (vendor/symfony/runtime/Runner/Symfony/HttpKernelRunner.php:34)
+  at Symfony\Component\Runtime\Runner\Symfony\HttpKernelRunner-&gt;run()
+     (vendor/autoload_runtime.php:32)
+  at require_once('/srv/app/vendor/autoload_runtime.php')
+     (public/index.php:5)                </pre>
+                            </td>
+        </tr>
+    </tbody>
+</table><table class="trace trace-as-text">
+    <thead class="trace-head">
+        <tr>
+            <th class="sf-toggle" data-toggle-selector="#trace-text-2" data-toggle-initial="">
+                <div class="trace-class">
+                                            <span class="text-muted">[1/2]</span>
+                                        ResourceNotFoundException                    <span class="icon icon-close"><svg width="1792" height="1792" viewBox="0 0 1792 1792" xmlns="http://www.w3.org/2000/svg"><path d="M1344 800v64q0 14-9 23t-23 9H480q-14 0-23-9t-9-23v-64q0-14 9-23t23-9h832q14 0 23 9t9 23zm128 448V416q0-66-47-113t-113-47H480q-66 0-113 47t-47 113v832q0 66 47 113t113 47h832q66 0 113-47t47-113zm128-832v832q0 119-84.5 203.5T1312 1536H480q-119 0-203.5-84.5T192 1248V416q0-119 84.5-203.5T480 128h832q119 0 203.5 84.5T1600 416z"/></svg></span>
+                    <span class="icon icon-open"><svg width="1792" height="1792" viewBox="0 0 1792 1792" xmlns="http://www.w3.org/2000/svg"><path d="M1344 800v64q0 14-9 23t-23 9H960v352q0 14-9 23t-23 9h-64q-14 0-23-9t-9-23V896H480q-14 0-23-9t-9-23v-64q0-14 9-23t23-9h352V416q0-14 9-23t23-9h64q14 0 23 9t9 23v352h352q14 0 23 9t9 23zm128 448V416q0-66-47-113t-113-47H480q-66 0-113 47t-47 113v832q0 66 47 113t113 47h832q66 0 113-47t47-113zm128-832v832q0 119-84.5 203.5T1312 1536H480q-119 0-203.5-84.5T192 1248V416q0-119 84.5-203.5T480 128h832q119 0 203.5 84.5T1600 416z"/></svg></span>
+                </div>
+            </th>
+        </tr>
+    </thead>
+
+    <tbody id="trace-text-2">
+        <tr>
+            <td>
+                                <pre class="stacktrace">
+Symfony\Component\Routing\Exception\ResourceNotFoundException:
+No routes found for &quot;/no-such-page/&quot;.
+
+  at vendor/symfony/routing/Matcher/Dumper/CompiledUrlMatcherTrait.php:77
+  at Symfony\Component\Routing\Matcher\CompiledUrlMatcher-&gt;match('/no-such-page/')
+     (vendor/symfony/routing/Matcher/UrlMatcher.php:106)
+  at Symfony\Component\Routing\Matcher\UrlMatcher-&gt;matchRequest(object(Request))
+     (vendor/symfony/routing/Router.php:188)
+  at Symfony\Component\Routing\Router-&gt;matchRequest(object(Request))
+     (vendor/symfony/http-kernel/EventListener/RouterListener.php:137)
+  at Symfony\Component\HttpKernel\EventListener\RouterListener-&gt;onKernelRequest(object(RequestEvent), 'kernel.request', object(EventDispatcher))
+     (vendor/symfony/event-dispatcher/EventDispatcher.php:254)
+  at Symfony\Component\EventDispatcher\EventDispatcher::{closure:Symfony\Component\EventDispatcher\EventDispatcher::optimizeListeners():249}(object(RequestEvent), 'kernel.request', object(EventDispatcher))
+     (vendor/symfony/event-dispatcher/EventDispatcher.php:206)
+  at Symfony\Component\EventDispatcher\EventDispatcher-&gt;callListeners(array(object(Closure), object(Closure), object(Closure), object(Closure), object(Closure), object(Closure)), 'kernel.request', object(RequestEvent))
+     (vendor/symfony/event-dispatcher/EventDispatcher.php:56)
+  at Symfony\Component\EventDispatcher\EventDispatcher-&gt;dispatch(object(RequestEvent), 'kernel.request')
+     (vendor/symfony/http-kernel/HttpKernel.php:171)
+  at Symfony\Component\HttpKernel\HttpKernel-&gt;handleRaw(object(Request), 1)
+     (vendor/symfony/http-kernel/HttpKernel.php:77)
+  at Symfony\Component\HttpKernel\HttpKernel-&gt;handle(object(Request), 1, true)
+     (vendor/symfony/http-kernel/Kernel.php:216)
+  at Symfony\Component\HttpKernel\Kernel-&gt;handle(object(Request))
+     (vendor/symfony/runtime/Runner/Symfony/HttpKernelRunner.php:34)
+  at Symfony\Component\Runtime\Runner\Symfony\HttpKernelRunner-&gt;run()
+     (vendor/autoload_runtime.php:32)
+  at require_once('/srv/app/vendor/autoload_runtime.php')
+     (public/index.php:5)                </pre>
+                            </td>
+        </tr>
+    </tbody>
+</table>            </div>
+        </div>
+
+            </div>
+</div>
+        <script>
+            /* This file is based on WebProfilerBundle/Resources/views/Profiler/base_js.html.twig.
+   If you make any change in this file, verify the same change is needed in the other file. */
+/*<![CDATA[*/
+(function() {
+    "use strict";
+
+    if ('classList' in document.documentElement) {
+        var hasClass = function (el, cssClass) { return el.classList.contains(cssClass); };
+        var rem/* nyx testdata: 12770 bytes left out */e+'="'+value+'"]').forEach(function (row) {
+                        toggleClass(row, 'filter-hidden-'+name);
+                    });
+                }
+                processed[value] = true;
+            });
+
+            if (1 < list.childNodes.length) {
+                filter.appendChild(list);
+                filter.dataset.filtered = '';
+            }
+        });
+    })();
+})();
+/*]]>*/        </script>
+    </body>
+</html>
+<!-- No route found for &quot;GET http://127.0.0.1:47113/no-such-page&quot; (404 Not Found) -->
