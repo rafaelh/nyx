@@ -45,13 +45,16 @@ func newSetupCommand(inv *invocation) *cobra.Command {
 			"as saved. V, or View at the right of the tabs, switches to nyx view in the same window, on the results in\n" +
 			"the current directory or else in output_dir as saved; S there switches back.\n" +
 			"\n" +
-			"As the editor or nyx view opens, nyx looks for a newer release of itself, once a run, in the background. It\n" +
-			"asks api.github.com for the latest release, sending no key or token, and when that is newer it downloads the\n" +
+			"nyx can update itself, which is off unless self_update is true. As the editor or nyx view opens, it then looks\n" +
+			"for a newer release, once a run, in the background. The releases are those of the GitHub repository\n" +
+			"self_update_repo names as OWNER/NAME, " + config.DefaultSelfUpdateRepo + " unless set; name a fork to follow its releases, and only a\n" +
+			"repository you trust, as nyx runs what it installs. It asks\n" +
+			"api.github.com for the latest release, sending no key or token, and when that is newer it downloads the\n" +
 			"build for this platform from github.com, checks it against the release's SHA256SUMS and replaces the nyx\n" +
 			"executable (a symlink's target), then asks you to restart nyx. When it can't, it says why and gives the\n" +
 			"release's page, to update by hand. It goes through the relay when one is set. It looks only from a release\n" +
-			"build (version vX.Y.Z), and never while self_update is false or can't be read, or while the relay, dns or\n" +
-			"sources settings can't be read; a change to self_update takes effect the next time setup or view opens.\n" +
+			"build (version vX.Y.Z), and never while either setting or the relay, dns or sources settings can't be read; a\n" +
+			"change to either setting takes effect the next time setup or view opens.\n" +
 			"The new file is owned by the user who ran nyx, a hard link to the old file keeps the old version, and a make\n" +
 			"build of a clean tagged checkout is replaced by the release's build.\n" +
 			"\n" +

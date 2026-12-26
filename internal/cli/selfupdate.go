@@ -16,8 +16,8 @@ import (
 // run, and the function that cancels the update, waits for it and closes its network session.
 type updateStart func(ctx context.Context) (tea.Cmd, func())
 
-// selfUpdate is the updateStart of nyx setup and nyx view. It reads self_update and the relay,
-// dns and sources settings from the config file at path (the default file when it is ""), a
+// selfUpdate is the updateStart of nyx setup and nyx view. It reads the self-update, relay, dns
+// and sources settings from the config file at path (the default file when it is ""), a
 // file the user named when explicit. The update runs only for a build stamped vX.Y.Z with an
 // executable to replace, while self_update is on and those settings can be read.
 func (inv *invocation) selfUpdate(path string, explicit bool) updateStart {
@@ -26,7 +26,8 @@ func (inv *invocation) selfUpdate(path string, explicit bool) updateStart {
 		if d.Executable == nil || !selfupdate.Strict(d.Version) {
 			return nil, func() {}
 		}
-		if on, err := config.LoadSelfUpdate(path, explicit, d.Env); err != nil || !on {
+		update, err := config.LoadSelfUpdate(path, explicit, d.Env)
+		if err != nil || !update.Enabled {
 			return nil, func() {}
 		}
 		k := newThreatKeeper(d)
@@ -42,8 +43,8 @@ func (inv *invocation) selfUpdate(path string, explicit bool) updateStart {
 		go func() {
 			defer close(done)
 			res := selfupdate.Run(ctx, selfupdate.Options{
-				HTTP:    ns.Egress().Clients(false, selfupdate.Hosts()).ThirdParty,
-				Version: d.Version, Executable: d.Executable, NoFsync: d.NoFsync,
+				HTTP: ns.Egress().Clients(false, selfupdate.Hosts()).ThirdParty,
+				Repo: update.Repo, Version: d.Version, Executable: d.Executable, NoFsync: d.NoFsync,
 			})
 			select {
 			case results <- res:

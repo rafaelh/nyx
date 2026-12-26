@@ -28,9 +28,6 @@ import (
 	"github.com/rafaelh/nyx/internal/term/sanitize"
 )
 
-// Repo is the GitHub repository nyx's releases are published in.
-const Repo = "rafaelh/nyx"
-
 // The hosts a release lookup and its downloads reach: the API, the release download URLs, and
 // the hosts those redirect to.
 const (
@@ -40,8 +37,10 @@ const (
 	ObjectsHost = "objects.githubusercontent.com"
 )
 
-// LatestURL is the API URL of the latest release that is neither a draft nor a prerelease.
-const LatestURL = "https://" + APIHost + "/repos/" + Repo + "/releases/latest"
+// LatestURL is the API URL of repo's latest release that is neither a draft nor a prerelease.
+func LatestURL(repo string) string {
+	return "https://" + APIHost + "/repos/" + repo + "/releases/latest"
+}
 
 // The fault.Point names the install reaches once half the new build is written to its temporary
 // file, and once it is all synced and the rename is next. They are for crash tests.
@@ -111,15 +110,17 @@ func Newer(a, b string) bool {
 	return okA && okB && slices.Compare(pa[:], pb[:]) > 0
 }
 
-// ReleaseURL is the GitHub page of the release tagged tag, for updating by hand.
-func ReleaseURL(tag string) string {
-	return "https://" + ReleaseHost + "/" + Repo + "/releases/tag/" + tag
+// ReleaseURL is the GitHub page of repo's release tagged tag, for updating by hand.
+func ReleaseURL(repo, tag string) string {
+	return "https://" + ReleaseHost + "/" + repo + "/releases/tag/" + tag
 }
 
 // Options are what Run needs.
 type Options struct {
 	// HTTP is a third-party client for Hosts.
 	HTTP egress.ThirdPartyHTTP
+	// Repo is the GitHub repository whose releases are installed, as OWNER/NAME.
+	Repo string
 	// Version is the running nyx's version.
 	Version string
 	// Executable is the path of the running nyx, as os.Executable gives it. A symlink's target
@@ -146,6 +147,8 @@ const (
 // Result is a self-update's outcome.
 type Result struct {
 	Outcome Outcome
+	// Repo is the repository the newer release is in, when there is one.
+	Repo string
 	// Version is the newer release's tag, when there is one.
 	Version string
 	// Reason says why it could not be installed, for Failed: one of a fixed set of phrases
@@ -159,7 +162,7 @@ func (r Result) Message() string {
 	case Installed:
 		return "nyx " + r.Version + " is installed: restart nyx to use it"
 	case Failed:
-		return fmt.Sprintf("nyx %s can't be installed (%s): %s", r.Version, r.Reason, ReleaseURL(r.Version))
+		return fmt.Sprintf("nyx %s can't be installed (%s): %s", r.Version, r.Reason, ReleaseURL(r.Repo, r.Version))
 	case Nothing:
 	}
 	return ""
@@ -182,7 +185,7 @@ type asset struct {
 // Run looks up the latest release and, when it is newer than o.Version, installs its build for
 // the platform in place of the executable. A failed lookup, or a cancelled ctx, gives Nothing.
 func Run(ctx context.Context, o Options) Result {
-	rel, ok := latest(ctx, o.HTTP)
+	rel, ok := latest(ctx, o.HTTP, o.Repo)
 	if !ok || !Newer(rel.Tag, o.Version) {
 		return Result{}
 	}
@@ -191,14 +194,14 @@ func Run(ctx context.Context, o Options) Result {
 		return Result{} // quitting: there is no screen left to tell
 	}
 	if reason != "" {
-		return Result{Outcome: Failed, Version: rel.Tag, Reason: reason}
+		return Result{Outcome: Failed, Repo: o.Repo, Version: rel.Tag, Reason: reason}
 	}
-	return Result{Outcome: Installed, Version: rel.Tag}
+	return Result{Outcome: Installed, Repo: o.Repo, Version: rel.Tag}
 }
 
-// latest is the latest release, when the lookup answers with one that counts.
-func latest(ctx context.Context, hc egress.ThirdPartyHTTP) (release, bool) {
-	res, err := hc.Do(ctx, egress.ThirdPartyRequest{Method: "GET", URL: LatestURL, Accept: "application/vnd.github+json"})
+// latest is repo's latest release, when the lookup answers with one that counts.
+func latest(ctx context.Context, hc egress.ThirdPartyHTTP, repo string) (release, bool) {
+	res, err := hc.Do(ctx, egress.ThirdPartyRequest{Method: "GET", URL: LatestURL(repo), Accept: "application/vnd.github+json"})
 	if err != nil || res.Status != 200 || res.Truncated {
 		return release{}, false
 	}
@@ -231,7 +234,7 @@ func install(ctx context.Context, o Options, rel release) string {
 	if !ok {
 		return noLine
 	}
-	if !fromRelease(build) || !fromRelease(sums) {
+	if !fromRelease(o.Repo, build) || !fromRelease(o.Repo, sums) {
 		return downloadFailed
 	}
 	list, ok := download(ctx, o.HTTP, egress.ThirdPartyRequest{Method: "GET", URL: sums.URL})
@@ -278,15 +281,16 @@ func find(assets []asset, name string) (asset, bool) {
 	return assets[i], true
 }
 
-// fromRelease reports whether a is downloaded from one of Repo's vX.Y.Z releases. The lookup's
+// fromRelease reports whether a is downloaded from one of repo's vX.Y.Z releases. The lookup's
 // answer names the URL, and a broker for APIHost can rewrite that answer: SHA256SUMS from another
-// repository's release would vouch for that release's build.
-func fromRelease(a asset) bool {
-	tag, ok := strings.CutPrefix(a.URL, "https://"+ReleaseHost+"/"+Repo+"/releases/download/")
-	if !ok {
+// repository's release would vouch for that release's build. GitHub spells the repository in the
+// URL as its owner does, and matches names in any case, so repo may be in another.
+func fromRelease(repo string, a asset) bool {
+	prefix := "https://" + ReleaseHost + "/" + repo + "/releases/download/"
+	if len(a.URL) < len(prefix) || !strings.EqualFold(a.URL[:len(prefix)], prefix) {
 		return false
 	}
-	tag, ok = strings.CutSuffix(tag, "/"+a.Name)
+	tag, ok := strings.CutSuffix(a.URL[len(prefix):], "/"+a.Name)
 	return ok && Strict(tag)
 }
 

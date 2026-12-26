@@ -1,6 +1,7 @@
 package configedit
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -477,6 +478,8 @@ func (s *Store) value(doc *Doc, settings config.Settings, probs clierr.Problems,
 		}
 	case isText(key):
 		shown = strings.TrimSpace(text)
+	case key == setup.SelfUpdateRepoKey:
+		shown = cmp.Or(strings.TrimSpace(text), v.Default)
 	case !v.Set:
 		shown = v.Default
 	default:

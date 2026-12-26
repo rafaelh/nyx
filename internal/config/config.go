@@ -224,9 +224,9 @@ type Settings struct {
 	Relay Relay
 	// Sources is the sources section: brokers for source hosts and extra CAs to trust.
 	Sources Sources
-	// SelfUpdate is self_update: whether nyx setup and nyx view update nyx to the latest
-	// release.
-	SelfUpdate bool
+	// SelfUpdate is self_update and self_update_repo: whether nyx setup and nyx view update nyx
+	// to the latest release, and whose releases they install.
+	SelfUpdate SelfUpdate
 }
 
 // Key returns the configured API key for a source, matched case-insensitively. ok is false when
@@ -245,7 +245,7 @@ func (s Settings) KeyFromGH(source string) bool {
 // Defaults provides starting limits and rates. These values do not encode source fair-use terms
 // or engagement-specific limits.
 func Defaults() Settings {
-	s := Settings{Keys: map[string]Secret{}, SelfUpdate: selfUpdateDefault}
+	s := Settings{Keys: map[string]Secret{}, SelfUpdate: defaultSelfUpdate()}
 	for _, sp := range table {
 		sp.kind.setDefault(&s)
 	}
@@ -503,14 +503,13 @@ func ExpandHome(p string, env Env) string { return expandHome(p, env.home()) }
 
 // DefaultText formats a setting's default as YAML would store it, using the built-in label for a
 // list file or the label of a text setting, and "" for an unknown key. A dns setting's default is
-// as SettingText formats it, or "this machine's resolver" for dns.local_resolver, and
-// self_update's is true.
+// as SettingText formats it, or "this machine's resolver" for dns.local_resolver.
 func DefaultText(key string) string {
 	if text, ok := dnsDefaultText(key); ok {
 		return text
 	}
-	if key == selfUpdateKey {
-		return strconv.FormatBool(selfUpdateDefault)
+	if text, ok := selfUpdateText(defaultSelfUpdate(), key); ok {
+		return text
 	}
 	sp, ok := lookup(key)
 	switch k := sp.kind.(type) {
@@ -532,13 +531,13 @@ func DefaultText(key string) string {
 // SettingText formats a setting as the config file stores it: paths unchanged, numbers in their
 // shortest form and ports as FormatPorts writes them. dns.resolvers is its addresses as
 // ResolverText writes them, separated by ", " (none while it is not set), dns.local_resolver its
-// address, and dns.tcp_only and self_update true or false. An unknown key returns "".
+// address, dns.tcp_only and self_update true or false, and self_update_repo OWNER/NAME. An unknown key returns "".
 func SettingText(s Settings, key string) string {
 	if text, ok := dnsSettingText(s.DNS, key); ok {
 		return text
 	}
-	if key == selfUpdateKey {
-		return strconv.FormatBool(s.SelfUpdate)
+	if text, ok := selfUpdateText(s.SelfUpdate, key); ok {
+		return text
 	}
 	if sp, ok := lookup(key); ok {
 		return sp.kind.text(s)

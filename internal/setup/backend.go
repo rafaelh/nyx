@@ -17,11 +17,15 @@ import (
 // its own tab.
 var SettingKeys = []string{"output_dir", "concurrency", "rate.per_host", "rate.per_source", "rate.dns",
 	ResolversKey, "dns.tcp_only", "dns.local_resolver", "wordlist", "sensitive_paths",
-	"http.user_agent", "http.user_agent_suffix", SelfUpdateKey}
+	"http.user_agent", "http.user_agent_suffix", SelfUpdateKey, SelfUpdateRepoKey}
 
-// SelfUpdateKey is the setting key that turns off nyx's updates of itself in nyx setup and nyx
+// SelfUpdateKey is the setting key that turns on nyx's updates of itself in nyx setup and nyx
 // view, edited as true or false.
 const SelfUpdateKey = "self_update"
+
+// SelfUpdateRepoKey is the setting key of the GitHub repository those updates come from, as
+// OWNER/NAME.
+const SelfUpdateRepoKey = "self_update_repo"
 
 // ResolversKey is the setting key of the resolvers nyx's own resolver asks. The Settings tab
 // shows and edits it as one line, its addresses separated by commas; the file holds a list.

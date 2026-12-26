@@ -536,16 +536,16 @@ type fileKey struct {
 
 // fileKeys are the keys the config file may hold, in help order: the table's settings, the keys,
 // the relay's settings, the dns and key_tests sections, which are checked elsewhere, and
-// self_update.
+// the self-update settings.
 func fileKeys() []fileKey {
-	out := make([]fileKey, 0, len(table)+8)
+	out := make([]fileKey, 0, len(table)+9)
 	for _, sp := range table {
 		out = append(out, fileKey{sp.key, sp.kind.shape()})
 	}
 	return append(out, fileKey{"keys", shapeKeys}, fileKey{relayAddrKey, shapeValue},
 		fileKey{relayUserKey, shapeValue}, fileKey{relayPassKey, shapeValue},
 		fileKey{dnsKey, shapeAny}, fileKey{sourcesKey, shapeAny}, fileKey{"key_tests", shapeAny},
-		fileKey{selfUpdateKey, shapeValue})
+		fileKey{selfUpdateKey, shapeValue}, fileKey{selfUpdateRepoKey, shapeValue})
 }
 
 // checkFile reports, as problems with the whole file, each entry of the config file that is not
